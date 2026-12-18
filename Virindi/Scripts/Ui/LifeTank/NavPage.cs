@@ -9,7 +9,8 @@ namespace Virindi.Ui.LifeTank;
 /// <summary>
 /// The Nav page (LifeTank's Nav tab and route editor, clsUIMacro + clsNavEditor): the saved
 /// routes, the route's waypoints with add / record / remove, how it is travelled, start and stop,
-/// and sticky and follow.
+/// and sticky and follow. The right side switches to VirindiTank's routes: the .nav files in its
+/// folder (only read, never written), to import into the route.
 /// </summary>
 public partial class NavPage : LifeTankPage
 {
@@ -28,6 +29,12 @@ public partial class NavPage : LifeTankPage
     private bool _routeDirty = true;
     private int _shownIndex = -2;
     private List<string> _routeFiles = new();
+    private MenuChoice _type = null!;
+    private VBoxContainer _waypointsPanel = null!, _vtankPanel = null!;
+    private LineEdit _vtFolder = null!, _vtFilter = null!;
+    private MenuTable _vtTable = null!;
+    private Label _vtStatus = null!, _vtCount = null!;
+    private List<NavRouteFiles.VTankRouteFile>? _vtFiles;
 
     protected override void Build(Control content)
     {
@@ -58,9 +65,9 @@ public partial class NavPage : LifeTankPage
         nameRow.AddChild(MenuKit.Button("New", NewRoute, min: 70));
         nameRow.AddChild(MenuKit.Button("Save", SaveRoute, min: 70));
 
-        var type = new MenuChoice("Nav type", ["Normal (once)", "Loop", "Reverse (back and forth)"], (int)_nav.Settings.NavType, 190);
-        type.Drop.ItemSelected += i => { _nav.Settings.NavType = (NavType)(int)i; Changed(); };
-        left.AddChild(type);
+        _type = new MenuChoice("Nav type", ["Normal (once)", "Loop", "Reverse (back and forth)"], (int)_nav.Settings.NavType, 190);
+        _type.Drop.ItemSelected += i => { _nav.Settings.NavType = (NavType)(int)i; Changed(); };
+        left.AddChild(_type);
         left.AddChild(_enableNav = MenuKit.Check("Enable navigation", _nav.Settings.EnableNav, on => { _nav.SetEnableNav(on); Changed(); Refresh(); }));
         var go = Row(left);
         go.AddChild(MenuKit.Button("Go", StartRoute, min: 90));
@@ -94,11 +101,19 @@ public partial class NavPage : LifeTankPage
         _followName.TextSubmitted += t => { _follow.SetFollow(Engine.Context, t); Changed(); Refresh(); };
         left.AddChild(MenuKit.Check("Follow even when there are monsters to fight", _nav.Settings.NoCombatFollow, on => { _nav.Settings.NoCombatFollow = on; Changed(); }));
 
-        // ---------------------------------------------------------------- right: waypoints
-        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddThemeConstantOverride("separation", 8);
-        columns.AddChild(right);
-        right.AddChild(MenuKit.Heading("Waypoints"));
+        // ---------------------------------------------------------------- right: waypoints (or VirindiTank's routes)
+        _waypointsPanel = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _waypointsPanel.AddThemeConstantOverride("separation", 8);
+        columns.AddChild(_waypointsPanel);
+        _vtankPanel = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = false };
+        _vtankPanel.AddThemeConstantOverride("separation", 8);
+        columns.AddChild(_vtankPanel);
+        var right = _waypointsPanel;
+        var head = Row(right);
+        var heading = MenuKit.Heading("Waypoints");
+        heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        head.AddChild(heading);
+        head.AddChild(MenuKit.Button("VTank routes", () => ShowVTank(true), min: 130, low: true));
         right.AddChild(_routeTitle = MenuKit.Text("", MenuKit.Muted));
         _table = new MenuTable(("#", 36), ("Name", 150), ("Coordinates", 150), ("Action", 0)) { SizeFlagsVertical = SizeFlags.ExpandFill };
         right.AddChild(_table);
@@ -130,8 +145,130 @@ public partial class NavPage : LifeTankPage
             if (uint.TryParse(_spell.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint id) && _nav.AddRecall(Driver.Host, id) is not null) Changed();
         }, min: 110));
 
+        BuildVTank(_vtankPanel);
         RefreshRouteFiles();
         Refresh();
+        if (OS.GetCmdlineUserArgs().Contains("--nav-vtank")) ShowVTank(true);
+    }
+
+    // ------------------------------------------------------------------ VirindiTank routes
+
+    private void BuildVTank(VBoxContainer panel)
+    {
+        var head = Row(panel);
+        var heading = MenuKit.Heading("VTank routes");
+        heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        head.AddChild(heading);
+        head.AddChild(MenuKit.Button("Waypoints", () => ShowVTank(false), min: 130, low: true));
+        panel.AddChild(MenuKit.Text("VirindiTank's .nav files, read from its folder (never changed there).", MenuKit.Muted));
+
+        var folder = Row(panel);
+        folder.AddChild(_vtFolder = MenuKit.Field("VirindiTank folder"));
+        _vtFolder.Text = _nav.Settings.VTankFolder;
+        _vtFolder.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _vtFolder.TextSubmitted += _ => SetVTankFolder(_vtFolder.Text);
+        folder.AddChild(MenuKit.Button("Set", () => SetVTankFolder(_vtFolder.Text), min: 64));
+        folder.AddChild(MenuKit.Button("Default", () => SetVTankFolder(NavSettings.DefaultVTankFolder), min: 90));
+
+        var filter = Row(panel);
+        filter.AddChild(_vtFilter = MenuKit.Field("Filter by name", 0, 60));
+        _vtFilter.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _vtFilter.TextChanged += _ => RefreshVTankTable();
+        filter.AddChild(_vtCount = MenuKit.Text("", MenuKit.Muted));
+
+        _vtTable = new MenuTable(("Type", 84), ("Points", 70), ("Route", 0)) { SizeFlagsVertical = SizeFlags.ExpandFill };
+        _vtTable.Selected += _ => ShowSelectedVTank();
+        panel.AddChild(_vtTable);
+
+        var actions = Row(panel);
+        actions.AddChild(MenuKit.Button("Import", () => ImportVTank(false), min: 100));
+        actions.AddChild(MenuKit.Button("Import and go", () => ImportVTank(true), min: 140));
+        actions.AddChild(MenuKit.Button("Rescan", ScanVTank, min: 90));
+        panel.AddChild(_vtStatus = MenuKit.Text("", MenuKit.Muted));
+        _vtStatus.ClipText = true;
+    }
+
+    private void ShowVTank(bool on)
+    {
+        _vtankPanel.Visible = on;
+        _waypointsPanel.Visible = !on;
+        if (on && _vtFiles is null) ScanVTank();
+    }
+
+    private void SetVTankFolder(string folder)
+    {
+        folder = folder.Trim().Trim('"');
+        _nav.Settings.VTankFolder = folder.Length > 0 ? folder : NavSettings.DefaultVTankFolder;
+        _vtFolder.Text = _nav.Settings.VTankFolder;
+        Changed();
+        ScanVTank();
+    }
+
+    private void ScanVTank()
+    {
+        _vtFiles = NavRouteFiles.ScanVTank(_nav.Settings.VTankFolder);
+        if (_vtFiles is null) Status($"No folder {_nav.Settings.VTankFolder}", MenuKit.Warning);
+        else
+        {
+            int bad = _vtFiles.Count(f => f.Nav is null);
+            Status(bad == 0 ? $"{_vtFiles.Count} routes found." : $"{_vtFiles.Count} routes found; {bad} couldn't be read.", bad == 0 ? MenuKit.Muted : MenuKit.Warning);
+        }
+        RefreshVTankTable();
+    }
+
+    private void RefreshVTankTable()
+    {
+        var selected = _vtTable.SelectedTag;
+        _vtTable.Clear();
+        string filter = _vtFilter.Text.Trim();
+        int shown = 0;
+        foreach (var f in _vtFiles ?? [])
+        {
+            if (filter.Length > 0 && !f.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
+            shown++;
+            if (f.Nav is not { } nav)
+            {
+                _vtTable.Add(f, ("Error", MenuKit.Warning), ("", null), (f.Name, MenuKit.Disabled));
+                continue;
+            }
+            string points = nav.Type == AcClient.Core.Automation.VTank.VTankNavType.Follow ? "-" : nav.Points.Count.ToString(CultureInfo.InvariantCulture);
+            _vtTable.Add(f, (nav.Type.ToString(), MenuKit.Muted), (points, MenuKit.Muted), (f.Name, null));
+        }
+        _vtCount.Text = _vtFiles is null ? "" : filter.Length > 0 ? $"{shown} of {_vtFiles.Count}" : $"{_vtFiles.Count}";
+        if (selected is not null) _vtTable.Select(selected);
+    }
+
+    private void ShowSelectedVTank()
+    {
+        if (_vtTable.SelectedTag is not NavRouteFiles.VTankRouteFile f) return;
+        if (f.Nav is null) { Status($"{f.Name}: {f.Error}", MenuKit.Warning); return; }
+        var kinds = f.Nav.Points.GroupBy(p => p.Type).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {g.Key}");
+        Status(f.Nav.Type == AcClient.Core.Automation.VTank.VTankNavType.Follow ? $"{f.Name}: follows {f.Nav.FollowName}" : $"{f.Name}: " + string.Join(", ", kinds), MenuKit.Muted);
+    }
+
+    private void ImportVTank(bool go)
+    {
+        if (_vtTable.SelectedTag is not NavRouteFiles.VTankRouteFile f) { Status("Pick a route first.", MenuKit.Warning); return; }
+        if (f.Nav is null) { Status($"{f.Name}: {f.Error}", MenuKit.Warning); return; }
+        string line = _nav.Import(f.Nav, f.Name, enable: false);
+        Engine.Log("Nav", line);
+        Status(line, MenuKit.Value);
+        _followName.Text = _nav.Settings.FollowName;
+        if (go)
+        {
+            if (f.Nav.Type == AcClient.Core.Automation.VTank.VTankNavType.Follow) _follow.SetFollow(Engine.Context, f.Nav.FollowName);
+            else StartRoute();
+        }
+        _routeDirty = true;
+        RefreshRouteFiles();
+        Changed();
+        Refresh();
+    }
+
+    private void Status(string text, Color colour)
+    {
+        _vtStatus.Text = text;
+        _vtStatus.AddThemeColorOverride("font_color", colour);
     }
 
     // ------------------------------------------------------------------ actions
@@ -214,6 +351,7 @@ public partial class NavPage : LifeTankPage
         _enableNav.SetPressedNoSignal(s.EnableNav);
         _enableSticky.SetPressedNoSignal(s.EnableSticky);
         _enableFollow.SetPressedNoSignal(s.EnableFollow);
+        if (_type.Drop.Selected != (int)s.NavType) _type.Drop.Select((int)s.NavType);
         _record.Text = _nav.Recording ? "Stop rec." : "Record";
         _status.Text = Status();
 

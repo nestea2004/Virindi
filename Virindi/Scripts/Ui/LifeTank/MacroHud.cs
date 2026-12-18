@@ -79,6 +79,7 @@ public partial class MacroHud : PanelContainer
             SettingsChanged = driver.Save,
         };
         chat.LifeTankCommand = commands.Run;
+        driver.Host.NavChatInput = chat.TryHandle; // route chat waypoints run like typed lines
         return hud;
     }
 

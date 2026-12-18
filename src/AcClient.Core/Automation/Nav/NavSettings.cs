@@ -24,6 +24,12 @@ public sealed class NavSettings
     public double WaypointDelay { get; set; }
     /// <summary>While recording, a waypoint is added every this many metres walked.</summary>
     public float RecordDistance { get; set; } = 10f;
+    /// <summary>
+    /// Where VirindiTank's routes (.nav) are read from, for the Nav page's import and
+    /// "/lt nav load". Only ever read: nothing is written there.
+    /// </summary>
+    public string VTankFolder { get; set; } = DefaultVTankFolder;
+    public const string DefaultVTankFolder = @"C:\Turbine\Plugins-Dev\VirindiTank";
 
     // ---- stuck detection (not in LifeTank, which only retimed its run key)
     /// <summary>No progress (less than <see cref="StuckDistance"/> moved) for this long counts as stuck.</summary>

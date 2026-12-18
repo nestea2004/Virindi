@@ -119,47 +119,76 @@ public sealed class VTankNav
 
     /// <summary>
     /// The route as a LifeTank route. Circular becomes Loop, Linear (there and back) becomes
-    /// Reverse, Once becomes Normal. Waypoints LifeTank has a kind for (points, checkpoints,
-    /// recalls, portals, pauses) keep their meaning; the rest become plain points named after
-    /// what VTank would do there.
+    /// Reverse, Once becomes Normal walked from its first waypoint. Every waypoint keeps what
+    /// VirindiTank does there (a portal, recall, NPC, vendor, chat line, jump, pause or checkpoint).
+    /// A follow route has no waypoints: see <see cref="FollowName"/>.
     /// </summary>
     public NavRoute ToNavRoute(string name, out NavType navType)
     {
         navType = Type switch { VTankNavType.Circular => NavType.Loop, VTankNavType.Linear => NavType.Reverse, _ => NavType.Normal };
-        var route = new NavRoute { Name = name };
+        var route = new NavRoute { Name = name, StartAtFirst = Type == VTankNavType.Once };
         int n = 0;
-        foreach (var p in Points)
-        {
-            var wp = NavWaypoint.At(p.Position, $"WP{n++}");
-            switch (p.Type)
-            {
-                case VTankPointType.Recall:
-                    wp.Kind = NavWaypointKind.Recall;
-                    wp.SpellId = p.SpellId;
-                    wp.Name = "Recall";
-                    break;
-                case VTankPointType.Portal:
-                    wp.Kind = NavWaypointKind.Portal;
-                    wp.Target = p.Name;
-                    wp.Name = "Portal: " + p.Name;
-                    break;
-                case VTankPointType.PortalObsolete:
-                    wp.Kind = NavWaypointKind.Portal;
-                    wp.Name = $"Portal 0x{p.ObjectId:X8}";
-                    break;
-                case VTankPointType.Pause:
-                    wp.Pause = p.Milliseconds / 1000.0;
-                    wp.Name = $"Pause {wp.Pause:0.#}s";
-                    break;
-                case VTankPointType.Chat: wp.Name = "Chat: " + p.Text; break;
-                case VTankPointType.NpcTalk: wp.Name = "Talk: " + p.Name; break;
-                case VTankPointType.OpenVendor: wp.Name = "Vendor: " + p.Name; break;
-                case VTankPointType.Jump: wp.Name = $"Jump {p.Heading:0}°"; break;
-                case VTankPointType.Checkpoint: wp.Name = "Checkpoint"; break;
-            }
-            route.Waypoints.Add(wp);
-        }
+        foreach (var p in Points) route.Waypoints.Add(ToWaypoint(p, n++));
         return route;
+    }
+
+    /// <summary>One VirindiTank waypoint as a LifeTank waypoint (<paramref name="index"/> names plain points "WP&lt;n&gt;").</summary>
+    public static NavWaypoint ToWaypoint(VTankNavPoint p, int index)
+    {
+        var wp = NavWaypoint.At(p.Position, $"WP{index}");
+        switch (p.Type)
+        {
+            case VTankPointType.Recall:
+                wp.Kind = NavWaypointKind.Recall;
+                wp.SpellId = p.SpellId;
+                wp.Name = "Recall " + p.SpellId;
+                break;
+            case VTankPointType.Portal:
+                wp.Kind = NavWaypointKind.Portal;
+                wp.Target = p.Name;
+                wp.ObjectClass = p.ObjectClass;
+                wp.Name = "Portal: " + p.Name;
+                break;
+            case VTankPointType.PortalObsolete:
+                wp.Kind = NavWaypointKind.PortalById;
+                wp.ObjectId = p.ObjectId;
+                wp.Name = $"Portal 0x{p.ObjectId:X8}";
+                break;
+            case VTankPointType.Pause:
+                wp.Kind = NavWaypointKind.Pause;
+                wp.Pause = p.Milliseconds / 1000.0;
+                wp.Name = $"Pause {wp.Pause:0.#}s";
+                break;
+            case VTankPointType.Chat:
+                wp.Kind = NavWaypointKind.Chat;
+                wp.Text = p.Text;
+                wp.Name = "Chat: " + p.Text;
+                break;
+            case VTankPointType.NpcTalk:
+                wp.Kind = NavWaypointKind.NpcTalk;
+                wp.Target = p.Name;
+                wp.ObjectClass = p.ObjectClass;
+                wp.Name = "Talk: " + p.Name;
+                break;
+            case VTankPointType.OpenVendor:
+                wp.Kind = NavWaypointKind.OpenVendor;
+                wp.Target = p.Name;
+                wp.ObjectId = p.ObjectId;
+                wp.Name = "Vendor: " + p.Name;
+                break;
+            case VTankPointType.Jump:
+                wp.Kind = NavWaypointKind.Jump;
+                wp.Heading = p.Heading;
+                wp.Shift = p.Shift;
+                wp.HoldMs = p.Milliseconds;
+                wp.Name = $"Jump {p.Heading:0}°";
+                break;
+            case VTankPointType.Checkpoint:
+                wp.Kind = NavWaypointKind.Checkpoint;
+                wp.Name = "Checkpoint";
+                break;
+        }
+        return wp;
     }
 
     /// <summary>Map units (east/west, north/south, height) as an AC position on the outdoor cell grid.</summary>

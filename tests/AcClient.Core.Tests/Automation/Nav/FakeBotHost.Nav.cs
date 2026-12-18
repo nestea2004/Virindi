@@ -9,7 +9,10 @@ public sealed partial class FakeBotHost
     public bool NavPlayerControlling { get; set; }
     public bool NavTeleporting { get; set; }
     public int NavStrafeDirection { get; private set; }
-    public void NavJump(float power) => Sent.Add("Jump");
+    public void NavJump(float power) { LastJumpPower = power; Sent.Add("Jump"); }
+    public void NavChat(string text) => Sent.Add($"Chat {text}");
+    /// <summary>The power of the last jump.</summary>
+    public float? LastJumpPower { get; private set; }
     public void NavStrafe(int direction)
     {
         NavStrafeDirection = direction;

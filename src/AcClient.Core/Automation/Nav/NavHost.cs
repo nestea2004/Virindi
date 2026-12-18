@@ -19,6 +19,11 @@ namespace AcClient.Core.Automation
         void NavJump(float power);
         /// <summary>Holds a sidestep: -1 left, 1 right, 0 none.</summary>
         void NavStrafe(int direction);
+        /// <summary>
+        /// Sends a line as if the player typed it in the chat box: speech, or a command ("/tell",
+        /// "/lt ...") handled the way the chat box handles it (route chat waypoints).
+        /// </summary>
+        void NavChat(string text);
     }
 
     public sealed partial class GameClientBotHost
@@ -30,6 +35,16 @@ namespace AcClient.Core.Automation
         public bool NavTeleporting => Client.IsTeleporting;
         public void NavJump(float power) => NavSteering?.Jump(power);
         public void NavStrafe(int direction) => NavSteering?.Strafe(direction);
+
+        /// <summary>The chat box's own input handling (set by the UI); true when it took the line.</summary>
+        public Func<string, bool>? NavChatInput { get; set; }
+
+        public void NavChat(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || NavChatInput?.Invoke(text) == true) return;
+            if (text.TrimStart().StartsWith('/')) Notify("Can't run \"" + text + "\" here.");
+            else Say(text);
+        }
     }
 }
 

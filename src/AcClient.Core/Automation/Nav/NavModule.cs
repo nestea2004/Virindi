@@ -1,3 +1,5 @@
+using AcClient.Core.Automation.Options;
+using AcClient.Core.Automation.VTank;
 using AcClient.Core.World;
 
 namespace AcClient.Core.Automation.Nav;
@@ -8,14 +10,18 @@ namespace AcClient.Core.Automation.Nav;
 /// <see cref="NavType.Normal"/> route stops (and turns navigation off, as LifeTank unticked
 /// "Enable Nav"), <see cref="NavType.Loop"/> starts over at the first waypoint and
 /// <see cref="NavType.Reverse"/> turns round. A route is resumed at its current waypoint, or the
-/// nearest one when there is none yet. Portal and recall waypoints (an addition) use the portal or
-/// cast the spell and wait for the teleport. Also records routes: <see cref="AddCurrentPosition"/>
+/// nearest one when there is none yet (the first, for <see cref="NavRoute.StartAtFirst"/> routes).
+/// The waypoint kinds beyond LifeTank's, most from VirindiTank's routes, are done on arrival:
+/// portals and recalls wait for the teleport, NPCs and vendors are used and waited for, chat
+/// lines are sent, jumps face their heading and jump. Also records routes: <see cref="AddCurrentPosition"/>
 /// and, while <see cref="Recording"/>, a waypoint every <see cref="NavSettings.RecordDistance"/> metres.
+/// Answers "/lt nav ..." (load a VirindiTank route, start, stop, list).
 /// </summary>
-public sealed class NavModule : BotModule<NavSettings>
+public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
 {
     private const float TeleportJump = 50f;      // a position change this big between ticks is a teleport
-    private const double PortalTimeout = 15, RecallTimeout = 25;
+    private const double PortalTimeout = 15, RecallTimeout = 25, UseTimeout = 10, NotFoundRetry = 2;
+    private const double FaceSeconds = 1, JumpAirSeconds = 1.5, NpcSettleSeconds = 2, VendorSettleSeconds = 1;
     private const int ActionTries = 3;
     private const float PortalSearchRadius = 25f;
 
@@ -23,10 +29,13 @@ public sealed class NavModule : BotModule<NavSettings>
     private DateTime _resumeAt;
     private float _lastDistance = float.MaxValue;
 
-    // A portal / recall under way.
-    private bool _acting, _sawTeleport;
-    private int _actionTries;
-    private DateTime _actionDeadline;
+    // A waypoint's action under way (portal, recall, NPC, vendor, jump).
+    private bool _acting, _sawTeleport, _useDone;
+    private uint _useError;
+    private int _actionTries, _phase;
+    private NavWaypointKind _actionKind;
+    private VTankChatCommands.JumpCommand _jump;
+    private DateTime _actionDeadline, _phaseUntil;
     private Position _actionFrom;
 
     public override string Name => "Nav";
@@ -44,6 +53,8 @@ public sealed class NavModule : BotModule<NavSettings>
     public bool Recording { get; private set; }
     /// <summary>Raised when waypoints are added or removed (recording, the page's buttons).</summary>
     public event Action? RouteChanged;
+    /// <summary>Raised when a once-through route reaches its end (VirindiTank's "nav empty").</summary>
+    public event Action? RouteEnded;
 
     // ------------------------------------------------------------------ route editing
 
@@ -77,7 +88,7 @@ public sealed class NavModule : BotModule<NavSettings>
     public NavWaypoint? AddPortal(IBotHost host)
     {
         if (host.NavPosition is not { } p) return null;
-        var portal = NearestPortal(host, p, "", 10f);
+        var portal = NearestNamed(host, p, "", 0, 10f);
         if (portal is null) return null;
         var wp = Route.Add(p, "Portal: " + portal.Name);
         wp.Kind = NavWaypointKind.Portal;
@@ -175,7 +186,7 @@ public sealed class NavModule : BotModule<NavSettings>
         if (ctx.Host.NavPosition is not { } pos) return;
         if (Current is null)
         {
-            CurrentIndex = Route.Nearest(pos);
+            CurrentIndex = StartIndex(pos);
             Direction = 1;
         }
         _lastDistance = float.MaxValue;
@@ -190,7 +201,7 @@ public sealed class NavModule : BotModule<NavSettings>
         if (_acting) return TickAction(ctx, pos);
         if (Current is not { } wp)
         {
-            CurrentIndex = Route.Nearest(pos);
+            CurrentIndex = StartIndex(pos);
             if (Current is null) return BotStatus.Done;
             return BotStatus.Running;
         }
@@ -216,19 +227,48 @@ public sealed class NavModule : BotModule<NavSettings>
     public override void End(BotContext ctx, bool interrupted)
     {
         _mover.Stop(ctx);
-        // An interrupted portal / recall is tried again from scratch when navigation resumes.
+        // An interrupted action (portal, recall, NPC, jump) is tried again from scratch when navigation resumes.
+        if (_acting && _actionKind == NavWaypointKind.Jump) ctx.Host.Steering.Stop();
         _acting = false;
     }
 
+    public override void Attach(BotContext ctx)
+    {
+        ctx.Host.UseDone += error =>
+        {
+            if (!_acting || _actionKind is not (NavWaypointKind.NpcTalk or NavWaypointKind.OpenVendor)) return;
+            _useDone = true;
+            _useError = error;
+        };
+    }
+
+    /// <summary>Where a walk starts: the first waypoint for once-through routes that ask for it, else the nearest (as VirindiTank does).</summary>
+    private int StartIndex(Position pos) => Route.Count == 0 ? -1 : Route.StartAtFirst ? 0 : Route.Nearest(pos);
+
     private BotStatus Arrive(BotContext ctx, NavWaypoint wp, Position pos)
     {
-        if (wp.Kind != NavWaypointKind.Point)
+        switch (wp.Kind)
         {
-            _mover.Stop(ctx);
-            _actionTries = 0;
-            return StartAction(ctx, wp, pos);
+            case NavWaypointKind.Point or NavWaypointKind.Checkpoint or NavWaypointKind.Pause:
+                return Next(ctx, wp);
+            case NavWaypointKind.Chat:
+                _mover.Stop(ctx);
+                if (VTankChatCommands.TryParseJump(wp.Text, out var jump)) return BeginAction(ctx, wp, pos, NavWaypointKind.Jump, jump);
+                ctx.Log(this, "Chat: " + wp.Text, BotLogLevel.Action);
+                if (!VTankChatCommands.TryRun(ctx, wp.Text, line => ctx.Log(this, line, BotLogLevel.Action))) ctx.Host.NavChat(wp.Text);
+                return Next(ctx, wp);
+            default:
+                _mover.Stop(ctx);
+                return BeginAction(ctx, wp, pos, wp.Kind, new(wp.Heading, wp.Shift, wp.HoldMs));
         }
-        return Next(ctx, wp);
+    }
+
+    private BotStatus BeginAction(BotContext ctx, NavWaypoint wp, Position pos, NavWaypointKind kind, VTankChatCommands.JumpCommand jump)
+    {
+        _actionKind = kind;
+        _jump = jump;
+        _actionTries = 0;
+        return StartAction(ctx, wp, pos);
     }
 
     /// <summary>Done with <paramref name="wp"/>: on to the next waypoint, after its pause.</summary>
@@ -279,81 +319,278 @@ public sealed class NavModule : BotModule<NavSettings>
         Settings.EnableNav = false;
         CurrentIndex = -1;
         Direction = 1;
+        RouteEnded?.Invoke();
         return BotStatus.Done;
     }
 
-    // ------------------------------------------------------------------ portals and recalls
+    // ------------------------------------------------------------------ waypoint actions
 
     private BotStatus StartAction(BotContext ctx, NavWaypoint wp, Position pos)
     {
-        if (ctx.Busy) { _acting = true; _sawTeleport = false; _actionDeadline = ctx.Now; _actionFrom = pos; return BotStatus.Running; }
         _actionFrom = pos;
         _sawTeleport = false;
+        _useDone = false;
+        _useError = 0;
+        _phase = 0;
+        _acting = true;
+        if (ctx.Busy && _actionKind != NavWaypointKind.Jump) { _actionDeadline = ctx.Now; return BotStatus.Running; }
         _actionTries++;
-        if (wp.Kind == NavWaypointKind.Portal)
+        bool last = _actionTries >= ActionTries;
+        switch (_actionKind)
         {
-            var portal = NearestPortal(ctx.Host, wp.Position, wp.Target, PortalSearchRadius);
-            if (portal is null)
+            case NavWaypointKind.Portal or NavWaypointKind.PortalById:
             {
-                ctx.Log(this, $"No portal \"{wp.Target}\" near {wp.Name}: skipping it", BotLogLevel.Warning);
+                var portal = _actionKind == NavWaypointKind.PortalById
+                    ? ById(ctx.Host, wp.ObjectId) ?? (wp.Target.Length > 0 ? NearestNamed(ctx.Host, wp.Position, wp.Target, wp.ObjectClass, PortalSearchRadius) : null)
+                    : NearestNamed(ctx.Host, wp.Position, wp.Target, wp.ObjectClass is 0 ? 14 : wp.ObjectClass, PortalSearchRadius);
+                if (portal is null) return NotFound(ctx, wp, _actionKind == NavWaypointKind.PortalById ? $"portal 0x{wp.ObjectId:X8}" : $"portal \"{wp.Target}\"");
+                ctx.Log(this, "Using " + portal.Name, BotLogLevel.Action);
+                ctx.Host.Use(portal.Guid);
+                _actionDeadline = ctx.Now + TimeSpan.FromSeconds(PortalTimeout);
+                ctx.Wait(TimeSpan.FromSeconds(1));
+                break;
+            }
+            case NavWaypointKind.Recall:
+                ctx.Log(this, "Casting recall " + wp.SpellId, BotLogLevel.Action);
+                ctx.Host.Cast(wp.SpellId);
+                _actionDeadline = ctx.Now + TimeSpan.FromSeconds(RecallTimeout);
+                ctx.Wait(TimeSpan.FromSeconds(1));
+                break;
+            case NavWaypointKind.NpcTalk or NavWaypointKind.OpenVendor:
+            {
+                bool vendor = _actionKind == NavWaypointKind.OpenVendor;
+                var who = (vendor ? ById(ctx.Host, wp.ObjectId) : null)
+                    ?? NearestNamed(ctx.Host, wp.Position, wp.Target, vendor ? 0 : wp.ObjectClass, PortalSearchRadius);
+                if (who is null) return NotFound(ctx, wp, (vendor ? "vendor " : "NPC ") + (wp.Target.Length > 0 ? $"\"{wp.Target}\"" : $"0x{wp.ObjectId:X8}"));
+                ctx.Log(this, (vendor ? "Opening vendor " : "Talking to ") + who.Name, BotLogLevel.Action);
+                ctx.Host.Use(who.Guid);
+                _actionDeadline = ctx.Now + TimeSpan.FromSeconds(UseTimeout);
+                break;
+            }
+            case NavWaypointKind.Jump:
+                ctx.Log(this, $"Jumping, facing {_jump.Heading:0}°" + (_jump.Shift ? " (in place)" : ""), BotLogLevel.Action);
+                ctx.Host.Steering.Steer(JumpHeading, false);
+                _phaseUntil = ctx.Now + TimeSpan.FromSeconds(FaceSeconds);
+                _actionDeadline = ctx.Now + TimeSpan.FromSeconds(FaceSeconds + JumpAirSeconds + 2);
+                break;
+            default:
+                _acting = false;
+                return Next(ctx, wp);
+        }
+        return BotStatus.Running;
+
+        BotStatus NotFound(BotContext ctx, NavWaypoint wp, string what)
+        {
+            if (last)
+            {
+                ctx.Log(this, $"No {what} near {wp.Name}: skipping it", BotLogLevel.Warning);
                 _acting = false;
                 return Next(ctx, wp);
             }
-            ctx.Log(this, "Using " + portal.Name, BotLogLevel.Action);
-            ctx.Host.Use(portal.Guid);
-            _actionDeadline = ctx.Now + TimeSpan.FromSeconds(PortalTimeout);
+            // Not in sight yet (still loading the area): look again shortly.
+            _actionDeadline = ctx.Now + TimeSpan.FromSeconds(NotFoundRetry);
+            return BotStatus.Running;
         }
-        else
-        {
-            ctx.Log(this, "Casting recall " + wp.SpellId, BotLogLevel.Action);
-            ctx.Host.Cast(wp.SpellId);
-            _actionDeadline = ctx.Now + TimeSpan.FromSeconds(RecallTimeout);
-        }
-        ctx.Wait(TimeSpan.FromSeconds(1));
-        _acting = true;
-        return BotStatus.Running;
     }
+
+    private float JumpHeading => NavGeometry.Normalize((float)(_jump.Heading * Math.PI / 180.0));
 
     private BotStatus TickAction(BotContext ctx, Position pos)
     {
         var wp = Current;
         if (wp is null) { _acting = false; return BotStatus.Running; }
-        if (ctx.Host.NavTeleporting) { _sawTeleport = true; return BotStatus.Running; }
-        if (_sawTeleport || NavGeometry.Distance2D(_actionFrom, pos) > TeleportJump)
+        switch (_actionKind)
         {
-            ctx.Log(this, "Arrived at " + NavGeometry.Coords(pos));
-            _acting = false;
-            var status = Next(ctx, wp);
-            // Resume at whichever waypoint is nearest on this side, if the next one isn't here.
-            if (status == BotStatus.Running && Current is { } next && NavGeometry.Distance2D(pos, next.Position) > 500)
-            {
-                int near = Route.Nearest(pos);
-                if (near >= 0) CurrentIndex = near;
-            }
-            return status;
+            case NavWaypointKind.Portal or NavWaypointKind.PortalById or NavWaypointKind.Recall:
+                if (ctx.Host.NavTeleporting) { _sawTeleport = true; return BotStatus.Running; }
+                if (_sawTeleport || NavGeometry.Distance2D(_actionFrom, pos) > TeleportJump)
+                {
+                    ctx.Log(this, "Arrived at " + NavGeometry.Coords(pos));
+                    _acting = false;
+                    var status = Next(ctx, wp);
+                    // Resume at whichever waypoint is nearest on this side, if the next one isn't here.
+                    if (status == BotStatus.Running && Current is { } next && NavGeometry.Distance2D(pos, next.Position) > 500)
+                    {
+                        int near = Route.Nearest(pos);
+                        if (near >= 0) CurrentIndex = near;
+                    }
+                    return status;
+                }
+                break;
+
+            case NavWaypointKind.NpcTalk or NavWaypointKind.OpenVendor:
+                if (_useDone && _useError != 0)
+                {
+                    ctx.Log(this, $"Using {wp.Target} failed (error 0x{_useError:X})", BotLogLevel.Warning);
+                    _useDone = false;
+                    _actionDeadline = ctx.Now; // try again (or give up) below
+                }
+                else if (_useDone)
+                {
+                    // Let the NPC have its say (or the vendor window open) before walking off.
+                    if (_phase == 0)
+                    {
+                        _phase = 1;
+                        _phaseUntil = ctx.Now + TimeSpan.FromSeconds(_actionKind == NavWaypointKind.NpcTalk ? NpcSettleSeconds : VendorSettleSeconds);
+                    }
+                    if (ctx.Now < _phaseUntil) return BotStatus.Running;
+                    _acting = false;
+                    return Next(ctx, wp);
+                }
+                break;
+
+            case NavWaypointKind.Jump:
+                if (_phase == 0)
+                {
+                    ctx.Host.Steering.Steer(JumpHeading, false);
+                    if (ctx.Now < _phaseUntil) return BotStatus.Running;
+                    // A running jump unless shift is held, as VirindiTank's jump key presses.
+                    if (!_jump.Shift) ctx.Host.Steering.Steer(JumpHeading, true);
+                    ctx.Host.NavJump((float)Math.Clamp(_jump.Milliseconds / 1000.0, 0.05, 1.0));
+                    _phase = 1;
+                    _phaseUntil = ctx.Now + TimeSpan.FromSeconds(JumpAirSeconds);
+                    return BotStatus.Running;
+                }
+                if (ctx.Now < _phaseUntil) return BotStatus.Running;
+                ctx.Host.Steering.Stop();
+                _acting = false;
+                return Next(ctx, wp);
         }
         if (ctx.Now < _actionDeadline) return BotStatus.Running;
         if (_actionTries >= ActionTries)
         {
-            ctx.Log(this, $"{wp.Name}: no teleport after {ActionTries} tries, skipping it", BotLogLevel.Warning);
+            string what = _actionKind is NavWaypointKind.NpcTalk or NavWaypointKind.OpenVendor ? "no answer" : "no teleport";
+            ctx.Log(this, $"{wp.Name}: {what} after {ActionTries} tries, skipping it", BotLogLevel.Warning);
             _acting = false;
             return Next(ctx, wp);
         }
         return StartAction(ctx, wp, pos);
     }
 
-    private static WorldObject? NearestPortal(IBotHost host, Position near, string name, float within)
+    private static WorldObject? ById(IBotHost host, uint id) => id != 0 && host.Find(id) is { IsInWorld: true } o ? o : null;
+
+    /// <summary>
+    /// The nearest object in the world within <paramref name="within"/> metres named
+    /// <paramref name="name"/> (any portal when the name is empty), of Decal's object class
+    /// <paramref name="objectClass"/> when it is one this can tell (14 portal, 37 NPC, 24 player, 5 monster).
+    /// </summary>
+    private static WorldObject? NearestNamed(IBotHost host, Position near, string name, int objectClass, float within)
     {
         WorldObject? best = null;
         float bestDistance = within;
         foreach (var o in host.Objects)
         {
-            if (!o.IsInWorld || o.Position is not { } p) continue;
+            if (!o.IsInWorld || o.Position is not { } p || o.Guid == host.PlayerGuid) continue;
             bool match = name.Length > 0 ? o.Name.Equals(name, StringComparison.OrdinalIgnoreCase) : (o.Type & ItemType.Portal) != 0;
-            if (!match) continue;
+            if (!match || !OfClass(o, objectClass)) continue;
             float d = NavGeometry.Distance2D(near, p);
             if (d <= bestDistance) { best = o; bestDistance = d; }
         }
         return best;
+    }
+
+    /// <summary>Decal's object classes this can tell from what the server sends; any other class matches anything.</summary>
+    private static bool OfClass(WorldObject o, int objectClass) => objectClass switch
+    {
+        14 => (o.Type & ItemType.Portal) != 0,
+        24 => o.IsPlayer,
+        5 or 37 => o.IsCreature && !o.IsPlayer,
+        _ => true,
+    };
+
+    // ------------------------------------------------------------------ VirindiTank routes
+
+    /// <summary>
+    /// Takes a VirindiTank route: a follow route follows its character, any other replaces the
+    /// route and its nav type (Circular loops, Linear goes there and back, Once goes to the end
+    /// from the first waypoint and stops). <paramref name="enable"/> also turns navigation (or
+    /// follow) on, as VirindiTank walks a loaded route at once. Returns a line saying what it did.
+    /// </summary>
+    public string Import(VTankNav nav, string name, bool enable)
+    {
+        if (nav.Type == VTankNavType.Follow)
+        {
+            Settings.FollowName = nav.FollowName.Trim();
+            if (enable || Settings.EnableFollow) SetEnableFollow(Settings.FollowName.Length > 0);
+            return $"Route {name}: follow {nav.FollowName}";
+        }
+        var route = nav.ToNavRoute(name, out var type);
+        StopRecording();
+        Settings.NavType = type;
+        SetRoute(route);
+        if (enable) SetEnableNav(true);
+        return $"Loaded VirindiTank route {name} ({route.Count} waypoints, {nav.Type})";
+    }
+
+    /// <summary>The VirindiTank route files in <see cref="NavSettings.VTankFolder"/> (names without ".nav"), sorted; empty if the folder isn't there.</summary>
+    public List<string> VTankRouteNames()
+    {
+        var names = new List<string>();
+        try
+        {
+            if (Directory.Exists(Settings.VTankFolder))
+                foreach (var f in Directory.EnumerateFiles(Settings.VTankFolder, "*.nav")) names.Add(Path.GetFileNameWithoutExtension(f));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        return names;
+    }
+
+    /// <summary>Reads (never writes) <paramref name="name"/>.nav from <see cref="NavSettings.VTankFolder"/> and imports it.</summary>
+    public (bool Ok, string Message) LoadVTankFile(string name, bool enable)
+    {
+        name = name.Trim().Trim('"');
+        if (name.EndsWith(".nav", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        string? match = VTankRouteNames().FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (match is null) return (false, $"No route \"{name}\" in {Settings.VTankFolder}");
+        try
+        {
+            var nav = VTankNav.Parse(File.ReadAllBytes(Path.Combine(Settings.VTankFolder, match + ".nav")));
+            return (true, Import(nav, match, enable));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return (false, $"Couldn't read {match}.nav: {e.Message}");
+        }
+    }
+
+    // ------------------------------------------------------------------ "/lt nav"
+
+    public IEnumerable<string> CommandHelp =>
+    [
+        "nav load <name> : walk a VirindiTank route from the VTank folder",
+        "nav start | stop : route navigation on or off;  nav list [text] : the VTank routes",
+    ];
+
+    public bool TryCommand(BotContext ctx, string verb, IReadOnlyList<string> args, Action<string> reply)
+    {
+        if (!verb.Equals("nav", StringComparison.OrdinalIgnoreCase)) return false;
+        string sub = args.Count > 0 ? args[0].ToLowerInvariant() : "";
+        string rest = string.Join(' ', args.Skip(1));
+        switch (sub)
+        {
+            case "load" when rest.Length > 0:
+                var (_, message) = LoadVTankFile(rest, enable: true);
+                reply(message);
+                break;
+            case "start" or "on":
+                SetEnableNav(true);
+                reply($"Navigation on ({Route.Name}, {Route.Count} waypoints)");
+                break;
+            case "stop" or "off":
+                SetEnableNav(false);
+                ctx.Host.Steering.Stop();
+                reply("Navigation off");
+                break;
+            case "list":
+                var names = VTankRouteNames().Where(n => rest.Length == 0 || n.Contains(rest, StringComparison.OrdinalIgnoreCase)).ToList();
+                reply(names.Count == 0 ? $"No VirindiTank routes{(rest.Length > 0 ? " matching \"" + rest + "\"" : "")} in {Settings.VTankFolder}"
+                    : $"{names.Count} route{(names.Count == 1 ? "" : "s")}: " + string.Join(", ", names.Take(40)) + (names.Count > 40 ? ", ..." : ""));
+                break;
+            default:
+                reply("Use: /lt nav load <name> | start | stop | list [text]");
+                break;
+        }
+        return true;
     }
 }
