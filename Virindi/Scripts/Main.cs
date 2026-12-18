@@ -279,6 +279,9 @@ public partial class Main : Node
 
     public override void _Notification(int what)
     {
+        // Sound off while another window has the focus (Options > Audio).
+        if (what == NotificationApplicationFocusOut) GameSettings.Current.InBackground = true;
+        else if (what == NotificationApplicationFocusIn) GameSettings.Current.InBackground = false;
         if (what == NotificationWMCloseRequest)
         {
             Client?.Disconnect();

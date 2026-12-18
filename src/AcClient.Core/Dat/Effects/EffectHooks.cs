@@ -26,8 +26,11 @@ public sealed record ParticleControlHook(HookType Type, int Direction, uint Emit
 /// <summary>CallPES: plays another physics script after a pause (seconds).</summary>
 public sealed record CallScriptHook(HookType Type, int Direction, uint ScriptId, float Pause) : EffectHook(Type, Direction);
 
-/// <summary>Sound or SoundTweaked: a wave (0x0A…) with priority, probability and volume (1 for plain Sound).</summary>
-public sealed record SoundHook(HookType Type, int Direction, uint SoundId, float Volume) : EffectHook(Type, Direction);
+/// <summary>Sound or SoundTweaked: a wave (0x0A…) with its volume and the chance it plays (both 1 for plain Sound).</summary>
+public sealed record SoundHook(HookType Type, int Direction, uint SoundId, float Volume, float Probability = 1f) : EffectHook(Type, Direction);
+
+/// <summary>SoundTable: a sound type (SoundType) played through the object's own sound table (spells' casting sounds).</summary>
+public sealed record SoundTableHook(HookType Type, int Direction, uint SoundType) : EffectHook(Type, Direction);
 
 /// <summary>Transparent / Luminous / Diffuse, whole object (Part = -1) or one part: fades from Start to End over Time seconds.</summary>
 public sealed record FadeHook(HookType Type, int Direction, int Part, float Start, float End, float Time) : EffectHook(Type, Direction);
@@ -52,8 +55,9 @@ public static class EffectHooks
             case HookType.SoundTweaked:
             {
                 uint id = r.ReadUInt32();
-                r.ReadSingle(); r.ReadSingle(); // priority, probability
-                return new SoundHook(type, dir, id, r.ReadSingle());
+                r.ReadSingle(); // priority
+                float probability = r.ReadSingle();
+                return new SoundHook(type, dir, id, r.ReadSingle(), probability);
             }
             case HookType.CreateParticle or HookType.CreateBlockingParticle:
                 return new CreateParticleHook(type, dir, r.ReadUInt32(), (int)r.ReadUInt32(), r.ReadFrame(), r.ReadUInt32());
@@ -67,7 +71,9 @@ public static class EffectHooks
                 return new FadeHook(type, dir, (int)r.ReadUInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             case HookType.Scale:
                 return new ScaleHook(type, dir, r.ReadSingle(), r.ReadSingle());
-            case HookType.SoundTable or HookType.Ethereal or HookType.NoDraw or HookType.DefaultScriptPart or HookType.SetLight:
+            case HookType.SoundTable:
+                return new SoundTableHook(type, dir, r.ReadUInt32());
+            case HookType.Ethereal or HookType.NoDraw or HookType.DefaultScriptPart or HookType.SetLight:
                 r.Skip(4); return new EffectHook(type, dir);
             case HookType.TextureVelocity:
                 r.Skip(8); return new EffectHook(type, dir);

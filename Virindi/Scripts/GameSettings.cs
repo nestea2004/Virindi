@@ -89,6 +89,19 @@ public sealed class GameSettings
     public float AmbientVolume { get => _ambientVolume; set => Set(ref _ambientVolume, Mathf.Clamp(value, 0, 1), nameof(AmbientVolume)); }
     public float UiVolume { get => _uiVolume; set => Set(ref _uiVolume, Mathf.Clamp(value, 0, 1), nameof(UiVolume)); }
 
+    private bool _muteInBackground = true;
+    private bool _inBackground;
+
+    /// <summary>Silences the game while another window has the focus.</summary>
+    public bool MuteInBackground { get => _muteInBackground; set => Set(ref _muteInBackground, value, nameof(MuteInBackground)); }
+
+    /// <summary>Another window has the focus (set by Main; not saved).</summary>
+    public bool InBackground
+    {
+        get => _inBackground;
+        set { if (_inBackground == value) return; _inBackground = value; ApplyVolumes(); }
+    }
+
     // ------------------------------------------------------------------ interface
 
     private float _uiScale = 1f;
@@ -186,7 +199,7 @@ public sealed class GameSettings
         if (group is null or "audio")
         {
             _masterVolume = d._masterVolume; _musicVolume = d._musicVolume; _effectsVolume = d._effectsVolume;
-            _ambientVolume = d._ambientVolume; _uiVolume = d._uiVolume;
+            _ambientVolume = d._ambientVolume; _uiVolume = d._uiVolume; _muteInBackground = d._muteInBackground;
         }
         if (group is null or "interface")
         {
@@ -266,7 +279,7 @@ public sealed class GameSettings
             case nameof(UiScale):
                 if (root is not null) root.ContentScaleFactor = UiScale;
                 break;
-            case nameof(MasterVolume) or nameof(MusicVolume) or nameof(EffectsVolume) or nameof(AmbientVolume) or nameof(UiVolume):
+            case nameof(MasterVolume) or nameof(MusicVolume) or nameof(EffectsVolume) or nameof(AmbientVolume) or nameof(UiVolume) or nameof(MuteInBackground):
                 ApplyVolumes();
                 break;
         }
@@ -360,7 +373,8 @@ public sealed class GameSettings
             int index = AudioServer.GetBusIndex(name);
             if (index < 0) continue;
             float linear = VolumeOf(name);
-            AudioServer.SetBusMute(index, linear <= 0.001f);
+            bool silenced = name == Buses.Master && MuteInBackground && InBackground;
+            AudioServer.SetBusMute(index, linear <= 0.001f || silenced);
             AudioServer.SetBusVolumeDb(index, Mathf.LinearToDb(Math.Max(linear, 0.0001f)));
         }
     }
@@ -389,6 +403,7 @@ public sealed class GameSettings
         s._effectsVolume = Volume(c, "effects", s._effectsVolume);
         s._ambientVolume = Volume(c, "ambient", s._ambientVolume);
         s._uiVolume = Volume(c, "ui", s._uiVolume);
+        s._muteInBackground = (bool)c.GetValue("audio", "mute_in_background", s._muteInBackground);
 
         s._uiScale = Mathf.Clamp((float)c.GetValue("interface", "ui_scale", s._uiScale), 0.75f, 1.5f);
         s._chatTimestamps = (bool)c.GetValue("interface", "chat_timestamps", s._chatTimestamps);
@@ -442,6 +457,7 @@ public sealed class GameSettings
         c.SetValue("audio", "effects", EffectsVolume);
         c.SetValue("audio", "ambient", AmbientVolume);
         c.SetValue("audio", "ui", UiVolume);
+        c.SetValue("audio", "mute_in_background", MuteInBackground);
 
         c.SetValue("interface", "ui_scale", UiScale);
         c.SetValue("interface", "chat_timestamps", ChatTimestamps);

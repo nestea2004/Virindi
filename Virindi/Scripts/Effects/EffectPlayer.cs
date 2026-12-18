@@ -31,6 +31,12 @@ public partial class EffectPlayer : Node3D
 
     public Func<int, Transform3D>? PartTransform { get; set; }
 
+    /// <summary>
+    /// Plays a script's sound hook (<see cref="SoundHook"/> or <see cref="SoundTableHook"/>: a
+    /// spell's casting sound) for the object; null plays none. Animation sounds go their own way.
+    /// </summary>
+    public Action<EffectHook>? Sound { get; set; }
+
     /// <summary>Running emitters (for tests and the preview).</summary>
     public int EmitterCount => _emitters.Count;
 
@@ -141,7 +147,10 @@ public partial class EffectPlayer : Node3D
             case ParticleControlHook p:
                 Remove(p.EmitterId | names, destroy: p.Type == HookType.DestroyParticle);
                 break;
-            // Sounds, fades and scaling belong to the object, not to particles: not handled yet.
+            case SoundHook or SoundTableHook when names == 0:
+                Sound?.Invoke(hook);
+                break;
+            // Fades and scaling belong to the object, not to particles: not handled yet.
         }
     }
 

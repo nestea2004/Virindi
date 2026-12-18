@@ -189,6 +189,8 @@ public partial class OptionsWindow : MenuWindow
         grid.Group("World and Interface Sounds", right: true);
         Slider(grid, "Ambient", 0, 100, 1, s.AmbientVolume * 100, Percent, v => s.AmbientVolume = (float)v / 100f);
         Slider(grid, "Interface sounds", 0, 100, 1, s.UiVolume * 100, Percent, v => s.UiVolume = (float)v / 100f);
+        grid.Group("Background");
+        Check(grid, "Mute when Virindi isn't the active window", s.MuteInBackground, v => s.MuteInBackground = v);
     }
 
     private static void BuildInterface(Sheet grid, GameSettings s)

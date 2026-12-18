@@ -163,6 +163,7 @@ public partial class ObjectMarker : Node3D
         if (effects is not null)
         {
             Effects = EffectPlayer.AttachDefault(this, obj, models, effects, PartTransform);
+            if (Effects is not null) Effects.Sound = PlayScriptSound;
             _effectResources = effects;
             _effectHooks = new AcClient.Core.Dat.Effects.EffectHookTracker(effects.Library.GetAnimationHooks);
         }
@@ -375,12 +376,31 @@ public partial class ObjectMarker : Node3D
         Effects?.StopAll();
     }
 
+    private static readonly Random SoundChance = new();
+
+    /// <summary>A sound from one of the object's effect scripts (a spell's casting sound): flat for the player, else from the object.</summary>
+    private void PlayScriptSound(AcClient.Core.Dat.Effects.EffectHook hook)
+    {
+        if (AudioManager.Instance is not { } audio) return;
+        bool flat = Object.Guid == audio.PlayerGuid;
+        switch (hook)
+        {
+            case AcClient.Core.Dat.Effects.SoundTableHook t when _soundTable != 0:
+                var type = (AcClient.Core.Dat.Sound.SoundType)t.SoundType;
+                if (flat) audio.PlaySound2D(_soundTable, type); else audio.PlaySound(this, _soundTable, type);
+                break;
+            case AcClient.Core.Dat.Effects.SoundHook w when SoundChance.NextDouble() < w.Probability:
+                audio.PlayWave(w.SoundId, w.Volume, flat ? null : this);
+                break;
+        }
+    }
+
     /// <summary>The effect player, created on first use.</summary>
     public EffectPlayer EnsureEffects(EffectResources resources)
     {
         if (Effects is null)
         {
-            Effects = new EffectPlayer(resources, PartTransform);
+            Effects = new EffectPlayer(resources, PartTransform) { Sound = PlayScriptSound };
             AddChild(Effects);
         }
         return Effects;
