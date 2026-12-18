@@ -255,7 +255,13 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
                 _mover.Stop(ctx);
                 if (VTankChatCommands.TryParseJump(wp.Text, out var jump)) return BeginAction(ctx, wp, pos, NavWaypointKind.Jump, jump);
                 ctx.Log(this, "Chat: " + wp.Text, BotLogLevel.Action);
-                if (!VTankChatCommands.TryRun(ctx, wp.Text, line => ctx.Log(this, line, BotLogLevel.Action))) ctx.Host.NavChat(wp.Text);
+                if (!VTankChatCommands.TryRun(ctx, wp.Text, line => ctx.Log(this, line, BotLogLevel.Action)))
+                {
+                    // Other "/vt" and "/ub" lines (options, meta states, mexec) are the meta runner's.
+                    string first = wp.Text.TrimStart().Split(' ', 2)[0].ToLowerInvariant();
+                    if (first is "/vt" or "/vtank" or "/ub" or "/utilitybelt" && ctx.TryModule<VTank.Meta.MetaModule>() is { } meta) meta.Command(ctx, wp.Text);
+                    else ctx.Host.NavChat(wp.Text);
+                }
                 return Next(ctx, wp);
             default:
                 _mover.Stop(ctx);

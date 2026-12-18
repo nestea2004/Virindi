@@ -50,6 +50,14 @@ public sealed class ChatCommands
     /// </summary>
     public bool TryHandle(string input)
     {
+        // VirindiTank and UtilityBelt lines ("/vt opt set ...", "/ub mexec ...") go to LifeTank's meta runner.
+        string first = input.TrimStart().Split(' ', 2)[0].ToLowerInvariant();
+        if (first is "/vt" or "/vtank" or "/ub" or "/utilitybelt" && LifeTankCommand is { } lifeTank)
+        {
+            string rest = input.TrimStart()[first.Length..].Trim();
+            lifeTank((first.StartsWith("/v") ? "vt " : "ub ") + rest);
+            return true;
+        }
         if (ChatCommand.Parse(input) is not { } command) return false;
         try
         {

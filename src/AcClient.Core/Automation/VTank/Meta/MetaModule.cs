@@ -517,6 +517,8 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     {
         line = line.Trim();
         if (line.Length == 0) return;
+        // "/ub use A on B", "/mt use", "/vt nav load", "/vt start|stop": the same handling as route chat waypoints.
+        if (VTankChatCommands.TryRun(ctx, line, l => Note(l, BotLogLevel.Action))) return;
         if (Verb(line, "/vt", out var vt)) { Vt(ctx, vt); return; }
         if (Verb(line, "/ub", out var ub) || Verb(line, "/utilitybelt", out ub)) { Ub(ctx, ub); return; }
         if (Verb(line, "/lt", out var lt) || Verb(line, "/lifetank", out lt))
