@@ -104,6 +104,17 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
         };
         ctx.Host.CombatNotice += n => { if (n.Kind == CombatNoticeKind.YouDied && Listening) _died = true; };
         if (Expressions is IMetaExpressionHost eh) eh.Attach(ctx, this);
+        // "/vt loot load <profile>": the looter's VTank profile, by name from the meta folder or a full path.
+        LoadLootProfile ??= (Func<string, bool>)((string name) =>
+        {
+            if (ctx.TryModule<AcClient.Core.Automation.Loot.LootModule>() is not { } loot) return false;
+            string path = Resolve(name, ".utl");
+            if (!File.Exists(path)) return false;
+            loot.Settings.VTankProfilePath = path;
+            loot.Settings.UseVTankProfile = true;
+            Note("Loot profile: " + Path.GetFileName(path), BotLogLevel.Action);
+            return true;
+        });
         TryLoadProfileMeta();
     }
 
