@@ -198,7 +198,7 @@ public partial class OptionsWindow : MenuWindow
         Slider(grid, "Interface scale", 75, 150, 5, s.UiScale * 100, v => $"{v:0}%", v => s.UiScale = (float)v / 100f, onRelease: true);
         Check(grid, "Chat timestamps", s.ChatTimestamps, v => s.ChatTimestamps = v);
         Check(grid, "Show names over heads", s.ShowNames, v => s.ShowNames = v);
-        Check(grid, "Show NPC and creature names", s.ShowNpcNames, v => s.ShowNpcNames = v);
+        Check(grid, "Show all NPC and creature names (off: only your target's)", s.ShowNpcNames, v => s.ShowNpcNames = v);
         grid.Group("Camera and Mouse Options");
         Slider(grid, "Mouse-look sensitivity", 0.1, 3, 0.05, s.MouseSensitivity, v => $"{v:0.00}x", v => s.MouseSensitivity = (float)v);
         Check(grid, "Invert mouse Y", s.InvertY, v => s.InvertY = v);

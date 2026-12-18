@@ -27,12 +27,32 @@ public partial class ObjectMarker : Node3D
     private readonly IReadOnlyList<PartFrame> _rest = [];
     private Label3D? _nameplate;
 
-    /// <summary>Whether this object's name plate shows: off with "Show names", and for non-players with "Show NPC names" off.</summary>
+    private bool _targeted, _hovered;
+
+    /// <summary>The mouse is over this object: with "Show NPC and creature names" off its name shows meanwhile.</summary>
+    public bool Hovered
+    {
+        get => _hovered;
+        set { if (_hovered == value) return; _hovered = value; ApplyNameSettings(); }
+    }
+
+    /// <summary>This object is the player's target: with "Show NPC and creature names" off its name still shows.</summary>
+    public bool Targeted
+    {
+        get => _targeted;
+        set { if (_targeted == value) return; _targeted = value; ApplyNameSettings(); }
+    }
+
+    /// <summary>
+    /// Whether this object's name plate shows: off with "Show names"; players and ourselves
+    /// always, anything else only with "Show NPC and creature names" or while it is the target
+    /// or under the mouse.
+    /// </summary>
     private void ApplyNameSettings()
     {
         if (_nameplate is null) return;
         var s = GameSettings.Current;
-        _nameplate.Visible = !_nameHidden && s.ShowNames && (_isSelf || Object.IsPlayer || s.ShowNpcNames);
+        _nameplate.Visible = !_nameHidden && s.ShowNames && (_isSelf || Object.IsPlayer || s.ShowNpcNames || _targeted || _hovered);
     }
 
     private void OnSettingChanged(string name)

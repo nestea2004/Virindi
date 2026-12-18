@@ -366,6 +366,17 @@ public partial class WorldScreen : Node3D
     /// The mouse-over card: what is under the cursor, unless the mouse is over the HUD, turning
     /// the camera, or the player is typing. Rechecked twenty times a second.
     /// </summary>
+    private uint? _hoverNameGuid;
+
+    /// <summary>The name over the object under the mouse shows while it is there.</summary>
+    private void HoverName(uint? guid)
+    {
+        if (guid == _hoverNameGuid) return;
+        if (_hoverNameGuid is { } was && _markers.TryGetValue(was, out var before)) before.Hovered = false;
+        _hoverNameGuid = guid;
+        if (guid is { } g && _markers.TryGetValue(g, out var now)) now.Hovered = true;
+    }
+
     private void UpdateHover(double delta)
     {
         if ((_hoverTimer -= delta) > 0) return;
@@ -375,6 +386,7 @@ public partial class WorldScreen : Node3D
         WorldObject? over = null;
         if (Input.MouseMode == Input.MouseModeEnum.Visible && !_menu.IsOpen && viewport.GuiGetHoveredControl() is null)
             over = Pick(mouse, includeSelf: true);
+        HoverName(over?.Guid);
         if (over is null) { _hoverGuid = null; _hud.ShowWorldTooltip(null, default, mouse); return; }
 
         // A first look at a creature or player asks the server once, so level and allegiance fill in.
@@ -414,7 +426,7 @@ public partial class WorldScreen : Node3D
         }
 
         bool isSelf = obj.Guid == _client.PlayerGuid;
-        var marker = new ObjectMarker(obj, isSelf, _main.Models!, _effects);
+        var marker = new ObjectMarker(obj, isSelf, _main.Models!, _effects) { Targeted = obj.Guid == _targetGuid, Hovered = obj.Guid == _hoverNameGuid };
         _markers[obj.Guid] = marker;
         _objectRoot.AddChild(marker);
 
@@ -676,7 +688,9 @@ public partial class WorldScreen : Node3D
     /// <summary>Makes <paramref name="target"/> the target (null clears it): ring, HUD frame, health.</summary>
     private void SetTarget(WorldObject? target)
     {
+        if (_targetGuid is { } was && _markers.TryGetValue(was, out var before)) before.Targeted = false;
         _targetGuid = target?.Guid;
+        if (target is not null && _markers.TryGetValue(target.Guid, out var now)) now.Targeted = true;
         _targetRing.SetTarget(target is not null && _markers.TryGetValue(target.Guid, out var picked) ? picked : null);
         _hud.SetTarget(target);
         if (target is not null && _client.Appraisals.TryGetValue(target.Guid, out var known) && known.Int(25) is int level && level > 0)

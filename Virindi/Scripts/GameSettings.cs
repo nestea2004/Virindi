@@ -94,7 +94,7 @@ public sealed class GameSettings
     private float _uiScale = 1f;
     private bool _chatTimestamps;
     private bool _showNames = true;
-    private bool _showNpcNames = true;
+    private bool _showNpcNames; // off: only the target's name (and players')
     private float _mouseSensitivity = 1f;
     private bool _invertY;
     private float _cameraDistance = 7f;
