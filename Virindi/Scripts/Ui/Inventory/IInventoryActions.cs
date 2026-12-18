@@ -15,6 +15,8 @@ public interface IInventoryActions
     /// <summary>Uses <paramref name="item"/> on <paramref name="target"/> (a mana stone on the player or an item, a kit on a creature).</summary>
     void UseOn(uint item, uint target);
     void SplitStack(uint stack, uint container, int placement, int amount);
+    /// <summary>Drops <paramref name="amount"/> off a stack at the player's feet.</summary>
+    void SplitToGround(uint stack, int amount);
     void MergeStacks(uint from, uint to, int amount);
     void CloseContainer(uint container);
 }
@@ -29,6 +31,7 @@ public sealed class ClientInventoryActions(GameClient client) : IInventoryAction
     public void Use(uint item) => client.Use(item);
     public void UseOn(uint item, uint target) => client.UseWithTarget(item, target);
     public void SplitStack(uint stack, uint container, int placement, int amount) => client.SplitStack(stack, container, placement, amount);
+    public void SplitToGround(uint stack, int amount) => client.SplitStackToGround(stack, amount);
     public void MergeStacks(uint from, uint to, int amount) => client.MergeStacks(from, to, amount);
     public void CloseContainer(uint container) => client.CloseContainer(container);
 }

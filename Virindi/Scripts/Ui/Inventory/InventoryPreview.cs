@@ -108,9 +108,19 @@ public partial class InventoryPreview : Node
                 if (page == "buy") ui.Vendor.SelectSlot(1);
                 if (page == "list") { ui.Vendor.AddToList(0, 3); ui.Vendor.AddToList(2, 1); ui.Vendor.AddToList(5, 2); ui.Vendor.ShowPage(1); ui.Vendor.SelectSlot(1); }
                 if (page == "sell") ui.Vendor.AddToSale(Player);
+                // "offer": two backpack items on the Selling list, to see them marked in the pack.
+                if (page == "offer")
+                    foreach (int i in new[] { 0, 2 })
+                        if (ui.Backpack.GridSlot(i) is { Item: { } offered }) ui.Vendor.AddToSale(offered.Guid);
             }
             if (Arg("--drag") is { } d && int.TryParse(d, out int drag) && ui.Backpack.GridSlot(drag) is { Item: { } item } source)
                 source.ForceDrag(InventoryContext.DragData(item.Guid, false), new Control());
+            // "--split N": Shift-drop the stack in backpack slot N on the ground, to see the amount box.
+            if (Arg("--split") is { } sp && int.TryParse(sp, out int splitAt) && ui.Backpack.GridSlot(splitAt) is { Item: { } stack })
+                ui.Context.Drop(stack.Guid, split: true, new DropTarget(World: true), null);
+            // "--shot file.png": save one frame after a moment and quit (to look at a layout).
+            if (Arg("--shot") is { } file)
+                GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
         };
     }
 
@@ -270,6 +280,7 @@ public partial class InventoryPreview : Node
         public void Use(uint item) => GD.Print($"Use 0x{item:X8}");
         public void UseOn(uint item, uint target) => GD.Print($"Use 0x{item:X8} on 0x{target:X8}");
         public void SplitStack(uint stack, uint container, int placement, int amount) => GD.Print($"Split {amount} off 0x{stack:X8}");
+        public void SplitToGround(uint stack, int amount) => GD.Print($"Drop {amount} off 0x{stack:X8}");
 
         public void MergeStacks(uint from, uint to, int amount)
         {

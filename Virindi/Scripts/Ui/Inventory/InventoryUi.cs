@@ -36,6 +36,7 @@ public partial class InventoryUi : Node
         Equipment = new EquipmentView(_context);
         Vendor = new VendorWindow(_context);
         // While a vendor is open, right-clicking an item in your packs puts it in the sell box.
+        _context.Offered = Vendor.IsSelling;
         _context.RightClick = item => Vendor.Visible && Vendor.CanSell(item.Guid) && Vendor.AddToSale(item.Guid) >= 0;
     }
 
@@ -115,6 +116,12 @@ public partial class InventoryUi : Node
         _root.AddChild(Backpack);
         _root.AddChild(Paperdoll);
         _root.AddChild(Vendor);
+        // Shift-dragging a stack asks how many to take: above every window.
+        var splitLayer = new CanvasLayer { Layer = 3 };
+        AddChild(splitLayer);
+        var split = new SplitAmountPopup { Theme = _root.Theme };
+        splitLayer.AddChild(split);
+        _context.AskAmount = (item, answer) => split.Ask(item, split.GetViewport().GetMousePosition(), answer);
 
         // Above everything: the hover tooltips.
         Tooltips = new ItemTooltipHost(_context);

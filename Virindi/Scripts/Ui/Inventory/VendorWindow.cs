@@ -104,7 +104,7 @@ public partial class VendorWindow : FramelessWindow
         _slots.Size = new Vector2(BoxWidth - 8, BoxHeight - 4);
         AddChild(_slots);
 
-        Closed += () => { _cart.Clear(); _selling.Clear(); Shop = null; ClosedByPlayer?.Invoke(); };
+        Closed += () => { _cart.Clear(); _selling.Clear(); _context.RaiseOfferedChanged(); Shop = null; ClosedByPlayer?.Invoke(); };
     }
 
     /// <summary>The shop on show; null when closed.</summary>
@@ -135,11 +135,11 @@ public partial class VendorWindow : FramelessWindow
     {
         bool fresh = Shop?.Guid != shop.Guid;
         Shop = shop;
-        if (fresh) { _cart.Clear(); _selling.Clear(); _selected = 0; SetPage(Page.Items, refresh: false); }
+        if (fresh) { _cart.Clear(); _selling.Clear(); _context.RaiseOfferedChanged(); _selected = 0; SetPage(Page.Items, refresh: false); }
         _vendorName.Text = vendorName is { Length: > 0 } ? vendorName : "Vendor";
         // Keep only list lines still in stock and sale items still carried.
         foreach (uint guid in _cart.Keys.Where(g => shop.Items.All(i => i.Item.Guid != g)).ToList()) _cart.Remove(guid);
-        _selling.RemoveAll(g => !_context.Model.IsCarried(g));
+        if (_selling.RemoveAll(g => !_context.Model.IsCarried(g)) > 0) _context.RaiseOfferedChanged();
 
         string buys = BuysText(shop.BuysTypes);
         _note.Text = $"Buys {buys}{(shop.MaxValue > 0 ? $" worth up to {shop.MaxValue:N0}" : "")}{(shop.BuysMagic ? "" : ", no magic items")}. "
@@ -292,7 +292,7 @@ public partial class VendorWindow : FramelessWindow
     private void ClearItem()
     {
         if (_page == Page.Buying) _cart.Remove(_selected);
-        else _selling.Remove(_selected);
+        else { _selling.Remove(_selected); _context.RaiseOfferedChanged(); }
         _selected = 0;
         ShowSlots();
     }
@@ -300,7 +300,7 @@ public partial class VendorWindow : FramelessWindow
     private void ClearList()
     {
         if (_page == Page.Buying) _cart.Clear();
-        else _selling.Clear();
+        else { _selling.Clear(); _context.RaiseOfferedChanged(); }
         _selected = 0;
         ShowSlots();
     }
@@ -319,6 +319,7 @@ public partial class VendorWindow : FramelessWindow
         {
             SellAction?.Invoke(shop.Guid, [((uint)(_context.Model.Get(_selected)?.Details.StackSize ?? 1), _selected)]);
             _selling.Remove(_selected);
+            _context.RaiseOfferedChanged();
         }
         _selected = 0;
         ShowSlots();
@@ -339,6 +340,7 @@ public partial class VendorWindow : FramelessWindow
             if (_selling.Count == 0) return;
             SellAction?.Invoke(shop.Guid, _selling.Select(g => ((uint)(_context.Model.Get(g)?.Details.StackSize ?? 1), g)).ToList());
             _selling.Clear();
+            _context.RaiseOfferedChanged();
         }
         _selected = 0;
         ShowSlots();
@@ -388,6 +390,9 @@ public partial class VendorWindow : FramelessWindow
     /// Adds <paramref name="guid"/> to the sale: an item this vendor buys, or every such item in a
     /// pack (the main pack's own items for the player). Returns how many went in.
     /// </summary>
+    /// <summary>The item is in the sell list (marked in your packs).</summary>
+    public bool IsSelling(uint guid) => _selling.Contains(guid);
+
     public int AddToSale(uint guid)
     {
         if (Shop is not { } shop) return 0;
@@ -404,6 +409,7 @@ public partial class VendorWindow : FramelessWindow
             if (item.Type.HasFlag(ItemType.Container) || InventoryContext.IsSideItem(item)) continue;
             if (!shop.Buys(item)) { refused++; continue; }
             _selling.Add(item.Guid);
+            _context.RaiseOfferedChanged();
             added++;
         }
         if (refused > 0) _context.Notice?.Invoke($"{refused} item{(refused == 1 ? "" : "s")} this vendor won't buy were left out.");
@@ -602,6 +608,7 @@ public partial class VendorWindow : FramelessWindow
     /// <summary>A slot that shows an item and answers clicks: no dragging; drops go to the Selling list; right-click examines.</summary>
     private sealed partial class VendorSlot(VendorWindow window) : ItemSlot(window._context, default, PackArt.Slot)
     {
+        protected override bool MarksOffered => false; // everything in the sell box is offered
         public override void _GuiInput(InputEvent e)
         {
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b)

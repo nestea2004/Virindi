@@ -134,6 +134,9 @@ public partial class ItemSlot : Control
         return string.Join("\n", lines);
     }
 
+    public override void _EnterTree() => _context.OfferedChanged += QueueRedraw;
+    public override void _ExitTree() => _context.OfferedChanged -= QueueRedraw;
+
     public override void _Draw()
     {
         var rect = new Rect2(Vector2.Zero, Size);
@@ -158,7 +161,28 @@ public partial class ItemSlot : Control
                 HorizontalAlignment.Left, -1, 16, HudArt.Gold);
         }
         PackArt.DrawCount(this, rect, CountOverride ?? _countText);
+        if (MarksOffered && Item is not null && _context.Offered?.Invoke(Item.Guid) == true) DrawOffered(rect);
     }
+
+    /// <summary>The offered-away look (in the vendor's sell list): a green wash and a bright green border with corner ticks.</summary>
+    private void DrawOffered(Rect2 rect)
+    {
+        var inside = rect.Grow(-2);
+        DrawRect(inside, OfferedColour with { A = 0.16f });
+        DrawRect(inside.Grow(-1), OfferedColour, filled: false, width: 2);
+        float t = Mathf.Max(6, rect.Size.X / 5);
+        foreach (var (corner, dx, dy) in new[] { (inside.Position, 1f, 1f), (new Vector2(inside.End.X, inside.Position.Y), -1f, 1f),
+                     (new Vector2(inside.Position.X, inside.End.Y), 1f, -1f), (inside.End, -1f, -1f) })
+        {
+            DrawLine(corner, corner + new Vector2(dx * t, 0), Colors.White with { A = 0.9f }, 2);
+            DrawLine(corner, corner + new Vector2(0, dy * t), Colors.White with { A = 0.9f }, 2);
+        }
+    }
+
+    private static readonly Color OfferedColour = new(0.35f, 0.95f, 0.35f);
+
+    /// <summary>Whether this slot shows the offered-away mark (not in the vendor's own boxes).</summary>
+    protected virtual bool MarksOffered => true;
 
     /// <summary>The largest whole-number multiple of the icon's size that fits inside the slot's border, centred.</summary>
     public static Rect2 IconRect(Vector2 slot, Vector2 icon)

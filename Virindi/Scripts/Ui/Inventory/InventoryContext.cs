@@ -154,9 +154,39 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     {
         if (Model.Get(guid) is not { } item || WorldTarget?.Invoke() is not { } person) return false;
         if (!(person.IsCreature || person.IsPlayer) || person.Guid == Model.PlayerGuid) return false;
-        int stack = item.Details.StackSize ?? 1;
-        Actions.Give(guid, person.Guid, split && stack > 1 ? stack / 2 : stack);
+        uint to = person.Guid;
+        WithAmount(item, split, n => Actions.Give(guid, to, n));
         return true;
+    }
+
+    /// <summary>
+    /// Asks how many to take off a stack (a Shift-drag; see <see cref="SplitAmountPopup"/>) and
+    /// answers with the amount, or not at all when the player cancels. Unset: half.
+    /// </summary>
+    public Action<WorldObject, Action<int>>? AskAmount { get; set; }
+
+    /// <summary>Items offered away (in the vendor's sell list): their slots are outlined.</summary>
+    public Func<uint, bool>? Offered { get; set; }
+
+    /// <summary>Raised when what <see cref="Offered"/> says may have changed.</summary>
+    public event Action? OfferedChanged;
+
+    public void RaiseOfferedChanged() => OfferedChanged?.Invoke();
+
+    /// <summary>Runs <paramref name="then"/> with the whole stack, or with the amount the player picks when splitting.</summary>
+    private void WithAmount(WorldObject item, bool split, Action<int> then)
+    {
+        int stack = item.Details.StackSize ?? 1;
+        if (!split || stack < 2) { then(stack); return; }
+        uint guid = item.Guid;
+        void Chosen(int n)
+        {
+            // The stack may have changed while the player chose.
+            int now = Model.Get(guid)?.Details.StackSize ?? 0;
+            if (now > 0) then(StackSplit.Clamp(n, now));
+        }
+        if (AskAmount is { } ask) ask(item, Chosen);
+        else Chosen(StackSplit.Default(stack));
     }
 
     public void Drop(uint guid, bool split, DropTarget target, WorldObject? occupant)
@@ -167,7 +197,15 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
 
         // Dropped on the 3D view: a mana stone charges what you wear instead of landing on the ground.
         if (target.World && item.Type.HasFlag(ItemType.ManaStone)) { UseOnSelf(item); return; }
-        if (target.World) { Actions.Drop(guid); return; }
+        if (target.World)
+        {
+            WithAmount(item, split, n =>
+            {
+                if (n >= (Model.Get(guid)?.Details.StackSize ?? 1)) Actions.Drop(guid);
+                else Actions.SplitToGround(guid, n);
+            });
+            return;
+        }
         if (target.Slot != EquipMask.None && UsesOnSelf(item)) { UseOnSelf(item); return; }
         if (target.SideSlot >= 0 && IsSideItem(item))
         {
@@ -180,13 +218,21 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
         }
         if (target.Slot != EquipMask.None) { WieldClearing(item, ChooseLocation(item, target.Slot)); return; }
 
-        if (occupant is { } other && other.WeenieClassId == item.WeenieClassId && other.Details.IsStackable && item.Details.IsStackable)
+        WithAmount(item, split, n => MoveAmount(guid, n, target, occupant));
+    }
+
+    /// <summary>Moves <paramref name="amount"/> of a stack: onto a matching stack where there is room, else to the slot (split off, or all of it).</summary>
+    private void MoveAmount(uint guid, int amount, DropTarget target, WorldObject? occupant)
+    {
+        if (Model.Get(guid) is not { } item) return;
+        int stack = item.Details.StackSize ?? 1;
+        if (occupant is { } other && other.Guid != guid && other.WeenieClassId == item.WeenieClassId && other.Details.IsStackable && item.Details.IsStackable)
         {
             int room = (other.Details.MaxStackSize ?? 0) - (other.Details.StackSize ?? 1);
-            if (room > 0) { Actions.MergeStacks(guid, other.Guid, Math.Min(split ? Math.Max(1, stack / 2) : stack, room)); return; }
+            if (room > 0) { Actions.MergeStacks(guid, other.Guid, Math.Min(amount, room)); return; }
         }
-        if (split && stack > 1) { Actions.SplitStack(guid, target.Container, target.Placement, stack / 2); return; }
-        Actions.MoveItem(guid, target.Container, target.Placement);
+        if (amount < stack) Actions.SplitStack(guid, target.Container, target.Placement, amount);
+        else Actions.MoveItem(guid, target.Container, target.Placement);
     }
 
     /// <summary>Double-click: unwield what is worn, open packs, take from ground containers, wield wieldables, use the rest.</summary>
