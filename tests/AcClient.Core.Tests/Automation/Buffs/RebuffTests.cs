@@ -178,6 +178,23 @@ public class RebuffTests
     }
 
     [Fact]
+    public void Cancel_force_stops_a_forced_rebuff()
+    {
+        var (kit, rebuff) = Make("Strength Self", "Armor Self");
+        kit.Buff(Str8, 3600);
+        kit.Buff(Armor6, 3600);
+        kit.Start();
+        kit.Tick(2);
+        rebuff.ForceRebuff();
+        kit.Tick(); // the first is being cast
+        rebuff.CancelForce();
+        Assert.False(rebuff.Forcing);
+        Succeed(kit);
+        kit.Tick(4);
+        Assert.Equal(new[] { Str8 }, kit.Casts()); // the second, still up an hour, is left alone
+    }
+
+    [Fact]
     public void Continuous_buffing_casts_a_few_and_gives_the_turn_back()
     {
         var (kit, rebuff) = Make("Strength Self", "Armor Self");

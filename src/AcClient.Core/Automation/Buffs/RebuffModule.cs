@@ -252,6 +252,13 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         _pausedUntil = DateTime.MinValue;
     }
 
+    /// <summary>VTank's Cancel Force Buff: stops a forced rebuff; buffs then go back to their own timers.</summary>
+    public void CancelForce()
+    {
+        _forced.Clear();
+        _forcedByPlayer = false;
+    }
+
     public bool Forcing => _forced.Count > 0;
 
     /// <summary>The list in casting order (masteries first when asked).</summary>

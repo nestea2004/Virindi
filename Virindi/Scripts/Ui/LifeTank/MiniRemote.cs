@@ -56,20 +56,26 @@ public partial class MiniRemote : PanelContainer
             if (Engine.Running) Engine.Stop(); else Engine.Start();
         });
         Row(column, "Buff", () => Engine.TryModule<RebuffModule>()?.Settings.EnableBuffing == true,
-            () => { if (Engine.TryModule<RebuffModule>() is { } m) m.Settings.EnableBuffing = !m.Settings.EnableBuffing; });
+            () => { if (Engine.TryModule<RebuffModule>() is { } m) m.Settings.EnableBuffing = !m.Settings.EnableBuffing; },
+            ("F", "Force buff: cast every buff in the list now, whatever its time left", () => Engine.TryModule<RebuffModule>()?.ForceRebuff()));
         Row(column, "Combat", () => Engine.TryModule<CombatModule>()?.Settings.Enabled == true,
-            () => { if (Engine.TryModule<CombatModule>() is { } m) m.Settings.Enabled = !m.Settings.Enabled; });
+            () => { if (Engine.TryModule<CombatModule>() is { } m) m.Settings.Enabled = !m.Settings.Enabled; },
+            ("CF", "Cancel force buff: stop a forced rebuff", () => Engine.TryModule<RebuffModule>()?.CancelForce()));
         Row(column, "Navigate", () => Engine.TryModule<NavModule>()?.Settings.EnableNav == true,
             () => { if (Engine.TryModule<NavModule>() is { } m) m.Settings.EnableNav = !m.Settings.EnableNav; });
         Row(column, "Loot", () => Engine.TryModule<LootModule>()?.Settings.EnableLooting == true,
-            () => { if (Engine.TryModule<LootModule>() is { } m) m.Settings.EnableLooting = !m.Settings.EnableLooting; });
+            () => { if (Engine.TryModule<LootModule>() is { } m) m.Settings.EnableLooting = !m.Settings.EnableLooting; },
+            ("FC", "Follow character: follow whoever you have selected", FollowSelected));
         Row(column, "Meta", () => Engine.TryModule<MetaModule>()?.Settings.Enabled == true,
-            () => { if (Engine.TryModule<MetaModule>() is { } m) m.Settings.Enabled = !m.Settings.Enabled; });
+            () => { if (Engine.TryModule<MetaModule>() is { } m) m.Settings.Enabled = !m.Settings.Enabled; },
+            ("C", "Cancel follow: stop following", () => Engine.TryModule<FollowNavModule>()?.SetFollowOff(Engine.Context)));
     }
 
     /// <summary>One switch: a gem and a name on a menu row; a click flips it and saves the profile.</summary>
-    private void Row(VBoxContainer column, string name, Func<bool> isOn, Action flip)
+    private void Row(VBoxContainer column, string name, Func<bool> isOn, Action flip, (string Text, string Tip, Action Act)? extra = null)
     {
+        var line = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        line.AddThemeConstantOverride("separation", 4);
         var row = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(104, 20), TooltipText = $"Turn {name.ToLowerInvariant()} on or off" };
         row.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
         row.AddThemeStyleboxOverride("hover", AcuiArt.Nine("menu_row_hover", 0));
@@ -92,8 +98,49 @@ public partial class MiniRemote : PanelContainer
             _driver.Save();
             Refresh();
         };
-        column.AddChild(row);
+        row.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        line.AddChild(row);
+        // VTank's small buttons beside the rows (F, CF, FC, C); an empty box keeps the others in line.
+        Control side = extra is { } x ? Small(x.Text, x.Tip, x.Act) : new Control();
+        side.CustomMinimumSize = new Vector2(28, 18);
+        side.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        line.AddChild(side);
+        column.AddChild(line);
         _rows.Add((light, isOn));
+    }
+
+    /// <summary>A small ACUI grey button: what it does happens now, then the profile is saved.</summary>
+    private Button Small(string text, string tip, Action act)
+    {
+        var button = new Button { Text = text, TooltipText = tip, FocusMode = FocusModeEnum.None };
+        button.AddThemeStyleboxOverride("normal", AcuiArt.Nine("button_grey", 2, 0, 2, 0));
+        button.AddThemeStyleboxOverride("hover", AcuiArt.Nine("button_grey_hover", 2, 0, 2, 0));
+        button.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("button_grey_pressed", 2, 0, 2, 0));
+        button.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("button_grey_pressed", 2, 0, 2, 0));
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        button.AddThemeFontOverride("font", Palette.TitleFont);
+        button.AddThemeFontSizeOverride("font_size", 10);
+        button.AddThemeColorOverride("font_color", MenuKit.Ink);
+        button.AddThemeColorOverride("font_hover_color", HudArt.Gold);
+        button.Pressed += () =>
+        {
+            act();
+            _driver.Save();
+            Refresh();
+        };
+        return button;
+    }
+
+    /// <summary>FC: follows the selected player or creature by name (as the Nav page's Follow does).</summary>
+    private void FollowSelected()
+    {
+        var host = _driver.Host;
+        if (host.MagSelectedProvider?.Invoke() is not { } guid || host.Find(guid) is not { } target || string.IsNullOrWhiteSpace(target.Name))
+        {
+            Engine.Log("FollowNav", "Select someone to follow first", BotLogLevel.Warning);
+            return;
+        }
+        Engine.TryModule<FollowNavModule>()?.SetFollow(Engine.Context, target.Name);
     }
 
     /// <summary>Puts the remote on <paramref name="root"/> beside the macro HUD.</summary>
