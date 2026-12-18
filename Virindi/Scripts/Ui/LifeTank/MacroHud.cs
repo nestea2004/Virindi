@@ -69,12 +69,14 @@ public partial class MacroHud : PanelContainer
     {
         var hud = new MacroHud(driver);
         root.AddChild(hud);
+        var mini = MiniRemote.Attach(root, driver, window);
         driver.Host.SocialLogoutHandler = logout;
         driver.Host.SocialXpRules = xpRules;
         var commands = new MacroCommands(driver.Engine, text => show(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text)))
         {
             ToggleWindow = window.Toggle,
             ToggleHud = hud.Toggle,
+            ToggleMini = mini.Toggle,
             Profiles = new ProfileStore(driver),
             SettingsChanged = driver.Save,
         };

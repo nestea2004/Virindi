@@ -11,6 +11,8 @@ public partial class MainPage : LifeTankPage
     public override int Order => 0;
 
     private Label _state = null!;
+    private CheckBox _mini = null!;
+    private AcClient.Core.Automation.Options.OptionsSettings? Options => Engine.TryModule<AcClient.Core.Automation.Options.OptionsModule>()?.Settings;
     private Button _start = null!, _pause = null!;
     private RichTextLabel _log = null!;
     private int _shownLines;
@@ -28,6 +30,12 @@ public partial class MainPage : LifeTankPage
         buttons.AddChild(_start = MenuKit.Button("Start", () => { if (Engine.Running) Engine.Stop(); else Engine.Start(); Refresh(); }));
         buttons.AddChild(_pause = MenuKit.Button("Pause", () => { if (Engine.Paused) Engine.Resume(); else Engine.Pause(); Refresh(); }));
         buttons.AddChild(_state = MenuKit.Text("Idle", MenuKit.Gold, bold: true));
+        _state.CustomMinimumSize = new Vector2(90, 0); // the switch beside it stays put as the state changes
+        buttons.AddChild(_mini = MenuKit.Check("Mini remote", Options?.EnableMiniRemote ?? true, on =>
+        {
+            if (Options is { } o) { o.EnableMiniRemote = on; Changed(); }
+        }));
+        _mini.TooltipText = "Show the mini remote: switches for on, buff, combat, navigate, loot and meta (also \"/lt mini\")";
         column.AddChild(buttons);
 
         column.AddChild(MenuKit.Heading("Macro"));
@@ -63,6 +71,7 @@ public partial class MainPage : LifeTankPage
         _pause.Text = Engine.Paused ? "Resume" : "Pause";
         _pause.Disabled = !Engine.Running;
         _state.Text = !Engine.Running ? "Stopped" : Engine.Paused ? "Paused" : Engine.State.ToString();
+        if (Options is { } options && _mini.ButtonPressed != options.EnableMiniRemote) _mini.SetPressedNoSignal(options.EnableMiniRemote);
 
         var lines = Engine.LogLines;
         if (lines.Count < _shownLines) { _log.Clear(); _shownLines = 0; }

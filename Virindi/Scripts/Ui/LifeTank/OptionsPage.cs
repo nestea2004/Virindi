@@ -28,6 +28,7 @@ public partial class OptionsPage : LifeTankPage
         column.AddChild(MenuKit.Heading("Macro HUD"));
         var hud = SocialPageKit.Row();
         hud.AddChild(MenuKit.Check("Show the macro HUD (state, kills, xp/hour, next rebuff)", Opts.Settings.EnableHUD, on => { Opts.Settings.EnableHUD = on; Changed(); }));
+        hud.AddChild(MenuKit.Check("Show the mini remote (switches for on, buff, combat, navigate, loot, meta)", Opts.Settings.EnableMiniRemote, on => { Opts.Settings.EnableMiniRemote = on; Changed(); }));
         hud.AddChild(MenuKit.Button("Reset position", () => { Opts.Settings.MacroHudX = Opts.Settings.MacroHudY = -1; Changed(); }, low: true));
         column.AddChild(hud);
 

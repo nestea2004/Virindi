@@ -28,6 +28,8 @@ public sealed class MacroCommands
 
     /// <summary>"/lt hud": toggles the macro HUD.</summary>
     public Action? ToggleHud { get; set; }
+    /// <summary>"/lt mini": toggles the mini remote.</summary>
+    public Action? ToggleMini { get; set; }
 
     /// <summary>"/lt profile save|load|delete name" and "/lt profile list": the profile store, when there is one.</summary>
     public IProfileStore? Profiles { get; set; }
@@ -81,6 +83,13 @@ public sealed class MacroCommands
                 { options.Settings.EnableHUD = args[0].Equals("on", StringComparison.OrdinalIgnoreCase); Changed(); }
                 else if (ToggleHud is not null) ToggleHud();
                 else if (_engine.TryModule<OptionsModule>() is { } o) { o.Settings.EnableHUD = !o.Settings.EnableHUD; Changed(); }
+                break;
+
+            case "mini" or "remote":
+                if (_engine.TryModule<OptionsModule>() is { } opts && args.Count > 0 && args[0].ToLowerInvariant() is "on" or "off")
+                { opts.Settings.EnableMiniRemote = args[0].Equals("on", StringComparison.OrdinalIgnoreCase); Changed(); }
+                else if (ToggleMini is not null) ToggleMini();
+                else if (_engine.TryModule<OptionsModule>() is { } om) { om.Settings.EnableMiniRemote = !om.Settings.EnableMiniRemote; Changed(); }
                 break;
 
             case "stats" or "xp" or "showxp":
@@ -190,7 +199,7 @@ public sealed class MacroCommands
             "- mode normal|rebuff|survive : how the macro runs",
             "- type melee|archer|caster : how the character fights",
             "- rebuff : rebuff now",
-            "- show : show/hide the LifeTank window;  hud [on|off] : the macro HUD",
+            "- show : show/hide the LifeTank window;  hud [on|off] : the macro HUD;  mini [on|off] : the mini remote",
             "- stats : time, kills, xp/hour;  reset : start the counters again",
             "- coords : current coords;  playerinfo : local player information",
             "- listadd <name> | listremove <name> | list : the Auto-Fellow list;  fellow : list the fellowship",

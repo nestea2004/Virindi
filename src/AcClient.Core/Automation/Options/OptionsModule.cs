@@ -11,6 +11,10 @@ public sealed class OptionsSettings
     /// <summary>macroHUDposX / macroHUDposY: where the HUD panel was dragged to (negative: default place).</summary>
     public float MacroHudX { get; set; } = -1;
     public float MacroHudY { get; set; } = -1;
+    /// <summary>Show the mini remote: a small panel of switches (on, buff, combat, navigate, loot, meta), after VTank's.</summary>
+    public bool EnableMiniRemote { get; set; } = true;
+    public float MiniRemoteX { get; set; } = -1;
+    public float MiniRemoteY { get; set; } = -1;
 
     /// <summary>chkMonitorTells / chkMonitorPublic / chkMonitorFellowship: what the message log keeps.</summary>
     public bool MonitorTells { get; set; } = true;
