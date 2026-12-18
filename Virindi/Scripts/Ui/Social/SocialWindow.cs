@@ -3,112 +3,90 @@ using AcClient.Core.Session;
 using AcClient.Core.World;
 using AcClient.Core.World.Social;
 using Godot;
+using Virindi.Ui.Options;
 
 namespace Virindi.Ui.Social;
 
 /// <summary>
-/// The social window (O), WoW-style: one window with tabs Friends, Fellowship, Allegiance and
-/// Ignored. Friends: online first, click to tell, add by name, remove. Fellowship: create (name,
-/// share XP), invite by name or the current target, kick, give leadership, open/closed, leave,
-/// disband. Allegiance: monarch, patron, you and your vassals with swear to the target, break and
-/// release. Ignored: the squelch list, add and remove. Server events arrive on the network thread;
-/// the pages rebuild on the main thread. Movable by its title grip.
+/// The social window (O), as AC++'s Community section of the main menu window (ACUI
+/// layouts/windows/community): pages Allegiance, Fellowship, Friends and Squelch.
+/// Allegiance: the allegiance's name and rank, Monarch and Patron, Swear (to the current target),
+/// Break and Kick, and the vassals; who is online is marked green, with a count on the Vassals line
+/// (ACE's update covers the monarch, patron, the player and direct vassals; logins flip it live and
+/// the page asks for a fresh update when shown and every minute while it is).
+/// Fellowship: create (name, share XP), or the fellowship's members with their vitals, and Leader,
+/// Quit, Open, Recruit (the named player or the current target), Dismiss, Disband.
+/// Friends: the Friend and Status table, Send Tell and Remove, Add a Friend.
+/// Squelch: the squelch list, Remove, Squelch Character.
+/// Server events arrive on the network thread; the pages rebuild on the main thread.
 /// </summary>
-public partial class SocialWindow : PanelContainer
+public partial class SocialWindow : MenuWindow
 {
-    public enum Page { Friends, Fellowship, Allegiance, Ignored }
+    public enum Page { Allegiance, Fellowship, Friends, Ignored }
 
-    private static readonly Color Online = new(0.35f, 0.9f, 0.35f);
-    private static readonly Color Offline = new(0.35f, 0.35f, 0.35f);
-    private static readonly Color Leader = new(1f, 0.82f, 0.30f);
+    private const float LeftWidth = 330, RightX = 354, RightWidth = 486, ListTop = 28;
+    private const double AllegianceRefresh = 60;
 
     private readonly GameClient? _client;
-    private readonly TabContainer _tabs;
-    private readonly VBoxContainer _friendRows, _fellowBody, _allegianceBody, _ignoredRows;
-    private readonly Label _friendsEmpty, _ignoredEmpty, _status;
-    private readonly LineEdit _addFriend, _addIgnored;
+    private readonly Control _allegiance, _fellowship, _friendsPage, _squelchPage;
+    private readonly MenuTable _friends, _squelches;
+    private readonly Control _friendSide, _squelchSide;
+    private Label _status = null!;
+    private IReadOnlyList<Friend> _friendList = [];
+    private IReadOnlyList<string> _squelchList = [];
+    private Allegiance _allegianceData = Allegiance.None;
+    private Fellowship? _fellowshipData;
+    private uint? _selectedVassal, _selectedFellow;
+    private uint? _selectedFriend;
+    private string? _selectedSquelch;
     private bool _allegianceRequested;
+    private double _sinceRefresh;
 
     /// <summary>A name was clicked: start a tell.</summary>
     public event Action<string>? TellRequested;
 
-    /// <summary>The current target, for "Invite target" and "Swear to target".</summary>
+    /// <summary>The current target, for Recruit and Swear.</summary>
     public Func<WorldObject?>? Target { get; set; }
 
-    public SocialWindow(GameClient? client)
+    public SocialWindow(GameClient? client) : base("Community", "Close (O)")
     {
         _client = client;
         Name = "Social";
         Visible = false;
-        CustomMinimumSize = new Vector2(420, 460);
-        AddThemeStyleboxOverride("panel", AcuiArt.Window());
 
-        var stack = new VBoxContainer();
-        stack.AddThemeConstantOverride("separation", 6);
-        AddChild(stack);
+        _allegiance = Content(AddPage("Allegiance"));
+        _fellowship = Content(AddPage("Fellowship"));
+        _friendsPage = Content(AddPage("Friends"));
+        _squelchPage = Content(AddPage("Squelch"));
 
-        // ACUI title bar: drag it to move the window.
-        var title = Palette.TitleRow("Social", out _);
-        title.GuiInput += e =>
-        {
-            if (e is InputEventMouseMotion { ButtonMask: MouseButtonMask.Left } m) Position += m.Relative;
-        };
-        var close = AcuiArt.CloseButton("Close (O)");
-        close.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        close.Pressed += () => Visible = false;
-        title.AddChild(close);
-        stack.AddChild(title);
+        // Friends: the table at the left, the selected friend and Add a Friend at the right.
+        _friends = new MenuTable(("Friend", 351), ("Status", 165)) { Position = Vector2.Zero, Size = new Vector2(516, 582) };
+        _friends.Selected += tag => { _selectedFriend = tag as uint?; ShowFriendSide(); };
+        _friendsPage.AddChild(_friends);
+        _friendSide = new Control { Position = new Vector2(540, 0), Size = new Vector2(300, 582), MouseFilter = MouseFilterEnum.Pass };
+        _friendsPage.AddChild(_friendSide);
 
-        _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, TabFocusMode = FocusModeEnum.None, ClipTabs = false };
-        _tabs.AddThemeFontSizeOverride("font_size", 14);
-        stack.AddChild(_tabs);
+        _squelches = new MenuTable(("Squelch", 351), ("Type", 165)) { Position = Vector2.Zero, Size = new Vector2(516, 582) };
+        _squelches.Selected += tag => { _selectedSquelch = tag as string; ShowSquelchSide(); };
+        _squelchPage.AddChild(_squelches);
+        _squelchSide = new Control { Position = new Vector2(540, 0), Size = new Vector2(300, 582), MouseFilter = MouseFilterEnum.Pass };
+        _squelchPage.AddChild(_squelchSide);
 
-        // Friends.
-        var friends = Tab("Friends");
-        _friendRows = List(friends);
-        _friendsEmpty = Screen.Caption("No friends yet. Add one below.");
-        friends.AddChild(_friendsEmpty);
-        _addFriend = AddRow(friends, "Character name", "Add friend", name => Send(s => ChatMessages.AddFriend(s, name)));
-
-        // Fellowship.
-        var fellowship = Tab("Fellowship");
-        var fellowScroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        fellowship.AddChild(fellowScroll);
-        _fellowBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _fellowBody.AddThemeConstantOverride("separation", 4);
-        fellowScroll.AddChild(_fellowBody);
-
-        // Allegiance.
-        var allegiance = Tab("Allegiance");
-        var allegianceScroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        allegiance.AddChild(allegianceScroll);
-        _allegianceBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _allegianceBody.AddThemeConstantOverride("separation", 4);
-        allegianceScroll.AddChild(_allegianceBody);
-
-        // Ignored (squelched).
-        var ignored = Tab("Ignored");
-        _ignoredRows = List(ignored);
-        _ignoredEmpty = Screen.Caption("Nobody is squelched.");
-        ignored.AddChild(_ignoredEmpty);
-        _addIgnored = AddRow(ignored, "Character name", "Squelch", name => Send(s => ChatMessages.Squelch(s, true, 0, name)));
-
-        _status = Screen.Caption("");
-        _status.AddThemeColorOverride("font_color", Palette.TextDim);
-        stack.AddChild(_status);
-
-        _tabs.TabChanged += _ => OnPageShown();
+        PageChanged += _ => OnPageShown();
         VisibilityChanged += OnPageShown;
+        ShowPage((int)Page.Friends);
     }
 
     public override void _Ready()
     {
-        if (_client is null) { ShowAll(); return; }
-        var social = _client.Social;
-        social.FriendsChanged += OnFriends;
-        social.FellowshipChanged += OnFellowship;
-        social.AllegianceChanged += OnAllegiance;
-        social.SquelchesChanged += OnSquelches;
+        if (_client is not null)
+        {
+            var social = _client.Social;
+            social.FriendsChanged += OnFriends;
+            social.FellowshipChanged += OnFellowship;
+            social.AllegianceChanged += OnAllegiance;
+            social.SquelchesChanged += OnSquelches;
+        }
         ShowAll();
     }
 
@@ -129,6 +107,17 @@ public partial class SocialWindow : PanelContainer
         GetViewport().SetInputAsHandled();
     }
 
+    public override void _Process(double delta)
+    {
+        base._Process(delta);
+        // ACE pushes logins only to members who asked for them: ask again now and then while shown.
+        if (!_allegianceRequested || _client is null) return;
+        _sinceRefresh += delta;
+        if (_sinceRefresh < AllegianceRefresh) return;
+        _sinceRefresh = 0;
+        Send(s => ChatMessages.AllegianceUpdateRequest(s, true));
+    }
+
     public void Toggle()
     {
         if (Visible) Visible = false;
@@ -143,13 +132,13 @@ public partial class SocialWindow : PanelContainer
         if (!Visible && Position == Vector2.Zero)
         {
             var view = GetViewportRect().Size;
-            Position = new Vector2(view.X * 0.5f - 210, view.Y * 0.2f);
+            Position = ((view - Size) / 2).Round();
         }
-        if (page is { } p) _tabs.CurrentTab = (int)p;
+        if (page is { } p) ShowPage((int)p);
         Visible = true;
     }
 
-    public Page Current => (Page)_tabs.CurrentTab;
+    public Page Current => (Page)CurrentPage;
 
     // ---- data in (network thread -> main thread) ----
 
@@ -167,132 +156,265 @@ public partial class SocialWindow : PanelContainer
         ShowIgnored(social?.Squelched ?? []);
     }
 
-    /// <summary>The allegiance tab asks the server for a fresh AllegianceUpdate while it is shown.</summary>
+    /// <summary>The allegiance page asks the server for a fresh AllegianceUpdate while it is shown.</summary>
     private void OnPageShown()
     {
         bool want = Visible && Current == Page.Allegiance;
         if (want == _allegianceRequested || _client is null) return;
         _allegianceRequested = want;
+        _sinceRefresh = 0;
         Send(s => ChatMessages.AllegianceUpdateRequest(s, want));
     }
 
-    // ---- Friends ----
+    // ------------------------------------------------------------------ Friends
 
     public void ShowFriends(IReadOnlyList<Friend> friends)
     {
-        Clear(_friendRows);
-        _friendsEmpty.Visible = friends.Count == 0;
+        _friendList = friends;
+        _friends.Clear();
         foreach (var f in friends.OrderByDescending(f => f.Online).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var row = Row(f.Online, f.Name == "" ? $"0x{f.Guid:X8}" : f.Name, f.Online ? "Online. Click to send a tell" : "Offline");
-            row.AddChild(Small("x", "Remove from friends", () => Send(s => ChatMessages.RemoveFriend(s, f.Guid))));
-            _friendRows.AddChild(row);
+            string name = f.Name == "" ? $"0x{f.Guid:X8}" : f.Name;
+            var colour = f.Online ? MenuKit.Ink : MenuKit.Muted;
+            _friends.Add(f.Guid, (name, colour), (f.Online ? "Online" : "Offline", f.Online ? MenuKit.Value : MenuKit.Muted));
         }
+        if (_selectedFriend is { } guid && friends.Any(f => f.Guid == guid)) _friends.Select(guid);
+        else _selectedFriend = null;
+        ShowFriendSide();
     }
 
-    // ---- Fellowship ----
+    private void ShowFriendSide()
+    {
+        Clear(_friendSide);
+        var friend = _friendList.FirstOrDefault(f => f.Guid == _selectedFriend);
+        if (friend is not null) Place(_friendSide, MenuKit.Heading(friend.Name), 0, 6, 300);
+        var tell = MenuKit.Button("Send Tell", () => { if (friend is not null) TellRequested?.Invoke(friend.Name); });
+        tell.Disabled = friend is not { Online: true };
+        Place(_friendSide, tell, 12, 32);
+        var remove = MenuKit.Button("Remove", () =>
+        {
+            if (friend is null) return;
+            QuestionWindow.Ask(this, "", $"Remove {friend.Name} from your friends?", ("Cancel", null),
+                ("Remove", () => Send(s => ChatMessages.RemoveFriend(s, friend.Guid))));
+        });
+        remove.Disabled = friend is null;
+        Place(_friendSide, remove, 12 + tell.CustomMinimumSize.X + 8, 32);
+
+        Place(_friendSide, MenuKit.Heading("Add a Friend"), 0, 84, 300);
+        Place(_friendSide, MenuKit.Text("Friend Name"), 12, 118);
+        var field = MenuKit.Field("", 172);
+        Place(_friendSide, field, 12, 143);
+        var add = MenuKit.Button("Add", null, low: true);
+        void Add()
+        {
+            string name = field.Text.Trim();
+            if (name == "") return;
+            field.Clear();
+            field.ReleaseFocus();
+            Send(s => ChatMessages.AddFriend(s, name));
+        }
+        add.Pressed += Add;
+        add.Disabled = true;
+        field.TextChanged += t => add.Disabled = t.Trim() == "" || _friendList.Count >= 50;
+        field.TextSubmitted += _ => Add();
+        Place(_friendSide, add, 12 + 172 + 8, 143);
+        _status = MenuKit.Text("", MenuKit.Muted);
+        _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        Place(_friendSide, _status, 12, 195, 276);
+        if (_friendList.Count == 0) _status.Text = "No friends yet. Add one by name.";
+    }
+
+    // ------------------------------------------------------------------ Squelch
+
+    public void ShowIgnored(IReadOnlyList<string> names)
+    {
+        _squelchList = names;
+        _squelches.Clear();
+        foreach (var name in names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+            _squelches.Add(name, (name, MenuKit.Ink), ("Character", MenuKit.Muted));
+        if (_selectedSquelch is { } s && names.Contains(s)) _squelches.Select(s);
+        else _selectedSquelch = null;
+        ShowSquelchSide();
+    }
+
+    private void ShowSquelchSide()
+    {
+        Clear(_squelchSide);
+        string? selected = _selectedSquelch;
+        if (selected is not null) Place(_squelchSide, MenuKit.Heading(selected), 0, 6, 300);
+        var remove = MenuKit.Button("Remove", () => { if (selected is not null) Send(s => ChatMessages.Squelch(s, false, 0, selected)); });
+        remove.Disabled = selected is null;
+        Place(_squelchSide, remove, 12, 32);
+
+        Place(_squelchSide, MenuKit.Heading("Squelch"), 0, 84, 300);
+        Place(_squelchSide, MenuKit.Text("Character"), 12, 118);
+        var field = MenuKit.Field("", 276);
+        Place(_squelchSide, field, 12, 143);
+        var squelch = MenuKit.Button("Squelch Character", null, 276);
+        void Go()
+        {
+            string name = field.Text.Trim();
+            if (name == "") return;
+            field.Clear();
+            field.ReleaseFocus();
+            Send(s => ChatMessages.Squelch(s, true, 0, name));
+        }
+        squelch.Pressed += Go;
+        squelch.Disabled = true;
+        field.TextChanged += t => squelch.Disabled = t.Trim() == "" || _squelchList.Count >= 50;
+        field.TextSubmitted += _ => Go();
+        Place(_squelchSide, squelch, 12, 187);
+        _status = MenuKit.Text(_squelchList.Count == 0 ? "Nobody is squelched." : "", MenuKit.Muted);
+        Place(_squelchSide, _status, 12, 235, 276);
+    }
+
+    // ------------------------------------------------------------------ Fellowship
 
     public void ShowFellowship(Fellowship? fellowship)
     {
-        Clear(_fellowBody);
+        _fellowshipData = fellowship;
+        Clear(_fellowship);
         if (fellowship is null) { CreateForm(); return; }
 
         uint me = _client?.Social.PlayerGuid ?? 0;
         bool leading = fellowship.Leader == me || _client is null;
-        _fellowBody.AddChild(Heading(fellowship.Name));
-        string sharing = fellowship.ShareXp ? (fellowship.EvenShare ? "Sharing experience evenly" : "Sharing experience") : "Not sharing experience";
-        _fellowBody.AddChild(Screen.Caption($"{fellowship.Members.Count} of 9 members. {sharing}." + (fellowship.Locked ? " Locked." : "")));
+        if (_selectedFellow is { } sel && fellowship.Find(sel) is null) _selectedFellow = null;
 
-        if (leading)
+        Centred(_fellowship, fellowship.Name, $"{fellowship.Members.Count} Member{(fellowship.Members.Count == 1 ? "" : "s")}");
+        Place(_fellowship, AcuiArt.Rule(), 0, 50, LeftWidth);
+
+        float y = 75;
+        var share = MenuKit.Check("Share Fellowship Experience", fellowship.ShareXp);
+        share.Disabled = true;
+        share.TooltipText = fellowship.ShareXp ? (fellowship.EvenShare ? "Experience is shared evenly." : "Experience is shared by level.") : "Set when the fellowship was made.";
+        Place(_fellowship, share, 12, y, 306);
+        y += 29;
+        var loot = MenuKit.Check("Share Fellowship Loot", fellowship.Find(me)?.ShareLoot ?? false);
+        loot.Disabled = true;
+        Place(_fellowship, loot, 12, y, 306);
+        y += 29;
+        var open = MenuKit.Check("Open Fellowship (any member may recruit)", fellowship.Open);
+        open.Disabled = true;
+        Place(_fellowship, open, 12, y, 306);
+        y += 29;
+        if (fellowship.Locked)
         {
-            var open = new CheckBox
-            {
-                Text = "Open: any member may invite",
-                ButtonPressed = fellowship.Open,
-                FocusMode = FocusModeEnum.None,
-                TooltipText = "Leader only. Open fellowships let members recruit too.",
-            };
-            open.Toggled += on => Send(s => ChatMessages.FellowshipChangeOpenness(s, on));
-            _fellowBody.AddChild(open);
+            Place(_fellowship, MenuKit.Text("The fellowship is locked.", MenuKit.Warning), 12, y);
+            y += 29;
         }
 
+        // Leader, Quit, Open over Recruit, Dismiss, Disband: thirds of the column, 8 apart, 40 apart.
+        y += 8;
+        var chosen = _selectedFellow is { } g && g != me ? fellowship.Find(g) : null;
+        float third = (LeftWidth - 16) / 3;
+        void Button(int col, float row, string text, string tip, bool enabled, Action act)
+        {
+            var b = MenuKit.Button(text, act, third);
+            b.CustomMinimumSize = new Vector2(col == 1 ? MathF.Floor(third) : MathF.Ceiling(third), MenuKit.ButtonHeight);
+            b.TooltipText = tip;
+            b.Disabled = !enabled;
+            Place(_fellowship, b, col * (third + 8), row);
+        }
+        Button(0, y, "Leader", chosen is null ? "Select a fellow to make the leader" : $"Make {chosen.Name} the leader", leading && chosen is not null,
+            () => Send(s => ChatMessages.FellowshipAssignNewLeader(s, chosen!.Guid)));
+        Button(1, y, "Quit", "Leave the fellowship", true, () => Send(s => ChatMessages.FellowshipQuit(s, disband: false)));
+        Button(2, y, fellowship.Open ? "Close" : "Open", fellowship.Open ? "Only the leader may recruit" : "Let any member recruit", leading,
+            () => Send(s => ChatMessages.FellowshipChangeOpenness(s, !fellowship.Open)));
+        bool canRecruit = (leading || fellowship.Open) && fellowship.Members.Count < 9;
+        Button(0, y + 40, "Recruit", "Recruit the named player, or your current target", canRecruit, () => Recruit());
+        Button(1, y + 40, "Dismiss", chosen is null ? "Select a fellow to dismiss" : $"Remove {chosen.Name} from the fellowship", leading && chosen is not null,
+            () => Send(s => ChatMessages.FellowshipDismiss(s, chosen!.Guid)));
+        Button(2, y + 40, "Disband", "Break up the fellowship for everyone", leading, () => Send(s => ChatMessages.FellowshipQuit(s, disband: true)));
+
+        // Virindi: recruit by name too (the player must be near).
+        Place(_fellowship, MenuKit.Text("Player Name"), 12, y + 92);
+        _recruitName = MenuKit.Field("Your target if empty", 306);
+        _recruitName.Editable = canRecruit;
+        _recruitName.TextSubmitted += _ => Recruit();
+        Place(_fellowship, _recruitName, 12, y + 117);
+        _status = MenuKit.Text("", MenuKit.Muted);
+        _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        Place(_fellowship, _status, 12, y + 157, 306);
+
+        // Fellows: the list box with a block per fellow.
+        var heading = MenuKit.Heading("Fellows");
+        Place(_fellowship, heading, RightX, 0, RightWidth);
+        var note = MenuKit.Text("Level / XP Share", MenuKit.Muted);
+        note.HorizontalAlignment = HorizontalAlignment.Right;
+        Place(_fellowship, note, RightX, 0, RightWidth);
+        heading.RightInset = note.GetMinimumSize().X + 24;
+        var (box, scroll) = MenuKit.ScrollBox(dark: true);
+        box.Position = new Vector2(RightX, ListTop);
+        box.Size = new Vector2(RightWidth, 554);
+        _fellowship.AddChild(box);
+        var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        list.AddThemeConstantOverride("separation", 0);
+        scroll.AddChild(list);
+        int count = fellowship.Members.Count;
         foreach (var m in fellowship.Members)
         {
-            bool isLeader = m.Guid == fellowship.Leader, isMe = m.Guid == me;
-            var row = Row(true, (isLeader ? "★ " : "") + m.Name, isMe ? "You" : "Click to send a tell", isLeader ? Leader : null);
-            var level = Screen.Caption(m.Level > 0 ? $"{m.Level}" : "");
-            level.CustomMinimumSize = new Vector2(30, 0);
-            level.HorizontalAlignment = HorizontalAlignment.Right;
-            row.AddChild(level);
-            row.AddChild(Health(m.Health));
-            if (leading && !isMe)
-            {
-                row.AddChild(Small("Lead", $"Make {m.Name} the leader", () => Send(s => ChatMessages.FellowshipAssignNewLeader(s, m.Guid))));
-                row.AddChild(Small("Kick", $"Remove {m.Name} from the fellowship", () => Send(s => ChatMessages.FellowshipDismiss(s, m.Guid)), danger: true));
-            }
-            _fellowBody.AddChild(row);
+            string share100 = !fellowship.ShareXp ? "0%" : fellowship.EvenShare && count > 0 ? $"{100 / count}%" : "--";
+            var block = new FellowBlock(m, m.Guid == fellowship.Leader, $"{m.Level}/{share100}", m.Guid == _selectedFellow);
+            block.Clicked += () => { _selectedFellow = m.Guid; ShowFellowship(_fellowshipData); };
+            block.DoubleClicked += () => TellRequested?.Invoke(m.Name);
+            list.AddChild(block);
         }
+    }
 
-        if (leading || fellowship.Open)
-            InviteRow(fellowship);
+    private LineEdit? _recruitName;
 
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 6);
-        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        buttons.AddChild(Wide("Leave", "Leave the fellowship", () => Send(s => ChatMessages.FellowshipQuit(s, disband: false))));
-        if (leading)
-            buttons.AddChild(Wide("Disband", "Break up the fellowship for everyone", () => Send(s => ChatMessages.FellowshipQuit(s, disband: true)), danger: true));
-        _fellowBody.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
-        _fellowBody.AddChild(buttons);
+    private void Recruit()
+    {
+        string n = _recruitName?.Text.Trim() ?? "";
+        _recruitName?.Clear();
+        _recruitName?.ReleaseFocus();
+        if (n != "")
+        {
+            if (FindPlayer(n) is { } guid) Invite(guid, n);
+            else Status($"{n} is not near enough to recruit.");
+        }
+        else if (Target?.Invoke() is { IsPlayer: true } t) Invite(t.Guid, t.Name);
+        else Status("Select a player, or type a name, to recruit.");
     }
 
     private void CreateForm()
     {
-        _fellowBody.AddChild(Heading("Create a fellowship"));
-        _fellowBody.AddChild(Screen.Caption("You are not in a fellowship."));
-        var name = new LineEdit { PlaceholderText = "Fellowship name", CustomMinimumSize = new Vector2(0, 30), MaxLength = 40 };
-        _fellowBody.AddChild(name);
-        var share = new CheckBox { Text = "Share experience", ButtonPressed = true, FocusMode = FocusModeEnum.None };
-        _fellowBody.AddChild(share);
-        var create = Wide("Create", "Start a fellowship with you as the leader", () =>
+        // A column 306 wide at 28 (12 in from the left column).
+        const float x = 12, w = 306;
+        var head = MenuKit.Text("You do not belong to a fellowship.", MenuKit.Gold, bold: true, size: 17);
+        head.HorizontalAlignment = HorizontalAlignment.Center;
+        Place(_fellowship, head, x, 2, w);
+        var help = MenuKit.Text("Name a fellowship to create it. You lead it and can recruit nearby players into it.", MenuKit.Muted);
+        help.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        help.HorizontalAlignment = HorizontalAlignment.Center;
+        Place(_fellowship, help, x, 26, w);
+        Place(_fellowship, AcuiArt.Rule(), 0, 80, LeftWidth);
+        Place(_fellowship, MenuKit.Text("Fellowship Name"), x, 104);
+        var name = MenuKit.Field("", w, 32);
+        Place(_fellowship, name, x, 129);
+        var share = MenuKit.Check("Share Fellowship Experience", true);
+        Place(_fellowship, share, x, 175, w);
+        var create = MenuKit.Button("Create Fellowship", null, w);
+        create.Disabled = true;
+        void Create()
         {
             string n = name.Text.Trim();
-            if (n == "") { Status("Give the fellowship a name."); return; }
+            if (n == "") return;
             name.ReleaseFocus();
             Send(s => ChatMessages.FellowshipCreate(s, n, share.ButtonPressed));
-        });
-        name.TextSubmitted += _ => create.EmitSignal(BaseButton.SignalName.Pressed);
-        var row = new HBoxContainer();
-        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        row.AddChild(create);
-        _fellowBody.AddChild(row);
-    }
-
-    private void InviteRow(Fellowship fellowship)
-    {
-        _fellowBody.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 4);
-        var name = new LineEdit { PlaceholderText = "Invite by name", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 30) };
-        void ByName()
-        {
-            string n = name.Text.Trim();
-            name.Clear();
-            name.ReleaseFocus();
-            if (n == "") return;
-            if (FindPlayer(n) is { } guid) Invite(guid, n);
-            else Status($"{n} is not near enough to invite.");
         }
-        name.TextSubmitted += _ => ByName();
-        row.AddChild(name);
-        row.AddChild(Wide("Invite", "Invite the named player (they must be nearby)", ByName));
-        row.AddChild(Wide("Target", "Invite your current target", () =>
-        {
-            if (Target?.Invoke() is { IsPlayer: true } t) Invite(t.Guid, t.Name);
-            else Status("Select a player to invite.");
-        }));
-        _fellowBody.AddChild(row);
-        if (fellowship.Members.Count >= 9) foreach (var c in row.GetChildren()) if (c is Control ctl) ctl.Modulate = new Color(1, 1, 1, 0.5f);
+        create.Pressed += Create;
+        name.TextChanged += t => create.Disabled = t.Trim() == "";
+        name.TextSubmitted += _ => Create();
+        Place(_fellowship, create, x, 214);
+        _status = MenuKit.Text("", MenuKit.Muted);
+        Place(_fellowship, _status, x, 258, w);
+
+        Place(_fellowship, MenuKit.Heading("Fellows"), RightX, 0, RightWidth);
+        var (box, _) = MenuKit.ScrollBox(dark: true);
+        box.Position = new Vector2(RightX, ListTop);
+        box.Size = new Vector2(RightWidth, 554);
+        _fellowship.AddChild(box);
     }
 
     private void Invite(uint guid, string name)
@@ -301,177 +423,284 @@ public partial class SocialWindow : PanelContainer
         Status($"Invited {name}.");
     }
 
-    // ---- Allegiance ----
+    /// <summary>A fellow: the name and level/share on one line, the three vitals bars under it, 58 high.</summary>
+    private sealed partial class FellowBlock : Control
+    {
+        private readonly bool _selected;
+        private bool _hover;
+        public event Action? Clicked, DoubleClicked;
+
+        public FellowBlock(Fellow m, bool leader, string share, bool selected)
+        {
+            _selected = selected;
+            CustomMinimumSize = new Vector2(0, 58);
+            SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            MouseFilter = MouseFilterEnum.Pass;
+            TooltipText = (leader ? "Leader. " : "") + "Double-click to send a tell.";
+            var name = MenuKit.Text(m.Name, leader ? MenuKit.Gold : MenuKit.Ink);
+            name.ClipText = true;
+            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            name.Position = new Vector2(20, 6);
+            name.Size = new Vector2(330, 22);
+            AddChild(name);
+            var level = MenuKit.Text(share, MenuKit.Value);
+            level.HorizontalAlignment = HorizontalAlignment.Right;
+            level.AnchorRight = 1;
+            level.OffsetLeft = 300;
+            level.OffsetRight = -10;
+            level.OffsetTop = 6;
+            level.OffsetBottom = 28;
+            AddChild(level);
+            int i = 0;
+            foreach (var (vital, kind) in new[] { (m.Health, "health"), (m.Stamina, "stamina"), (m.Mana, "mana") })
+                AddChild(new VitalMeter(kind, vital) { Position = new Vector2(10 + i++ * 157.5f, 32), Size = new Vector2(151, 20) });
+            MouseEntered += () => { _hover = true; QueueRedraw(); };
+            MouseExited += () => { _hover = false; QueueRedraw(); };
+        }
+
+        public override void _GuiInput(InputEvent e)
+        {
+            if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click) return;
+            if (click.DoubleClick) DoubleClicked?.Invoke();
+            else Clicked?.Invoke();
+            AcceptEvent();
+        }
+
+        public override void _Draw()
+        {
+            if (_selected) DrawRect(new Rect2(Vector2.Zero, Size), MenuKit.RowSelected);
+            else if (_hover) DrawRect(new Rect2(Vector2.Zero, Size), MenuKit.RowHover);
+        }
+    }
+
+    /// <summary>A small vitals bar: the empty piece, the full piece cut at the share, current/maximum bold 10.</summary>
+    private sealed partial class VitalMeter : Control
+    {
+        private readonly string _kind;
+        private readonly Vital _vital;
+
+        public VitalMeter(string kind, Vital vital)
+        {
+            _kind = kind;
+            _vital = vital;
+            MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        private static StyleBoxTexture? Piece(string name) => AcuiArt.Get(name) is { } t
+            ? new StyleBoxTexture { Texture = t, TextureMarginLeft = 9, TextureMarginRight = 9, ExpandMarginLeft = 4, ExpandMarginRight = 4, ExpandMarginTop = 4, ExpandMarginBottom = 4 }
+            : null;
+
+        public override void _Ready()
+        {
+            float share = _vital.Max > 0 ? Math.Clamp((float)_vital.Current / _vital.Max, 0, 1) : 0;
+            var clip = new Control { ClipContents = true, MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(-4, -4), Size = new Vector2(4 + Size.X * share, Size.Y + 8) };
+            var full = new Panel { MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(4, 4), Size = Size };
+            if (Piece($"meter_vital_sm_{_kind}_full") is { } p) full.AddThemeStyleboxOverride("panel", p);
+            clip.AddChild(full);
+            AddChild(clip);
+            var text = new Label
+            {
+                Text = _vital.Max > 0 ? $"{_vital.Current}/{_vital.Max}" : "",
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Size = Size, MouseFilter = MouseFilterEnum.Ignore,
+            };
+            text.AddThemeFontOverride("font", Palette.SerifBold);
+            text.AddThemeFontSizeOverride("font_size", 10);
+            text.AddThemeColorOverride("font_color", MenuKit.Ink);
+            text.AddThemeColorOverride("font_outline_color", Colors.Black);
+            text.AddThemeConstantOverride("outline_size", 3);
+            AddChild(text);
+        }
+
+        public override void _Draw()
+        {
+            Piece($"meter_vital_sm_{_kind}_empty")?.Draw(GetCanvasItem(), new Rect2(Vector2.Zero, Size));
+        }
+    }
+
+    // ------------------------------------------------------------------ Allegiance
 
     public void ShowAllegiance(Allegiance a)
     {
-        Clear(_allegianceBody);
+        _allegianceData = a;
+        Clear(_allegiance);
+        uint me = _client?.Social.PlayerGuid ?? a.Self?.Guid ?? 0;
+
         if (!a.IsMember && a.Vassals.Count == 0)
+            Centred(_allegiance, "No Allegiance", "Select a player and Swear to make them your patron.");
+        else
+            Centred(_allegiance, a.HasName ? a.Name : $"Allegiance of {a.Monarch?.Name}", $"Rank: {a.Rank} · Followers: {a.Followers}");
+        Place(_allegiance, AcuiArt.Rule(), 0, 50, LeftWidth);
+
+        float y = 73;
+        void Member(string role, AllegianceMember m, string right, Color rightColour)
         {
-            _allegianceBody.AddChild(Heading("No allegiance"));
-            _allegianceBody.AddChild(Screen.Caption("You are not sworn to a patron. Select a player and swear allegiance to them."));
-            _allegianceBody.AddChild(SwearRow());
-            return;
+            Place(_allegiance, MenuKit.Heading(role), 0, y, LeftWidth);
+            var row = new Control { MouseFilter = MouseFilterEnum.Pass, TooltipText = MemberTip(m) };
+            row.AddChild(Dot(m.Online, new Vector2(0, 0)));
+            var name = MenuKit.Text(m.Name, m.Online ? MenuKit.Ink : MenuKit.Muted);
+            name.Position = new Vector2(14, -2);
+            name.Size = new Vector2(220, 21);
+            name.ClipText = true;
+            row.AddChild(name);
+            var value = MenuKit.Text(right, rightColour, bold: true);
+            value.HorizontalAlignment = HorizontalAlignment.Right;
+            value.Position = new Vector2(200, -2);
+            value.Size = new Vector2(LeftWidth - 8 - 8 - 200, 21);
+            row.AddChild(value);
+            row.GuiInput += e =>
+            {
+                if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, DoubleClick: true } && m.Online) TellRequested?.Invoke(m.Name);
+            };
+            Place(_allegiance, row, 8, y + 37, LeftWidth - 16);
+            row.Size = new Vector2(LeftWidth - 16, 17);
+            y += 72;
         }
-
-        _allegianceBody.AddChild(Heading(a.HasName ? a.Name : $"Allegiance of {a.Monarch?.Name}"));
-        _allegianceBody.AddChild(Screen.Caption($"Rank {a.Rank}. {a.TotalMembers} members, {a.Followers} followers."));
-
         if (a.Monarch is { } monarch && !a.IsMonarch)
         {
             if (a.Patron is { } patron && patron.Guid != monarch.Guid)
             {
-                Member("Monarch", monarch, null);
-                Member("Patron", patron, ("Break", $"Break your allegiance to {patron.Name}"));
+                Member("Monarch", monarch, $"{a.TotalMembers:N0} Members", MenuKit.Value);
+                Member("Patron", patron, $"Rank {patron.Rank}", MenuKit.Ink);
             }
-            else Member("Monarch and patron", monarch, ("Break", $"Break your allegiance to {monarch.Name}"));
+            else Member("Patron / Monarch", monarch, $"{a.TotalMembers:N0} Members", MenuKit.Value);
         }
-        if (a.Self is { } self) Member(a.IsMonarch ? "You (monarch)" : "You", self, null);
+        else if (a.Self is { } self && a.IsMonarch) Member("Monarch", self, $"{a.TotalMembers:N0} Members", MenuKit.Value);
 
-        _allegianceBody.AddChild(Heading(a.Vassals.Count == 0 ? "No vassals" : $"Vassals ({a.Vassals.Count})"));
-        foreach (var v in a.Vassals.OrderByDescending(v => v.Online).ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
-            Member(null, v, ("Release", $"Release {v.Name} from your service"));
-
-        if (a.IsMonarch) _allegianceBody.AddChild(SwearRow()); // a monarch may swear to someone else
-    }
-
-    private void Member(string? role, AllegianceMember m, (string Text, string Tip)? breakButton)
-    {
-        if (role is not null)
-        {
-            var label = Screen.Caption(role);
-            label.AddThemeColorOverride("font_color", Palette.TextDim);
-            _allegianceBody.AddChild(label);
-        }
-        var row = Row(m.Online, m.Name, m.Online ? "Online. Click to send a tell" : "Offline");
-        var info = Screen.Caption($"{m.Level}  r{m.Rank}");
-        info.TooltipText = $"Level {m.Level}, rank {m.Rank}. Loyalty {m.Loyalty}, leadership {m.Leadership}.";
-        info.MouseFilter = MouseFilterEnum.Pass;
-        row.AddChild(info);
-        if (breakButton is { } b && m.Guid != (_client?.Social.PlayerGuid ?? 0))
-            row.AddChild(Small(b.Text, b.Tip, () => Send(s => ChatMessages.BreakAllegiance(s, m.Guid)), danger: true));
-        _allegianceBody.AddChild(row);
-    }
-
-    private Control SwearRow()
-    {
-        var row = new HBoxContainer();
-        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        row.AddChild(Wide("Swear to target", "Swear allegiance to your current target (they must be a player near you)", () =>
+        // Swear, Break and Kick: 96 wide, 8 apart.
+        y = Math.Max(y + 10, 117);
+        bool hasPatron = a.Patron is not null && !a.IsMonarch;
+        var vassal = a.Vassals.FirstOrDefault(v => v.Guid == _selectedVassal);
+        var swear = MenuKit.Button("Swear", () =>
         {
             if (Target?.Invoke() is { IsPlayer: true } t) { Send(s => ChatMessages.SwearAllegiance(s, t.Guid)); Status($"Swearing allegiance to {t.Name}..."); }
             else Status("Select a player to swear allegiance to.");
-        }));
-        return row;
-    }
-
-    // ---- Ignored ----
-
-    public void ShowIgnored(IReadOnlyList<string> names)
-    {
-        Clear(_ignoredRows);
-        _ignoredEmpty.Visible = names.Count == 0;
-        foreach (var name in names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+        });
+        swear.TooltipText = "Swear allegiance to the player you have selected";
+        swear.Disabled = hasPatron;
+        Place(_allegiance, swear, 0, y);
+        var breakButton = MenuKit.Button("Break", () =>
         {
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 6);
-            var label = new Label { Text = name, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            label.AddThemeColorOverride("font_color", Palette.TextDim);
-            row.AddChild(label);
-            row.AddChild(Small("x", $"Stop squelching {name}", () => Send(s => ChatMessages.Squelch(s, false, 0, name))));
-            _ignoredRows.AddChild(row);
+            if (a.Patron is not { } p) return;
+            QuestionWindow.Ask(this, "", $"Break allegiance with {p.Name}?", ("Cancel", null), ("Break", () => Send(s => ChatMessages.BreakAllegiance(s, p.Guid))));
+        });
+        breakButton.Disabled = !hasPatron;
+        Place(_allegiance, breakButton, 104, y);
+        var kick = MenuKit.Button("Kick", () =>
+        {
+            if (vassal is null) return;
+            QuestionWindow.Ask(this, "", $"Release {vassal.Name} from your service?", ("No", null), ("Yes", () => Send(s => ChatMessages.BreakAllegiance(s, vassal.Guid))));
+        });
+        kick.TooltipText = "Release the selected vassal";
+        kick.Disabled = vassal is null;
+        Place(_allegiance, kick, 208, y);
+        _status = MenuKit.Text("", MenuKit.Muted);
+        _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        Place(_allegiance, _status, 0, y + 44, LeftWidth);
+
+        // Vassals: rows of 32, who is online first; the count of those online on the heading's line.
+        var vassals = MenuKit.Heading("Vassals");
+        Place(_allegiance, vassals, RightX, 0, RightWidth);
+        var known = a.Known;
+        if (known.Count > 0)
+        {
+            var online = MenuKit.Text($"{a.OnlineCount} of {known.Count} shown online", MenuKit.Muted);
+            online.HorizontalAlignment = HorizontalAlignment.Right;
+            online.TooltipText = "Of your monarch, patron, you and your vassals: the server reports these, not the whole allegiance.";
+            online.MouseFilter = MouseFilterEnum.Pass;
+            Place(_allegiance, online, RightX, 0, RightWidth);
+            vassals.RightInset = online.GetMinimumSize().X + 24;
         }
-    }
-
-    // ---- building blocks ----
-
-    private VBoxContainer Tab(string title)
-    {
-        var page = new VBoxContainer { Name = title };
-        page.AddThemeConstantOverride("separation", 6);
-        _tabs.AddChild(page);
-        return page;
-    }
-
-    private static VBoxContainer List(VBoxContainer page)
-    {
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        page.AddChild(scroll);
-        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        rows.AddThemeConstantOverride("separation", 2);
-        scroll.AddChild(rows);
-        return rows;
-    }
-
-    private LineEdit AddRow(VBoxContainer page, string placeholder, string button, Action<string> act)
-    {
-        var row = new HBoxContainer();
-        page.AddChild(row);
-        var field = new LineEdit { PlaceholderText = placeholder, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 30) };
-        void Go()
+        var (box, scroll) = MenuKit.ScrollBox();
+        box.Position = new Vector2(RightX, ListTop);
+        box.Size = new Vector2(RightWidth, 554);
+        _allegiance.AddChild(box);
+        var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        list.AddThemeConstantOverride("separation", 0);
+        scroll.AddChild(list);
+        if (a.Vassals.Count == 0)
         {
-            string name = field.Text.Trim();
-            field.Clear();
-            field.ReleaseFocus();
-            if (name != "") act(name);
+            var none = MenuKit.Text("No vassals.", MenuKit.Muted);
+            none.CustomMinimumSize = new Vector2(0, 32);
+            none.HorizontalAlignment = HorizontalAlignment.Center;
+            list.AddChild(none);
         }
-        field.TextSubmitted += _ => Go();
-        row.AddChild(field);
-        row.AddChild(Wide(button, null, Go));
-        return field;
+        foreach (var v in a.Vassals.OrderByDescending(v => v.Online).ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
+            list.AddChild(VassalRow(v));
+        _ = me;
     }
 
-    private HBoxContainer Row(bool online, string name, string tip, Color? colour = null)
+    private static string MemberTip(AllegianceMember m) =>
+        $"{(m.Online ? "Online" : "Offline")}. Level {m.Level}, rank {m.Rank}. Loyalty {m.Loyalty}, leadership {m.Leadership}.";
+
+    private static Control Dot(bool online, Vector2 at)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 6);
-        row.AddChild(new ColorRect { Color = online ? Online : Offline, CustomMinimumSize = new Vector2(10, 10), SizeFlagsVertical = SizeFlags.ShrinkCenter });
-        string tellName = name.TrimStart('★', ' ');
-        var button = new Button
+        // dot_green for online; offline, the same dot greyed out.
+        var dot = new TextureRect { Texture = AcuiArt.Trimmed("dot_green"), Position = at + new Vector2(0, 3), Size = new Vector2(10, 10), MouseFilter = MouseFilterEnum.Ignore };
+        dot.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
+        dot.StretchMode = TextureRect.StretchModeEnum.Scale;
+        if (!online) dot.Modulate = new Color(0.25f, 0.25f, 0.25f, 0.9f);
+        return dot;
+    }
+
+    /// <summary>A vassal's row: the row piece (hover, selected), a dot, the name and XP Produced at the right.</summary>
+    private Control VassalRow(AllegianceMember v)
+    {
+        bool selected = v.Guid == _selectedVassal;
+        var row = new Panel { CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Pass, TooltipText = MemberTip(v) + " Double-click to send a tell." };
+        var ready = AcuiArt.Row(selected ? "selected" : "ready", 8, 4);
+        var hover = AcuiArt.Row(selected ? "selected" : "hover", 8, 4);
+        row.AddThemeStyleboxOverride("panel", ready);
+        row.MouseEntered += () => row.AddThemeStyleboxOverride("panel", hover);
+        row.MouseExited += () => row.AddThemeStyleboxOverride("panel", ready);
+        row.AddChild(Dot(v.Online, new Vector2(8, 8)));
+        var name = MenuKit.Shadow(MenuKit.Text(v.Name, selected ? MenuKit.Gold : v.Online ? MenuKit.Ink : MenuKit.Muted));
+        name.ClipText = true;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        name.Position = new Vector2(22, 0);
+        name.Size = new Vector2(280, 32);
+        row.AddChild(name);
+        var xp = MenuKit.Shadow(MenuKit.Text($"XP Produced: {v.XpTithed:N0}", MenuKit.Muted));
+        xp.HorizontalAlignment = HorizontalAlignment.Right;
+        xp.AnchorRight = 1;
+        xp.OffsetLeft = 290;
+        xp.OffsetRight = -8;
+        xp.OffsetBottom = 32;
+        row.AddChild(xp);
+        row.GuiInput += e =>
         {
-            Text = name,
-            Flat = true,
-            Alignment = HorizontalAlignment.Left,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            FocusMode = FocusModeEnum.None,
-            TooltipText = tip,
-            ClipText = true,
+            if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click) return;
+            if (click.DoubleClick) { if (v.Online) TellRequested?.Invoke(v.Name); return; }
+            _selectedVassal = v.Guid;
+            Callable.From(() => ShowAllegiance(_allegianceData)).CallDeferred();
         };
-        button.AddThemeColorOverride("font_color", colour ?? (online ? Palette.Text : Palette.TextDim));
-        button.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
-        button.Pressed += () => TellRequested?.Invoke(tellName);
-        row.AddChild(button);
         return row;
     }
 
-    private static Control Health(Vital v)
+    // ------------------------------------------------------------------ building blocks
+
+    /// <summary>The left column's head: a name bold 17 gold and a muted line under it, centered.</summary>
+    private static void Centred(Control page, string title, string line)
     {
-        float f = v.Max > 0 ? Math.Clamp((float)v.Current / v.Max, 0, 1) : 0;
-        var bar = new ProgressBar { MinValue = 0, MaxValue = 1, Step = 0.001, Value = f, ShowPercentage = false, CustomMinimumSize = new Vector2(50, 8), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        bar.AddThemeStyleboxOverride("background", Palette.Box(new Color(0, 0, 0, 0.6f), Palette.PanelEdge, border: 1, radius: 2, margin: 0));
-        bar.AddThemeStyleboxOverride("fill", Palette.Box(Palette.Health, Palette.Health, border: 0, radius: 2, margin: 0));
-        bar.TooltipText = v.Max > 0 ? $"Health {v.Current} / {v.Max}" : "Health unknown";
-        bar.MouseFilter = MouseFilterEnum.Pass;
-        return bar;
+        var name = MenuKit.Text(title, MenuKit.Gold, bold: true, size: 17);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        name.ClipText = true;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        Place(page, name, 0, 1, LeftWidth);
+        var sub = MenuKit.Text(line, MenuKit.Muted);
+        sub.HorizontalAlignment = HorizontalAlignment.Center;
+        sub.ClipText = true;
+        Place(page, sub, 0, 23, LeftWidth);
     }
 
-    private static Control Heading(string text) => AcuiArt.Heading(text, out _, 15);
-
-    private static Button Small(string text, string tip, Action act, bool danger = false)
+    private static void Place(Control parent, Control child, float x, float y, float width = 0)
     {
-        var b = new Button { Text = text, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(text.Length <= 1 ? 24 : 0, 24), TooltipText = tip };
-        b.AddThemeFontSizeOverride("font_size", 12);
-        if (danger) b.AddThemeColorOverride("font_color", new Color(1f, 0.55f, 0.5f));
-        b.Pressed += act;
-        return b;
-    }
-
-    private static Button Wide(string text, string? tip, Action act, bool danger = false)
-    {
-        var b = new Button { Text = text, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(64, 30), TooltipText = tip ?? "" };
-        if (danger) b.AddThemeColorOverride("font_color", new Color(1f, 0.55f, 0.5f));
-        b.Pressed += act;
-        return b;
+        parent.AddChild(child);
+        child.Position = new Vector2(x, y);
+        // A wrapping label needs its width before it can say how tall it is (and grows with its text).
+        if (child is Label { AutowrapMode: not TextServer.AutowrapMode.Off } && width > 0) child.CustomMinimumSize = new Vector2(width, 0);
+        var min = child.GetCombinedMinimumSize();
+        child.Size = new Vector2(width > 0 ? width : min.X, min.Y);
     }
 
     private static void Clear(Node n)
@@ -479,7 +708,10 @@ public partial class SocialWindow : PanelContainer
         foreach (var child in n.GetChildren()) { n.RemoveChild(child); child.QueueFree(); }
     }
 
-    private void Status(string text) => _status.Text = text;
+    private void Status(string text)
+    {
+        if (IsInstanceValid(_status)) _status.Text = text;
+    }
 
     private uint? FindPlayer(string name)
     {

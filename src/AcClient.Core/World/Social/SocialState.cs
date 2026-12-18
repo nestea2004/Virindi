@@ -94,6 +94,20 @@ public sealed class SocialState
                 AllegianceChanged?.Invoke(Allegiance);
                 return true;
 
+            case Allegiance.LoginNotificationEvent:
+            {
+                uint guid = r.ReadUInt32();
+                bool online = r.ReadUInt32() != 0;
+                var who = Allegiance.Find(guid);
+                Allegiance = Allegiance.WithOnline(guid, online);
+                AllegianceChanged?.Invoke(Allegiance);
+                // ACE sends no text with it: say who it was, as the retail client did.
+                if (who is { Role: not "self" } w && w.Member.Name != "")
+                    line = new ChatLine(ChatMessageType.Allegiance, "",
+                        $"Your {w.Role} {w.Member.Name} has logged {(online ? "on" : "off")}.");
+                return true;
+            }
+
             case TitleList.ListEvent:
                 Titles = TitleList.Read(ref r);
                 TitlesChanged?.Invoke(Titles);

@@ -27,7 +27,7 @@ public partial class EscapeMenu : Control
         _main = main;
         Name = "EscapeMenu";
         Visible = false;
-        Theme = OptionsTheme.Create();
+        Theme = MenuKit.Theme;
         MouseFilter = MouseFilterEnum.Stop; // the world under it takes no clicks
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -38,12 +38,12 @@ public partial class EscapeMenu : Control
         _menu = BuildMenu();
         AddChild(_menu);
 
-        var optionsCentre = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
-        optionsCentre.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        optionsCentre.AddChild(_options);
-        AddChild(optionsCentre);
+        // The Settings window opens centred on the screen, then keeps the place it is dragged to.
+        AddChild(_options);
         _options.Closed += () => _menu.Visible = true;
     }
+
+    private bool _placed;
 
     public bool IsOpen => Visible;
     public bool IsOptionsOpen => Visible && _options.Visible;
@@ -73,6 +73,12 @@ public partial class EscapeMenu : Control
     {
         Visible = true;
         _menu.Visible = false;
+        if (!_placed)
+        {
+            _placed = true;
+            var view = GetViewportRect().Size;
+            _options.Position = ((view - _options.Size) / 2).Round();
+        }
         _options.Visible = true;
         if (page is { } p) _options.ShowPage(p);
     }
@@ -92,18 +98,20 @@ public partial class EscapeMenu : Control
     {
         var centre = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         centre.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(280, 0) };
+        // A small framed window with a title bar, its buttons the Game Play page's menu buttons:
+        // 276 by 32, 42 apart, the window 16 round them.
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(276 + 2 * 20, 0) };
         panel.AddThemeStyleboxOverride("panel", AcuiArt.Window(side: 20, bottom: 20));
         centre.AddChild(panel);
         var stack = new VBoxContainer();
         stack.AddThemeConstantOverride("separation", 10);
         panel.AddChild(stack);
 
-        var title = Palette.TitleRow("Menu", out var titleLabel);
-        titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
-        title.MouseFilter = MouseFilterEnum.Ignore;
+        var title = MenuKit.Shadow(MenuKit.Text("Menu", MenuKit.Gold, bold: true, size: 17));
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.CustomMinimumSize = new Vector2(0, AcuiWindowBox.TitleBarHeight - 1);
         stack.AddChild(title);
-        stack.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
+        stack.AddChild(new Control { CustomMinimumSize = new Vector2(0, 2) });
         stack.AddChild(MenuButton("Resume", Close));
         stack.AddChild(MenuButton("Options", () => OpenOptions()));
         stack.AddChild(MenuButton("Key Bindings", () => OpenOptions(OptionsWindow.Page.Keybindings)));
@@ -133,16 +141,18 @@ public partial class EscapeMenu : Control
 
     private static Button MenuButton(string text, Action pressed)
     {
-        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0, 36) };
+        var button = new Button { Text = text, CustomMinimumSize = new Vector2(276, 32), FocusMode = FocusModeEnum.None };
         // ACUI's menu buttons (the Game Play page's Leave World, Quit, Help...).
         button.AddThemeStyleboxOverride("normal", AcuiArt.Nine("button_menu", 12, 4, 12, 4));
         button.AddThemeStyleboxOverride("hover", AcuiArt.Nine("button_menu_hover", 12, 4, 12, 4));
         button.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("button_menu_pressed", 12, 5, 12, 3));
         button.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("button_menu_pressed", 12, 5, 12, 3));
         button.AddThemeFontOverride("font", Palette.Serif);
-        button.AddThemeFontSizeOverride("font_size", 16);
-        button.AddThemeColorOverride("font_color", Palette.Ink);
-        button.AddThemeColorOverride("font_hover_color", Palette.TitleGold);
+        button.AddThemeFontSizeOverride("font_size", MenuKit.BodySize);
+        foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+            button.AddThemeColorOverride(c, MenuKit.Ink);
+        button.AddThemeConstantOverride("outline_size", 0);
+        MenuKit.Shadow(button);
         button.Pressed += pressed;
         return button;
     }

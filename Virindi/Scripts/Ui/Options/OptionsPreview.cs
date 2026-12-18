@@ -4,7 +4,8 @@ namespace Virindi.Ui.Options;
 
 /// <summary>
 /// Development aid: the escape menu or one options page over a backdrop, no login needed.
-/// Pages: menu, video, audio, interface, keys, capture (a binding waiting for a key).
+/// Pages: menu, video, audio, interface, keys, capture (a binding waiting for a key), question (a
+/// question window), map (the world map window and minimaps; reads the game files).
 /// </summary>
 public partial class OptionsPreview : Control
 {
@@ -21,6 +22,20 @@ public partial class OptionsPreview : Control
     public override void _Ready()
     {
         if (_page == "selftest") SelfTest();
+        if (_page == "map" && _main is not null)
+        {
+            // The world map window (Main has no map flag): "--options-preview map [--map-only] [--map-zoom 3]".
+            SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            AddChild(new Virindi.Ui.Map.MapPreview(_main, new AcClient.Core.Dat.DatCollection(_main.Settings.AcFolder)));
+            return;
+        }
+        if (_page == "question")
+        {
+            Screen.Backdrop(this);
+            QuestionWindow.Ask(this, "Buy House", "When you buy a landscape house like this one, you are restricted from buying another for 30 days. Are you sure you want to buy this house?",
+                ("Buy House", null), ("Cancel", null));
+            return;
+        }
         Keybinds.Initialize();
         GameSettings.Current.ApplyAll(includeWindow: false);
         Screen.Backdrop(this);

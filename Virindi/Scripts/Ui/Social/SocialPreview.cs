@@ -53,7 +53,7 @@ public partial class SocialPreview : Control
         chat.Commands.TryHandle("/frobnicate");
         chat.Commands.TryHandle("/tell Bob");
         friends.Open(Enum.TryParse<SocialWindow.Page>(_page.Replace("No", ""), true, out var p) ? p : SocialWindow.Page.Friends);
-        friends.Position = new Vector2(1080, 120);
+        friends.Position = new Vector2(700, 100);
         friends.ShowIgnored(["Spammer Steve", "Gold Seller"]);
         if (_page.Equals("NoFellowship", StringComparison.OrdinalIgnoreCase)) Callable.From(() => friends.ShowFellowship(null)).CallDeferred();
         var monarch = new AcClient.Core.World.Social.AllegianceMember(0x50000010, "Aerlinthe", 180, 9, 2, 1, 200, 220, true, 0, 0);

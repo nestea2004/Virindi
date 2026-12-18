@@ -14,13 +14,16 @@ namespace Virindi.Ui.Map;
 public partial class MapPreview : Control
 {
     private readonly Main _main;
+    private readonly AcClient.Core.Dat.DatCollection? _dats;
     private readonly List<Minimap> _minimaps = new();
     private WorldMapWindow _window = null!;
     private int _frame;
 
-    public MapPreview(Main main)
+    /// <summary><paramref name="dats"/>: the game files when <paramref name="main"/> has not opened them (the options preview's "map" page).</summary>
+    public MapPreview(Main main, AcClient.Core.Dat.DatCollection? dats = null)
     {
         _main = main;
+        _dats = dats;
         Name = "MapPreview";
     }
 
@@ -30,17 +33,18 @@ public partial class MapPreview : Control
         Theme = Palette.CreateTheme();
         AddChild(new ColorRect { Color = new Color(0.12f, 0.12f, 0.14f), AnchorRight = 1, AnchorBottom = 1 });
 
-        var minimaps = new VBoxContainer { Position = new Vector2(1380, 12) };
+        var minimaps = new VBoxContainer { Position = new Vector2(1380, 12), Visible = !OS.GetCmdlineUserArgs().Contains("--map-only") };
         minimaps.AddThemeConstantOverride("separation", 10);
         AddChild(minimaps);
         foreach (var (range, northUp) in new[] { (120f, false), (120f, true), (1500f, true) })
         {
-            var m = new Minimap { Dats = _main.Dats, RangeMetres = range, NorthUp = northUp };
+            var m = new Minimap { Dats = (_dats ?? _main.Dats), RangeMetres = range, NorthUp = northUp };
             minimaps.AddChild(m);
             _minimaps.Add(m);
         }
 
-        _window = new WorldMapWindow { Dats = _main.Dats, Position = new Vector2(20, 12), Visible = true };
+        _window = new WorldMapWindow { Dats = (_dats ?? _main.Dats), Position = new Vector2(20, 12), Visible = true };
+        if (!minimaps.Visible) _window.Position = new Vector2(360, 100);
         AddChild(_window);
 
         var player = Holtburg();
