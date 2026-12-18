@@ -48,6 +48,9 @@ public partial class Hud : CanvasLayer
     public Virindi.Ui.LifeTank.LifeTankWindow? LifeTankWindow { get; private set; }
     public Virindi.Ui.MagTools.MagToolsWindow? MagToolsWindow { get; private set; }
 
+    /// <summary>Asked before a line goes into the chat window (Mag-Tools' chat filter); true leaves it out of the window only.</summary>
+    public Func<ChatLine, bool>? HideChatLine { get; set; }
+
     /// <summary>The quest log window (L).</summary>
     public Virindi.Ui.Quests.QuestLogWindow Quests { get; private set; } = null!;
 
@@ -147,6 +150,7 @@ public partial class Hud : CanvasLayer
             MagToolsWindow = new Virindi.Ui.MagTools.MagToolsWindow(LifeTank);
             Pin(root, MagToolsWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
             Menu.Handlers[GameAction.OpenMagTools] = MagToolsWindow.Toggle;
+            Virindi.Ui.MagTools.MagToolsChat.Attach(root, this, LifeTank, _chat); // chat filter, logger folder, frame cap
         }
 
         _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false }; // M toggles it
@@ -163,7 +167,7 @@ public partial class Hud : CanvasLayer
     /// </summary>
     public void OnChat(ChatLine line)
     {
-        _chat.Append(line);
+        if (HideChatLine?.Invoke(line) != true) _chat.Append(line);
         if (Alerts.Classify(line) is { } severity) _alerts.Push(line.Text, severity);
         if (CombatText.FromChat(line) is { } text) _combatText.Add(text);
     }
