@@ -35,13 +35,13 @@ public partial class LogPage : LifeTankPage
         column.AddChild(MenuKit.Heading("Macro log"));
         var filters = SocialPageKit.Row(14);
         foreach (var level in Enum.GetValues<BotLogLevel>())
-            filters.AddChild(MenuKit.Check(level.ToString(), true, on => { if (on) _levels.Add(level); else _levels.Remove(level); Rebuild(); }));
+            filters.AddChild(MenuKit.Check(level.ToString(), true, on => { if (on) _levels.Add(level); else _levels.Remove(level); RefilterLog(); }));
         _modules = new OptionButton { CustomMinimumSize = new Vector2(170, 0) };
         _modules.AddItem("All modules");
-        _modules.ItemSelected += i => { _module = i == 0 ? "" : _modules.GetItemText((int)i); Rebuild(); };
+        _modules.ItemSelected += i => { _module = i == 0 ? "" : _modules.GetItemText((int)i); RefilterLog(); };
         filters.AddChild(_modules);
         var search = MenuKit.Field("Find", 170);
-        search.TextChanged += t => { _text = t.Trim(); Rebuild(); };
+        search.TextChanged += t => { _text = t.Trim(); RefilterLog(); };
         filters.AddChild(search);
         column.AddChild(filters);
         column.AddChild(Box(out _log, 1.4f));
@@ -67,7 +67,7 @@ public partial class LogPage : LifeTankPage
         return box;
     }
 
-    private void Rebuild() { _shownLog = -1; Refresh(); }
+    private void RefilterLog() { _shownLog = -1; Refresh(); }
 
     private bool Shows(BotLogLine l) =>
         _levels.Contains(l.Level) && (_module == "" || l.Module == _module)
