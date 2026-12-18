@@ -28,6 +28,34 @@ public partial class BotDriver : Node
             Host.BuffsSpells = table;
         }
         Engine = new BotEngine(Host);
+        Engine.Logged += WriteLog;
+    }
+
+    private StreamWriter? _logFile;
+    private string _logFor = "";
+
+    /// <summary>
+    /// The macro's log, as the Log tab shows it, also goes to user://lifetank/logs/&lt;name&gt;-&lt;date&gt;.log,
+    /// so what it did (and why it didn't) can be read after the fact.
+    /// </summary>
+    private void WriteLog(BotLogLine line)
+    {
+        if (_profileName.Length == 0) return;
+        try
+        {
+            if (_logFile is null || _logFor != _profileName)
+            {
+                _logFile?.Dispose();
+                string dir = ProjectSettings.GlobalizePath("user://lifetank/logs");
+                Directory.CreateDirectory(dir);
+                string safe = string.Concat(_profileName.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_'));
+                _logFile = new StreamWriter(Path.Combine(dir, $"{safe}-{DateTime.Now:yyyy-MM-dd}.log"), append: true) { AutoFlush = true };
+                _logFor = _profileName;
+            }
+            _logFile.WriteLine($"{line.Time.ToLocalTime():HH:mm:ss.f} {line.Level,-7} {line.Module}: {line.Text}");
+        }
+        catch (IOException) { _logFile = null; }
+        catch (UnauthorizedAccessException) { _logFile = null; }
     }
 
     public GameClientBotHost Host { get; }
@@ -54,6 +82,8 @@ public partial class BotDriver : Node
     {
         Engine.Stop();
         Save();
+        _logFile?.Dispose();
+        _logFile = null;
     }
 
     private string PathFor(string name) => $"user://lifetank/{string.Concat(name.Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_'))}.json";

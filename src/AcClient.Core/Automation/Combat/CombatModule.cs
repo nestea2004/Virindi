@@ -145,6 +145,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         bool archer = ctx.Macro.CombatType == CombatType.Archer;
         if (NeedArrows && archer && ctx.Now >= _arrowRetryAt)
         {
+            Why(ctx, "out of arrows: reloading");
             if (ctx.Busy) return BotStatus.Running;
             return ReloadArrows(ctx) ? BotStatus.Running : BotStatus.Done;
         }
@@ -164,8 +165,8 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             return BotStatus.Done;
         }
 
-        if (ctx.Busy) return BotStatus.Running;
-        if (!ValidState(ctx)) return BotStatus.Running;
+        if (ctx.Busy) { Why(ctx, "waiting: busy"); return BotStatus.Running; }
+        if (!ValidState(ctx)) { Why(ctx, $"getting ready: stance {ctx.Host.BuffsCombatMode}, weapon or ammunition"); return BotStatus.Running; }
 
         RunState(ctx);
         return Target is not null || GoCombat(ctx) ? BotStatus.Running : BotStatus.Done;
@@ -189,6 +190,18 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
 
     // ------------------------------------------------------------------ target
 
+    private string _why = "";
+    private DateTime _whyAt;
+
+    /// <summary>Logs why combat is holding back, when the reason changes (or every 5 s while it stays).</summary>
+    private void Why(BotContext ctx, string why)
+    {
+        if (why == _why && ctx.Now - _whyAt < TimeSpan.FromSeconds(5)) return;
+        _why = why;
+        _whyAt = ctx.Now;
+        ctx.Log(this, why);
+    }
+
     /// <summary>EngageCombat: fight <paramref name="target"/> from now on.</summary>
     public void Engage(BotContext ctx, WorldObject target, string why = "")
     {
@@ -206,6 +219,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     /// <summary>StopCombat: let the target go (the next tick looks for another).</summary>
     public void StopCombat(BotContext ctx, string why = "")
     {
+        if (why.Length > 0 && Target is { } was) ctx.Log(this, $"Leaving {was.Name}: {why}");
         if (Target is { } t) LastTargetName = t.Name;
         Target = null;
         _phase = Phase.NextThink;
