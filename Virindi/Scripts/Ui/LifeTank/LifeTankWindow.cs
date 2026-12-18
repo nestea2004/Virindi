@@ -23,6 +23,10 @@ public partial class LifeTankWindow : MenuWindow
             page.Bind(driver, Content(area));
             _pages.Add(page);
         }
+        // Another character's (or a named) profile replaces the settings the pages were built on.
+        void Rebuild() { foreach (var page in _pages) page.Rebuild(); }
+        driver.Engine.Loaded += Rebuild;
+        TreeExiting += () => driver.Engine.Loaded -= Rebuild;
     }
 
     public void Toggle() => Visible = !Visible;

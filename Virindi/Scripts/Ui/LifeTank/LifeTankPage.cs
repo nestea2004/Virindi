@@ -23,11 +23,22 @@ public abstract partial class LifeTankPage : Control
     /// <summary>The driver, for saving after an edit.</summary>
     protected Automation.BotDriver Driver { get; private set; } = null!;
 
+    private Control? _content;
+
     internal void Bind(Automation.BotDriver driver, Control content)
     {
         Driver = driver;
         Engine = driver.Engine;
+        _content = content;
         Build(content);
+    }
+
+    /// <summary>Builds the page again from the current settings (after a profile was loaded).</summary>
+    internal void Rebuild()
+    {
+        if (_content is null) return;
+        foreach (var child in _content.GetChildren()) { _content.RemoveChild(child); child.QueueFree(); }
+        Build(_content);
     }
 
     protected abstract void Build(Control content);

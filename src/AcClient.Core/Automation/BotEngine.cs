@@ -37,6 +37,8 @@ public sealed class BotEngine
     public IReadOnlyList<BotLogLine> LogLines => _log;
     public event Action<BotLogLine>? Logged;
     public event Action? StateChanged;
+    /// <summary>A profile was loaded (another character, or a named profile): settings objects were replaced.</summary>
+    public event Action? Loaded;
 
     public T Module<T>() where T : BotModule => TryModule<T>() ?? throw new InvalidOperationException($"No {typeof(T).Name}");
     public T? TryModule<T>() where T : BotModule => _modules.OfType<T>().FirstOrDefault();
@@ -133,6 +135,7 @@ public sealed class BotEngine
     {
         Macro = profile.Get<MacroSettings>("Macro") ?? new MacroSettings();
         foreach (var m in _modules) m.LoadSettings(profile);
+        Loaded?.Invoke();
     }
 
     public BotProfile Save()
