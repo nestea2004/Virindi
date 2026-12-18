@@ -29,12 +29,12 @@ public sealed partial class GameClientBotHost
     private static readonly IReadOnlyDictionary<uint, SpellInfo> NoSpells = new Dictionary<uint, SpellInfo>();
 
     /// <summary>
-    /// The spell table, set by the Virindi side once the dats are open (the client itself has no
-    /// dat access). Until then the buffing and healing modules know no spells and cast nothing.
+    /// The spell table, if set apart from <see cref="CombatSpellTable"/> (which BotDriver sets at
+    /// start and is used otherwise). Without either, the buffing and healing modules cast nothing.
     /// </summary>
     public SpellTable? BuffsSpells { get; set; }
 
-    public IReadOnlyDictionary<uint, SpellInfo> BuffsSpellTable => BuffsSpells?.Spells ?? NoSpells;
+    public IReadOnlyDictionary<uint, SpellInfo> BuffsSpellTable => BuffsSpells?.Spells ?? CombatSpellTable ?? NoSpells;
 
     public CombatMode BuffsCombatMode
     {

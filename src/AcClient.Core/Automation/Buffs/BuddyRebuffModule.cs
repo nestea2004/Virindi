@@ -116,7 +116,12 @@ public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>, IFellowR
         ctx.Log(this, $"Buffing buddies: {queue.Count(Name)} to cast");
     }
 
-    public override void End(BotContext ctx, bool interrupted) => SpellQueue.For(ctx).Clear(Name);
+    public override void End(BotContext ctx, bool interrupted)
+    {
+        var queue = SpellQueue.For(ctx);
+        if (interrupted) queue.Abandon(Name);
+        else queue.Clear(Name);
+    }
 
     public override BotStatus Tick(BotContext ctx)
     {

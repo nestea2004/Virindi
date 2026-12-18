@@ -157,6 +157,11 @@ public sealed class ManaModule : BotModule<ManaSettings>
         _recharging = !NeedManaCharge;
     }
 
+    public override void End(BotContext ctx, bool interrupted)
+    {
+        if (interrupted) SpellQueue.For(ctx).Abandon(Name);
+    }
+
     public override BotStatus Tick(BotContext ctx)
     {
         var host = ctx.Host;
@@ -177,7 +182,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
         if (!_recharging)
         {
             if (FindManaCharge(host) is not { } charge) { NeedManaCharge = false; return BotStatus.Done; }
-            if (queue.TryUse(charge.Guid, onSelf: true))
+            if (queue.TryUse(charge.Guid, onSelf: true, source: Name))
             {
                 if (IsStone(charge)) MarkUsed(host, charge.Guid);
                 ctx.Log(this, "Using " + charge.Name, BotLogLevel.Action);
@@ -185,7 +190,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
             return BotStatus.Running;
         }
         if (FindEmptyStone(host) is not { } stone || FindDrainItem(host) is not { } item) return BotStatus.Done;
-        if (queue.TryUse(stone.Guid, target: item.Guid))
+        if (queue.TryUse(stone.Guid, target: item.Guid, source: Name))
         {
             _offered.Remove(item.Guid);
             MarkUsed(host, stone.Guid);
