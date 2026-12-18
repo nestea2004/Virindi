@@ -456,6 +456,19 @@ public sealed class GameClient : IAsyncDisposable
     public void Give(uint target, uint item, int amount) =>
         Net.Send(World.Inventory.InventoryMessages.GiveObject(NextAction(), target, item, Math.Max(1, amount)));
 
+    /// <summary>Asks another player to trade. Any thread.</summary>
+    public void OpenTrade(uint partner) => Net.Send(World.Trade.TradeMessages.Open(NextAction(), partner));
+    /// <summary>Closes the trade window. Any thread.</summary>
+    public void CloseTrade() => Net.Send(World.Trade.TradeMessages.Close(NextAction()));
+    /// <summary>Puts an item in the trade. Any thread.</summary>
+    public void AddToTrade(uint item) => Net.Send(World.Trade.TradeMessages.Add(NextAction(), item));
+    /// <summary>Accepts the trade as it stands. Any thread.</summary>
+    public void AcceptTrade(uint partner) => Net.Send(World.Trade.TradeMessages.Accept(NextAction(), partner));
+    /// <summary>Takes back an acceptance. Any thread.</summary>
+    public void DeclineTrade() => Net.Send(World.Trade.TradeMessages.Decline(NextAction()));
+    /// <summary>Empties both sides of the trade. Any thread.</summary>
+    public void ResetTrade() => Net.Send(World.Trade.TradeMessages.Reset(NextAction()));
+
     /// <summary>Drops an item at the player's feet. Any thread.</summary>
     public void Drop(uint item) => Net.Send(World.Inventory.InventoryMessages.DropItem(NextAction(), item));
 

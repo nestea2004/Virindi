@@ -11,7 +11,7 @@ public enum TradeEventKind { Registered, Opened, Closed, ItemAdded, ItemRemoved,
 
 /// <summary>
 /// One trade event. <see cref="Who"/> is the character it is about (the partner for Registered,
-/// whoever accepted for Accepted); <see cref="Item"/> the item added or removed, with
+/// whoever accepted for Accepted, the error for Failed); <see cref="Item"/> the item added, removed or refused, with
 /// <see cref="Side"/> 1 for one's own side and 2 for the partner's.
 /// </summary>
 public readonly record struct TradeEvent(TradeEventKind Kind, uint Who = 0, uint Item = 0, uint Side = 0);
@@ -53,7 +53,7 @@ public static class ItemToolsMessages
             AcceptTrade => new TradeEvent(TradeEventKind.Accepted, a),
             DeclineTrade => new TradeEvent(TradeEventKind.Declined, a),
             ResetTrade => new TradeEvent(TradeEventKind.Reset, a),
-            TradeFailure => new TradeEvent(TradeEventKind.Failed, 0, a),
+            TradeFailure => new TradeEvent(TradeEventKind.Failed, b, a), // the item, and the error in Who
             _ => new TradeEvent(TradeEventKind.AcceptanceCleared),
         };
     }

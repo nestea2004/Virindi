@@ -84,6 +84,7 @@ public partial class Hud : CanvasLayer
         Pin(root, _player, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin, Margin));
 
         _target = new UnitFrame(240, Palette.Health) { Visible = false };
+        _tradeButton = _target.AddButton("Trade", "Ask this player to trade (you both need to be out of combat mode)", TradeWithTarget);
         Pin(root, _target, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 270 + 12, Margin));
 
         _minimap = new Minimap();
@@ -258,6 +259,7 @@ public partial class Hud : CanvasLayer
     }
 
     private WorldObject? _targetObject;
+    private Button _tradeButton = null!;
 
     /// <summary>The social window (O): friends, fellowship, allegiance, ignored.</summary>
     public Virindi.Ui.Social.SocialWindow Social { get; private set; } = null!;
@@ -276,6 +278,14 @@ public partial class Hud : CanvasLayer
         if (target is null) return;
         // Reaction colour, portrait tag and (for things that can be hurt) a health bar.
         _target.ShowObject(target, fellow: _client.Social.Fellowship?.Find(target.Guid) is not null);
+        _tradeButton.Visible = target.IsPlayer && target.Guid != _client.PlayerGuid;
+    }
+
+    /// <summary>Asks the selected player to trade (the Trade button and its keybind); the server opens the window for both.</summary>
+    public void TradeWithTarget()
+    {
+        if (_targetObject is { IsPlayer: true } other && other.Guid != _client.PlayerGuid) _client.OpenTrade(other.Guid);
+        else OnChat(new ChatLine(ChatMessageType.System, "", "Select another player to trade with."));
     }
 
     /// <summary>Shows the target's level once an assess has revealed it.</summary>

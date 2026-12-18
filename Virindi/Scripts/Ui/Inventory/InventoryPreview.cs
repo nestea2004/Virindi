@@ -118,6 +118,25 @@ public partial class InventoryPreview : Node
             // "--split N": Shift-drop the stack in backpack slot N on the ground, to see the amount box.
             if (Arg("--split") is { } sp && int.TryParse(sp, out int splitAt) && ui.Backpack.GridSlot(splitAt) is { Item: { } stack })
                 ui.Context.Drop(stack.Guid, split: true, new DropTarget(World: true), null);
+            // "--trade": a trade with a made-up partner: two of yours in, one of theirs, and they have accepted.
+            if (OS.GetCmdlineUserArgs().Contains("--trade"))
+            {
+                const uint partner = 0x50000099;
+                var others = new System.Collections.Generic.Dictionary<uint, WorldObject>
+                {
+                    [partner] = new WorldObject(partner) { Name = "Trading Partner" },
+                    [0x80009001] = new WorldObject(0x80009001) { Name = "Sapphire", Type = ItemType.Gem },
+                };
+                others[0x80009001].Details.IconId = 0x0600105A;
+                ui.Trade.Find = g => others.TryGetValue(g, out var o) ? o : null;
+                ui.Trade.AddItem = g => ui.Trade.Session.Apply(new(AcClient.Core.Automation.MagTools.Items.TradeEventKind.ItemAdded, 0, g, 1), Player);
+                var session = ui.Trade.Session;
+                session.Apply(new(AcClient.Core.Automation.MagTools.Items.TradeEventKind.Registered, partner, Player), Player);
+                foreach (int i in new[] { 0, 2 })
+                    if (ui.Backpack.GridSlot(i) is { Item: { } offered }) ui.Trade.Offer(offered.Guid);
+                session.Apply(new(AcClient.Core.Automation.MagTools.Items.TradeEventKind.ItemAdded, 0, 0x80009001, 2), Player);
+                session.Apply(new(AcClient.Core.Automation.MagTools.Items.TradeEventKind.Accepted, partner), Player);
+            }
             // "--shot file.png": save one frame after a moment and quit (to look at a layout).
             if (Arg("--shot") is { } file)
                 GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };

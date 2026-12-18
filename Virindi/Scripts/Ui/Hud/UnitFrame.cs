@@ -36,6 +36,7 @@ public partial class UnitFrame : PanelContainer
     private readonly StatusBar[] _bars;
     private readonly BarState[] _states;
     private readonly VBoxContainer _stack;
+    private readonly HBoxContainer _row;
     private readonly bool _vitals;
     /// <summary>The low-health glow, drawn over the frame's edge while it pulses.</summary>
     private readonly StyleBoxFlat _pulse;
@@ -54,7 +55,7 @@ public partial class UnitFrame : PanelContainer
         _pulse.SetBorderWidthAll(2);
         _pulse.SetCornerRadiusAll(3);
 
-        var row = new HBoxContainer();
+        var row = _row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
         AddChild(row);
 
@@ -173,6 +174,19 @@ public partial class UnitFrame : PanelContainer
     /// until <see cref="SetBarFraction"/> brings the server's answer.
     /// </summary>
     /// <param name="fellow">True when the target is in the player's fellowship (tints it green).</param>
+    /// <summary>A small button at the frame's right (the target frame's Trade); starts hidden.</summary>
+    public Button AddButton(string text, string tooltip, Action pressed)
+    {
+        var button = Virindi.Ui.Inventory.PackArt.RedButton(text, new Vector2(58, 26));
+        button.TooltipText = tooltip;
+        button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        button.FocusMode = FocusModeEnum.None;
+        button.Visible = false;
+        button.Pressed += pressed;
+        _row.AddChild(button);
+        return button;
+    }
+
     public void ShowObject(WorldObject target, bool fellow = false)
     {
         var reaction = FrameReactions.Of(target, fellow);

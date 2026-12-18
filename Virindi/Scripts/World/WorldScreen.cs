@@ -713,6 +713,7 @@ public partial class WorldScreen : Node3D
     {
         if (e is not InputEventKey { Pressed: true } || _hud.IsTypingChat || _menu.IsOpen) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+        if (Keybinds.Matches(e, GameAction.TradeWithTarget)) { GetViewport().SetInputAsHandled(); _hud.TradeWithTarget(); return; }
         foreach (var (group, plural, cycler, nearestAction, nextAction, previousAction) in Cyclers())
         {
             bool previous = Keybinds.Matches(e, previousAction);

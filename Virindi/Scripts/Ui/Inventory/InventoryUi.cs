@@ -35,10 +35,18 @@ public partial class InventoryUi : Node
         Paperdoll = new PaperdollWindow(_context) { Visible = false };
         Equipment = new EquipmentView(_context);
         Vendor = new VendorWindow(_context);
-        // While a vendor is open, right-clicking an item in your packs puts it in the sell box.
-        _context.Offered = Vendor.IsSelling;
-        _context.RightClick = item => Vendor.Visible && Vendor.CanSell(item.Guid) && Vendor.AddToSale(item.Guid) >= 0;
+        Trade = new TradeWindow(_context);
+        // Items in the sell box or the trade are marked in your packs.
+        _context.Offered = guid => Vendor.IsSelling(guid) || Trade.Session.IsOffered(guid);
+        Trade.Session.Changed += _context.RaiseOfferedChanged;
+        Trade.Session.Closed += _context.RaiseOfferedChanged;
+        // While a trade or a vendor is open, right-clicking an item in your packs offers it.
+        _context.RightClick = item => Trade.Offer(item.Guid)
+            || (Vendor.Visible && Vendor.CanSell(item.Guid) && Vendor.AddToSale(item.Guid) >= 0);
     }
+
+    /// <summary>The trade window (opens when a trade with another player starts).</summary>
+    public TradeWindow Trade { get; }
 
     /// <summary>The vendor window (opens when the server sends a shop).</summary>
     public VendorWindow Vendor { get; }
@@ -50,6 +58,32 @@ public partial class InventoryUi : Node
     public Action? PaperdollKey { get; set; }
 
     /// <summary>
+    /// The trade window on the real client: the server's trade events (read on the network thread,
+    /// applied on the main one) and the trade actions.
+    /// </summary>
+    private static void BindTrade(TradeWindow trade, GameClient client)
+    {
+        trade.Find = guid => client.Objects.TryGetValue(guid, out var o) ? o : null;
+        trade.AddItem = client.AddToTrade;
+        trade.Accept = client.AcceptTrade;
+        trade.Decline = client.DeclineTrade;
+        trade.Reset = client.ResetTrade;
+        trade.CloseTrade = client.CloseTrade;
+        client.UnhandledMessage += m =>
+        {
+            if (m.Opcode != AcClient.Core.Messages.Opcode.GameEvent) return;
+            try
+            {
+                var r = m.Reader();
+                var header = AcClient.Core.Messages.GameEventHeader.Read(ref r);
+                if (AcClient.Core.Automation.MagTools.Items.ItemToolsMessages.ReadTrade((uint)header.Type, ref r) is { } e)
+                    Callable.From(() => trade.Session.Apply(e, client.Inventory.PlayerGuid)).CallDeferred();
+            }
+            catch (System.IO.EndOfStreamException) { }
+        };
+    }
+
+    /// <summary>
     /// The usual wiring: the client's inventory, actions sent to the server, icons from the dats,
     /// and for the tooltips the client's cached appraisals (asked for quietly on hover), spell
     /// names, and the character sheet (unmet requirements, carrying capacity).
@@ -58,6 +92,7 @@ public partial class InventoryUi : Node
     {
         var ui = new InventoryUi(client.Inventory, new ClientInventoryActions(client), dats is null ? null : new ItemIcons(dats), bags, isTyping);
         var context = ui.Context;
+        BindTrade(ui.Trade, client);
         context.Appraisal = guid => client.Appraisals.TryGetValue(guid, out var a) ? a : null;
         context.RequestAppraisal = client.Appraise;
         CharacterRules? rules = null;
@@ -116,6 +151,7 @@ public partial class InventoryUi : Node
         _root.AddChild(Backpack);
         _root.AddChild(Paperdoll);
         _root.AddChild(Vendor);
+        _root.AddChild(Trade);
         // Shift-dragging a stack asks how many to take: above every window.
         var splitLayer = new CanvasLayer { Layer = 3 };
         AddChild(splitLayer);
@@ -135,6 +171,8 @@ public partial class InventoryUi : Node
         Paperdoll.Position = new Vector2(view.X - 790, view.Y - 600);
         // AC++ opens it at the middle of the screen, low.
         Vendor.Position = new Vector2(Math.Max(0, (view.X - Vendor.Size.X) / 2), Math.Max(0, view.Y - Vendor.Size.Y - 230));
+        // The trade window: the middle of the screen, a little above centre.
+        Trade.Position = new Vector2(Math.Max(0, (view.X - Trade.Size.X) / 2), Math.Max(0, (view.Y - Trade.Size.Y) / 2 - 80));
 
         _context.Model.Changed += MarkDirty;
         if (_bags is not null)
