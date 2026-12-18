@@ -11,8 +11,14 @@ namespace Virindi.Ui.Hud;
 /// <summary>
 /// A round radar over a map of the land around the player (made from the dats), turning with the
 /// player or held north-up, with dots for everything nearby in AC's radar colours, the player's
-/// facing arrow, the map coordinates and the town or landblock name. Zoom with the mouse wheel or
-/// the +/- buttons; the compass button switches between rotating and north-up.
+/// facing arrow, the map coordinates and the town or landblock name. Drawn as AC++'s Compass (ACUI
+/// layout <c>compass/holtburg</c>, standards/windows/compass.md): the 15-wide gold ring with its
+/// dark graduations and N, E, S, W in bold green, small gems on the ring between W and N, the
+/// gold character arrow, and under the ring the coordinate plates (132 by 28 on near black, a
+/// thin line, corners 4, bold 15) and a line in the muted colour. It keeps Virindi's minimap
+/// size (180 across, WoW's corner) and its own uses: the lower plate names the place, the line
+/// gives the radius shown, and the gems zoom out, switch north-up and zoom in. Zoom with the
+/// mouse wheel too.
 /// </summary>
 public partial class Minimap : VBoxContainer
 {
@@ -22,43 +28,74 @@ public partial class Minimap : VBoxContainer
     public const float MaxRange = 4000f;
     private const float Diameter = 180f;
 
+    /// <summary>The plates under the ring (standards/windows/compass.md).</summary>
+    private static readonly Vector2 PlateSize = new(132, 28);
+    private static readonly Color PlateGround = new("#020203");
+
     private readonly Label _coordinates;
     private readonly Label _place;
+    private readonly Label _range;
     private readonly Radar _radar;
-    private readonly Button _modeButton;
+    private readonly Radar.Gem _modeGem;
 
     public Minimap()
     {
-        AddThemeConstantOverride("separation", 4);
-
-        var plate = new PanelContainer();
-        plate.AddThemeStyleboxOverride("panel", HudArt.ThinPanel(margin: 4));
-        AddChild(plate);
-        var lines = new VBoxContainer();
-        lines.AddThemeConstantOverride("separation", 0);
-        plate.AddChild(lines);
-
-        _coordinates = new Label { Text = "--", HorizontalAlignment = HorizontalAlignment.Center };
-        _coordinates.AddThemeColorOverride("font_color", HudArt.Gold);
-        _coordinates.AddThemeFontSizeOverride("font_size", 14);
-        lines.AddChild(_coordinates);
-        _place = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
-        _place.AddThemeColorOverride("font_color", HudArt.Ink);
-        _place.AddThemeFontSizeOverride("font_size", 12);
-        lines.AddChild(_place);
+        AddThemeConstantOverride("separation", 3);
 
         _radar = new Radar { CustomMinimumSize = new Vector2(Diameter, Diameter), MouseFilter = MouseFilterEnum.Stop };
-        _radar.Zoomed += () => _radar.QueueRedraw();
+        _radar.Zoomed += UpdateRange;
         AddChild(_radar);
+        // The gems on the ring, a step apart along the band from NW: zoom out toward W, the mode at NW, zoom in toward N.
+        _radar.AddGem("sym_zoom_out_sm", "Zoom out", -1, () => _radar.Zoom(1.5f));
+        _modeGem = _radar.AddGem("sym_compass_sm", "", 0, ToggleNorthUp);
+        _radar.AddGem("sym_zoom_in_sm", "Zoom in", 1, () => _radar.Zoom(1f / 1.5f));
 
-        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        buttons.AddThemeConstantOverride("separation", 4);
-        AddChild(buttons);
-        buttons.AddChild(SmallButton("-", "Zoom out", () => _radar.Zoom(1.5f)));
-        _modeButton = SmallButton("N", "North-up / rotating", ToggleNorthUp);
-        buttons.AddChild(_modeButton);
-        buttons.AddChild(SmallButton("+", "Zoom in", () => _radar.Zoom(1f / 1.5f)));
+        AddChild(new Control { CustomMinimumSize = new Vector2(0, 12 - 3), MouseFilter = MouseFilterEnum.Ignore }); // the first plate 15 under the ring's band
+        _coordinates = Plate("--", WindowArt.Ink);
+        _place = Plate("", WindowArt.Ink);
+
+        _range = new Label { HorizontalAlignment = HorizontalAlignment.Center, CustomMinimumSize = new Vector2(0, 19), VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
+        _range.AddThemeFontOverride("font", Palette.Serif);
+        _range.AddThemeFontSizeOverride("font_size", 13);
+        _range.AddThemeColorOverride("font_color", WindowArt.Muted);
+        _range.AddThemeConstantOverride("outline_size", 0);
+        AddChild(_range);
         UpdateModeButton();
+        UpdateRange();
+    }
+
+    /// <summary>A coordinate plate: near black, a thin line, corners rounded by 4, a bold 15 line.</summary>
+    private Label Plate(string text, Color colour)
+    {
+        var box = new StyleBoxFlat { BgColor = PlateGround, BorderColor = WindowArt.BorderLine, AntiAliasing = true };
+        box.SetBorderWidthAll(1);
+        box.SetCornerRadiusAll(4);
+        box.ContentMarginLeft = box.ContentMarginRight = 6;
+        var plate = new PanelContainer { CustomMinimumSize = PlateSize, SizeFlagsHorizontal = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+        plate.AddThemeStyleboxOverride("panel", box);
+        var label = new Label
+        {
+            Text = text,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            CustomMinimumSize = new Vector2(PlateSize.X - 12, 0),
+        };
+        label.AddThemeFontOverride("font", Palette.SerifBold);
+        label.AddThemeFontSizeOverride("font_size", 15);
+        label.AddThemeColorOverride("font_color", colour);
+        label.AddThemeConstantOverride("outline_size", 0);
+        plate.AddChild(label);
+        AddChild(plate);
+        return label;
+    }
+
+    private void UpdateRange()
+    {
+        float r = _radar.RangeMetres;
+        _range.Text = r >= 1000 ? $"{r / 1000f:0.#} km" : $"{r:0} m";
+        _radar.QueueRedraw();
     }
 
     /// <summary>The dats to draw the land from; found from <see cref="Main"/> when not set.</summary>
@@ -75,7 +112,7 @@ public partial class Minimap : VBoxContainer
     public float RangeMetres
     {
         get => _radar.RangeMetres;
-        set { _radar.RangeMetres = Math.Clamp(value, MinRange, MaxRange); _radar.QueueRedraw(); }
+        set { _radar.RangeMetres = Math.Clamp(value, MinRange, MaxRange); UpdateRange(); }
     }
 
     public override void _Ready()
@@ -98,7 +135,6 @@ public partial class Minimap : VBoxContainer
         _coordinates.Text = MapCoordinates.FromGlobal(global).ToString();
         var town = Towns.Near(global.X, global.Y);
         _place.Text = town?.Name ?? (position.IsIndoors ? $"Indoors ({position.Cell >> 16:X4})" : $"Landblock {position.Cell >> 16:X4}");
-        _place.Visible = true;
         _radar.Centre = global;
         _radar.Heading = position.Heading;
         _radar.Indoors = position.IsIndoors;
@@ -140,16 +176,8 @@ public partial class Minimap : VBoxContainer
 
     private void UpdateModeButton()
     {
-        _modeButton.Text = _radar.NorthUp ? "N" : "@";
-        _modeButton.TooltipText = _radar.NorthUp ? "North-up (click to turn with you)" : "Turning with you (click for north-up)";
-    }
-
-    private static Button SmallButton(string text, string tooltip, Action pressed)
-    {
-        var b = new Button { Text = text, TooltipText = tooltip, CustomMinimumSize = new Vector2(28, 22), FocusMode = FocusModeEnum.None };
-        b.AddThemeFontSizeOverride("font_size", 13);
-        b.Pressed += pressed;
-        return b;
+        _modeGem.Lit = _radar.NorthUp;
+        _modeGem.TooltipText = _radar.NorthUp ? "North-up (click to turn with you)" : "Turning with you (click for north-up)";
     }
 
     /// <summary>One dot: a global east/north position, a colour, a size in pixels and what it is.</summary>
@@ -166,6 +194,7 @@ public partial class Minimap : VBoxContainer
             uniform float rotation;
             uniform float has_map;
             uniform vec4 sea : source_color = vec4(0.06, 0.12, 0.22, 1.0);
+            uniform float disc = 1.0; // the map's radius as a share of the face's (inside the ring's band)
             void fragment() {
                 vec2 p = UV * 2.0 - 1.0;
                 float r = length(p);
@@ -174,8 +203,7 @@ public partial class Minimap : VBoxContainer
                 vec2 uv = centre_uv + q * half_uv;
                 vec4 col = texture(map_tex, uv);
                 if (has_map < 0.5 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) col = sea;
-                col.rgb *= mix(1.0, 0.65, smoothstep(0.7, 1.0, r));
-                COLOR = vec4(col.rgb, (1.0 - smoothstep(0.985, 1.0, r)) * 0.95);
+                COLOR = vec4(col.rgb, 1.0 - smoothstep(disc - 0.01, disc, r));
             }
             """;
 
@@ -225,41 +253,149 @@ public partial class Minimap : VBoxContainer
             return v.Rotated(-ViewRotation);
         }
 
+        /// <summary>The ring band's colours from its outer edge inward, one per pixel (the layout's ring: a shadow, a dark rim, the gold).</summary>
+        private static readonly Color[] Band = Array.ConvertAll(new[]
+        {
+            "#140E0800", "#1C140B82", "#22170DE1", "#25190E", "#342615", "#685331", "#B0945C", "#D0AF6E",
+            "#CCAA69", "#C6A566", "#C3A264", "#C0A063", "#BE9D61", "#BC9C60", "#BA9A5F", "#B9995E",
+        }, c => new Color(c));
+        private static readonly Color Graduation = new("#302110");
+        private static readonly Color ArrowFill = new("#FFB020"), ArrowEdge = new("#281D0E");
+
+        /// <summary>The map's radius: inside the ring's 16 (its band and shadow).</summary>
+        private float MapRadius => Size.X / 2f - Band.Length;
+
+        /// <summary>The middle of the band, where the letters and gems sit.</summary>
+        private float BandMiddle => Size.X / 2f - 3 - 6.5f;
+
         public override void _Draw()
         {
             float radius = Size.X / 2f;
             var middle = Size / 2f;
-            float scale = (radius - 4f) / RangeMetres;
+            float mapRadius = MapRadius;
+            float scale = mapRadius / RangeMetres;
 
             UpdateFace(radius);
 
             if (HasCentre)
             {
-                // Range ring at half radius, labelled.
-                DrawArc(middle, radius * 0.5f, 0, Mathf.Tau, 48, new Color(1, 1, 1, 0.18f), 1f, antialiased: true);
+                // Range ring at half radius.
+                DrawArc(middle, mapRadius * 0.5f, 0, Mathf.Tau, 48, new Color(1, 1, 1, 0.18f), 1f, antialiased: true);
                 foreach (var blip in Blips)
                 {
                     var offset = ToScreen(blip.East - Centre.X, blip.North - Centre.Y, scale);
-                    if (offset.Length() > radius - 5f) continue;
+                    if (offset.Length() > mapRadius - 3f) continue;
                     DrawBlip(middle + offset, blip);
                 }
                 DrawPlayerArrow(middle);
             }
-            else DrawCircle(middle, radius, HudArt.Ground with { A = 0.92f });
+            else DrawCircle(middle, mapRadius + 1, PlateGroundColour);
 
-            // The rim: the ACUI meters' bevel, gold above and bronze below.
-            HudArt.DrawBevelRing(this, middle, radius - 2f, 3.5f);
-            DrawArc(middle, radius - 4.3f, 0, Mathf.Tau, 64, new Color(0, 0, 0, 0.6f), 1f, antialiased: true);
+            // The ring: one pixel of band colour after another, outside in.
+            for (int i = 0; i < Band.Length; i++)
+                DrawArc(middle, radius - i - 0.5f, 0, Mathf.Tau, 128, Band[i], 1.25f, antialiased: true);
+            // Graduations hang in from the band's outer edge: every 5 degrees, longer every 15, longest at NE, SE, SW and NW; none by the letters.
+            for (int deg = 0; deg < 360; deg += 5)
+            {
+                int fromLetter = deg % 90;
+                if (fromLetter <= 5 || fromLetter >= 85) continue; // the letters' room on a small ring
+                var (length, width) = deg % 45 == 0 ? (8.0f, 1.8f) : deg % 15 == 0 ? (5.5f, 1.4f) : (3.2f, 1.1f);
+                var along = Direction(deg);
+                float outer = radius - 3.2f;
+                DrawLine(middle + along * outer, middle + along * (outer - length), Graduation, width, antialiased: true);
+            }
+            var bold = Palette.SerifBold;
+            foreach (var (letter, deg) in new[] { ("N", 0), ("E", 90), ("S", 180), ("W", 270) })
+            {
+                var at = middle + Direction(deg) * BandMiddle;
+                WindowArt.DrawText(this, bold, 13, letter, new Rect2(at.X - 10, at.Y - 7.5f, 20, 15), HorizontalAlignment.Center, WindowArt.Green, edge: 1, edgeColour: Graduation);
+            }
+            PlaceGems();
+        }
 
-            var font = GetThemeDefaultFont();
-            // The N marker sits on the ring where north is.
-            var north = middle + new Vector2(0, -(radius - 9f)).Rotated(-ViewRotation);
-            DrawCircle(north, 9f, new Color(0.07f, 0.06f, 0.05f, 0.97f));
-            HudArt.DrawBevelRing(this, north, 8.5f, 1.6f);
-            DrawString(font, north + new Vector2(-9f, 5f), "N", HorizontalAlignment.Center, 18f, 13, HudArt.Gold);
+        private static readonly Color PlateGroundColour = new("#020203");
 
-            string range = RangeMetres >= 1000 ? $"{RangeMetres / 1000f:0.#} km" : $"{RangeMetres:0} m";
-            DrawString(font, new Vector2(middle.X - 30f, Size.Y - 8f), range, HorizontalAlignment.Center, 60f, 11, new Color(HudArt.Ink, 0.9f));
+        /// <summary>A unit vector on screen for a compass bearing (degrees clockwise from north), turned with the map.</summary>
+        private Vector2 Direction(float degrees)
+        {
+            float a = Mathf.DegToRad(degrees) - ViewRotation;
+            return new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
+        }
+
+        // ---------------------------------------------------------------- gems on the ring
+
+        private readonly List<(Gem Gem, int Step)> _gems = new();
+
+        /// <summary>Adds a small gem on the ring at NW plus <paramref name="step"/> steps along the band (negative toward W).</summary>
+        public Gem AddGem(string sign, string tooltip, int step, Action pressed)
+        {
+            var gem = new Gem(sign) { TooltipText = tooltip };
+            gem.Pressed += pressed;
+            AddChild(gem);
+            _gems.Add((gem, step));
+            return gem;
+        }
+
+        /// <summary>The gems' spacing along the band: AC++'s 38 is for a ring of 248 and up; this smaller one keeps them clear of N and W.</summary>
+        private const float GemStep = 32f;
+
+        private void PlaceGems()
+        {
+            // The gems keep their place on the screen's NW whichever way the map turns.
+            float r = BandMiddle;
+            foreach (var (gem, step) in _gems)
+            {
+                float a = Mathf.DegToRad(-45f) + step * GemStep / r;
+                var at = Size / 2f + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * r;
+                gem.Position = (at - Gem.Box / 2f).Round();
+            }
+        }
+
+        /// <summary>A small gem (28 across, <c>gem_sm</c>) with its sign, lit or not; hover and press looks as the pieces give them.</summary>
+        public partial class Gem : Control
+        {
+            public static readonly Vector2 Box = new(28, 28);
+            private readonly string _sign;
+            private bool _hover, _held, _lit;
+
+            public event Action? Pressed;
+
+            public Gem(string sign)
+            {
+                _sign = sign;
+                Size = CustomMinimumSize = Box;
+                MouseFilter = MouseFilterEnum.Stop;
+                MouseDefaultCursorShape = CursorShape.PointingHand;
+                MouseEntered += () => { _hover = true; QueueRedraw(); };
+                MouseExited += () => { _hover = false; _held = false; QueueRedraw(); };
+            }
+
+            public bool Lit
+            {
+                get => _lit;
+                set { _lit = value; QueueRedraw(); }
+            }
+
+            public override void _GuiInput(InputEvent e)
+            {
+                if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } click) return;
+                if (click.Pressed) _held = true;
+                else if (_held)
+                {
+                    _held = false;
+                    if (_hover) Pressed?.Invoke();
+                }
+                QueueRedraw();
+                AcceptEvent();
+            }
+
+            public override void _Draw()
+            {
+                string body = _lit ? "gem_sm_on" : "gem_sm_off";
+                string look = _held ? (_lit ? "gem_sm_on_held" : "gem_sm_held") : _hover ? body + "_hover" : body;
+                WindowArt.DrawPiece(this, AcuiArt.Get(look) is null ? body : look, new Vector2(-14, -14));
+                WindowArt.DrawPiece(this, _sign + (_lit ? "_on" : "_off"), new Vector2(-4, -4));
+            }
         }
 
         /// <summary>Points the shader at the detailed patch when it covers the view, else at the world map.</summary>
@@ -280,9 +416,10 @@ public partial class Minimap : VBoxContainer
                 var uv = map.ToUv(Centre.X, Centre.Y);
                 _material.SetShaderParameter("map_tex", texture!);
                 _material.SetShaderParameter("centre_uv", new Vector2(uv.X, uv.Y));
-                _material.SetShaderParameter("half_uv", new Vector2(RangeMetres / map.WidthMetres, RangeMetres / map.HeightMetres) * (radius / (radius - 4f)));
+                _material.SetShaderParameter("half_uv", new Vector2(RangeMetres / map.WidthMetres, RangeMetres / map.HeightMetres) * (radius / MapRadius));
             }
             _material.SetShaderParameter("rotation", ViewRotation);
+            _material.SetShaderParameter("disc", (MapRadius + 1f) / radius);
             _face.Texture = texture ?? _face.Placeholder;
             _face.QueueRedraw();
         }
@@ -313,17 +450,20 @@ public partial class Minimap : VBoxContainer
             }
         }
 
-        /// <summary>A gold arrowhead at the centre: points up when the map turns, along the heading when north-up.</summary>
+        /// <summary>
+        /// The Compass's character arrow at the centre (gold #FFB020, edge #281D0E 1.5 wide, a notched
+        /// tail), two thirds of its size for the smaller ring: points up when the map turns, along the heading when north-up.
+        /// </summary>
         private void DrawPlayerArrow(Vector2 middle)
         {
             float angle = Heading - ViewRotation; // 0 = up, clockwise
             var forward = new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle));
             var right = new Vector2(-forward.Y, forward.X);
-            var tip = middle + forward * 9f;
-            var tail = middle - forward * 6f;
-            var points = new[] { tip, tail + right * 6f, middle - forward * 2.5f, tail - right * 6f };
-            DrawColoredPolygon(points, Palette.Gold);
-            DrawPolyline([points[0], points[1], points[2], points[3], points[0]], Colors.Black, 1.2f, antialiased: true);
+            var tip = middle + forward * 12f;
+            var tail = middle - forward * 10f;
+            var points = new[] { tip, tail + right * 8.5f, middle - forward * 4f, tail - right * 8.5f };
+            DrawColoredPolygon(points, ArrowFill);
+            DrawPolyline([points[0], points[1], points[2], points[3], points[0]], ArrowEdge, 1.5f, antialiased: true);
         }
 
         /// <summary>The shader-drawn map disc, behind the radar's own drawing.</summary>

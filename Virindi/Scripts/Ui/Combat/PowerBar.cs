@@ -5,14 +5,25 @@ using Virindi.Ui.Hud;
 namespace Virindi.Ui.Combat;
 
 /// <summary>
-/// The melee power / missile accuracy bar, on ACUI's combat bar pieces: the power bar fills while
-/// an attack key is held, the power marker rides its leading edge, and the three attack heights
-/// sit beside it on the height buttons (the chosen one in its "current" look) with their keys.
+/// The melee power / missile accuracy bar, built as AC++'s combat bar (ACUI layouts
+/// <c>combat_bar/melee</c> and <c>missile</c>): 82 high on black at 60% inside the thin border, the
+/// power bar's whole picture 10 in and 13 down cut at the window's length (its right end kept),
+/// <c>Speed</c> and <c>Power</c> or <c>Accuracy</c> 22 in from its ends, the 14-wide marker on the
+/// fill's edge, and the 98-wide height column at the right: <c>High</c>, <c>Medium</c>, <c>Low</c>
+/// on the height buttons, the chosen one in its "current" look with the gold arrows. AC++'s three
+/// switches (Auto Repeat and so on) have no counterpart here; their row shows the power and the
+/// attack keys instead. The bar fills while an attack key is held.
 /// </summary>
 public partial class PowerBar : Control
 {
-    private const float BarWidth = 300, BarHeight = 18, HeightButton = 76, HeightGap = 4, HeightsWidth = 3 * HeightButton + 2 * HeightGap;
-    private static readonly Vector2 FrameSize = new(BarWidth + HeightsWidth + 34, 52);
+    /// <summary>The window's outside: 560 inside (AC++'s narrowest combat bar) plus the 2 px border each side.</summary>
+    public static readonly Vector2 FrameSize = new(564, 86);
+
+    // Places from the layout files (from the window's outer top left).
+    private const float BarX = 12, BarY = 15, BarHeight = 18, BarPad = 4, MarkWidth = 14, WordInset = 22;
+    /// <summary>The bar ends this far from the window's right edge (the height column, and 12 before it).</summary>
+    private const float BarEndFromRight = 112;
+    private const float ButtonWidth = 96, ButtonHeight = 26, ButtonPad = 6;
 
     private float _power;
     private AttackHeight _height = AttackHeight.Medium;
@@ -48,54 +59,50 @@ public partial class PowerBar : Control
 
     public override void _Draw()
     {
-        var font = GetThemeDefaultFont();
         var frame = new Rect2(Vector2.Zero, FrameSize);
-        HudArt.DrawThinPanel(this, frame, line: _charging ? HudArt.BevelGold : null);
+        WindowArt.DrawWindow(this, frame, WindowArt.CombatBarGround);
 
-        // The power bar: empty under, full clipped to the power, a glow while the attack runs.
-        var trough = new Rect2(10, 24, BarWidth, BarHeight);
-        var filled = HudArt.DrawMeter(this, trough, HudArt.PowerMeter, _power, new Color(1.45f, 1.2f, 1.1f)); // lifted: the full bar is close to the empty one
-        var inside = HudArt.MeterInside(trough, HudArt.PowerMeter);
-        if (_attacking)
-        {
-            float a = 0.18f + 0.14f * (float)Math.Sin(_pulse * 8);
-            DrawRect(inside, new Color(1, 0.9f, 0.6f, a));
-        }
-        for (int i = 1; i < 4; i++)
-        {
-            float x = Mathf.Round(inside.Position.X + inside.Size.X * i / 4f);
-            DrawLine(new Vector2(x, inside.Position.Y), new Vector2(x, inside.End.Y), HudArt.BevelGold with { A = 0.45f });
-        }
-        // The marker at the power's leading edge (14 x 18 inside its padding).
-        if (_power > 0 || _charging)
-        {
-            float edge = filled.Size.X > 0 ? filled.End.X : inside.Position.X;
-            HudArt.DrawWhole(this, "power_marker", new Rect2(Mathf.Round(edge - 7), trough.Position.Y, 14, 18), 4);
-        }
+        // The power bar: its empty picture, the height buttons, then the full picture cut at the power.
+        float barWidth = Math.Min(1044, FrameSize.X - BarEndFromRight - BarX), barRight = BarX + barWidth;
+        var at = new Vector2(BarX - BarPad, BarY - BarPad);
+        WindowArt.DrawLongBar(this, "power_bar_empty", at, barWidth + 2 * BarPad, (int)BarPad, barWidth + 2 * BarPad);
 
-        string caption = (_missile ? "Accuracy" : "Power") + (_attacking ? "  -  attacking" : _charging ? "" : "  -  hold a height key");
-        HudArt.DrawOutlined(this, font, new Vector2(12, 17), caption, 13, HudArt.Ink);
-        var percent = $"{_power * 100:0}%";
-        float pw = font.GetStringSize(percent, HorizontalAlignment.Left, -1, 13).X;
-        HudArt.DrawOutlined(this, font, new Vector2(10 + BarWidth - pw, 17), percent, 13, HudArt.Gold);
-
-        // Heights: three height buttons, the chosen one "current", its key and name on each.
-        float x0 = 10 + BarWidth + 14;
-        (AttackHeight Height, string Name)[] heights = { (AttackHeight.High, "High"), (AttackHeight.Medium, "Mid"), (AttackHeight.Low, "Low") };
+        var regular = Palette.Serif;
+        (AttackHeight Height, string Name)[] heights = { (AttackHeight.High, "High"), (AttackHeight.Medium, "Medium"), (AttackHeight.Low, "Low") };
         for (int i = 0; i < heights.Length; i++)
         {
-            var (height, name) = heights[i];
-            bool lit = height == _height;
-            var button = new Rect2(x0 + i * (HeightButton + HeightGap), 13, HeightButton, 26);
-            HudArt.DrawMeter(this, button, lit ? CurrentHeight : ReadyHeight, 0);
-            string text = $"{CombatController.AttackKeyLabel(height)} {name}";
-            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 13);
-            var at = new Vector2(Mathf.Round(button.Position.X + (button.Size.X - size.X) / 2), button.Position.Y + 18);
-            HudArt.DrawOutlined(this, font, at, text, 13, lit ? HudArt.Gold : HudArt.InkMuted);
+            var button = new Rect2(FrameSize.X - 99, 3 + i * (ButtonHeight + 1), ButtonWidth, ButtonHeight);
+            WindowArt.DrawPiece(this, heights[i].Height == _height ? "height_btn_current" : "height_btn_ready", button.Position - new Vector2(ButtonPad, ButtonPad));
+            WindowArt.DrawText(this, regular, 15, heights[i].Name, new Rect2(button.Position.X, button.Position.Y + 5, ButtonWidth, 17), HorizontalAlignment.Center, WindowArt.Ink);
         }
+
+        float edge = BarX + barWidth * _power;
+        if (_power > 0) WindowArt.DrawLongBar(this, "power_bar_full", at, barWidth + 2 * BarPad, (int)BarPad, edge - at.X);
+        if (_attacking) // the attack under way: the bar glows softly
+            DrawRect(new Rect2(BarX, BarY, barWidth, BarHeight), new Color(1, 0.9f, 0.6f, 0.12f + 0.10f * (float)Math.Sin(_pulse * 8)));
+        // The marker rides the fill's edge, kept inside the bar.
+        float mark = Math.Clamp(edge, BarX + MarkWidth / 2, barRight - MarkWidth / 2);
+        WindowArt.DrawPiece(this, "power_marker", new Vector2(Mathf.Round(mark - MarkWidth / 2) - BarPad, BarY - BarPad));
+
+        var bold = Palette.SerifBold;
+        var words = new Rect2(BarX + WordInset, 18, barWidth - 2 * WordInset, 13);
+        WindowArt.DrawText(this, bold, 12, "Speed", words, HorizontalAlignment.Left, WindowArt.Ink);
+        WindowArt.DrawText(this, bold, 12, _missile ? "Accuracy" : "Power", words, HorizontalAlignment.Right, WindowArt.Ink);
+
+        // The switches' row: the power, then what to do or what is happening.
+        var row = new Rect2(BarX, 46, barWidth, 28);
+        string percent = $"{_power * 100:0}%";
+        WindowArt.DrawText(this, bold, 15, percent, row, HorizontalAlignment.Left, WindowArt.Ink);
+        string hint = _attacking ? "Attacking"
+            : _charging ? $"Release to attack {HeightWord(_height)}"
+            : $"Hold {CombatController.AttackKeyLabel(AttackHeight.High)}, {CombatController.AttackKeyLabel(AttackHeight.Medium)} or {CombatController.AttackKeyLabel(AttackHeight.Low)} to attack high, medium or low";
+        WindowArt.DrawText(this, regular, 13, hint, new Rect2(row.Position.X + 52, row.Position.Y, row.Size.X - 52, row.Size.Y), HorizontalAlignment.Left, WindowArt.Muted);
     }
 
-    // The height buttons are whole pieces of 96 x 26; cut in three they fit a narrower box.
-    private static readonly HudArt.MeterSpec ReadyHeight = new("height_btn_ready", "height_btn_ready", 6, 14);
-    private static readonly HudArt.MeterSpec CurrentHeight = new("height_btn_current", "height_btn_current", 6, 16);
+    private static string HeightWord(AttackHeight height) => height switch
+    {
+        AttackHeight.High => "high",
+        AttackHeight.Low => "low",
+        _ => "medium",
+    };
 }

@@ -4,7 +4,9 @@ using AcClient.Core.World;
 namespace Virindi.Ui.Hud;
 
 /// <summary>
-/// A WoW-style unit frame: a round portrait (level or tag inside, a small level disc, a crossed-swords
+/// A WoW-style unit frame dressed as AC++'s vitals and target window (ACUI layouts): the thin
+/// border on a black ground, the player's three vital bars end to end at the vitals' bar height
+/// with their numbers in bold, the target's name line and 157 by 11 meter. A round portrait (level or tag inside, a small level disc, a crossed-swords
 /// mark in combat) beside a name bar and a stack of bars. The player frame uses three vitals; the
 /// target frame a single health bar and a name bar tinted by <see cref="FrameReaction"/>. Bar text
 /// follows <see cref="GameSettings.BarText"/> unless <see cref="TextMode"/> overrides it, and a frame
@@ -18,8 +20,14 @@ public partial class UnitFrame : PanelContainer
 
     private static readonly Color Warning = new(0.95f, 0.12f, 0.08f);
 
-    /// <summary>The bars' height: the ACUI meter at its own size (20 inside its padding), so its edges stay crisp.</summary>
-    public const int BarHeight = 20;
+    /// <summary>The player's vital bars' height: the vitals window's default (layouts/windows/vitals), bars end to end with no gap.</summary>
+    public const int BarHeight = 17;
+
+    /// <summary>The target's meter: the target window's 157 by 11 (layouts/windows/target_window).</summary>
+    public static readonly Vector2 TargetMeter = new(157, 11);
+
+    /// <summary>The name line: 16 high, bold 12 (the target window's name line).</summary>
+    private const int NameLine = 16, NameSize = 12;
 
     private readonly Label _name;
     private readonly PanelContainer _nameBar;
@@ -28,6 +36,7 @@ public partial class UnitFrame : PanelContainer
     private readonly StatusBar[] _bars;
     private readonly BarState[] _states;
     private readonly VBoxContainer _stack;
+    private readonly bool _vitals;
     /// <summary>The low-health glow, drawn over the frame's edge while it pulses.</summary>
     private readonly StyleBoxFlat _pulse;
     private float _beat;
@@ -38,47 +47,68 @@ public partial class UnitFrame : PanelContainer
     public UnitFrame(int width, params Color[] barColors)
     {
         CustomMinimumSize = new Vector2(width, 0);
-        // The target window's bevelled frame (gold over bronze), its shadow hanging outside.
-        AddThemeStyleboxOverride("panel", HudArt.TargetFrame(margin: 3));
+        _vitals = barColors.Length >= 3;
+        // AC++'s vitals and target window: the thin border, a black ground; the bars run to the border's line on the right.
+        AddThemeStyleboxOverride("panel", WindowArt.WindowBox(WindowArt.VitalsGround, left: 4, top: 4, right: _vitals ? 2 : 4, bottom: 3));
         _pulse = new StyleBoxFlat { BgColor = Colors.Transparent, BorderColor = Warning, DrawCenter = false };
         _pulse.SetBorderWidthAll(2);
         _pulse.SetCornerRadiusAll(3);
 
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
+        row.AddThemeConstantOverride("separation", 8);
         AddChild(row);
 
         _portrait = new FramePortrait { CustomMinimumSize = new Vector2(56, 56), SizeFlagsVertical = SizeFlags.ShrinkCenter };
         row.AddChild(_portrait);
 
-        var stack = _stack = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
-        stack.AddThemeConstantOverride("separation", 3);
+        // The player's bars fill the frame's width; the target's name line and meter are the target window's 157.
+        var stack = _stack = new VBoxContainer
+        {
+            SizeFlagsHorizontal = _vitals ? SizeFlags.ExpandFill : SizeFlags.ShrinkCenter | SizeFlags.Expand,
+            Alignment = BoxContainer.AlignmentMode.Center,
+            CustomMinimumSize = _vitals ? Vector2.Zero : new Vector2(TargetMeter.X, 0),
+        };
+        stack.AddThemeConstantOverride("separation", 0);
         row.AddChild(stack);
 
         // The name sits on a strip that the target frame tints by reaction; clear for the player.
-        _nameBox = new StyleBoxFlat { BgColor = Colors.Transparent, BorderColor = Colors.Transparent, ContentMarginLeft = 5, ContentMarginRight = 5 };
+        _nameBox = new StyleBoxFlat { BgColor = Colors.Transparent, BorderColor = Colors.Transparent, ContentMarginLeft = 4, ContentMarginRight = 4 };
         _nameBox.SetCornerRadiusAll(2);
         _nameBox.SetBorderWidthAll(1);
         _nameBar = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
         _nameBar.AddThemeStyleboxOverride("panel", _nameBox);
         stack.AddChild(_nameBar);
 
-        _name = new Label { ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
+        // The target window's name: bold 12 on a 16 line, #F9F9F3 with a 1 px black shadow below, cut with an ellipsis.
+        _name = new Label
+        {
+            ClipText = true,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            CustomMinimumSize = new Vector2(0, NameLine),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = _vitals ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+        };
+        _name.AddThemeFontOverride("font", Palette.SerifBold);
+        _name.AddThemeFontSizeOverride("font_size", NameSize);
         _name.AddThemeColorOverride("font_color", HudArt.Gold);
-        _name.AddThemeFontSizeOverride("font_size", 15);
-        _name.AddThemeColorOverride("font_outline_color", Colors.Black);
-        _name.AddThemeConstantOverride("outline_size", 4);
+        _name.AddThemeColorOverride("font_shadow_color", Colors.Black);
+        _name.AddThemeConstantOverride("shadow_offset_x", 0);
+        _name.AddThemeConstantOverride("shadow_offset_y", 1);
+        _name.AddThemeConstantOverride("shadow_outline_size", 0);
+        _name.AddThemeConstantOverride("outline_size", 0);
         _nameBar.AddChild(_name);
 
         _bars = new StatusBar[barColors.Length];
         _states = new BarState[barColors.Length];
         for (int i = 0; i < barColors.Length; i++)
         {
-            _bars[i] = new StatusBar(barColors[i], BarHeight);
+            _bars[i] = _vitals
+                ? new StatusBar(barColors[i], BarHeight, StatusBar.BarLook.Vital)
+                : new StatusBar(barColors[i], (int)TargetMeter.Y, StatusBar.BarLook.Toolbar) { CustomMinimumSize = TargetMeter };
             _states[i] = new BarState(0f, 0, 0, "");
             stack.AddChild(_bars[i]);
         }
-        PulseOnLowHealth = barColors.Length >= 3;
+        PulseOnLowHealth = _vitals;
     }
 
     /// <summary>The bar text style for this frame; null (the default) follows <see cref="GameSettings.BarText"/>.</summary>
@@ -125,7 +155,7 @@ public partial class UnitFrame : PanelContainer
             var colour = FrameReactions.ColourOf(r);
             _nameBox.BgColor = new Color(colour.Darkened(0.15f), 0.9f);
             _nameBox.BorderColor = colour.Darkened(0.55f);
-            _name.AddThemeColorOverride("font_color", r == FrameReaction.Object ? HudArt.Ink : new Color(1f, 0.97f, 0.9f));
+            _name.AddThemeColorOverride("font_color", r == FrameReaction.Object ? HudArt.Ink : WindowArt.Ink);
             _portrait.Ring = r == FrameReaction.Object ? Palette.PanelEdgeBright : colour.Lightened(0.2f);
         }
         else
@@ -189,8 +219,9 @@ public partial class UnitFrame : PanelContainer
         if (_hint is null)
         {
             if (text == "") return;
-            _hint = new Label { ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
-            _hint.AddThemeFontSizeOverride("font_size", 13);
+            _hint = new Label { ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Center };
+            _hint.AddThemeFontOverride("font", Palette.Serif);
+            _hint.AddThemeFontSizeOverride("font_size", 12);
             _hint.AddThemeColorOverride("font_color", HudArt.InkMuted.Lightened(0.25f));
             _stack.AddChild(_hint);
         }
@@ -207,8 +238,8 @@ public partial class UnitFrame : PanelContainer
         return mode switch
         {
             BarTextSetting.Percent => percent,
-            BarTextSetting.Both => $"{current} / {max}  ({percent})",
-            _ => $"{current} / {max}",
+            BarTextSetting.Both => $"{current}/{max} ({percent})",
+            _ => $"{current}/{max}", // as the vitals show it: 690/690
         };
     }
 

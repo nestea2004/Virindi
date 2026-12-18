@@ -8,7 +8,11 @@ namespace Virindi.Ui.Hud;
 /// <summary>
 /// The hover card for a buff bar icon: icon, name and kind on top, school and level, the spell's
 /// description, time left (red when about to run out) and any weaker spells it surpasses. Vitae
-/// gets its own card. Built fresh each time it is shown, so the time is current. Main thread only.
+/// gets its own card. Built fresh each time it is shown, so the time is current. Type as AC++'s
+/// effects window (ACUI layout <c>effects/selected</c>): the spell's name in bold 15 gold, its
+/// description in 15 #F9F9F3; the "+N" card lists the folded spells as the window's rows do, the
+/// name in 15 and the time left at the right in the muted colour ("35 min", "&lt;1 min", "1h 12m").
+/// Main thread only.
 /// </summary>
 public static class BuffTooltip
 {
@@ -52,12 +56,12 @@ public static class BuffTooltip
         titles.AddThemeConstantOverride("separation", 0);
         head.AddChild(titles);
         string name = info?.Name ?? (spell.IsVitae ? "Vitae" : $"Spell {spell.SpellId}");
-        titles.AddChild(Line(name, Palette.Gold, 16, wrap: Width - 44));
+        titles.AddChild(Line(name, HudArt.Gold, 15, wrap: Width - 44, bold: true));
         string kind = spell.IsVitae ? "Death penalty" : debuff ? "Debuff" : spell.IsItemSpell ? "Item spell" : "Buff";
         var kindColour = debuff ? DebuffText : spell.IsItemSpell ? ItemText : BuffText;
         if (info is not null && !spell.IsVitae)
             kind += $"  -  {SpellData.SchoolName(info.School)}{(info.Level > 0 ? $", level {info.Level}" : "")}";
-        titles.AddChild(Line(kind, kindColour, 12));
+        titles.AddChild(Line(kind, kindColour, 13));
 
         if (spell.IsVitae)
         {
@@ -67,10 +71,9 @@ public static class BuffTooltip
         }
 
         if (info is not null && info.Description != "")
-            box.AddChild(Line(info.Description, Palette.Text, 13, wrap: Width));
+            box.AddChild(Line(info.Description, WindowArt.Ink, 15, wrap: Width));
 
-        var time = BuffList.IsExpiring(remaining) ? DebuffText : Palette.Text;
-        box.AddChild(Line(BuffList.LongTime(remaining), time, 13));
+        box.AddChild(Line(BuffList.LongTime(remaining), BuffList.IsExpiring(remaining) ? DebuffText : HudArt.InkMuted, 15));
 
         if (buff.Surpassed.Count > 0)
         {
@@ -106,7 +109,7 @@ public static class BuffTooltip
     {
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(Width, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         box.AddThemeConstantOverride("separation", 3);
-        box.AddChild(Line(FoldedTitle(folded.Count, debuff), Palette.Gold, 15));
+        box.AddChild(Line(FoldedTitle(folded.Count, debuff), HudArt.Gold, 15, bold: true));
         foreach (var buff in folded)
         {
             var spell = buff.Spell;
@@ -121,15 +124,15 @@ public static class BuffTooltip
                 StretchMode = TextureRect.StretchModeEnum.Scale,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             });
-            var colour = debuff ? DebuffText : spell.IsItemSpell ? ItemText : Palette.Text;
-            var name = Line(Name(spell, spells?.Spell(spell.SpellId)), colour, 12);
+            var colour = debuff ? DebuffText : spell.IsItemSpell ? ItemText : WindowArt.Ink;
+            var name = Line(Name(spell, spells?.Spell(spell.SpellId)), colour, 15);
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             name.CustomMinimumSize = new Vector2(60, 0);
             name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             row.AddChild(name);
             double left = remaining(buff);
-            string time = spell.IsVitae ? $"-{spell.VitaePenaltyPercent}%" : spell.IsItemSpell ? "item" : BuffList.ShortTime(left);
-            row.AddChild(Line(time, BuffList.IsExpiring(left) ? DebuffText : Palette.TextDim, 12));
+            string time = spell.IsVitae ? $"-{spell.VitaePenaltyPercent}%" : spell.IsItemSpell ? "" : EffectsTime(left);
+            row.AddChild(Line(time, BuffList.IsExpiring(left) ? DebuffText : HudArt.InkMuted, 15));
         }
         box.AddChild(Line("Click to expand.", Palette.TextDim, 11));
         return box;
@@ -143,9 +146,22 @@ public static class BuffTooltip
 
     private static string Name(Enchantment spell, SpellInfo? info) => info?.Name ?? (spell.IsVitae ? "Vitae" : $"Spell {spell.SpellId}");
 
-    private static Label Line(string text, Color colour, int size, int wrap = 0)
+    /// <summary>
+    /// Time left as AC++'s effects window writes it: whole minutes ("59 min"), "&lt;1 min" in the
+    /// last minute, "1h 12m" from an hour; nothing for a spell with no end.
+    /// </summary>
+    public static string EffectsTime(double seconds)
+    {
+        if (double.IsInfinity(seconds) || double.IsNaN(seconds) || seconds < 0) return "";
+        if (seconds < 60) return "<1 min";
+        int minutes = (int)(seconds / 60);
+        return minutes < 60 ? $"{minutes} min" : $"{minutes / 60}h {minutes % 60}m";
+    }
+
+    private static Label Line(string text, Color colour, int size, int wrap = 0, bool bold = false)
     {
         var label = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
+        label.AddThemeFontOverride("font", bold ? Palette.SerifBold : Palette.Serif);
         if (wrap > 0)
         {
             label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
