@@ -20,6 +20,10 @@ public sealed class TargetInfo
     public Dictionary<string, DateTime> Debuffs { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Attacks since the last one that reached it (INT_MISSCOUNT).</summary>
     public int Misses { get; set; }
+    /// <summary>Arrows in a row that hit the environment (a wall in the way).</summary>
+    public int WallHits { get; set; }
+    /// <summary>Not to be shot at until then: a wall is in the way. Holds even for a monster attacking us.</summary>
+    public DateTime BehindWallUntil { get; set; }
     public DateTime BlacklistedUntil { get; set; }
     public int BlacklistCount { get; set; }
     /// <summary>It attacked us: ignore the monster list and blacklist for it (B_DANGEROUS).</summary>
@@ -48,6 +52,8 @@ public sealed class Targeting
     public Func<CombatType> CombatType { get; init; } = () => Automation.CombatType.Melee;
     /// <summary>Where the player is now (the predicted position, which the server's lags behind); null: the player object's.</summary>
     public Func<Position?> PlayerPosition { get; init; } = () => null;
+    /// <summary>Nothing solid between the player and the target (see <see cref="IBotHost.InSight"/>).</summary>
+    public Func<WorldObject, bool> InSight { get; init; } = _ => true;
 
     public bool IsMelee => CombatType() is Automation.CombatType.Melee or Automation.CombatType.Archer;
     public bool IsCaster => CombatType() == Automation.CombatType.Caster;
@@ -91,6 +97,7 @@ public sealed class Targeting
         if (info is { Dead: true }) return false;
         bool dangerous = info?.Dangerous == true;
         if (!ignoreBlacklist && !dangerous && info is not null && info.BlacklistedUntil > now) return false;
+        if (info is not null && info.BehindWallUntil > now) return false;
         if (mustBeInList && !dangerous && !MonsterEnabled(o)) return false;
         if (Settings().NoWar && info?.WarChecked == true) return false;
         return true;
@@ -125,6 +132,7 @@ public sealed class Targeting
         distance = DistanceTo(player, target);
         if (range < 0) range = AttackRange();
         if (distance > range) return false;
+        if (!InSight(target)) return false; // seen through a wall: an arrow would hit the wall
         if (Settings().AttackGroundOnly && (PlayerPosition() ?? player?.Position) is { } pp && target.Position is { } tp && Math.Abs(tp.Global.Z - pp.Global.Z) > 1)
             return false;
         return true;

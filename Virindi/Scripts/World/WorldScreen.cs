@@ -74,6 +74,7 @@ public partial class WorldScreen : Node3D
         AddChild(_lifeTank);
         // Mag-Tools' "/mt select", "/mt get xy" and "/mt quit" reach the world screen through these.
         _lifeTank.Host.MagSelectedProvider = () => _targetGuid;
+        _lifeTank.Host.SightTest = InSight;
         _lifeTank.Host.MagSelectHandler = guid =>
         {
             if (!_client.Objects.TryGetValue(guid, out var picked)) return false;
@@ -772,6 +773,34 @@ public partial class WorldScreen : Node3D
 
     /// <summary>Dereth's sky, sun and fog, following the server's clock (see <see cref="SkyController"/>).</summary>
     private SkyController CreateEnvironment() => new(_main, () => _client.ServerTime);
+
+    private readonly Dictionary<uint, (bool Clear, ulong At)> _sight = new();
+
+    /// <summary>
+    /// LifeTank's line of sight: a ray from the player's chest to the middle of
+    /// <paramref name="target"/> against the world (cells, walls, closed doors, solid scenery;
+    /// creatures are on another layer). Answers are kept a third of a second.
+    /// </summary>
+    private bool InSight(AcClient.Core.World.WorldObject target)
+    {
+        ulong now = Time.GetTicksMsec();
+        if (_sight.TryGetValue(target.Guid, out var known) && now - known.At < 330) return known.Clear;
+        bool clear = true;
+        if (_client.PlayerGuid is { } me && _markers.TryGetValue(me, out var self) && _markers.TryGetValue(target.Guid, out var other)
+            && GetViewport()?.World3D?.DirectSpaceState is { } space)
+        {
+            var from = self.GlobalPosition + Vector3.Up * 1.2f;
+            var to = other.GlobalPosition + Vector3.Up * Math.Max(other.PickHeight * 0.5f, 0.5f);
+            var query = PhysicsRayQueryParameters3D.Create(from, to, CollisionCache.WorldLayer);
+            query.HitFromInside = false;
+            var hit = space.IntersectRay(query);
+            // The target's own body counts as reaching it (a lifestone-like solid one).
+            clear = hit.Count == 0 || (hit["collider"].AsGodotObject() is Node n && other.IsAncestorOf(n));
+        }
+        _sight[target.Guid] = (clear, now);
+        if (_sight.Count > 400) _sight.Clear();
+        return clear;
+    }
 
     /// <summary>True once the landblock the player stands in has its ground and collision built.</summary>
     private bool DestinationReady() =>

@@ -55,6 +55,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             Settings = () => Settings,
             CombatType = () => _ctx?.Macro.CombatType ?? CombatType.Melee,
             PlayerPosition = () => _ctx?.Host.NavPosition,
+            InSight = o => _ctx?.Host.InSight(o) ?? true,
         };
     }
 
@@ -557,6 +558,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         if (Target is not { } t) return;
         Targets.Info(t.Guid).Misses = 0;
+        Targets.Info(t.Guid).WallHits = 0;
         _secureUntil = ctx.Now + SecureTime;
         _attackCheckAt = ctx.Now + AttackRetry;
     }
@@ -631,6 +633,11 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     private static bool IsGameText(ChatMessageType type) => type is ChatMessageType.System or ChatMessageType.Magic or ChatMessageType.Spellcasting
         or ChatMessageType.Combat or ChatMessageType.CombatSelf or ChatMessageType.CombatEnemy or ChatMessageType.Broadcast;
 
+    /// <summary>Arrows in a row into the environment before a target is passed over.</summary>
+    public const int WallHitsToSkip = 2;
+    /// <summary>How long it is then passed over.</summary>
+    public static readonly TimeSpan BehindWallTime = TimeSpan.FromSeconds(10);
+
     private void OnChat(ChatLine line)
     {
         if (_ctx is not { } ctx || !IsGameText(line.Type) || line.Sender.Length > 0) return;
@@ -639,6 +646,20 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (text.Contains("out of ammunition", StringComparison.OrdinalIgnoreCase) || text.Contains("out of ammo", StringComparison.OrdinalIgnoreCase))
         {
             OnOutOfArrow(ctx);
+            return;
+        }
+
+        // An arrow hit a wall: twice in a row and this monster can't be shot from here; another one can.
+        if (text.StartsWith("Your missile attack hit the environment", StringComparison.OrdinalIgnoreCase) && Target is { } walled)
+        {
+            var info = Targets.Info(walled.Guid);
+            if (++info.WallHits >= WallHitsToSkip)
+            {
+                info.WallHits = 0;
+                info.BehindWallUntil = ctx.Now + BehindWallTime;
+                ctx.Log(this, $"{walled.Name} is behind a wall: shooting another for {BehindWallTime.TotalSeconds:0} s", BotLogLevel.Warning);
+                StopCombat(ctx, "a wall is in the way");
+            }
             return;
         }
 

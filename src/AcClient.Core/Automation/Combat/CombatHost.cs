@@ -24,10 +24,21 @@ public partial interface IBotHost
 
     /// <summary>The spell table from the dats (names, schools, levels, families), or null when it is not available.</summary>
     IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; }
+
+    /// <summary>
+    /// True when nothing solid (a wall, a closed door) is between the player and
+    /// <paramref name="target"/>: an arrow or spell would reach it. True when it can't be told.
+    /// </summary>
+    bool InSight(WorldObject target) => true;
 }
 
 public sealed partial class GameClientBotHost
 {
+    /// <summary>The 3D world's line-of-sight test, set by the world screen (null: everything counts as in sight).</summary>
+    public Func<WorldObject, bool>? SightTest { get; set; }
+
+    public bool InSight(WorldObject target) => SightTest?.Invoke(target) ?? true;
+
     public uint CombatStance
     {
         get

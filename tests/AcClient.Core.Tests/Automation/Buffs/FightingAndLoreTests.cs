@@ -279,4 +279,39 @@ public class FightingAndLoreTests
         Assert.Contains(kit.Host.Sent, s => s.StartsWith($"Wield {buffing.Guid:X}"));
         Assert.DoesNotContain(kit.Host.Sent, s => s.StartsWith($"Wield {fighting.Guid:X}"));
     }
+
+    [Fact]
+    public void Two_arrows_into_a_wall_and_another_monster_is_shot()
+    {
+        var (kit, _, combat) = Rig();
+        Monster(kit, 0x80000001);
+        Monster(kit, 0x80000002);
+        kit.Start();
+        kit.Tick(2);
+        Assert.NotNull(combat.Target);
+        uint first = combat.Target!.Guid;
+        var wall = new ChatLine(ChatMessageType.CombatSelf, "", "Your missile attack hit the environment.");
+        kit.Host.Say(wall);
+        Assert.Equal(first, combat.Target?.Guid); // once may be bad luck
+        kit.Host.Say(wall);
+        kit.Tick(30); // the fake host never confirms the stance: combat waits that out first
+        Assert.NotNull(combat.Target);
+        Assert.NotEqual(first, combat.Target!.Guid);
+        Assert.False(combat.Targets.IsValidTarget(kit.Host.Find(first), FakeBotHost.Me, kit.Now));
+        kit.Advance(CombatModule.BehindWallTime);
+        Assert.True(combat.Targets.IsValidTarget(kit.Host.Find(first), FakeBotHost.Me, kit.Now));
+    }
+
+    [Fact]
+    public void A_monster_seen_through_a_wall_is_not_a_target()
+    {
+        var cell = 0xA9B40011u;
+        var me = new WorldObject(FakeBotHost.Me) { Position = new Position(cell, new Vector3(10, 10, 0), Quaternion.Identity) };
+        var near = new WorldObject(0x80000001) { Name = "Olthoi", Position = new Position(cell, new Vector3(14, 10, 0), Quaternion.Identity) };
+        var blocked = new HashSet<uint> { near.Guid };
+        var targets = new Targeting { InSight = o => !blocked.Contains(o.Guid) };
+        Assert.False(targets.CanBeReached(near, me, 30));
+        blocked.Clear();
+        Assert.True(targets.CanBeReached(near, me, 30));
+    }
 }
