@@ -44,6 +44,16 @@ public sealed class LootSettings
     /// <summary>Keep scrolls of spells not yet learned.</summary>
     public bool UnknownScrolls { get; set; }
 
+    // ---- VirindiTank loot profile
+    /// <summary>Where VTank keeps its profiles (the default VirindiTank folder of a Decal install).</summary>
+    public const string DefaultVTankFolder = @"C:\Turbine\Plugins-Dev\VirindiTank";
+    /// <summary>Let a VTClassic loot profile (.utl) decide what to keep, salvage and sell, instead of the filters above.</summary>
+    public bool UseVTankProfile { get; set; }
+    /// <summary>The profile's full path.</summary>
+    public string VTankProfilePath { get; set; } = "";
+    /// <summary>The folder the Loot page lists profiles from.</summary>
+    public string VTankProfileFolder { get; set; } = DefaultVTankFolder;
+
     public List<LootFilter> Filters { get; set; } = new();
     public List<LootNameEntry> Pickup { get; set; } = new();
     public List<LootNameEntry> Ignore { get; set; } = new();

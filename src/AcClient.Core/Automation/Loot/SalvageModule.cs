@@ -62,7 +62,8 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
     private void OnItemLooted(LootItem item)
     {
         var loot = _ctx.Module<LootModule>();
-        if (LootRules.ShouldSalvage(item, loot.Settings)) AddToSalvage(item);
+        bool salvage = loot.Profile is not null ? loot.ProfileSalvages(item.Guid) : LootRules.ShouldSalvage(item, loot.Settings);
+        if (salvage) AddToSalvage(item);
     }
 
     /// <summary>LifeTank's AddLootToSalvageList.</summary>
@@ -190,6 +191,7 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
         var all = new List<uint>();
         var loot = ctx.TryModule<LootModule>();
         if (loot is null) return all;
+        if (loot.Profile is { } profile) return MakeProfileBatches(ctx, loot.Settings, profile);
         foreach (var filter in loot.Settings.FiltersOf(LootFilterKind.Salvage).Where(f => f.Enabled))
         {
             int maxWork = filter.SalvageCombine ? Math.Clamp(Settings.SalvageSortWork, 1, 10) : 1;
@@ -210,8 +212,31 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
         return all;
     }
 
+    /// <summary>
+    /// With a VTank profile: for each material waiting to be salvaged, the first of the profile's
+    /// workmanship ranges (its SalvageCombine block, e.g. "1-6, 7-8, 9, 10") that makes a batch.
+    /// Partial bags of that material in the same range are topped up first.
+    /// </summary>
+    private List<uint> MakeProfileBatches(BotContext ctx, LootSettings lootSettings, VTank.Loot.VTankLootProfile profile)
+    {
+        var all = new List<uint>();
+        var combine = profile.SalvageCombine ?? new VTank.Loot.VTankSalvageCombine();
+        foreach (int material in _toSalvage.Values.Select(i => i.Material).Where(m => m > 0).Distinct().OrderBy(m => m))
+        {
+            foreach (var (min, max) in combine.RangesFor(material))
+            {
+                var batch = MakeSingleBatch(ctx, lootSettings, material, min, max, bagWanted: _ => true);
+                if (batch.Count == 0) continue;
+                foreach (uint g in batch) if (!all.Contains(g)) all.Add(g);
+                if (!Settings.EnableMultipleSalvage) return all;
+                break;
+            }
+        }
+        return all;
+    }
+
     /// <summary>LifeTank's MakeSingleBatch: partial bags of one material (fullest first), topped up with looted items (best workmanship first).</summary>
-    public List<uint> MakeSingleBatch(BotContext ctx, LootSettings lootSettings, int material, int minWork, int maxWork)
+    public List<uint> MakeSingleBatch(BotContext ctx, LootSettings lootSettings, int material, int minWork, int maxWork, Func<LootItem, bool>? bagWanted = null)
     {
         var carried = ctx.Host.LootCarried();
         var batch = new List<LootItem>();
@@ -223,7 +248,7 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
                         && b.Workmanship >= minWork && b.Workmanship <= maxWork
                         && _attempts.GetValueOrDefault(b.Guid) <= MaxAttempts
                         && b.Object.Details.CurrentWieldedLocation == World.Inventory.EquipMask.None
-                        && lootSettings.FiltersOf(LootFilterKind.Salvage).Any(f => f.Enabled && f.SalvageMaterial == material && b.Workmanship >= f.MinWork))
+                        && (bagWanted?.Invoke(b) ?? lootSettings.FiltersOf(LootFilterKind.Salvage).Any(f => f.Enabled && f.SalvageMaterial == material && b.Workmanship >= f.MinWork)))
             .OrderByDescending(b => b.Units)
             .ToList();
         foreach (var bag in partials)

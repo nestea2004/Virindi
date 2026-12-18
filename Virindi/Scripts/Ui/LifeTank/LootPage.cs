@@ -44,6 +44,7 @@ public partial class LootPage : LifeTankPage
     {
         _loot = Engine.Module<LootModule>();
         HookSpellNames();
+        HookSkills();
 
         var columns = LootKit.Row(14);
         columns.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -54,6 +55,9 @@ public partial class LootPage : LifeTankPage
         columns.AddChild(leftScroll);
         var left = LootKit.Column(4);
         leftScroll.AddChild(left);
+
+        var vtank = new VTankLootSection(_loot, Changed);
+        left.AddChild(vtank.BuildOptions());
 
         left.AddChild(MenuKit.Heading("Looting"));
         left.AddChild(Check("Enable looting", S.EnableLooting, v => S.EnableLooting = v));
@@ -90,6 +94,8 @@ public partial class LootPage : LifeTankPage
         var right = LootKit.Column(5);
         right.SizeFlagsVertical = SizeFlags.ExpandFill;
         rightScroll.AddChild(right);
+
+        right.AddChild(vtank.BuildRules());
 
         right.AddChild(MenuKit.Heading("Filters"));
         var (filterBox, filterRows) = LootKit.List(96);
@@ -145,6 +151,26 @@ public partial class LootPage : LifeTankPage
             var root = (Godot.Engine.GetMainLoop() as SceneTree)?.Root;
             var main = root?.GetChildren().OfType<Main>().FirstOrDefault();
             return main?.Dats is { } dats ? Combat.SpellData.For(dats).Spell(id)?.Name : null;
+        };
+    }
+
+    /// <summary>The core has no skill table either: VTank profile rules on skills need it to work out skill levels.</summary>
+    private void HookSkills()
+    {
+        if (Driver.Host.LootSkillInfo is not null) return;
+        AcClient.Core.World.Character.CharacterRules? rules = null;
+        bool tried = false;
+        Driver.Host.LootSkillInfo = id =>
+        {
+            if (!tried)
+            {
+                tried = true;
+                var root = (Godot.Engine.GetMainLoop() as SceneTree)?.Root;
+                var dats = root?.GetChildren().OfType<Main>().FirstOrDefault()?.Dats;
+                try { rules = dats is null ? null : AcClient.Core.World.Character.CharacterRules.Load(dats.Portal); }
+                catch (Exception e) { GD.PushWarning($"Skill table not loaded, so VTank skill rules won't match: {e.Message}"); }
+            }
+            return rules?.Skill(id);
         };
     }
 
