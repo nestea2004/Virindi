@@ -77,7 +77,9 @@ public partial class EquipmentView : VBoxContainer
     private void RefreshModel()
     {
         if (Models is null || Character?.Invoke() is not { SetupId: not 0 } me) return;
-        string look = $"{me.SetupId}:{me.MotionTableId}:{me.Appearance?.GetHashCode()}:{_context.Model.Equipped.Count}";
+        var held = _context.Model.Equipped.Select(e => e.Item).Where(i => i.ParentLocation != 0).Distinct().ToList();
+        string look = $"{me.SetupId}:{me.MotionTableId}:{me.Appearance?.GetHashCode()}:{_context.Model.Equipped.Count}:"
+            + string.Join(",", held.Select(i => $"{i.Guid:X}@{i.ParentLocation}/{i.PlacementId}"));
         if (look == _shownLook && _marker is not null) return;
         _shownLook = look;
         _marker?.QueueFree();
@@ -85,6 +87,13 @@ public partial class EquipmentView : VBoxContainer
         var copy = new WorldObject(me.Guid) { Name = me.Name, SetupId = me.SetupId, MotionTableId = me.MotionTableId, Appearance = me.Appearance, Scale = me.Scale, Type = me.Type };
         _marker = new ObjectMarker(copy, false, Models);
         _turntable.AddChild(_marker);
+        // What is in its hands (a bow, a sword, a shield), as drawn in the world.
+        foreach (var item in held)
+        {
+            var hand = new WorldObject(item.Guid) { Name = item.Name, SetupId = item.SetupId, Appearance = item.Appearance, Scale = item.Scale, PlacementId = item.PlacementId, ParentLocation = item.ParentLocation, WielderId = me.Guid };
+            var itemMarker = new ObjectMarker(hand, false, Models);
+            if (!_marker.Hold(itemMarker, item.ParentLocation)) itemMarker.QueueFree();
+        }
         // No floating name over the model: the sheet's title already says who it is.
         foreach (var label in _marker.FindChildren("*", nameof(Label3D), recursive: true, owned: false)) ((Label3D)label).Visible = false;
         float height = Math.Max(_marker.PickHeight, 1.2f);
