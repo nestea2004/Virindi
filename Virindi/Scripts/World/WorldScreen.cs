@@ -768,10 +768,11 @@ public partial class WorldScreen : Node3D
             or AcClient.Core.World.Interaction.InteractionKind.Portal or AcClient.Core.World.Interaction.InteractionKind.LifeStone
             or AcClient.Core.World.Interaction.InteractionKind.Switch or AcClient.Core.World.Interaction.InteractionKind.Container;
 
-    /// <summary>Monsters and corpses: picked anywhere on their body (see <see cref="ScreenPick"/>).</summary>
+    /// <summary>Monsters, NPCs, vendors, other players and corpses: picked anywhere on their body (see <see cref="ScreenPick"/>).</summary>
     private static bool IsBodyPick(WorldObject o) =>
         AcClient.Core.World.Interaction.Interactions.Classify(o) is AcClient.Core.World.Interaction.InteractionKind.Creature
-            or AcClient.Core.World.Interaction.InteractionKind.Corpse;
+            or AcClient.Core.World.Interaction.InteractionKind.Npc or AcClient.Core.World.Interaction.InteractionKind.Vendor
+            or AcClient.Core.World.Interaction.InteractionKind.Player or AcClient.Core.World.Interaction.InteractionKind.Corpse;
 
     private WorldObject? Pick(Vector2 screen, bool includeSelf = false)
     {
