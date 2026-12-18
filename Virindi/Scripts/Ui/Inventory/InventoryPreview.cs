@@ -13,7 +13,8 @@ namespace Virindi.Ui.Inventory;
 /// drag and drop can be tried by hand. A few items have made-up appraisals for their tooltips.
 /// Extra args: "--open-pack" (show the first side pack), "--tooltip N" (hover the Nth slot of
 /// the backpack grid), "--tooltip-slot Name" (hover a paperdoll slot, e.g. Neck), "--drag N"
-/// (start dragging the Nth backpack item, to see which slots light up).
+/// (start dragging the Nth backpack item, to see which slots light up), "--vendor buy|list|sell" (a shop on its
+/// Items, Buying or Selling tab).
 /// </summary>
 public partial class InventoryPreview : Node
 {
@@ -75,7 +76,7 @@ public partial class InventoryPreview : Node
             if (OS.GetCmdlineUserArgs().Contains("--bars-only")) return; // dev: just the bag bar and quick bar
             ui.ToggleBackpack();
             ui.TogglePaperdoll();
-            ui.Backpack.Position = new Vector2(view.X - ui.Backpack.Size.X - 20, view.Y - ui.Backpack.Size.Y - 90);
+            ui.PlaceBackpack();
             ui.Paperdoll.Position = new Vector2(ui.Backpack.Position.X - ui.Paperdoll.Size.X - 16, 40);
             // "--open-pack" shows the first side pack instead of the main pack.
             if (OS.GetCmdlineUserArgs().Contains("--open-pack") && model.SidePacks.Count > 0) ui.Backpack.Open(model.SidePacks[0].Guid);
@@ -103,6 +104,9 @@ public partial class InventoryPreview : Node
                     0, 100000, true, 0.6f, 1.4f, 0, 0, "", stock);
                 ui.Vendor.ShowShop(shop, "Fispur Ansel the Grocer");
                 ui.Vendor.Position = new Vector2(40, 40);
+                // "buy": an item picked; "list": a few on the Buying list; "sell": the main pack on the Selling list.
+                if (page == "buy") ui.Vendor.SelectSlot(1);
+                if (page == "list") { ui.Vendor.AddToList(0, 3); ui.Vendor.AddToList(2, 1); ui.Vendor.AddToList(5, 2); ui.Vendor.ShowPage(1); ui.Vendor.SelectSlot(1); }
                 if (page == "sell") ui.Vendor.AddToSale(Player);
             }
             if (Arg("--drag") is { } d && int.TryParse(d, out int drag) && ui.Backpack.GridSlot(drag) is { Item: { } item } source)

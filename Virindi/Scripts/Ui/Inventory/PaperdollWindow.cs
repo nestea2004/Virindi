@@ -4,7 +4,8 @@ using Godot;
 namespace Virindi.Ui.Inventory;
 
 /// <summary>
-/// The paperdoll: one slot per equipment location around a drawn figure. Drop an item on a
+/// The paperdoll: the equipment part of AC++'s Backpack page, a model box with the 24 equipment
+/// places beside it where that page has them, each a 40 slot_equip. Drop an item on a
 /// slot to wear or wield it there; drag it back to a pack (or double-click) to take it off.
 /// Armour that covers several locations shows in each of them.
 /// </summary>
@@ -39,6 +40,28 @@ public partial class PaperdollWindow : InventoryPanel
         ("Held", EquipMask.Held), ("Shield", EquipMask.Shield), ("Ammo", EquipMask.MissileAmmo),
     };
 
+    /// <summary>
+    /// The equipment places of AC++'s Backpack page (ACUI standards/windows/backpack.md), from the
+    /// equipment area's top left. The left column on screen holds the right wrist and ring: the
+    /// character faces the viewer. One weapon place takes any weapon, caster or held item.
+    /// </summary>
+    internal static readonly (string Name, EquipMask Mask, int X, int Y)[] Places =
+    {
+        ("Neck", EquipMask.NeckWear, 0, 0), ("Trinket", EquipMask.TrinketOne, 0, 45), ("R wrist", EquipMask.WristWearRight, 0, 90),
+        ("R ring", EquipMask.FingerWearRight, 0, 136), ("Shield", EquipMask.Shield, 0, 205),
+        ("Upper arms", EquipMask.UpperArmArmor, 50, 70), ("Lower arms", EquipMask.LowerArmArmor, 50, 115), ("Hands", EquipMask.HandWear, 50, 160),
+        ("Head", EquipMask.HeadWear, 95, 26), ("Chest", EquipMask.ChestArmor, 95, 70), ("Waist", EquipMask.AbdomenArmor, 95, 115),
+        ("Upper legs", EquipMask.UpperLegArmor, 140, 115), ("Lower legs", EquipMask.LowerLegArmor, 140, 160), ("Feet", EquipMask.FootWear, 140, 205),
+        ("L wrist", EquipMask.WristWearLeft, 185, 90), ("L ring", EquipMask.FingerWearLeft, 185, 136),
+        ("Weapon", EquipMask.MeleeWeapon | EquipMask.TwoHanded | EquipMask.MissileWeapon | EquipMask.Held, 185, 205),
+        ("Cloak", EquipMask.Cloak, 230, 45), ("Shirt", EquipMask.ChestWear | EquipMask.AbdomenWear | EquipMask.UpperArmWear | EquipMask.LowerArmWear, 230, 90),
+        ("Pants", EquipMask.UpperLegWear | EquipMask.LowerLegWear, 230, 136), ("Ammo", EquipMask.MissileAmmo, 228, 205),
+        ("Blue", EquipMask.SigilOne, 148, 0), ("Yellow", EquipMask.SigilTwo, 188, 0), ("Red", EquipMask.SigilThree, 228, 0),
+    };
+
+    /// <summary>The model box (190 by 245) and the equipment area 16 to its right, as on the Backpack page.</summary>
+    private const int ModelWidth = 190, ModelHeight = 245, AreaLeft = ModelWidth + 16, AreaWidth = 270;
+
     private readonly InventoryContext _context;
     private readonly List<ItemSlot> _slots = new();
 
@@ -46,15 +69,17 @@ public partial class PaperdollWindow : InventoryPanel
     {
         _context = context;
 
-        var figureRow = new HBoxContainer();
-        figureRow.AddThemeConstantOverride("separation", 10);
-        Body.AddChild(figureRow);
-        figureRow.AddChild(Column(Left));
-        figureRow.AddChild(new Figure { CustomMinimumSize = new Vector2(150, Left.Length * (SlotSize + 3)) });
-        figureRow.AddChild(Column(Right));
-
-        Body.AddChild(Row(Jewelry));
-        Body.AddChild(Row(Weapons));
+        // Room for the model box's 2 px edge round it.
+        var area = new Control { CustomMinimumSize = new Vector2(AreaLeft + AreaWidth + 4, ModelHeight + 4), MouseFilter = MouseFilterEnum.Ignore };
+        Body.AddChild(area);
+        area.AddChild(new Figure { Position = new Vector2(2, 2), Size = new Vector2(ModelWidth, ModelHeight) });
+        foreach (var (name, mask, x, y) in Places)
+        {
+            var slot = MakeSlot(name, mask);
+            slot.Position = new Vector2(AreaLeft + 2 + x, 2 + y);
+            slot.Size = new Vector2(SlotSize, SlotSize);
+            area.AddChild(slot);
+        }
     }
 
     public void Refresh()
@@ -67,22 +92,6 @@ public partial class PaperdollWindow : InventoryPanel
     /// <summary>The slot with this caption ("Head", "L ring", "Weapon"), or null.</summary>
     public ItemSlot? SlotNamed(string caption) => _slots.FirstOrDefault(s => s.Caption == caption);
 
-    private VBoxContainer Column((string Name, EquipMask Mask)[] slots)
-    {
-        var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 3);
-        foreach (var (name, mask) in slots) column.AddChild(MakeSlot(name, mask));
-        return column;
-    }
-
-    private HBoxContainer Row((string Name, EquipMask Mask)[] slots)
-    {
-        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        row.AddThemeConstantOverride("separation", 3);
-        foreach (var (name, mask) in slots) row.AddChild(MakeSlot(name, mask));
-        return row;
-    }
-
     private ItemSlot MakeSlot(string name, EquipMask mask)
     {
         var slot = new ItemSlot(_context, new DropTarget(Slot: mask), SlotSize, name);
@@ -90,13 +99,15 @@ public partial class PaperdollWindow : InventoryPanel
         return slot;
     }
 
-    /// <summary>A plain figure drawn in the panel's edge colour, so the slots read as a body.</summary>
+    /// <summary>A plain figure in the model box (the Backpack page's), drawn in the panel's edge colour, so the slots read as a body.</summary>
     private partial class Figure : Control
     {
         public Figure() => MouseFilter = MouseFilterEnum.Ignore;
 
         public override void _Draw()
         {
+            var box = new Rect2(Vector2.Zero, Size);
+            PackArt.DrawModelBox(this, box);
             var c = Palette.PanelEdge with { A = 0.55f };
             var fill = Palette.PanelEdge with { A = 0.12f };
             float cx = Size.X / 2, h = Size.Y;
@@ -114,6 +125,7 @@ public partial class PaperdollWindow : InventoryPanel
             DrawLine(new Vector2(cx + h * 0.11f, h * 0.19f), new Vector2(cx + h * 0.17f, h * 0.48f), c, 5);
             DrawLine(new Vector2(cx - h * 0.05f, h * 0.50f), new Vector2(cx - h * 0.07f, h * 0.92f), c, 6);
             DrawLine(new Vector2(cx + h * 0.05f, h * 0.50f), new Vector2(cx + h * 0.07f, h * 0.92f), c, 6);
+            PackArt.DrawModelGlow(this, box);
         }
     }
 }
