@@ -13,17 +13,18 @@ public partial class MicroMenu : HBoxContainer
     public const int ButtonSize = 30;
     public const int Height = ButtonSize;
 
-    private static readonly (string Action, string Label, string Icon)[] Buttons =
+    // Each its own symbol and colour, so they tell apart at a glance.
+    private static readonly (string Action, string Label, string Icon, Color Tint)[] Buttons =
     [
-        (GameAction.OpenCharacter, "Character", "sym_character_xs"),
-        (GameAction.OpenInventory, "Inventory", "game/mainpack_closed"),
-        (GameAction.OpenSpellbook, "Spellbook", "sym_spells_xs"),
-        (GameAction.OpenQuests, "Quest log", "sym_wiki_sm"),
-        (GameAction.OpenLifeTank, "LifeTank macro", "sym_autotarget_sm"),
-        (GameAction.OpenMagTools, "Mag-Tools", "sym_settings_xs"),
-        (GameAction.OpenFriends, "Social", "sym_community_xs"),
-        (GameAction.OpenMap, "World map", "sym_world_xs"),
-        (GameAction.OpenOptions, "Options", "sym_settings_xs"),
+        (GameAction.OpenCharacter, "Character", "sym_character_xs", new Color(0.96f, 0.90f, 0.72f)),
+        (GameAction.OpenInventory, "Inventory", "game/mainpack_closed", Colors.White),
+        (GameAction.OpenSpellbook, "Spellbook", "sym_spells_xs", new Color(0.78f, 0.58f, 1.00f)),
+        (GameAction.OpenQuests, "Quest log", "sym_wiki_sm", new Color(1.00f, 0.74f, 0.25f)),
+        (GameAction.OpenLifeTank, "LifeTank macro", "sym_autotarget_sm", new Color(1.00f, 0.42f, 0.38f)),
+        (GameAction.OpenMagTools, "Mag-Tools", "sym_shortcut_menu_xs", new Color(0.35f, 0.88f, 0.85f)),
+        (GameAction.OpenFriends, "Social", "sym_community_xs", new Color(0.50f, 0.90f, 0.45f)),
+        (GameAction.OpenMap, "World map", "sym_world_xs", new Color(0.45f, 0.72f, 1.00f)),
+        (GameAction.OpenOptions, "Options", "sym_settings_xs", new Color(0.80f, 0.80f, 0.82f)),
     ];
 
     /// <summary>Optional: a click on a button calls this instead of sending the key (for windows opened another way).</summary>
@@ -34,7 +35,7 @@ public partial class MicroMenu : HBoxContainer
         Name = "MicroMenu";
         AddThemeConstantOverride("separation", 3);
         MouseFilter = MouseFilterEnum.Ignore;
-        foreach (var (action, label, icon) in Buttons) AddChild(new MenuButton(this, action, label, icon));
+        foreach (var (action, label, icon, tint) in Buttons) AddChild(new MenuButton(this, action, label, icon, tint));
     }
 
     private void Press(string action)
@@ -51,15 +52,18 @@ public partial class MicroMenu : HBoxContainer
         private readonly Texture2D? _idle, _lit;
         private readonly bool _symbol;
 
-        public MenuButton(MicroMenu menu, string action, string label, string icon)
+        private readonly Color _tint;
+
+        public MenuButton(MicroMenu menu, string action, string label, string icon, Color tint)
         {
             _menu = menu;
             _action = action;
             _label = label;
             _symbol = !icon.StartsWith("game/");
-            // The idle symbols are drawn dark (for parchment): repaint them light to read on the dark HUD.
-            _idle = _symbol ? Glyph(icon + "_off", Palette.TitleGold) : AcuiArt.Get(icon);
-            _lit = _symbol ? Glyph(icon + "_on", null) : _idle;
+            _tint = tint;
+            // The idle symbols are drawn dark (for parchment): repaint them in the button's own colour; brighter on hover.
+            _idle = _symbol ? Glyph(icon + "_off", tint) : AcuiArt.Get(icon);
+            _lit = _symbol ? Glyph(icon + "_off", tint.Lightened(0.45f)) : _idle;
             CustomMinimumSize = new Vector2(ButtonSize, ButtonSize);
             TooltipText = label;
             FocusMode = FocusModeEnum.None;
@@ -100,6 +104,13 @@ public partial class MicroMenu : HBoxContainer
                         image.SetPixel(x, y, new Color(c.R * shade, c.G * shade, c.B * shade, p.A));
                     }
             return ImageTexture.CreateFromImage(image);
+        }
+
+        /// <summary>A thin strip of the button's colour along its foot, so the row reads as distinct buttons.</summary>
+        public override void _Draw()
+        {
+            var strip = _tint with { A = 0.85f };
+            DrawRect(new Rect2(4, Size.Y - 4, Size.X - 8, 2), strip);
         }
 
         public override string _GetTooltip(Vector2 atPosition)

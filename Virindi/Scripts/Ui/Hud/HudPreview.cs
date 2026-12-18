@@ -76,6 +76,21 @@ public partial class HudPreview : Node
         // Burden: 90%, then over (the readout under the bars).
         At(0.3, () => _hud.SetBurden(9000, 10000));
         At(0.8, () => _hud.SetBurden(10150, 10000));
+        // "--menu-check": presses Quest log and World map twice each, saying what is open and what the mouse would hit.
+        if (OS.GetCmdlineUserArgs().Contains("--menu-check"))
+            GetTree().CreateTimer(1.5).Timeout += () =>
+            {
+                foreach (var label in new[] { "Quest log", "Quest log", "World map", "World map" })
+                {
+                    var button = FindButton(_hud.Menu, label);
+                    if (button is null) { GD.Print($"MENU no button {label}"); continue; }
+                    var middle = button.GetGlobalRect().GetCenter();
+                    button.EmitSignal(BaseButton.SignalName.Pressed);
+                    var covers = new System.Collections.Generic.List<string>();
+                    Covering(GetTree().Root, middle, button, covers);
+                    GD.Print($"MENU {label}: quests open {_hud.Quests.Visible}; over the button: {(covers.Count == 0 ? "nothing" : string.Join(", ", covers))}");
+                }
+            };
         // "--shot file.png": save one frame after a moment and quit.
         var shotArgs = OS.GetCmdlineUserArgs();
         int shotAt = System.Array.IndexOf(shotArgs, "--shot");
@@ -155,5 +170,30 @@ public partial class HudPreview : Node
             _script.RemoveAt(i--);
             action();
         }
+    }
+
+    /// <summary>Visible controls that would take a click at <paramref name="at"/>, besides <paramref name="button"/> and what holds it.</summary>
+    private static void Covering(Node node, Vector2 at, Control button, System.Collections.Generic.List<string> found)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is Control c)
+            {
+                if (!c.IsVisibleInTree()) continue;
+                if (c != button && !c.IsAncestorOf(button) && c.MouseFilter != Control.MouseFilterEnum.Ignore && c.GetGlobalRect().HasPoint(at))
+                    found.Add($"{c.GetType().Name} {c.Name}");
+            }
+            Covering(child, at, button, found);
+        }
+    }
+
+    private static Button? FindButton(Node node, string tooltip)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is Button b && b.TooltipText == tooltip) return b;
+            if (FindButton(child, tooltip) is { } found) return found;
+        }
+        return null;
     }
 }
