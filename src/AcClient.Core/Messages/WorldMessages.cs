@@ -131,7 +131,7 @@ public static class WorldMessages
         if ((flags & PhysicsFlags.STable) != 0) obj.SoundTableId = r.ReadUInt32();
         if ((flags & PhysicsFlags.PeTable) != 0) obj.PhysicsScriptTableId = r.ReadUInt32();
         if ((flags & PhysicsFlags.CSetup) != 0) obj.SetupId = r.ReadUInt32();
-        if ((flags & PhysicsFlags.Parent) != 0) { obj.WielderId = r.ReadUInt32(); r.ReadUInt32(); }
+        if ((flags & PhysicsFlags.Parent) != 0) { obj.WielderId = r.ReadUInt32(); obj.ParentLocation = r.ReadUInt32(); }
         if ((flags & PhysicsFlags.Children) != 0)
         {
             int count = r.ReadInt32();
@@ -179,6 +179,16 @@ public static class WorldMessages
     }
 
     public static uint ReadObjectDelete(GameMessage m) => m.Reader().ReadUInt32();
+
+    /// <summary>ParentEvent (0xF749): holder guid, item guid, parent location, placement, then two sequences.</summary>
+    public static (uint Parent, uint Child, uint Location, uint Placement) ReadParentEvent(GameMessage m)
+    {
+        var r = m.Reader();
+        return (r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32());
+    }
+
+    /// <summary>PickupEvent (0xF74A): the item taken out of the world or out of a hand, then two sequences.</summary>
+    public static uint ReadPickupEvent(GameMessage m) => m.Reader().ReadUInt32();
 
     /// <summary>PlayScriptId (0xF754): guid, physics script id (0x33…).</summary>
     public static (uint Guid, uint ScriptId) ReadPlayScriptId(GameMessage m)

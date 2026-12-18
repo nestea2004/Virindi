@@ -32,7 +32,7 @@ public partial class ObjectMarker : Node3D
     {
         if (_nameplate is null) return;
         var s = GameSettings.Current;
-        _nameplate.Visible = s.ShowNames && (_isSelf || Object.IsPlayer || s.ShowNpcNames);
+        _nameplate.Visible = !_nameHidden && s.ShowNames && (_isSelf || Object.IsPlayer || s.ShowNpcNames);
     }
 
     private void OnSettingChanged(string name)
@@ -147,6 +147,51 @@ public partial class ObjectMarker : Node3D
     }
 
     public WorldObject Object { get; }
+
+    // Items drawn in this object's hands (a bow, a sword, a shield), by item guid.
+    private readonly Dictionary<uint, (ObjectMarker Item, HoldingLocation At)> _held = new();
+
+    /// <summary>
+    /// Draws <paramref name="item"/> in this object's hand at its parent location (the Setup's
+    /// holding location: a part and a frame on it), following the animation from then on.
+    /// False if this model has no such location; the caller then frees the item.
+    /// </summary>
+    public bool Hold(ObjectMarker item, uint location)
+    {
+        if (_setup is null || !_setup.HoldingLocations.TryGetValue((int)location, out var at)) return false;
+        Drop(item.Object.Guid);
+        item.HideName();
+        _held[item.Object.Guid] = (item, at);
+        AddChild(item);
+        PlaceHeld();
+        return true;
+    }
+
+    /// <summary>Stops drawing an item held by this object (frees it).</summary>
+    public void Drop(uint guid)
+    {
+        if (_held.Remove(guid, out var held)) held.Item.QueueFree();
+    }
+
+    /// <summary>Guids of the items this object is drawn holding.</summary>
+    public IEnumerable<uint> HeldItems => _held.Keys;
+
+    /// <summary>Hides the name over the object (a held item shows none).</summary>
+    public void HideName()
+    {
+        if (_nameplate is not null) _nameplate.Visible = false;
+        _nameHidden = true;
+    }
+    private bool _nameHidden;
+
+    private void PlaceHeld()
+    {
+        foreach (var (item, at) in _held.Values)
+        {
+            var frame = new Transform3D(new Basis(ToGodot(at.Frame.Orientation)), ModelCache.ToGodot(at.Frame.Origin));
+            item.Transform = PartTransform(at.Part) * frame;
+        }
+    }
 
     /// <summary>Height of the object, used for its name and when picking with the mouse.</summary>
     public float PickHeight { get; }
@@ -438,6 +483,7 @@ public partial class ObjectMarker : Node3D
             if (i < _shapes.Length && _shapes[i] is { } shape)
                 shape.Transform = new Transform3D(new Basis(ToGodot(frame.Orientation)), ModelCache.ToGodot(frame.Origin));
         }
+        if (_held.Count > 0) PlaceHeld();
     }
 
     // ------------------------------------------------------------------ collision

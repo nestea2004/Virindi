@@ -62,6 +62,15 @@ public sealed class WorldObject
     public uint ContainerId { get; set; }
     public uint WielderId { get; set; }
 
+    /// <summary>
+    /// Where a held item is drawn on its holder (1 right hand, 2 left hand, 3 shield, ...), from
+    /// CreateObject's parent or ParentEvent; 0 when it is not drawn in a hand.
+    /// </summary>
+    public uint ParentLocation { get; set; }
+
+    /// <summary>True for an item drawn in someone's hand: a held weapon or shield.</summary>
+    public bool IsHeldInHand => ParentLocation != 0 && WielderId != 0 && ContainerId == 0;
+
     /// <summary>Physics state bits from CreateObject, kept current by SetState (doors turn Ethereal while open).</summary>
     public Interaction.PhysicsState PhysicsState { get; set; }
 

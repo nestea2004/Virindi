@@ -15,6 +15,8 @@ public enum Opcode : uint
     PlayerCreate                    = 0xF746,
     ObjectDelete                    = 0xF747,
     UpdatePosition                  = 0xF748,
+    ParentEvent                     = 0xF749,
+    PickupEvent                     = 0xF74A,
     GameEvent                       = 0xF7B0,
     GameAction                      = 0xF7B1,
     AccountBanned                   = 0xF7C1,

@@ -140,6 +140,8 @@ public sealed class GameClient : IAsyncDisposable
 
     /// <summary>An object was re-dressed (clothing, colours, parts). Network thread.</summary>
     public event Action<uint, AcClient.Core.World.Appearance.ObjDesc>? ObjectAppearanceChanged;
+    /// <summary>An item was put in or taken out of someone's hand (ParentEvent / PickupEvent).</summary>
+    public event Action<WorldObject>? ObjectHeldChanged;
 
     /// <summary>PlayScriptId (0xF754): play physics script (0x33…) on an object: guid, script id.</summary>
     public event Action<uint, uint>? ScriptPlayed;
@@ -724,6 +726,29 @@ public sealed class GameClient : IAsyncDisposable
                 ObjectAppearanceChanged?.Invoke(guid, desc);
                 break;
             }
+            case Opcode.ParentEvent:
+            {
+                var (parent, child, location, placement) = WorldMessages.ReadParentEvent(m);
+                if (!_objects.TryGetValue(child, out var held)) break;
+                held.WielderId = parent;
+                held.ContainerId = 0;
+                held.ParentLocation = location;
+                held.PlacementId = placement;
+                held.Position = null;
+                ObjectHeldChanged?.Invoke(held);
+                break;
+            }
+
+            case Opcode.PickupEvent:
+            {
+                uint guid = WorldMessages.ReadPickupEvent(m);
+                if (!_objects.TryGetValue(guid, out var taken)) break;
+                taken.ParentLocation = 0;
+                taken.Position = null;
+                ObjectHeldChanged?.Invoke(taken);
+                break;
+            }
+
             case Opcode.ObjectDelete:
             {
                 uint guid = WorldMessages.ReadObjectDelete(m);

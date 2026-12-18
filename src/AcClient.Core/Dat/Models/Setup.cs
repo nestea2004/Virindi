@@ -20,6 +20,9 @@ public readonly record struct CylSphere(Vector3 Origin, float Radius, float Heig
 /// <summary>A collision sphere: centre (object space, AC axes) and radius.</summary>
 public readonly record struct CollisionSphere(Vector3 Origin, float Radius);
 
+/// <summary>Where a held thing attaches: a part of the model and a frame relative to that part.</summary>
+public readonly record struct HoldingLocation(int Part, PartFrame Frame);
+
 /// <summary>
 /// A multi-part model (portal file 0x02xxxxxx): a list of GfxObj parts, their placement frames,
 /// collision cylinders and spheres, size, and the default animation, motion, sound and script tables.
@@ -38,6 +41,8 @@ public sealed class Setup
     public IReadOnlyDictionary<int, IReadOnlyList<PartFrame>> Placements { get; private init; } = new Dictionary<int, IReadOnlyList<PartFrame>>();
     /// <summary>False if reading stopped early at a placement with an unreadable hook (then the fields after the placements are 0).</summary>
     public bool PlacementsComplete { get; private init; }
+    /// <summary>Where held items attach, keyed by parent location (1 right hand, 2 left hand, 3 shield, ...).</summary>
+    public IReadOnlyDictionary<int, HoldingLocation> HoldingLocations { get; private init; } = new Dictionary<int, HoldingLocation>();
 
     /// <summary>Collision cylinders (trees, posts); used when the setup has no physics BSP.</summary>
     public IReadOnlyList<CylSphere> CylSpheres { get; private init; } = [];
@@ -76,7 +81,7 @@ public sealed class Setup
         var scales = new Vector3[(flags & SetupFlags.HasDefaultScale) != 0 ? numParts : 0];
         for (int i = 0; i < scales.Length; i++) scales[i] = r.ReadVector3();
 
-        SkipLocations(ref r); // holding locations
+        var holding = ReadLocations(ref r);
         SkipLocations(ref r); // connection points
 
         var placements = new Dictionary<int, IReadOnlyList<PartFrame>>();
@@ -94,7 +99,7 @@ public sealed class Setup
                 return new Setup
                 {
                     Id = id, Flags = flags, Parts = parts, ParentIndex = parents, DefaultScale = scales,
-                    Placements = placements, PlacementsComplete = false,
+                    Placements = placements, PlacementsComplete = false, HoldingLocations = holding,
                 };
             }
         }
@@ -110,11 +115,24 @@ public sealed class Setup
         return new Setup
         {
             Id = id, Flags = flags, Parts = parts, ParentIndex = parents, DefaultScale = scales,
-            Placements = placements, PlacementsComplete = true, CylSpheres = cylSpheres, Spheres = spheres,
+            Placements = placements, PlacementsComplete = true, HoldingLocations = holding, CylSpheres = cylSpheres, Spheres = spheres,
             Height = height, Radius = radius, StepUpHeight = stepUp, StepDownHeight = stepDown,
             DefaultAnimation = r.ReadUInt32(), DefaultScript = r.ReadUInt32(), DefaultMotionTable = r.ReadUInt32(),
             DefaultSoundTable = r.ReadUInt32(), DefaultScriptTable = r.ReadUInt32(),
         };
+    }
+
+    /// <summary>int count, then (int key, int part id, Frame) each.</summary>
+    private static Dictionary<int, HoldingLocation> ReadLocations(ref PacketReader r)
+    {
+        int count = r.CheckedCount((uint)r.ReadInt32(), 4 + 4 + 28);
+        var locations = new Dictionary<int, HoldingLocation>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int key = r.ReadInt32(), part = r.ReadInt32();
+            locations[key] = new HoldingLocation(part, r.ReadFrame());
+        }
+        return locations;
     }
 
     /// <summary>int count, then (int key, int part id, Frame) each.</summary>

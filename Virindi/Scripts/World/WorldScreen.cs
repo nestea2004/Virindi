@@ -160,6 +160,8 @@ public partial class WorldScreen : Node3D
         _client.SheetChanged += OnSheetChanged;
         _client.ObjectMotionChanged += OnMotionChanged;
         _client.ObjectAppearanceChanged += OnAppearanceChanged;
+        _client.ObjectHeldChanged += OnObjectAdded;
+        _client.InventoryChanged += OnInventoryChangedForHeld;
         _client.HealthUpdated += OnHealthUpdated;
         _client.SoundPlayed += _audio.OnServerSound;
         EffectLog.Start();
@@ -196,6 +198,8 @@ public partial class WorldScreen : Node3D
         _client.SheetChanged -= OnSheetChanged;
         _client.ObjectMotionChanged -= OnMotionChanged;
         _client.ObjectAppearanceChanged -= OnAppearanceChanged;
+        _client.ObjectHeldChanged -= OnObjectAdded;
+        _client.InventoryChanged -= OnInventoryChangedForHeld;
         _client.HealthUpdated -= OnHealthUpdated;
         _client.SoundPlayed -= _audio.OnServerSound;
         _client.UnhandledMessage -= OnUnhandled;
@@ -373,7 +377,11 @@ public partial class WorldScreen : Node3D
     private void Place(WorldObject obj)
     {
         Remove(obj.Guid);
-        if (!obj.IsInWorld) return;
+        if (!obj.IsInWorld)
+        {
+            if (obj.IsHeldInHand) Hold(obj);
+            return;
+        }
 
         bool isSelf = obj.Guid == _client.PlayerGuid;
         var marker = new ObjectMarker(obj, isSelf, _main.Models!, _effects);
@@ -388,7 +396,36 @@ public partial class WorldScreen : Node3D
             OnPlayerMoved(obj, arrived: true);
         }
         marker.Sync();
+
+        // What it holds (a bow, a sword, a shield): those items may have arrived first.
+        foreach (var item in _client.Objects.Values.ToList())
+            if (item.IsHeldInHand && item.WielderId == obj.Guid) Hold(item);
     }
+
+    // Items drawn in a hand: item guid -> holder guid. Their markers are children of the holder's.
+    private readonly Dictionary<uint, uint> _heldBy = new();
+
+    /// <summary>Draws an item in its holder's hand, if the holder is drawn and has that hand.</summary>
+    private void Hold(WorldObject item)
+    {
+        if (!_markers.TryGetValue(item.WielderId, out var holder)) return;
+        var marker = new ObjectMarker(item, false, _main.Models!, _effects);
+        if (holder.Hold(marker, item.ParentLocation)) _heldBy[item.Guid] = item.WielderId;
+        else marker.QueueFree();
+    }
+
+    /// <summary>Stops drawing an item in a hand.</summary>
+    private void Unhold(uint item)
+    {
+        if (_heldBy.Remove(item, out var holder) && _markers.TryGetValue(holder, out var marker)) marker.Drop(item);
+    }
+
+    /// <summary>An item unwielded into a pack leaves the hand it was drawn in.</summary>
+    private void OnInventoryChangedForHeld() => _main.Post(() =>
+    {
+        foreach (var (item, holder) in _heldBy.ToList())
+            if (!_client.Objects.TryGetValue(item, out var o) || !o.IsHeldInHand || o.WielderId != holder) Unhold(item);
+    });
 
     private void Move(WorldObject obj)
     {
@@ -407,7 +444,12 @@ public partial class WorldScreen : Node3D
 
     private void Remove(uint guid)
     {
-        if (_markers.Remove(guid, out var marker)) marker.QueueFree();
+        Unhold(guid);
+        if (_markers.Remove(guid, out var marker))
+        {
+            foreach (var item in marker.HeldItems) _heldBy.Remove(item); // freed with their holder
+            marker.QueueFree();
+        }
     }
 
     /// <summary>Server-reported player position: re-centres the world and handles arrival.</summary>

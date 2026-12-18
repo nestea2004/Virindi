@@ -68,6 +68,15 @@ public partial class ModelViewer : Node3D
         else if (motion != 0) marker.SetMotion(MotionState.Idle with { ForwardCommand = motion, ForwardSpeed = 1f });
         _marker = marker;
         _then = Hex("--then", 0);
+        // "--hold 0200xxxx --at 2": another model held in a hand (1 right, 2 left, 3 shield),
+        // "--placement N" choosing its layout, to check held weapons line up.
+        if (Hex("--hold", 0) is var held and not 0)
+        {
+            uint at = Hex("--at", 1), placement = Hex("--placement", 0);
+            var item = new WorldObject(0x80000002) { Name = "held", SetupId = held, WielderId = obj.Guid, ParentLocation = at, PlacementId = placement == 0 ? null : placement };
+            var itemMarker = new ObjectMarker(item, false, _main.Models!);
+            if (!marker.Hold(itemMarker, at)) { GD.PrintErr($"no holding location {at}"); itemMarker.QueueFree(); }
+        }
 
         var label = new Label { Text = $"0x{_id:X8}" + (table != 0 ? $"  table 0x{table:X8}" : "") + (motion != 0 ? $"  motion 0x{motion:X8}" : "") + (palette != 0 ? $"  palette 0x{palette:X8}" : ""), Position = new Vector2(16, 16) };
         var layer = new CanvasLayer();
