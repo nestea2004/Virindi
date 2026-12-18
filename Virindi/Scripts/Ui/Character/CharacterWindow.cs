@@ -60,7 +60,13 @@ public partial class CharacterWindow : PanelContainer
     private void MarkDirty() => _dirty = true;
 
     /// <summary>The sheet's tabs, down its right edge.</summary>
-    public enum Page { Character, Skills, Untrained, Spellbook, Vassals }
+    public enum Page { Character, Skills, Untrained, Spellbook, Vassals, Info }
+
+    /// <summary>The burden carried and the capacity at 100%, for the Info tab; null until known.</summary>
+    public Func<(int Carried, int Capacity)?>? Burden { get; set; }
+
+    private VBoxContainer _info = null!;
+    private string _infoShown = "";
 
     private readonly Dictionary<Page, (Control Content, Button Tab)> _pages = new();
     private PanelContainer _equipmentHost = null!, _spellbookHost = null!, _vassalsHost = null!;
@@ -96,6 +102,42 @@ public partial class CharacterWindow : PanelContainer
             tab.SetPressedNoSignal(p == page);
         }
         if (page == Page.Character) _refreshEquipment?.Invoke();
+        if (page == Page.Info) _dirty = true;
+    }
+
+    /// <summary>Something the Info tab shows (the burden) changed: refresh it if it is showing.</summary>
+    public void InfoChanged()
+    {
+        if (Visible && Current == Page.Info) _dirty = true;
+    }
+
+    /// <summary>Rebuilds the Info tab when its text changed (called with the stats locked).</summary>
+    private void RefreshInfo()
+    {
+        var paragraphs = AcClient.Core.World.Character.CharacterInfo.Paragraphs(_stats, burden: Burden?.Invoke());
+        string text = string.Join("\n\n", paragraphs.Select(p => string.Join("\n", p)));
+        if (text == _infoShown) return;
+        _infoShown = text;
+        foreach (var child in _info.GetChildren()) child.QueueFree();
+        if (paragraphs.Count == 0) paragraphs = [["Your character's details show here once you are in the world."]];
+        foreach (var paragraph in paragraphs)
+        {
+            bool heading = paragraph.Count == 1 && paragraph[0].EndsWith(':');
+            var label = new Label
+            {
+                Text = string.Join("\n", paragraph),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(200, 0),
+            };
+            label.AddThemeFontOverride("font", heading ? Acpp.Bold : Acpp.Regular);
+            label.AddThemeFontSizeOverride("font_size", 15);
+            label.AddThemeColorOverride("font_color", heading ? Acpp.Gold : Acpp.Ink);
+            label.AddThemeColorOverride("font_shadow_color", Colors.Black);
+            label.AddThemeConstantOverride("shadow_offset_y", 1);
+            _info.AddChild(label);
+        }
     }
 
     /// <summary>Puts the equipment slots and character model on the Character tab.</summary>
@@ -269,6 +311,16 @@ public partial class CharacterWindow : PanelContainer
         _vassalsHost.AddChild(noVassals);
         AddPage(pages, tabs, Page.Vassals, "Vassals", _vassalsHost);
 
+        // Info: the retail Character Information panel (birth, time played, deaths, endurance benefits, augmentations...).
+        var infoScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        _info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _info.AddThemeConstantOverride("separation", 12);
+        var infoMargin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) infoMargin.AddThemeConstantOverride($"margin_{side}", 14);
+        infoMargin.AddChild(_info);
+        infoScroll.AddChild(infoMargin);
+        AddPage(pages, tabs, Page.Info, "Info", Framed(infoScroll));
+
         ShowPage(Page.Character);
     }
 
@@ -429,6 +481,7 @@ public partial class CharacterWindow : PanelContainer
 
     private void Refresh()
     {
+        if (Current == Page.Info) RefreshInfo();
         var s = _stats;
         _name.Text = s.Name == "" ? "Character" : s.Name;
         string heritage = CharacterStats.HeritageName(s.Heritage);

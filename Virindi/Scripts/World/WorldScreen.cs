@@ -123,7 +123,13 @@ public partial class WorldScreen : Node3D
         _hud.Menu.Handlers[GameAction.OpenFriends] = _hud.Social.Toggle;
         _hud.Menu.Handlers[GameAction.OpenOptions] = () => _menu.OpenOptions();
         if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } characterLayer)
+        {
             _hud.Menu.Handlers[GameAction.OpenCharacter] = characterLayer.Toggle;
+            // The Info tab shows the burden too.
+            (int, int)? lastBurden = null;
+            characterLayer.Window.Burden = () => lastBurden;
+            inventory.BurdenChanged += (carried, capacity) => { lastBurden = (carried, capacity); characterLayer.Window.InfoChanged(); };
+        }
         var inspect = new Virindi.Ui.Inspect.InspectController(_client, _hud, _main.Dats, inventory.Context.Icons);
         AddChild(inspect);
         // The character sheet holds the equipment, the skills and the spellbook as tabs (C, P, B).

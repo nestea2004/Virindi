@@ -201,9 +201,18 @@ public sealed class CharacterStats
         s.ResistanceAtLastCheck = resistance; s.LastUsed = lastUsed;
     }
 
-    /// <summary>Applies a PropertyInt the sheet cares about; false if it ignores it.</summary>
+    private readonly Dictionary<uint, int> _ints = new();
+
+    /// <summary>Every PropertyInt the server has sent for the character (birth, masteries, augmentations...).</summary>
+    public IReadOnlyDictionary<uint, int> Ints => _ints;
+
+    /// <summary>One PropertyInt, or null when the server never sent it.</summary>
+    public int? Int(uint key) => _ints.TryGetValue(key, out int v) ? v : null;
+
+    /// <summary>Applies a PropertyInt (all are kept in <see cref="Ints"/>); false if the sheet has no field of its own for it.</summary>
     public bool SetPropertyInt(uint key, int value)
     {
+        _ints[key] = value;
         switch (key)
         {
             case PropLevel: Level = value; return true;

@@ -70,6 +70,14 @@ public partial class CharacterPreview : Node
         if (args.Contains("--cards")) ShowCards(spells);
         int page = Array.IndexOf(args, "--page");
         if (page >= 0 && page + 1 < args.Length && Enum.TryParse<CharacterWindow.Page>(args[page + 1], true, out var p)) _layer.Window.ShowPage(p);
+        _layer.Window.Burden = () => (4_500, 6_000);
+        // "--shot file.png": save one frame after a moment and quit.
+        int shot = Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(2.5).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
     }
 
     /// <summary>
@@ -171,6 +179,16 @@ public partial class CharacterPreview : Node
             (AttributeId.Coordination, 100, 130), (AttributeId.Focus, 10, 95), (AttributeId.Self, 10, 88),
         ];
         foreach (var (id, start, ranks) in attributes) s.SetAttribute(id, (uint)ranks, start, A(ranks));
+        // For the Info tab: birth, time played, deaths, enlightenment, chess and fishing, masteries, an augmentation and auras.
+        foreach (var (key, value) in new (uint, int)[]
+        {
+            (AcClient.Core.World.Character.CharacterInfo.CreationTimestamp, 1797273779), (CharacterStats.PropAge, 127_324),
+            (CharacterStats.PropDeaths, 12), (AcClient.Core.World.Character.CharacterInfo.Enlightenment, 5),
+            (AcClient.Core.World.Character.CharacterInfo.ChessRank, 1400), (AcClient.Core.World.Character.CharacterInfo.FishingSkill, 0),
+            (AcClient.Core.World.Character.CharacterInfo.MeleeMastery, 2), (AcClient.Core.World.Character.CharacterInfo.RangedMastery, 12),
+            (231, 3), (333, 5), (334, 5), (339, 5),
+        })
+            s.SetPropertyInt(key, value);
         s.AttributeBonuses[AttributeId.Strength] = 20;
         s.SetVital(1, 96, 0, V(96), 140);
         s.SetVital(3, 150, 0, V(150), 230);
