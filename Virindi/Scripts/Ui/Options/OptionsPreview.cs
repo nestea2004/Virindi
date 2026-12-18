@@ -50,6 +50,18 @@ public partial class OptionsPreview : Control
             case "keys" or "capture": menu.OpenOptions(OptionsWindow.Page.Keybindings); break;
             default: menu.OpenOptions(OptionsWindow.Page.Video); break;
         }
+        // "--shot file.png": save one frame after a moment and quit (to look at a layout).
+        var args = OS.GetCmdlineUserArgs();
+        int shot = Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(2.0).Timeout += () =>
+            {
+                GetViewport().GetTexture().GetImage().SavePng(file);
+                GetTree().Quit();
+            };
+        }
         if (_page == "capture")
         {
             var button = FindButton(this, "R");
