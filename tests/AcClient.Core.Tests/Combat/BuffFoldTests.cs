@@ -57,12 +57,13 @@ public class BuffFoldTests
     }
 
     [Fact]
-    public void VitaeStaysAfterTimedDebuffs()
+    public void VitaeIsKeptWhenDebuffsFold()
     {
         var list = new[] { Timed(1, 50, good: false), Timed(2, 500, good: false), Timed(3, 20, good: false), Vitae() };
         var (shown, folded) = BuffList.Fold(list, 3);
-        Assert.Equal(new ushort[] { 1, 3 }, Ids(shown));
-        Assert.Equal(new ushort[] { 2, Enchantment.VitaeSpell }, Ids(folded));
+        // Two kept beside the fold tab: vitae, then the one running out soonest.
+        Assert.Equal(new ushort[] { 3, Enchantment.VitaeSpell }, Ids(shown));
+        Assert.Equal(new ushort[] { 1, 2 }, Ids(folded));
 
         var (all, none) = BuffList.Fold(list, 4);
         Assert.Equal(4, all.Count);

@@ -87,8 +87,8 @@ public class EnchantmentTests
         var (buffs, debuffs) = BuffList.Group(reg.Snapshot());
         Assert.Equal(new ushort[] { 11, 13, 12 }, buffs.Select(b => b.Spell.SpellId));
         Assert.Equal(new ushort[] { 10 }, buffs[0].Surpassed.Select(s => s.Spell.SpellId));
-        Assert.Equal(new ushort[] { 14, Enchantment.VitaeSpell }, debuffs.Select(b => b.Spell.SpellId));
-        Assert.True(double.IsPositiveInfinity(debuffs[1].Top.Remaining)); // vitae never times out
+        Assert.Equal(new ushort[] { Enchantment.VitaeSpell, 14 }, debuffs.Select(b => b.Spell.SpellId)); // vitae first
+        Assert.True(double.IsPositiveInfinity(debuffs[0].Top.Remaining)); // vitae never times out
     }
 
     [Theory]
