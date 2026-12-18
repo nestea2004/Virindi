@@ -91,5 +91,7 @@ public sealed partial class GameClientBotHost
         }));
     }
 
-    public string? LootSpellName(uint spellId) => LootSpellNames?.Invoke(spellId);
+    /// <summary>The spell table the driver gives the combat modules, else <see cref="LootSpellNames"/>.</summary>
+    public string? LootSpellName(uint spellId) =>
+        CombatSpellTable is { } table && table.TryGetValue(spellId, out var spell) ? spell.Name : LootSpellNames?.Invoke(spellId);
 }
