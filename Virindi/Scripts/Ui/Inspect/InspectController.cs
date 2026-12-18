@@ -76,8 +76,12 @@ public partial class InspectController : Node
         Request(guid, window: true, chat: false);
     }
 
+    /// <summary>The player asked to identify an object (the inspect window, a chat summary): Mag-Tools' item info listens.</summary>
+    public static event Action<uint>? UserAppraising;
+
     private void Request(uint guid, bool window, bool chat)
     {
+        UserAppraising?.Invoke(guid);
         var before = _pending.TryGetValue(guid, out var p) ? p : default;
         _pending[guid] = (window || before.Window, chat || before.Chat);
         try { _client.Appraise(guid); }
