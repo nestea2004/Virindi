@@ -227,10 +227,12 @@ public partial class ChatFrame : VBoxContainer
 
     public override void _Input(InputEvent e)
     {
+        // "Open chat" from its keybinding; "/" opens it with a slash typed, unless "/" is bound to something.
         if (e is InputEventKey { Pressed: true, Echo: false } key && GetViewport().GuiGetFocusOwner() is null
-            && key.Keycode is Key.Enter or Key.KpEnter or Key.Slash)
+            && (Keybinds.Matches(e, GameAction.ChatFocus)
+                || (key.Keycode == Key.Slash && !Keybinds.Actions.Any(a => Keybinds.Matches(e, a.Id)))))
         {
-            OpenInput(key.Keycode == Key.Slash ? "/" : "");
+            OpenInput(key.Keycode == Key.Slash && !Keybinds.Matches(e, GameAction.ChatFocus) ? "/" : "");
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseButton { Pressed: true } click && _input.HasFocus()

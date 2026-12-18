@@ -317,17 +317,19 @@ public partial class PlayerController : Node
 
     private MovementInput ReadInput(double delta)
     {
-        static bool Down(Key a, Key b) => Input.IsPhysicalKeyPressed(a) || Input.IsPhysicalKeyPressed(b);
+        // The player's keybindings (Options > Keybindings), never fixed keys: a key bound to
+        // something else (E to the character sheet) no longer moves you.
+        static bool Down(string action) => Keybinds.IsPressed(action);
 
         bool mouseRun = Input.IsMouseButtonPressed(MouseButton.Left) && Input.IsMouseButtonPressed(MouseButton.Right);
-        int forward = (Down(Key.W, Key.Up) || mouseRun ? 1 : 0) - (Down(Key.S, Key.Down) ? 1 : 0);
-        int turn = (Down(Key.D, Key.Right) ? 1 : 0) - (Down(Key.A, Key.Left) ? 1 : 0);
-        int strafe = (Input.IsPhysicalKeyPressed(Key.E) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Q) ? 1 : 0);
-        bool walk = Input.IsPhysicalKeyPressed(Key.Shift);
+        int forward = (Down(GameAction.MoveForward) || mouseRun ? 1 : 0) - (Down(GameAction.MoveBack) ? 1 : 0);
+        int turn = (Down(GameAction.TurnRight) ? 1 : 0) - (Down(GameAction.TurnLeft) ? 1 : 0);
+        int strafe = (Down(GameAction.StrafeRight) ? 1 : 0) - (Down(GameAction.StrafeLeft) ? 1 : 0);
+        bool walk = Down(GameAction.Walk);
 
         // Jump as in AC: hold Space and the jump bar fills; let go to jump with that much power.
         // Shift+Space is the precision jump: the bar fills slowly, so you can stop it exactly.
-        bool space = Input.IsPhysicalKeyPressed(Key.Space);
+        bool space = Down(GameAction.Jump);
         bool jump = false;
         if (space)
         {

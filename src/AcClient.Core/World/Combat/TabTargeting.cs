@@ -21,6 +21,10 @@ public sealed class TabTargeting
 
     private readonly List<uint> _visited = new();
     private uint? _lastPicked;
+    private readonly Func<WorldObject, uint?, bool> _counts;
+
+    /// <param name="counts">What this cycler targets (default: enemies); see <see cref="TargetGroups"/>.</param>
+    public TabTargeting(Func<WorldObject, uint?, bool>? counts = null) => _counts = counts ?? IsEnemy;
 
     /// <summary>An enemy you can target: a creature the server marks attackable, not a player, in the world.</summary>
     public static bool IsEnemy(WorldObject o, uint? self) =>
@@ -29,12 +33,13 @@ public sealed class TabTargeting
 
     /// <summary>The enemies in range, nearest first, with whether each is in front.</summary>
     public static List<(WorldObject Enemy, float Distance, bool InFront)> Candidates(
-        IEnumerable<WorldObject> objects, uint? self, Vector3 from, float heading)
+        IEnumerable<WorldObject> objects, uint? self, Vector3 from, float heading, Func<WorldObject, uint?, bool>? counts = null)
     {
+        counts ??= IsEnemy;
         var list = new List<(WorldObject, float, bool)>();
         foreach (var o in objects)
         {
-            if (!IsEnemy(o, self) || o.Position is not { } p) continue;
+            if (!counts(o, self) || o.Position is not { } p) continue;
             var d = p.Global - from;
             float flat = MathF.Sqrt(d.X * d.X + d.Y * d.Y);
             float distance = MathF.Sqrt(flat * flat + d.Z * d.Z);
@@ -49,7 +54,7 @@ public sealed class TabTargeting
     /// <summary>The closest enemy in range, in front or not; null when there is none.</summary>
     public uint? Nearest(IEnumerable<WorldObject> objects, uint? self, Vector3 from, float heading)
     {
-        var all = Candidates(objects, self, from, heading);
+        var all = Candidates(objects, self, from, heading, _counts);
         if (all.Count == 0) return null;
         uint pick = all[0].Enemy.Guid;
         Remember(pick, restart: true);
@@ -63,7 +68,7 @@ public sealed class TabTargeting
     /// </summary>
     public uint? Next(IEnumerable<WorldObject> objects, uint? self, Vector3 from, float heading, uint? current)
     {
-        var all = Candidates(objects, self, from, heading);
+        var all = Candidates(objects, self, from, heading, _counts);
         var pool = all.Where(c => c.InFront).Select(c => c.Enemy.Guid).ToList();
         if (pool.Count == 0) pool = all.Select(c => c.Enemy.Guid).ToList();
         if (pool.Count == 0) return null;
@@ -88,7 +93,7 @@ public sealed class TabTargeting
     /// <summary>Shift+Tab: the enemy Tab picked before the current one, if it is still in range.</summary>
     public uint? Previous(IEnumerable<WorldObject> objects, uint? self, Vector3 from, float heading, uint? current)
     {
-        var inRange = Candidates(objects, self, from, heading).Select(c => c.Enemy.Guid).ToHashSet();
+        var inRange = Candidates(objects, self, from, heading, _counts).Select(c => c.Enemy.Guid).ToHashSet();
         int at = current is { } c ? _visited.LastIndexOf(c) : -1;
         for (int i = (at < 0 ? _visited.Count : at) - 1; i >= 0; i--)
         {
@@ -115,4 +120,28 @@ public sealed class TabTargeting
         if (d < -MathF.PI) d += 2 * MathF.PI;
         return d;
     }
+}
+
+/// <summary>
+/// What each targeting key cycles through, as the original client's selection keys do: enemies,
+/// other players, NPCs (vendors and other creatures you can't attack), items lying about that can
+/// be picked up, and corpses.
+/// </summary>
+public static class TargetGroups
+{
+    public static bool Enemy(WorldObject o, uint? self) => TabTargeting.IsEnemy(o, self);
+
+    public static bool Player(WorldObject o, uint? self) =>
+        o.Guid != self && o.IsInWorld && Interactions.Classify(o) == InteractionKind.Player;
+
+    public static bool Npc(WorldObject o, uint? self) =>
+        o.Guid != self && o.IsInWorld && Interactions.Classify(o) is InteractionKind.Npc or InteractionKind.Vendor;
+
+    /// <summary>Loose items: not stuck in place (signs, statues and other fixtures are).</summary>
+    public static bool Item(WorldObject o, uint? self) =>
+        o.Guid != self && o.IsInWorld && (o.DescriptionFlags & ObjectDescriptionFlags.Stuck) == 0
+        && Interactions.Classify(o) == InteractionKind.Item;
+
+    public static bool Corpse(WorldObject o, uint? self) =>
+        o.IsInWorld && Interactions.Classify(o) == InteractionKind.Corpse;
 }

@@ -23,6 +23,16 @@ public static class GameAction
     public const string TargetNearestEnemy = "target_nearest_enemy";
     public const string TargetNextEnemy = "target_next_enemy";
     public const string TargetPreviousEnemy = "target_previous_enemy";
+    /// <summary>Nearest / next / previous of a group: "player", "npc", "item" or "corpse" (enemies have their own above).</summary>
+    public static string TargetNearest(string group) => $"target_nearest_{group}";
+    public static string TargetNext(string group) => $"target_next_{group}";
+    public static string TargetPrevious(string group) => $"target_previous_{group}";
+    public static readonly (string Id, string Plural)[] TargetGroups =
+        { ("player", "players"), ("npc", "NPCs"), ("item", "items"), ("corpse", "corpses") };
+    /// <summary>Melee and missile attacks by height (hold to charge the power bar, tap for its setting).</summary>
+    public const string AttackHigh = "attack_high";
+    public const string AttackMedium = "attack_medium";
+    public const string AttackLow = "attack_low";
 
     /// <summary>Action bar slot <paramref name="slot"/> (1-12).</summary>
     public static string ActionBar(int slot) => $"action_bar_{slot}";

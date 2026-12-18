@@ -313,14 +313,7 @@ public partial class Hud : CanvasLayer
     /// <summary>Shows or hides the world map window (M).</summary>
     public void ToggleWorldMap() => _worldMap.Toggle();
 
-    public override void _UnhandledInput(InputEvent e)
-    {
-        if (e is InputEventKey { Keycode: Key.M, Pressed: true, Echo: false, CtrlPressed: false, AltPressed: false } && !IsTypingChat)
-        {
-            ToggleWorldMap();
-            GetViewport().SetInputAsHandled();
-        }
-    }
+    // The map opens from its keybinding (Menu.Handlers[GameAction.OpenMap]), not a fixed M.
 
     public void SetNearbyObjects(IReadOnlyCollection<WorldObject> objects) => _minimap.SetObjects(objects, _client.PlayerGuid);
 

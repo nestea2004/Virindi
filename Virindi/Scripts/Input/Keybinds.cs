@@ -63,6 +63,16 @@ public static class Keybinds
         Add(GameAction.TargetNearestEnemy, "Target nearest enemy", Combat, ActionKind.Pressed, Key.Backspace, Key.Bracketleft);
         Add(GameAction.TargetNextEnemy, "Target next enemy", Combat, ActionKind.Pressed, Key.Tab);
         AddChord(GameAction.TargetPreviousEnemy, "Target previous enemy", Combat, new KeyChord(Key.Tab, Shift: true));
+        // Cycling other things, as the original client's selection keys: unbound until you choose keys.
+        foreach (var (group, plural) in GameAction.TargetGroups)
+        {
+            Add(GameAction.TargetNearest(group), $"Target nearest {plural.TrimEnd('s')}", Combat, ActionKind.Pressed, Key.None);
+            Add(GameAction.TargetNext(group), $"Target next {plural.TrimEnd('s')}", Combat, ActionKind.Pressed, Key.None);
+            Add(GameAction.TargetPrevious(group), $"Target previous {plural.TrimEnd('s')}", Combat, ActionKind.Pressed, Key.None);
+        }
+        Add(GameAction.AttackHigh, "Attack high", Combat, ActionKind.Held, Key.Z);
+        Add(GameAction.AttackMedium, "Attack medium", Combat, ActionKind.Held, Key.X);
+        Add(GameAction.AttackLow, "Attack low", Combat, ActionKind.Held, Key.V);
 
         Key[] barKeys = { Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7, Key.Key8, Key.Key9, Key.Key0, Key.Minus, Key.Equal };
         for (int i = 0; i < barKeys.Length; i++)
@@ -230,6 +240,17 @@ public static class Keybinds
             var chords = _bindings[info.Id];
             for (int slot = 0; slot < Slots; slot++)
                 chords[slot] = slot < stored.Length ? KeyChord.Parse(stored[slot]) : KeyChord.None;
+        }
+        // Actions added since the file was saved start with their defaults, but your own
+        // bindings come first: a default key you already use elsewhere is left off.
+        var yours = _actions.Where(a => !a.Fixed && config.HasSectionKey("bindings", a.Id))
+            .SelectMany(a => _bindings[a.Id]).Where(c => !c.IsNone).ToHashSet();
+        foreach (var info in _actions)
+        {
+            if (info.Fixed || config.HasSectionKey("bindings", info.Id)) continue;
+            var chords = _bindings[info.Id];
+            for (int slot = 0; slot < Slots; slot++)
+                if (yours.Contains(chords[slot])) chords[slot] = KeyChord.None;
         }
     }
 

@@ -713,21 +713,48 @@ public partial class WorldScreen : Node3D
     {
         if (e is not InputEventKey { Pressed: true } || _hud.IsTypingChat || _menu.IsOpen) return;
         if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-        bool previous = Keybinds.Matches(e, GameAction.TargetPreviousEnemy);
-        bool next = !previous && Keybinds.Matches(e, GameAction.TargetNextEnemy);
-        bool nearest = !previous && !next && Keybinds.Matches(e, GameAction.TargetNearestEnemy);
-        if (!previous && !next && !nearest) return;
-        GetViewport().SetInputAsHandled();
+        foreach (var (group, plural, cycler, nearestAction, nextAction, previousAction) in Cyclers())
+        {
+            bool previous = Keybinds.Matches(e, previousAction);
+            bool next = !previous && Keybinds.Matches(e, nextAction);
+            bool nearest = !previous && !next && Keybinds.Matches(e, nearestAction);
+            if (!previous && !next && !nearest) continue;
+            GetViewport().SetInputAsHandled();
 
-        var here = _player.PredictedPosition
-            ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
-        if (here is not { } p) return;
-        var objects = _client.Objects.Values;
-        uint? pick = nearest ? _tabTargeting.Nearest(objects, _client.PlayerGuid, p.Global, p.Heading)
-            : previous ? _tabTargeting.Previous(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid)
-            : _tabTargeting.Next(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid);
-        if (pick is null) { _hud.OnChat(new ChatLine(ChatMessageType.System, "", "There are no enemies nearby.")); return; }
-        if (pick != _targetGuid && _client.Objects.TryGetValue(pick.Value, out var enemy)) SetTarget(enemy);
+            var here = _player.PredictedPosition
+                ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
+            if (here is not { } p) return;
+            var objects = _client.Objects.Values;
+            uint? pick = nearest ? cycler.Nearest(objects, _client.PlayerGuid, p.Global, p.Heading)
+                : previous ? cycler.Previous(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid)
+                : cycler.Next(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid);
+            if (pick is null) { _hud.OnChat(new ChatLine(ChatMessageType.System, "", $"There are no {plural} nearby.")); return; }
+            if (pick != _targetGuid && _client.Objects.TryGetValue(pick.Value, out var found)) SetTarget(found);
+            return;
+        }
+    }
+
+    private readonly Dictionary<string, AcClient.Core.World.Combat.TabTargeting> _groupCyclers = new();
+
+    /// <summary>Each targeting group with its own cycler (each remembers its own round) and keys.</summary>
+    private IEnumerable<(string Group, string Plural, AcClient.Core.World.Combat.TabTargeting Cycler, string Nearest, string Next, string Previous)> Cyclers()
+    {
+        yield return ("enemy", "enemies", _tabTargeting, GameAction.TargetNearestEnemy, GameAction.TargetNextEnemy, GameAction.TargetPreviousEnemy);
+        foreach (var (group, plural) in GameAction.TargetGroups)
+        {
+            if (!_groupCyclers.TryGetValue(group, out var cycler))
+            {
+                Func<WorldObject, uint?, bool> counts = group switch
+                {
+                    "player" => AcClient.Core.World.Combat.TargetGroups.Player,
+                    "npc" => AcClient.Core.World.Combat.TargetGroups.Npc,
+                    "item" => AcClient.Core.World.Combat.TargetGroups.Item,
+                    _ => AcClient.Core.World.Combat.TargetGroups.Corpse,
+                };
+                _groupCyclers[group] = cycler = new AcClient.Core.World.Combat.TabTargeting(counts);
+            }
+            yield return (group, plural, cycler, GameAction.TargetNearest(group), GameAction.TargetNext(group), GameAction.TargetPrevious(group));
+        }
     }
 
     /// <summary>The object whose marker is drawn nearest the cursor, if any is close enough.</summary>

@@ -87,4 +87,37 @@ public class TabTargetingTests
         t = tab.Previous(objects, Self, Here, 0, t);
         Assert.Equal(1u, t);
     }
+
+    private static WorldObject Thing(uint guid, float x, float y, ItemType type, ObjectDescriptionFlags flags) => new(guid)
+    {
+        Type = type,
+        DescriptionFlags = flags,
+        Position = new Position(0x00000001, new Vector3(x, y, 0), Quaternion.Identity),
+    };
+
+    [Fact]
+    public void Each_group_cycles_only_its_own_kind()
+    {
+        var objects = new[]
+        {
+            Mob(1, 100, 104),                                                                          // enemy
+            Thing(2, 100, 105, ItemType.Creature, ObjectDescriptionFlags.Player),                      // player
+            Thing(3, 100, 106, ItemType.Creature, 0),                                                  // NPC
+            Thing(4, 100, 107, ItemType.Creature, ObjectDescriptionFlags.Vendor),                      // vendor: an NPC
+            Thing(5, 100, 108, ItemType.MeleeWeapon, 0),                                                  // loose item
+            Thing(6, 100, 103, ItemType.Misc, ObjectDescriptionFlags.Stuck),                           // a statue: not an item to cycle
+            Thing(7, 100, 109, ItemType.Container, ObjectDescriptionFlags.Corpse),                     // corpse
+            Thing(Self, 100, 100, ItemType.Creature, ObjectDescriptionFlags.Player),                   // you
+        };
+        Assert.Equal(1u, new TabTargeting(TargetGroups.Enemy).Nearest(objects, Self, Here, 0));
+        Assert.Equal(2u, new TabTargeting(TargetGroups.Player).Nearest(objects, Self, Here, 0));
+        Assert.Equal(5u, new TabTargeting(TargetGroups.Item).Nearest(objects, Self, Here, 0));
+        Assert.Equal(7u, new TabTargeting(TargetGroups.Corpse).Nearest(objects, Self, Here, 0));
+
+        var npcs = new TabTargeting(TargetGroups.Npc);
+        Assert.Equal(3u, npcs.Nearest(objects, Self, Here, 0));
+        Assert.Equal(4u, npcs.Next(objects, Self, Here, 0, 3));
+        Assert.Equal(3u, npcs.Next(objects, Self, Here, 0, 4)); // round again
+        Assert.Equal(4u, npcs.Previous(objects, Self, Here, 0, 3));
+    }
 }
