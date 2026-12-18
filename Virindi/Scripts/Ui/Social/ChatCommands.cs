@@ -1,3 +1,4 @@
+using Godot;
 using AcClient.Core.Messages;
 using AcClient.Core.Session;
 using AcClient.Core.World.Social;
@@ -28,16 +29,60 @@ public sealed class ChatCommands
     /// <summary>"/friends" with no name: show the friends window.</summary>
     public event Action? FriendsWindowRequested;
 
+    /// <summary>"*wave*": play a standard emote's motion (the player controller sends it).</summary>
+    public Action<uint>? GestureRequested { get; set; }
+    /// <summary>"@loc": where the player is, as text; null when not in the world.</summary>
+    public Func<string?>? LocationText { get; set; }
+    /// <summary>"@title text": rename the chat window's current tab.</summary>
+    public event Action<string>? TitleRequested;
+
     /// <summary>"/lt ...": the LifeTank macro's commands (null when the macro isn't running in this client).</summary>
     public Action<string>? LifeTankCommand { get; set; }
 
     /// <summary>Who "/r" replies to: the sender of the last tell.</summary>
     public string? ReplyTarget { get; set; }
+    /// <summary>Who "@retell" goes to: the last person told.</summary>
+    public string? RetellTarget { get; private set; }
+    private string? _lastMonarchCaller, _lastPatronCaller;
 
-    /// <summary>Call for every incoming line: remembers tell senders for "/r".</summary>
+    // @chat off, @notell on, @filter, @leave: what the player chose not to see.
+    private bool _speechOff, _tellsOff;
+    private readonly HashSet<ChatMessageType> _filtered = new();
+    private readonly HashSet<string> _left = new(StringComparer.OrdinalIgnoreCase);
+    private StreamWriter? _log;
+    private string? _logName;
+    private int _loadDepth;
+    // @die, @pklite, @house abandon: the second asking within this long does it.
+    private (string What, DateTime At)? _confirm;
+    private static readonly TimeSpan ConfirmWindow = TimeSpan.FromSeconds(15);
+
+    /// <summary>Call for every incoming line: remembers tell senders for "/r" (and callers for @mr / @pr), and logs.</summary>
     public void NoteIncoming(ChatLine line)
     {
         if (line.Sender != "" && (line.Channel == "Tell" || line.Type is ChatMessageType.Tell)) ReplyTarget = line.Sender;
+        if (line.Sender != "" && line.Channel == "Monarch") _lastMonarchCaller = line.Sender;
+        if (line.Sender != "" && line.Channel == "Patron") _lastPatronCaller = line.Sender;
+    }
+
+    /// <summary>Writes a shown line to the @log file, when one is open.</summary>
+    public void Log(ChatLine line)
+    {
+        if (_log is null) return;
+        try { _log.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] " + (line.Sender == "" ? line.Text : $"{line.Sender}: {line.Text}")); }
+        catch (IOException) { CloseLog(); }
+    }
+
+    /// <summary>
+    /// True for lines the player asked not to see: squelched senders, normal speech after
+    /// "@chat off", tells after "@notell on", "@filter"ed types and channels they "@leave"d.
+    /// </summary>
+    public bool Hides(ChatLine line)
+    {
+        if (IsSquelched(line.Sender)) return true;
+        if (_filtered.Contains(line.Type)) return true;
+        if (_speechOff && line.Type == ChatMessageType.Speech && line.Channel == "") return true;
+        if (_tellsOff && (line.Channel == "Tell" || line.Type == ChatMessageType.Tell)) return true;
+        return line.Channel != "" && _left.Contains(line.Channel);
     }
 
     /// <summary>True for lines whose sender the player has squelched (here or on the server).</summary>
@@ -82,12 +127,16 @@ public sealed class ChatCommands
             case ChatCommandKind.Tell:
                 _client.Tell(c.Target, c.Text);
                 ReplyTarget ??= c.Target;
+                RetellTarget = c.Target;
                 break;
             case ChatCommandKind.Reply:
                 if (ReplyTarget is { } target) _client.Tell(target, c.Text);
                 else Say("No one has sent you a tell to reply to.");
                 break;
 
+            case ChatCommandKind.Group when c.Channel == GroupChannel.Allegiance && _left.Contains("Allegiance"):
+                Say("You have left the allegiance channel: @allegiance chat on (or @join allegiance) to use it again.");
+                break;
             case ChatCommandKind.Group when c.Channel == GroupChannel.Allegiance && social.Channels.Allegiance != 0:
                 // With TurbineChat, allegiance chat is a room of its own.
                 SendRoom(TurbineRoom.Allegiance, social.Channels.Allegiance, c.Text);
@@ -95,6 +144,9 @@ public sealed class ChatCommands
             case ChatCommandKind.Group:
                 if (c.Channel == GroupChannel.Fellowship && social.Fellowship is null) { Say("You are not in a fellowship."); break; }
                 _client.SendAction(s => ChatMessages.ChannelSend(s, c.Channel, c.Text));
+                break;
+            case ChatCommandKind.Room when _left.Contains(RoomName(c.Room)):
+                Say($"You have left the {RoomName(c.Room)} channel: @join {RoomName(c.Room).ToLowerInvariant()} to use it again.");
                 break;
             case ChatCommandKind.Room:
             {
@@ -149,9 +201,261 @@ public sealed class ChatCommands
                 if (LifeTankCommand is null) Say("LifeTank is not available here.");
                 else LifeTankCommand(c.Text);
                 break;
+            case ChatCommandKind.Server: _client.SendAction(c.Message!); break;
+            case ChatCommandKind.Gesture:
+                if (GestureRequested is null) Say("You can't do that here.");
+                else GestureRequested(c.Motion);
+                break;
+            case ChatCommandKind.Local: RunLocal(c.Target, c.Text); break;
             default: Say(c.Text); break; // help, usage, unknown
         }
     }
+
+    private static string RoomName(TurbineRoom room) => room switch
+    {
+        TurbineRoom.General => "General", TurbineRoom.Trade => "Trade", TurbineRoom.Lfg => "LFG",
+        TurbineRoom.Roleplay => "Roleplay", TurbineRoom.Society => "Society", TurbineRoom.Olthoi => "Olthoi",
+        _ => room.ToString(),
+    };
+
+    /// <summary>@join / @leave tags → the channel names chat lines carry.</summary>
+    private static string? ChannelOf(string tag) => tag.Trim().TrimStart('@').ToLowerInvariant() switch
+    {
+        "general" or "gen" or "cg" => "General", "trade" or "ct" => "Trade", "lfg" or "clfg" => "LFG",
+        "roleplay" or "crp" => "Roleplay", "society" or "soc" => "Society", "olthoi" or "o" => "Olthoi",
+        "allegiance" or "a" or "guild" or "gu" => "Allegiance",
+        _ => null,
+    };
+
+    private void RunLocal(string what, string rest)
+    {
+        var social = _client.Social;
+        string word = rest.Split(' ', 2)[0].ToLowerInvariant();
+        switch (what)
+        {
+            case "server": _client.Say("@" + rest); break;
+            case "retell":
+                if (RetellTarget is { } again) _client.Tell(again, rest);
+                else Say("You haven't sent anyone a tell yet.");
+                break;
+            case "mr":
+                if (_lastMonarchCaller is { } m) _client.Tell(m, rest);
+                else Say("No one has used @m to reach you.");
+                break;
+            case "pr":
+                if (_lastPatronCaller is { } v) _client.Tell(v, rest);
+                else Say("No vassal has used @p to reach you.");
+                break;
+
+            case "chat":
+                if (word is "on" or "off") _speechOff = word == "off";
+                else if (word == "") _speechOff = !_speechOff;
+                else { Say("Usage: @chat on|off"); break; }
+                Say(_speechOff ? "You no longer hear normal chat (tells still come through)." : "You hear normal chat again.");
+                break;
+            case "notell":
+                if (word is "on" or "off") _tellsOff = word == "on";
+                else if (word == "") _tellsOff = !_tellsOff;
+                else { Say("Usage: @notell on|off"); break; }
+                Say(_tellsOff ? "You no longer receive tells." : "You receive tells again.");
+                break;
+            case "filter" or "unfilter":
+            {
+                bool on = what == "filter";
+                if (rest == "")
+                {
+                    Say(_filtered.Count == 0 ? "No message types are filtered." : "Filtered: " + string.Join(", ", _filtered.Select(t => "-" + t.ToString().ToLowerInvariant())));
+                    break;
+                }
+                foreach (var arg in rest.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (arg.Equals("-all", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (on) _filtered.UnionWith(Enum.GetValues<ChatMessageType>().Where(t => t is not (ChatMessageType.System or ChatMessageType.Help)));
+                        else _filtered.Clear();
+                    }
+                    else if (MessageType(arg) is { } type) { if (on) _filtered.Add(type); else _filtered.Remove(type); }
+                    else { Say($"\"{arg.TrimStart('-')}\" is not a message type. @messagetypes lists them."); return; }
+                }
+                Say(on ? "Filter set." : "Filter removed.");
+                break;
+            }
+            case "messagetypes":
+                Say("Message types: " + string.Join(", ", Enum.GetValues<ChatMessageType>().Select(t => "-" + t.ToString().ToLowerInvariant()).Distinct()));
+                break;
+            case "join" or "leave":
+            {
+                if (ChannelOf(rest) is not { } channel) { Say($"Usage: @{what} general|trade|lfg|roleplay|society|olthoi|allegiance"); break; }
+                if (what == "join") _left.Remove(channel); else _left.Add(channel);
+                Say(what == "join" ? $"You can hear and speak on {channel} again." : $"You will no longer hear or speak on {channel}.");
+                break;
+            }
+            case "allegchat": RunLocal(word == "on" ? "join" : "leave", "allegiance"); break;
+
+            case "log":
+                if (rest == "") { if (_log is null) Say("Usage: @log filename (and @log again to stop)."); else CloseLog(); break; }
+                OpenLog(rest);
+                break;
+            case "loadfile": LoadFile(rest); break;
+            case "loc": Say(LocationText?.Invoke() is { } here ? "Your location is: " + here : "You are not in the world."); break;
+            case "version":
+                Say($"Virindi {ProjectSettings.GetSetting("application/config/version", "").AsString()} (Godot {Engine.GetVersionInfo()["string"]})".Replace("  ", " "));
+                break;
+            case "emotes": Say("Standard emotes, typed between asterisks (*wave*): " + GameCommands.GestureList); break;
+            case "endurance":
+                Say("Endurance: higher Endurance (with Strength) speeds health regeneration, lowers the stamina attacks cost and "
+                    + "evading uses, and gives some natural resistance to drains, harms and the seven damage types. "
+                    + "The character panel shows your levels.");
+                break;
+            case "title":
+                if (rest == "") Say("Usage: @title name");
+                else TitleRequested?.Invoke(rest);
+                break;
+            case "help": Say(Help(rest)); break;
+
+            case "die": Confirm("die", "@die kills your character: you leave a corpse with some of your items and wake at your lifestone. Type @die again to do it.",
+                () => _client.SendAction(GameCommands.Action(GameCommands.Suicide))); break;
+            case "pklite": Confirm("pklite", "@pklite makes you a PK Lite: other PK Lites can attack you. Type @pklite again to do it.",
+                () => _client.SendAction(GameCommands.Action(GameCommands.EnterPkLite))); break;
+            case "abandon": Confirm("abandon", "@house abandon gives up your house for good. Type @house abandon again to do it.",
+                () => _client.SendAction(GameCommands.Action(GameCommands.AbandonHouse))); break;
+
+            case "squelch" or "unsquelch": Squelching(what == "squelch", rest); break;
+            case "friends-online":
+            {
+                var online = social.Friends.Where(f => f.Online).Select(f => f.Name).ToList();
+                Say(online.Count == 0 ? "None of your friends are online." : "Online: " + string.Join(", ", online));
+                break;
+            }
+            case "friends-clear":
+                foreach (var f in social.Friends.ToList()) _client.SendAction(s => ChatMessages.RemoveFriend(s, f.Guid));
+                Say("Your friends list is cleared.");
+                break;
+            case "friends-old": Say("This server keeps no old-style friends list."); break;
+            default: Say($"Unknown command @{what}."); break;
+        }
+    }
+
+    private void Confirm(string what, string warning, Action doIt)
+    {
+        if (_confirm is { } c && c.What == what && DateTime.Now - c.At < ConfirmWindow)
+        {
+            _confirm = null;
+            doIt();
+            return;
+        }
+        _confirm = (what, DateTime.Now);
+        Say(warning);
+    }
+
+    private static ChatMessageType? MessageType(string arg)
+    {
+        string name = arg.TrimStart('-');
+        return Enum.TryParse<ChatMessageType>(name, ignoreCase: true, out var t) && !int.TryParse(name, out _) ? t : null;
+    }
+
+    /// <summary>@squelch / @unsquelch with no name (the list), or with -account, -message_type and -reply.</summary>
+    private void Squelching(bool on, string rest)
+    {
+        var social = _client.Social;
+        if (rest == "")
+        {
+            var all = _squelched.Concat(social.Squelched).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            Say(all.Count == 0 ? "You have squelched no one." : "Squelched: " + string.Join(", ", all));
+            return;
+        }
+        bool account = false;
+        ChatMessageType type = ChatMessageType.AllChannels;
+        var words = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        string? name = null;
+        while (words.Count > 0 && words[0].StartsWith('-'))
+        {
+            string flag = words[0].ToLowerInvariant();
+            words.RemoveAt(0);
+            if (flag == "-account") account = true;
+            else if (flag == "-reply") name = ReplyTarget ?? "";
+            else if (MessageType(flag) is { } t) type = t;
+            else { Say($"\"{flag.TrimStart('-')}\" is not a valid squelch category."); return; }
+        }
+        name ??= string.Join(' ', words);
+        if (name == "") { Say(ReplyTarget is null && rest.Contains("-reply") ? "No one has sent you a tell." : $"Usage: @{(on ? "" : "un")}squelch [-account] [-message_type] name"); return; }
+        if (account)
+            _client.SendAction(s => ClientMessages.GameAction(s, (GameActionType)GameCommands.ModifyAccountSquelch, w => { w.Write(on ? 1u : 0u); w.WriteString16L(name); }));
+        else
+            _client.SendAction(s => ChatMessages.Squelch(s, on, 0, name, type));
+        if (type == ChatMessageType.AllChannels) { if (on) _squelched.Add(name); else _squelched.Remove(name); }
+        Say($"You {(on ? "squelch" : "unsquelch")} {name}{(account ? "'s account" : "")}{(type == ChatMessageType.AllChannels ? "" : $" ({type.ToString().ToLowerInvariant()})")}.");
+    }
+
+    /// <summary>A file name for @log / @loadfile: as given when absolute, else in Virindi's chat folder.</summary>
+    private static string UserFile(string name) =>
+        Path.IsPathRooted(name) ? name : Path.Combine(OS.GetUserDataDir(), "chat", name);
+
+    private void OpenLog(string name)
+    {
+        CloseLog();
+        try
+        {
+            string path = UserFile(name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            _log = new StreamWriter(path, append: true) { AutoFlush = true };
+            _logName = path;
+            Say($"Chat log {path} opened.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Say($"Can't open {name}: {e.Message}");
+        }
+    }
+
+    private void CloseLog()
+    {
+        if (_log is null) return;
+        try { _log.Dispose(); } catch (IOException) { }
+        _log = null;
+        Say($"Chat log {_logName} closed.");
+    }
+
+    private void LoadFile(string name)
+    {
+        if (name == "") { Say("Usage: @loadfile filename"); return; }
+        if (_loadDepth >= 4) { Say("@loadfile files can't load each other that deeply."); return; }
+        string path = UserFile(name);
+        string[] lines;
+        try { lines = File.ReadAllLines(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Say($"Can't read {path}: {e.Message}");
+            return;
+        }
+        _loadDepth++;
+        try { foreach (var line in lines) if (line.Trim() != "") TryHandle(line); }
+        finally { _loadDepth--; }
+    }
+
+    private static string Help(string topic) => topic switch
+    {
+        "chatting" => "Chatting: @say (@s), @tell name, text (@t, @send, @whisper, @w), @reply (@r, @rp), @retell (@rt), @emote (@e, @em, ; or :), @afk on|off|msg text, @chat on|off, @notell on|off.",
+        "channels" => "Channels: @f fellowship, @a allegiance (@guild, @gu), @p patron, @v vassals, @m monarch, @c co-vassals, @mr and @pr reply, "
+            + "@general (@cg), @trade (@ct), @lfg (@clfg), @roleplay (@crp), @society (@soc), @olthoi (@o), @join and @leave tag.",
+        "emote" or "emotes" => "Emotes: @emote text (@e, @em, ; text, : text) for text; *wave* and the other standard emotes (@emotes lists them) for actions.",
+        "squelch" or "squelching" => "Squelch: @squelch [-account] [-message_type] name, @squelch -reply, @unsquelch the same, @squelch alone lists them, @messagetypes.",
+        "text" => "Text: @clear, @title name, @filter -type|-all, @unfilter -type|-all, @log file, @loadfile file, @timestamps.",
+        "status" => "Status: @age, @birth, @loc, @version, @endurance.",
+        "death" => "Death: @lifestone, @die, @corpse, @consent on|off|who|clear|remove name, @permit add|remove name.",
+        "house" => "House: @house recall, mansion_recall, open, close, hooks on|off, boot name|-all, guest add|remove name, add_allegiance, "
+            + "remove_allegiance, remove_all, list, storage add|remove name, add_allegiance, remove_allegiance, remove_all, abandon; @hslist type.",
+        "allegiance" or "allegiances" or "motd" => "Allegiance: @allegiance boot [-account] name, ban add|remove name, ban list, info name, chat on|off|kick|gag|ungag name, "
+            + "broadcast text (@ab), officer add level name|remove name|clear|list, title set level title|clear|list, name [set name|clear], "
+            + "lock on|off|toggle|check|bypass [name|clear], hometown, motd [set text|clear].",
+        "friends" => "Friends: @friends, @friends online, @friends add name, @friends remove name, @friends remove -all.",
+        "travel" => "Travel: @lifestone, @marketplace, @house recall, @house mansion_recall, @allegiance hometown, @pkarena, @pklarena.",
+        "commands" => "Commands: say s tell t send whisper w reply r rp retell rt emote e em emotes afk chat notell f a p v m c mr pr general trade lfg roleplay "
+            + "society olthoi join leave friends squelch unsquelch messagetypes filter unfilter clear title log loadfile timestamps age birth loc "
+            + "version endurance lifestone marketplace pkarena pklarena die corpse consent permit pklite house hslist allegiance ab fs logout lt. "
+            + "@help topic: chatting, channels, emote, squelch, text, status, death, house, allegiance, friends, travel.",
+        _ => $"No help on \"{topic}\". Topics: chatting, channels, emote, squelch, text, status, death, house, allegiance, friends, travel, commands.",
+    };
 
     /// <summary>Starts a tell to <paramref name="name"/> from a click: the text to put in the input line.</summary>
     public static string TellPrefix(string name) => $"/t {name}, ";

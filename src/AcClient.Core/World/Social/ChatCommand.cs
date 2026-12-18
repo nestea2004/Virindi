@@ -35,21 +35,34 @@ public enum ChatCommandKind
     Usage,
     /// <summary>An unknown /command.</summary>
     Unknown,
+    /// <summary>A game action for the server (<see cref="ChatCommand.Message"/>): @age, @lifestone, @house recall ...</summary>
+    Server,
+    /// <summary>
+    /// A command the client answers itself: <see cref="ChatCommand.Target"/> says which ("chat",
+    /// "filter", "log" ...), <see cref="ChatCommand.Text"/> holds its arguments.
+    /// </summary>
+    Local,
+    /// <summary>A standard emote (*wave*): <see cref="ChatCommand.Motion"/> is its motion.</summary>
+    Gesture,
 }
 
 /// <summary>A parsed chat input line.</summary>
 public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string Target = "",
     GroupChannel Channel = 0, TurbineRoom Room = TurbineRoom.None)
 {
+    /// <summary>For <see cref="ChatCommandKind.Server"/>: the game action, built with its sequence number.</summary>
+    public Func<uint, GameMessage>? Message { get; init; }
+    /// <summary>For <see cref="ChatCommandKind.Gesture"/>: the motion command.</summary>
+    public uint Motion { get; init; }
+
     public const string HelpText =
-        "Chat: /say, /e (/me), /tell name, msg, /r msg, /f fellowship, /a allegiance, /p patron, /v vassals, /m monarch, /c co-vassals, "
-        + "/general /trade /lfg /roleplay /society /olthoi, /friends [add|remove name], /squelch name, /unsquelch name, "
-        + "/fs create|quit|disband|invite|dismiss, /timestamps, /clear, /logout (to character select), /lt (the LifeTank macro: /lt help). @commands go to the server.";
+        "Commands start with @ or /. Topics: @help chatting, channels, emote, squelch, text, status, death, house, allegiance, friends. "
+        + "Everything: @commands. Virindi's own: /timestamps, /logout, /lt (LifeTank), /vt, /ub, /mt. Anything else goes to the server.";
 
     private static readonly Dictionary<string, GroupChannel> Groups = new(StringComparer.OrdinalIgnoreCase)
     {
         ["f"] = GroupChannel.Fellowship, ["fellow"] = GroupChannel.Fellowship,
-        ["a"] = GroupChannel.Allegiance, ["allegiance"] = GroupChannel.Allegiance,
+        ["a"] = GroupChannel.Allegiance, ["guild"] = GroupChannel.Allegiance, ["gu"] = GroupChannel.Allegiance,
         ["p"] = GroupChannel.Patron, ["patron"] = GroupChannel.Patron,
         ["v"] = GroupChannel.Vassals, ["vassals"] = GroupChannel.Vassals,
         ["m"] = GroupChannel.Monarch, ["monarch"] = GroupChannel.Monarch,
@@ -58,12 +71,12 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
 
     private static readonly Dictionary<string, TurbineRoom> Rooms = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["general"] = TurbineRoom.General, ["gen"] = TurbineRoom.General,
-        ["trade"] = TurbineRoom.Trade,
-        ["lfg"] = TurbineRoom.Lfg,
-        ["roleplay"] = TurbineRoom.Roleplay, ["rp"] = TurbineRoom.Roleplay,
-        ["society"] = TurbineRoom.Society,
-        ["olthoi"] = TurbineRoom.Olthoi,
+        ["general"] = TurbineRoom.General, ["gen"] = TurbineRoom.General, ["cg"] = TurbineRoom.General,
+        ["trade"] = TurbineRoom.Trade, ["ct"] = TurbineRoom.Trade,
+        ["lfg"] = TurbineRoom.Lfg, ["clfg"] = TurbineRoom.Lfg,
+        ["roleplay"] = TurbineRoom.Roleplay, ["crp"] = TurbineRoom.Roleplay,
+        ["society"] = TurbineRoom.Society, ["soc"] = TurbineRoom.Society,
+        ["olthoi"] = TurbineRoom.Olthoi, ["o"] = TurbineRoom.Olthoi,
     };
 
     /// <summary>Parses one line of chat input; null when it is blank.</summary>
@@ -71,7 +84,13 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
     {
         string text = input.Trim();
         if (text == "") return null;
-        if (text[0] != '/') return new ChatCommand(ChatCommandKind.Say, text);
+        // The standard emotes: *wave*.
+        if (GameCommands.Gesture(text) is { } motion) return new ChatCommand(ChatCommandKind.Gesture, text) { Motion = motion };
+        // "; text" and ": text" emote, as @e does (":)" and the like stay speech).
+        if (text[0] is ';' or ':' && text.Length > 1 && (text[1] == ' ' || char.IsLetter(text[1])))
+            return text[1..].Trim() is { Length: > 0 } emote ? new ChatCommand(ChatCommandKind.Emote, emote) : null;
+        // The retail client takes @ and / alike.
+        if (text[0] is not ('/' or '@') || text.Length == 1) return new ChatCommand(ChatCommandKind.Say, text);
 
         int space = text.IndexOf(' ');
         string verb = (space < 0 ? text[1..] : text[1..space]).ToLowerInvariant();
@@ -88,8 +107,11 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
             case "s" or "say": return NeedsText(ChatCommandKind.Say, "Usage: /say message");
             case "e" or "me" or "em" or "emote": return NeedsText(ChatCommandKind.Emote, "Usage: /e waves");
             case "se" or "soulemote": return NeedsText(ChatCommandKind.SoulEmote, "Usage: /se waves");
-            case "r" or "reply": return NeedsText(ChatCommandKind.Reply, "Usage: /r message");
-            case "t" or "tell" or "w" or "whisper":
+            case "r" or "reply" or "rp": return NeedsText(ChatCommandKind.Reply, "Usage: @reply message");
+            case "rt" or "retell": return rest == "" ? new ChatCommand(ChatCommandKind.Usage, "Usage: @retell message") : Local("retell", rest);
+            case "mr": return rest == "" ? new ChatCommand(ChatCommandKind.Usage, "Usage: @mr message") : Local("mr", rest);
+            case "pr": return rest == "" ? new ChatCommand(ChatCommandKind.Usage, "Usage: @pr message") : Local("pr", rest);
+            case "t" or "tell" or "w" or "whisper" or "send":
             {
                 int comma = rest.IndexOf(',');
                 string target = comma < 0 ? "" : rest[..comma].Trim();
@@ -98,14 +120,18 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
                     ? new ChatCommand(ChatCommandKind.Usage, "Usage: /tell name, message")
                     : new ChatCommand(ChatCommandKind.Tell, message, target);
             }
+            case "friends" or "friend" when rest.Equals("online", StringComparison.OrdinalIgnoreCase): return Local("friends-online");
+            case "friends" or "friend" when rest.Equals("old", StringComparison.OrdinalIgnoreCase): return Local("friends-old");
+            case "friends" or "friend" when rest.Equals("remove -all", StringComparison.OrdinalIgnoreCase): return Local("friends-clear");
             case "friends" or "friend":
                 return ParseSub(rest, "Usage: /friends [add|remove] name", ChatCommandKind.FriendsList, new()
                 {
                     ["add"] = ChatCommandKind.FriendAdd,
                     ["remove"] = ChatCommandKind.FriendRemove, ["del"] = ChatCommandKind.FriendRemove,
                 }, needsName: ["add", "remove", "del"]);
-            case "squelch": return rest == "" ? new ChatCommand(ChatCommandKind.Usage, "Usage: /squelch name") : new ChatCommand(ChatCommandKind.Squelch, "", rest);
-            case "unsquelch": return rest == "" ? new ChatCommand(ChatCommandKind.Usage, "Usage: /unsquelch name") : new ChatCommand(ChatCommandKind.Unsquelch, "", rest);
+            // With no name, or with -account / -message_type / -reply, the client works it out.
+            case "squelch": return rest == "" || rest.StartsWith('-') ? Local("squelch", rest) : new ChatCommand(ChatCommandKind.Squelch, "", rest);
+            case "unsquelch": return rest == "" || rest.StartsWith('-') ? Local("unsquelch", rest) : new ChatCommand(ChatCommandKind.Unsquelch, "", rest);
             case "fs" or "fellowship":
                 return ParseSub(rest, "Usage: /fs create name | quit | disband | invite name | dismiss name", null, new()
                 {
@@ -118,11 +144,23 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
             case "clear": return new ChatCommand(ChatCommandKind.Clear);
             case "logout" or "logoff" or "camp" or "charsel": return new ChatCommand(ChatCommandKind.Logout);
             case "timestamps" or "ts": return new ChatCommand(ChatCommandKind.Timestamps);
-            case "help" or "?": return new ChatCommand(ChatCommandKind.Help, HelpText);
+            case "help" or "?": return rest == "" ? new ChatCommand(ChatCommandKind.Help, HelpText) : Local("help", rest.ToLowerInvariant());
+            case "commands": return Local("help", "commands");
             case "lt" or "lifetank": return new ChatCommand(ChatCommandKind.LifeTank, rest);
-            default: return new ChatCommand(ChatCommandKind.Unknown, $"Unknown command /{verb}. Type /help for the list.");
+            case "chat" or "notell" or "filter" or "unfilter" or "messagetypes" or "join" or "leave" or "log" or "loadfile"
+                or "loc" or "version" or "emotes" or "endurance" or "title":
+                return Local(verb, rest);
+            // Not in Virindi: render and display settings, speaker, deaths, the retail UI layout files, @fillcomps.
+            case "render" or "day" or "framerate" or "speaker" or "deaths" or "fillcomps" or "saveui" or "loadui"
+                or "saveautoui" or "loadautoui" or "lockui":
+                return new ChatCommand(ChatCommandKind.Unknown, $"@{verb} is not available in Virindi.");
+            default:
+                // @age, @lifestone, @house ...; anything else is the server's (ACE's @commands).
+                return GameCommands.Parse(verb, rest) ?? new ChatCommand(ChatCommandKind.Say, rest == "" ? $"@{verb}" : $"@{verb} {rest}");
         }
     }
+
+    private static ChatCommand Local(string what, string rest = "") => new(ChatCommandKind.Local, rest, what);
 
     /// <summary>"sub name..." forms; with no sub-command gives <paramref name="bare"/> (or the usage line).</summary>
     private static ChatCommand ParseSub(string rest, string usage, ChatCommandKind? bare,

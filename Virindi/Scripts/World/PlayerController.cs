@@ -203,6 +203,19 @@ public partial class PlayerController : Node
         return keys;
     }
 
+    private ushort _actionStamp;
+
+    /// <summary>
+    /// A standard emote (*wave*): sent to the server with the movement keys as they are, the way
+    /// the retail client sends it. The server plays it for everyone around.
+    /// </summary>
+    public void Gesture(uint motion)
+    {
+        if (_motion.Position is not { } position) return;
+        _actionStamp = (ushort)((_actionStamp + 1) & 0x7FFF);
+        _client.SendMoveToState(_motion.State with { Actions = [new RawMotionAction(motion, _actionStamp)] }, position, _motion.OnGround);
+    }
+
     public override void _Process(double delta)
     {
         while (_fromNetwork.TryDequeue(out var action)) action();

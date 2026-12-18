@@ -97,6 +97,8 @@ public readonly record struct RawMotionState
     public float SideStepSpeed { get; init; }
     public uint TurnCommand { get; init; }
     public float TurnSpeed { get; init; }
+    /// <summary>One-off actions sent with the keys: the standard emotes (*wave*).</summary>
+    public IReadOnlyList<RawMotionAction>? Actions { get; init; }
 
     public RawMotionState()
     {
@@ -107,6 +109,12 @@ public readonly record struct RawMotionState
 
     public bool IsIdle => ForwardCommand == 0 && SideStepCommand == 0 && TurnCommand == 0;
 }
+
+/// <summary>
+/// An action in MoveToState's command list: the motion's low 16 bits, the client's action stamp
+/// (the top bit marks it as the client's own), and its speed.
+/// </summary>
+public readonly record struct RawMotionAction(uint Motion, ushort Stamp, float Speed = 1f);
 
 /// <summary>Where a MoveTo/TurnTo motion is headed: an object, a spot, or a heading.</summary>
 public readonly record struct MotionTarget(uint TargetGuid, uint Cell, Vector3 Origin, float Heading, float RunRate);
@@ -198,7 +206,8 @@ public static class MovementMessages
         if (raw.TurnCommand != 0) flags |= RawFlags.TurnCommand | RawFlags.TurnHoldKey;
         if (raw.TurnCommand != 0 && raw.TurnSpeed != 1f) flags |= RawFlags.TurnSpeed;
 
-        w.Write((uint)flags); // no command list
+        int actions = Math.Min(raw.Actions?.Count ?? 0, 0x1F);
+        w.Write((uint)flags | ((uint)actions << 11)); // the command list's length sits above the flags
         if ((flags & RawFlags.CurrentHoldKey) != 0) w.Write((uint)raw.CurrentHoldKey);
         if ((flags & RawFlags.CurrentStyle) != 0) w.Write(raw.Stance);
         if ((flags & RawFlags.ForwardCommand) != 0) w.Write(raw.ForwardCommand);
@@ -210,6 +219,11 @@ public static class MovementMessages
         if ((flags & RawFlags.TurnCommand) != 0) w.Write(raw.TurnCommand);
         if ((flags & RawFlags.TurnHoldKey) != 0) w.Write((uint)raw.CurrentHoldKey);
         if ((flags & RawFlags.TurnSpeed) != 0) w.Write(raw.TurnSpeed);
+        for (int i = 0; i < actions; i++)
+        {
+            var a = raw.Actions![i];
+            w.Write((ushort)(a.Motion & 0xFFFF)).Write((ushort)(a.Stamp | 0x8000)).Write(a.Speed);
+        }
     }
 
     /// <summary>A full position: cell, origin, then the quaternion as w, x, y, z (32 bytes).</summary>

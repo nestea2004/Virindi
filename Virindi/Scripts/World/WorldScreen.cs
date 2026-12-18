@@ -175,6 +175,11 @@ public partial class WorldScreen : Node3D
         _hud.JumpBar.Source = () => (_player.JumpCharging, _player.JumpCharge, _player.JumpPrecision, _player.LastJump);
         _player.Moved += OnPredictedMove;
         AddChild(_player);
+        _hud.Chat.Commands.GestureRequested = _player.Gesture;
+        _hud.Chat.Commands.LocationText = () => _player.PredictedPosition is { } at
+            ? $"0x{at.Cell:X8} [{at.Local.X:F6} {at.Local.Y:F6} {at.Local.Z:F6}] {at.Rotation.W:F6} {at.Rotation.X:F6} {at.Rotation.Y:F6} {at.Rotation.Z:F6} ("
+              + AcClient.Core.Automation.Nav.NavGeometry.Coords(at) + ")"
+            : null;
         _lifeTank.SetSteering(new Virindi.Automation.PlayerSteering(_player)); // LifeTank moves the character through it
 
         _client.ObjectAdded += OnObjectAdded;

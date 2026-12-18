@@ -319,7 +319,8 @@ public class SocialMessageTests
 
     [Theory]
     [InlineData("hello there", ChatCommandKind.Say, "hello there", "")]
-    [InlineData("@loc", ChatCommandKind.Say, "@loc", "")]
+    [InlineData("@loc", ChatCommandKind.Local, "", "loc")]
+    [InlineData("@pop", ChatCommandKind.Say, "@pop", "")]
     [InlineData("/say hi", ChatCommandKind.Say, "hi", "")]
     [InlineData("/e waves", ChatCommandKind.Emote, "waves", "")]
     [InlineData("/me bows deeply", ChatCommandKind.Emote, "bows deeply", "")]
@@ -334,7 +335,8 @@ public class SocialMessageTests
     [InlineData("/fs quit", ChatCommandKind.FellowshipQuit, "", "")]
     [InlineData("/squelch Spammer", ChatCommandKind.Squelch, "", "Spammer")]
     [InlineData("/tell Bob", ChatCommandKind.Usage, "Usage: /tell name, message", "")]
-    [InlineData("/frobnicate", ChatCommandKind.Unknown, "Unknown command /frobnicate. Type /help for the list.", "")]
+    [InlineData("/frobnicate now", ChatCommandKind.Say, "@frobnicate now", "")]
+    [InlineData("/render radius 5", ChatCommandKind.Unknown, "@render is not available in Virindi.", "")]
     public void Parses_commands(string input, ChatCommandKind kind, string text, string target)
     {
         var c = ChatCommand.Parse(input)!;

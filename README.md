@@ -90,6 +90,12 @@ files using sample characters and items.
   - Chat tabs and channels, tells and emotes.
   - Friends and squelch lists, and fellowships with a party frame.
   - Allegiance, with online indicators for your monarch, patron and vassals.
+  - The retail client's chat commands, typed with `@` or `/`: travel (`@lifestone`,
+    `@marketplace`, `@house recall`, `@allegiance hometown`), `@age`, `@birth`, `@loc`, `@afk`,
+    corpse consent and `@permit`, house and allegiance management, `@chat`, `@notell`,
+    `@filter`, `@join`/`@leave`, `@log`, `@loadfile`, and the standard emotes (`*wave*`).
+    `@help` lists the topics; any other `@command` goes to the server. Render, speaker and
+    `@deaths` commands are left out.
 - **Information:**
   - Item, creature and player examine windows, and a world map with towns.
   - A rotating minimap with the LifeTank route drawn on it, and a quest log and tracker.

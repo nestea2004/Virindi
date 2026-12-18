@@ -66,6 +66,7 @@ public partial class ChatFrame : VBoxContainer
         Commands.Notice += Append;
         Commands.ClearRequested += () => { _history.Clear(); Rebuild(); };
         Commands.TimestampsToggled += () => SetTimestamps(!_timestamps);
+        Commands.TitleRequested += title => { if (_active is { } tab) tab.Button.Text = title; };
 
         AddThemeConstantOverride("separation", 0);
 
@@ -200,7 +201,8 @@ public partial class ChatFrame : VBoxContainer
     public void Append(ChatLine line)
     {
         Commands.NoteIncoming(line);
-        if (Commands.IsSquelched(line.Sender)) return;
+        if (Commands.Hides(line)) return;
+        Commands.Log(line);
 
         var entry = new Entry(line, DateTime.Now, ChatCategories.Of(line));
         _history.Enqueue(entry);
