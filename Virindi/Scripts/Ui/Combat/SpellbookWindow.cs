@@ -5,54 +5,90 @@ using Godot;
 namespace Virindi.Ui.Combat;
 
 /// <summary>
-/// The spellbook: every learned spell with its icon, name, level and mana, filtered by school
-/// and sorted by level or name. Double-click casts (<see cref="CastRequested"/>); dragging a row
-/// carries <c>{"spell": id}</c>, which the action bar accepts. Drag the title bar to move it.
+/// The spellbook, built as AC++'s Spells section, Spellbook page (layouts/windows/spells): 880 by
+/// 700; the learned spells in a list at the left (32 high rows on the row pieces, the spell's icon
+/// 28, the name 15); at the right the Schools and Levels check boxes that filter it (Self and
+/// Other, Harmful and Beneficial narrow it when one of a pair is ticked) and the selected spell's
+/// description. Virindi's own: the count beside the Spells heading, Sort by Name, the spell's card
+/// on hover, double-click casts (<see cref="CastRequested"/>), and dragging a row carries
+/// <c>{"spell": id}</c>, which the action bar accepts. Drag it by its upper row; embedded in the
+/// character window (<see cref="Embed"/>) it shows only its page, in the same place.
 /// </summary>
-public partial class SpellbookWindow : PanelContainer
+public partial class SpellbookWindow : Control
 {
     public const string DragKey = "spell";
 
-    private static readonly MagicSchool?[] Filters = { null, MagicSchool.War, MagicSchool.Life, MagicSchool.Item, MagicSchool.Creature, MagicSchool.Void };
+    private static readonly MagicSchool[] Schools = { MagicSchool.Creature, MagicSchool.Item, MagicSchool.Life, MagicSchool.War, MagicSchool.Void };
 
     private readonly SpellData? _data;
-    private readonly VBoxContainer _rows = new();
-    private readonly Label _count = new();
-    private readonly Dictionary<MagicSchool?, Button> _filterButtons = new();
-    private Button _byLevel = null!, _byName = null!;
+    private readonly AcppFrame _frame = new();
+    private readonly Control _chrome = new() { MouseFilter = MouseFilterEnum.Ignore };
+    private readonly AcppRowList _list = new(icons: true);
+    private readonly Dictionary<MagicSchool, CheckBox> _schoolChecks = new();
+    private readonly Dictionary<int, CheckBox> _levelChecks = new();
+    private CheckBox _self = null!, _other = null!, _harmful = null!, _beneficial = null!, _byName = null!;
+    private readonly Details _details;
     private IReadOnlyList<uint> _known = Array.Empty<uint>();
-    private MagicSchool? _school;
-    private int _level; // 0 = every level
-    private readonly Dictionary<int, Button> _levelButtons = new();
-    private bool _sortByName;
-    private bool _dragging;
+    private bool _embedded, _dragging, _quiet;
+    private string _count = "";
 
     public SpellbookWindow(SpellData? data)
     {
         _data = data;
-        CustomMinimumSize = new Vector2(420, 520);
-        AddThemeStyleboxOverride("panel", AcuiArt.Window(side: 12, bottom: 12));
+        Theme = Palette.CreateTheme();
+        CustomMinimumSize = new Vector2(880, 700);
+        Size = CustomMinimumSize;
+        MouseFilter = MouseFilterEnum.Stop;
 
-        var stack = new VBoxContainer();
-        stack.AddThemeConstantOverride("separation", 8);
-        AddChild(stack);
+        AddChild(_chrome.At(0, 0, 880, 700));
+        var section = new AcppTabRow(section: true) { MouseFilter = MouseFilterEnum.Ignore }.At(4, 12, 872, 34);
+        section.Add("Spells");
+        _chrome.AddChild(section);
+        var tabs = new AcppTabRow { MouseFilter = MouseFilterEnum.Ignore }.At(4, 48, 872, 34);
+        tabs.Add("Spellbook");
+        _chrome.AddChild(tabs);
+        var close = AcuiArt.CloseButton("Close (B)").At(843, 11, 24, 24);
+        close.Pressed += () => Visible = false;
+        _chrome.AddChild(close);
 
-        stack.AddChild(BuildTitleBar());
-        stack.AddChild(BuildFilterRow());
-        stack.AddChild(BuildLevelRow());
-        stack.AddChild(BuildSortRow());
+        var scroll = Acpp.Scroll().At(20, 126, 408, 554);
+        scroll.AddChild(_list);
+        AddChild(scroll);
+        _list.Selected += e => ShowDetails(e.Key is SpellInfo s ? s : null);
+        _list.Activated += e => { if (e.Key is SpellInfo s) CastRequested?.Invoke(s.Id); };
+        _list.Card = e => e.Key is SpellInfo s ? SpellTooltip.Build(s, e.Icon, footer: "Double-click to cast · drag to the action bar") : null;
+        _list.DragData = e => e.Key is SpellInfo s ? (new Godot.Collections.Dictionary { [DragKey] = s.Id }, e.Icon) : null;
 
-        var scroll = new ScrollContainer
+        // Schools: three rows 29 apart, columns 100 apart.
+        (string Name, int Col, int Row)[] schoolPlaces = { ("Creature", 0, 0), ("Item", 1, 0), ("Life", 0, 1), ("War", 1, 1), ("Void", 0, 2) };
+        for (int i = 0; i < Schools.Length; i++)
         {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-        };
-        scroll.AddThemeStyleboxOverride("panel", AcuiArt.ListBox(4));
-        _rows.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _rows.AddThemeConstantOverride("separation", 2);
-        scroll.AddChild(_rows);
-        stack.AddChild(scroll);
-        UpdateButtons();
+            var school = Schools[i];
+            var check = Check(schoolPlaces[i].Name, schoolPlaces[i].Col, 130 + 29 * schoolPlaces[i].Row, true);
+            check.TooltipText = $"Show {SpellData.SchoolName(school)} spells";
+            _schoolChecks[school] = check;
+        }
+        _self = Check("Self", 2, 130, false, "Only spells cast on yourself (tick one of Self and Other)");
+        _other = Check("Other", 2, 159, false, "Only spells cast on others");
+        _harmful = Check("Harmful", 3, 130, false, "Only harmful spells (tick one of Harmful and Beneficial)");
+        _beneficial = Check("Beneficial", 3, 159, false, "Only beneficial spells");
+        _byName = Check("Sort by Name", 2, 188, false, "Sort by name, else by level, highest first");
+        for (int level = 1; level <= 8; level++)
+            _levelChecks[level] = Check(level.ToString(), (level - 1) % 4, level <= 4 ? 261 : 290, true, $"Show level {Roman(level)} spells");
+
+        _details = new Details().At(452, 363, 408, 317);
+        AddChild(_details);
+        AddChild(new AcppFrameOverlay(_frame) { Name = "Frame" });
+    }
+
+    private CheckBox Check(string text, int col, int y, bool on, string tooltip = "")
+    {
+        var check = Acpp.Check(text).At(464 + 100 * col, y - 5, col == 2 && text.Length > 6 ? 190 : 96, 24);
+        check.SetPressedNoSignal(on);
+        check.TooltipText = tooltip;
+        check.Toggled += _ => { if (!_quiet) Rebuild(); };
+        AddChild(check);
+        return check;
     }
 
     /// <summary>A spell row was double-clicked.</summary>
@@ -68,247 +104,150 @@ public partial class SpellbookWindow : PanelContainer
     /// <summary>Shows only one school (null for all).</summary>
     public void SetSchool(MagicSchool? school)
     {
-        _school = school;
-        UpdateButtons();
+        _quiet = true;
+        foreach (var (s, check) in _schoolChecks) check.ButtonPressed = school is null || s == school;
+        _quiet = false;
         Rebuild();
     }
 
     /// <summary>Shows only spells of one level, 1 to 8 (0 for all).</summary>
     public void SetLevel(int level)
     {
-        _level = level;
-        UpdateButtons();
+        _quiet = true;
+        foreach (var (l, check) in _levelChecks) check.ButtonPressed = level == 0 || l == level;
+        _quiet = false;
         Rebuild();
     }
 
     /// <summary>A spell level as the game writes it: I to VIII.</summary>
     public static string Roman(int level) => SpellText.Roman(level);
 
-    public void SetSortByName(bool byName)
-    {
-        _sortByName = byName;
-        UpdateButtons();
-        Rebuild();
-    }
-
-    // ------------------------------------------------------------------ layout
-
-    private Control _titleBar = null!, _close = null!;
+    public void SetSortByName(bool byName) => _byName.ButtonPressed = byName;
 
     /// <summary>
-    /// For a tab in another window (the character sheet): no frame, no close button, no dragging;
-    /// it fills the space it is given.
+    /// For a page of another window (the character window): no frame, tabs or close button, no
+    /// dragging; the page keeps its place in window coordinates.
     /// </summary>
     public void Embed()
     {
         _embedded = true;
-        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-        CustomMinimumSize = Vector2.Zero;
-        SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        SizeFlagsVertical = SizeFlags.ExpandFill;
-        _close.Visible = false;
-        _titleBar.MouseFilter = MouseFilterEnum.Ignore;
-    }
-
-    private bool _embedded;
-
-    private Control BuildTitleBar()
-    {
-        var bar = Palette.TitleRow("Spellbook", out var title);
-        _titleBar = bar;
-        bar.GuiInput += OnTitleInput;
-        title.SizeFlagsHorizontal = SizeFlags.Fill;
-        title.MouseFilter = MouseFilterEnum.Ignore;
-        _count.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _count.VerticalAlignment = VerticalAlignment.Center;
-        _count.HorizontalAlignment = HorizontalAlignment.Right;
-        _count.AddThemeColorOverride("font_color", Palette.TextDim);
-        _count.AddThemeFontSizeOverride("font_size", 13);
-        _count.MouseFilter = MouseFilterEnum.Ignore;
-        bar.AddChild(_count);
-        var close = AcuiArt.CloseButton("Close (B)");
-        close.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        close.Pressed += () => Visible = false;
-        bar.AddChild(close);
-        _close = close;
-        return bar;
-    }
-
-    private Control BuildFilterRow()
-    {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 2);
-        foreach (var school in Filters)
-        {
-            var button = new Button
-            {
-                Text = school is { } s ? SpellData.SchoolName(s) : "All",
-                ToggleMode = true,
-                SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                FocusMode = FocusModeEnum.None,
-            };
-            AcuiArt.StyleTab(button, 13, 6);
-            if (school is { } tint) button.AddThemeColorOverride("font_color", SpellData.SchoolColour(tint));
-            button.Pressed += () => SetSchool(school);
-            _filterButtons[school ?? (MagicSchool)uint.MaxValue] = button;
-            row.AddChild(button);
-        }
-        return row;
-    }
-
-    private Control BuildLevelRow()
-    {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 4);
-        for (int level = 0; level <= 8; level++)
-        {
-            int l = level;
-            var button = new Button
-            {
-                Text = level == 0 ? "All" : Roman(level),
-                ToggleMode = true,
-                SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                FocusMode = FocusModeEnum.None,
-                TooltipText = level == 0 ? "Every level" : $"Level {Roman(level)} spells only",
-            };
-            AcuiArt.StyleChip(button, 13);
-            button.Pressed += () => SetLevel(l);
-            _levelButtons[level] = button;
-            row.AddChild(button);
-        }
-        return row;
-    }
-
-    private Control BuildSortRow()
-    {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 4);
-        var label = Screen.Caption("Sort by");
-        label.AddThemeFontSizeOverride("font_size", 13);
-        row.AddChild(label);
-        _byLevel = new Button { Text = "Level", ToggleMode = true, FocusMode = FocusModeEnum.None };
-        _byName = new Button { Text = "Name", ToggleMode = true, FocusMode = FocusModeEnum.None };
-        _byLevel.Pressed += () => SetSortByName(false);
-        _byName.Pressed += () => SetSortByName(true);
-        foreach (var b in new[] { _byLevel, _byName }) { AcuiArt.StyleChip(b, 13); b.CustomMinimumSize = new Vector2(56, 0); row.AddChild(b); }
-        var hint = new Label { Text = "double-click casts, drag to the bar", SizeFlagsHorizontal = SizeFlags.ExpandFill, HorizontalAlignment = HorizontalAlignment.Right };
-        hint.AddThemeFontSizeOverride("font_size", 12);
-        hint.AddThemeColorOverride("font_color", Palette.TextDim);
-        row.AddChild(hint);
-        return row;
-    }
-
-    private void UpdateButtons()
-    {
-        foreach (var (school, button) in _filterButtons)
-            button.SetPressedNoSignal(school == (_school ?? (MagicSchool)uint.MaxValue));
-        foreach (var (level, button) in _levelButtons) button.SetPressedNoSignal(level == _level);
-        _byLevel?.SetPressedNoSignal(!_sortByName);
-        _byName?.SetPressedNoSignal(_sortByName);
+        _chrome.Visible = false;
+        GetNode<Control>("Frame").Visible = false;
+        MouseFilter = MouseFilterEnum.Ignore;
+        QueueRedraw();
     }
 
     private void Rebuild()
     {
-        foreach (var child in _rows.GetChildren()) child.QueueFree();
-
+        bool onlySelf = _self.ButtonPressed && !_other.ButtonPressed, onlyOther = _other.ButtonPressed && !_self.ButtonPressed;
+        bool onlyHarmful = _harmful.ButtonPressed && !_beneficial.ButtonPressed, onlyGood = _beneficial.ButtonPressed && !_harmful.ButtonPressed;
         var spells = _known
             .Select(id => _data?.Spell(id) ?? new SpellInfo(id, $"Spell {id}", "", MagicSchool.None, 0, 0, 0, 0, 0, 0, 0, 0, 0, Array.Empty<uint>()))
-            .Where(s => _school is null || s.School == _school)
-            .Where(s => _level == 0 || s.Level == _level)
+            .Where(s => !_schoolChecks.TryGetValue(s.School, out var check) || check.ButtonPressed)
+            .Where(s => !_levelChecks.TryGetValue(s.Level, out var check) || check.ButtonPressed)
+            .Where(s => !onlySelf || (s.Flags & SpellFlags.SelfTargeted) != 0)
+            .Where(s => !onlyOther || (s.Flags & SpellFlags.SelfTargeted) == 0)
+            .Where(s => !onlyHarmful || !s.IsBeneficial)
+            .Where(s => !onlyGood || s.IsBeneficial)
             .ToList();
-        var sorted = _sortByName
+        var sorted = _byName.ButtonPressed
             ? spells.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             : spells.OrderByDescending(s => s.Level).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var spell in sorted)
-        {
-            var row = new SpellRow(spell, _data?.IconTexture(spell.IconId));
-            row.Activated += id => CastRequested?.Invoke(id);
-            _rows.AddChild(row);
-        }
-        _count.Text = _school is null && _level == 0 ? $"{_known.Count} spells" : $"{spells.Count} of {_known.Count}";
+        _list.SetEntries(sorted.Select(s => new AcppRowList.Entry(s.Name, _data?.IconTexture(s.IconId), s)));
+        if (_list.SelectedEntry is null && _list.Entries.Count > 0) _list.Select(_list.Entries[0].Key);
+        else ShowDetails(_list.SelectedEntry?.Key as SpellInfo);
+        _count = spells.Count == _known.Count ? $"{_known.Count} spells" : $"{spells.Count} of {_known.Count}";
+        QueueRedraw();
     }
 
-    private void OnTitleInput(InputEvent e)
+    private void ShowDetails(SpellInfo? spell) => _details.Show(spell, spell is null ? null : _data?.IconTexture(spell.IconId));
+
+    public override void _Draw()
     {
-        if (_embedded) return;
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } button) _dragging = button.Pressed;
-        else if (e is InputEventMouseMotion motion && _dragging) Position += motion.Relative;
+        if (!_embedded) _frame.Draw(this, new Rect2(Vector2.Zero, Size));
+        Acpp.DrawHeading(this, new Vector2(20, 98), "Spells", 330);
+        Acpp.DrawText(this, _count, new Rect2(334, 100, 94, 17), 13, Acpp.Muted, align: HorizontalAlignment.Right);
+        Acpp.DrawHeading(this, new Vector2(452, 98), "Schools", 860);
+        Acpp.DrawHeading(this, new Vector2(452, 229), "Levels", 860);
+        Acpp.DrawHeading(this, new Vector2(452, 331), "Spell Description", 860);
+        Acpp.DrawNine(this, "list_box", new Rect2(20, 126, 408, 554));
+        Acpp.DrawNine(this, "inset", new Rect2(452, 363, 408, 317));
     }
-}
-
-/// <summary>One spellbook line: icon, name (school-tinted), level, mana. Drag source and double-click target; hover shows the spell's card.</summary>
-public partial class SpellRow : PanelContainer
-{
-    private static readonly StyleBox Normal = new StyleBoxEmpty { ContentMarginLeft = 3, ContentMarginRight = 3, ContentMarginTop = 3, ContentMarginBottom = 3 };
-    private static readonly StyleBox Hover = AcuiArt.Row("hover", 3, 3);
-
-    private readonly SpellInfo _spell;
-    private readonly Texture2D? _icon;
-
-    public SpellRow(SpellInfo spell, Texture2D? icon)
-    {
-        _spell = spell;
-        _icon = icon;
-        MouseFilter = MouseFilterEnum.Stop;
-        TooltipText = spell.Description == "" ? spell.Name : $"{spell.Name}\n{spell.Description}";
-        AddThemeStyleboxOverride("panel", Normal);
-        MouseEntered += () => AddThemeStyleboxOverride("panel", Hover);
-        MouseExited += () => AddThemeStyleboxOverride("panel", Normal);
-
-        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("separation", 8);
-        AddChild(row);
-
-        row.AddChild(new TextureRect
-        {
-            Texture = icon,
-            CustomMinimumSize = new Vector2(32, 32),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            MouseFilter = MouseFilterEnum.Ignore,
-        });
-        row.AddChild(Cell(spell.Name, 0, SpellData.SchoolColour(spell.School), expand: true));
-        row.AddChild(Cell(SpellbookWindow.Roman(spell.Level), 40, Palette.Text));
-        row.AddChild(Cell(spell.BaseMana > 0 ? $"{spell.BaseMana} mana" : "", 74, Palette.Mana.Lightened(0.45f)));
-    }
-
-    /// <summary>Double-clicked: the spell id.</summary>
-    public event Action<uint>? Activated;
-
-    public override GodotObject _MakeCustomTooltip(string forText) =>
-        SpellTooltip.Build(_spell, _icon, footer: "Double-click to cast · drag to the action bar");
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true, DoubleClick: true })
+        if (_embedded) return;
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b)
         {
-            Activated?.Invoke(_spell.Id);
+            _dragging = b.Pressed && b.Position.Y < 46;
+            if (b.Pressed) MoveToFront();
+            AcceptEvent();
+        }
+        else if (e is InputEventMouseMotion m && _dragging)
+        {
+            Position = (Position + m.Relative).Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));
             AcceptEvent();
         }
     }
 
-    public override Variant _GetDragData(Vector2 atPosition)
+    public override void _Notification(int what)
     {
-        var preview = new TextureRect { Texture = _icon, Size = new Vector2(32, 32), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
-        SetDragPreview(preview);
-        return new Godot.Collections.Dictionary { [SpellbookWindow.DragKey] = _spell.Id };
+        // Kept on screen when shown (it is placed for a smaller window by its owner).
+        if (what == NotificationVisibilityChanged && Visible && !_embedded && GetParent() is Control)
+            Position = Position.Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));
     }
 
-    private static Label Cell(string text, int width, Color colour, bool expand = false)
+    /// <summary>
+    /// The selected spell's description in the inset: its icon (32) and name in gold, then
+    /// School, Difficulty, Base Mana, Target and Level as rows 28 high (every other one shaded),
+    /// the values bold green at the right; the spell's text under them.
+    /// </summary>
+    private sealed partial class Details : Control
     {
-        var label = new Label
+        private SpellInfo? _spell;
+        private Texture2D? _icon;
+        private readonly Label _text;
+
+        public Details()
         {
-            Text = text,
-            CustomMinimumSize = new Vector2(width, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = expand ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-            ClipText = true,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        if (expand) label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        label.AddThemeFontSizeOverride("font_size", 14);
-        label.AddThemeColorOverride("font_color", colour);
-        return label;
+            MouseFilter = MouseFilterEnum.Ignore;
+            TextureFilter = TextureFilterEnum.Linear;
+            _text = Acpp.Text("", 15, Acpp.Ink, rect: new Rect2(12, 200, 384, 100), wrap: 384, lineStep: 21);
+            AddChild(_text);
+        }
+
+        public void Show(SpellInfo? spell, Texture2D? icon)
+        {
+            _spell = spell;
+            _icon = icon;
+            _text.Text = spell?.Description ?? "";
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (_spell is not { } s)
+            {
+                Acpp.DrawText(this, "Select a spell to read about it.", new Rect2(12, 18, 384, 17), 15, Acpp.Muted);
+                return;
+            }
+            if (_icon is not null) DrawTextureRect(_icon, new Rect2(12, 10, 32, 32), false);
+            Acpp.DrawText(this, s.Name, new Rect2(54, 18, 342, 17), 15, Acpp.Gold);
+            var rows = new List<(string, string)>
+            {
+                ("School", SpellTooltip.SchoolTitle(s.School) is { Length: > 0 } school ? school : "None"),
+                ("Difficulty", s.Power.ToString("N0")),
+                ("Base Mana", s.BaseMana > 0 ? s.BaseMana.ToString("N0") : "None"),
+                ("Target", SpellText.Targets(s) is { Length: > 0 } t ? t : "-"),
+                ("Level", s.Level > 0 ? Roman(s.Level) : "-"),
+            };
+            for (int i = 0; i < rows.Count; i++)
+            {
+                float y = 50 + 28 * i;
+                if (i % 2 == 0) DrawRect(new Rect2(12, y, 384, 28), Acpp.DetailShade);
+                Acpp.DrawText(this, rows[i].Item1, new Rect2(12, y + 5, 200, 17), 15, Acpp.Ink);
+                Acpp.DrawText(this, rows[i].Item2, new Rect2(12, y + 5, 384, 17), 15, Acpp.Green, true, HorizontalAlignment.Right);
+            }
+        }
     }
 }

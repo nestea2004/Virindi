@@ -5,32 +5,35 @@ using Godot;
 namespace Virindi.Ui.Inventory;
 
 /// <summary>
-/// One item tooltip drawn from an <see cref="ItemTooltip"/>: the name in its quality colour (the
-/// frame edge too), then each line, left text and right text, coloured by its style. Optionally
-/// headed "Currently equipped" for the comparison beside the main one.
+/// One item tooltip drawn from an <see cref="ItemTooltip"/> as AC++'s hover card
+/// (layouts/windows/hover_card/item.json): the icon on its plate, the name bold 17 (gold; Virindi
+/// keeps its quality colour for better than common items), the item's kind in a muted line under
+/// it; then each group of lines between rules, 23 apart (labels 15, values bold 15), binding words
+/// and the set as tag plates, spells in blue, requirements green when met and red when not, the
+/// item's own words as text, and Value and Burden at the foot. Optionally headed "Currently
+/// equipped" for the comparison beside the main one. An empty slot gets the plain titled tooltip.
 /// </summary>
 public partial class ItemTooltipView : PanelContainer
 {
-    public const int MaxWidth = 300;
+    public const int MaxWidth = (int)HoverCard.Width;
 
     public static readonly Color Uncommon = new(0.36f, 0.86f, 0.36f);
     public static readonly Color Rare = new(0.36f, 0.62f, 1f);
     public static readonly Color Epic = new(0.74f, 0.45f, 0.98f);
     public static readonly Color Legendary = new(1f, 0.56f, 0.16f);
-    public static readonly Color SpellColour = new(0.70f, 0.56f, 1f);
-    public static readonly Color Bonus = new(0.40f, 0.90f, 0.40f);
-    public static readonly Color Unmet = new(0.98f, 0.32f, 0.28f);
-    public static readonly Color Flavor = new(0.95f, 0.80f, 0.42f);
+    public static readonly Color SpellColour = HoverCard.SpellBlue;
+    public static readonly Color Bonus = HoverCard.Green;
+    public static readonly Color Unmet = HoverCard.Red;
+    public static readonly Color Flavor = HoverCard.Ink;
 
     private readonly VBoxContainer _rows;
 
     public ItemTooltipView()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        _rows = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        _rows.AddThemeConstantOverride("separation", 1);
+        _rows = HoverCard.Stack(0);
         AddChild(_rows);
-        Edge(Palette.PanelEdge);
+        AddThemeStyleboxOverride("panel", HoverCard.Box());
     }
 
     /// <summary>The colour a quality's names are drawn in.</summary>
@@ -42,41 +45,95 @@ public partial class ItemTooltipView : PanelContainer
 
     public static Color StyleColour(TooltipStyle s) => s switch
     {
-        TooltipStyle.Dim => Palette.TextDim, TooltipStyle.Bonus => Bonus, TooltipStyle.Unmet => Unmet,
-        TooltipStyle.Spell => SpellColour, TooltipStyle.Set => Palette.Gold, TooltipStyle.Flavor => Flavor,
-        _ => Palette.Text,
+        TooltipStyle.Dim => HoverCard.Muted, TooltipStyle.Bonus => Bonus, TooltipStyle.Unmet => Unmet,
+        TooltipStyle.Spell => SpellColour, TooltipStyle.Set => HoverCard.Gold, TooltipStyle.Flavor => Flavor,
+        _ => HoverCard.Ink,
     };
 
     /// <summary>Shows an item's tooltip; <paramref name="header"/> ("Currently equipped") goes above the name.</summary>
-    public void Show(ItemTooltip tip, string header = "", bool waiting = false)
+    public void Show(ItemTooltip tip, string header = "", bool waiting = false, Texture2D? icon = null)
     {
         Clear();
-        if (header != "") _rows.AddChild(Text(header, 11, Palette.TextDim));
-        var colour = QualityColour(tip.Quality);
-        Edge(tip.Quality == ItemQuality.Common ? Palette.PanelEdge : colour.Darkened(0.25f));
-        var name = Text(tip.Name, 16, colour);
-        _rows.AddChild(name);
-        foreach (var line in tip.Lines) _rows.AddChild(Line(line));
-        if (waiting && !tip.Appraised) _rows.AddChild(Text("Appraising…", 11, Palette.TextDim));
+        AddThemeStyleboxOverride("panel", HoverCard.Box());
+        _rows.CustomMinimumSize = new Vector2(HoverCard.Inner, 0);
+        if (header != "")
+        {
+            _rows.AddChild(HoverCard.Line(header, HoverCard.Muted, 14));
+            _rows.AddChild(HoverCard.Gap(4));
+        }
+
+        // The head: binding words lead the lines, then the kind line (where it goes, what it is).
+        var lines = tip.Lines.ToList();
+        var tags = new List<string>();
+        int i = 0;
+        for (; i < lines.Count && lines[i].Style == TooltipStyle.Binding; i++) tags.Add(lines[i].Left);
+        string kind = "";
+        if (i < lines.Count && lines[i].Style == TooltipStyle.Stat && !lines[i].Left.StartsWith("Requires"))
+        {
+            kind = lines[i].Right == "" ? lines[i].Left : lines[i].Left == "" ? lines[i].Right : $"{lines[i].Left} · {lines[i].Right}";
+            i++;
+        }
+        var nameColour = tip.Quality == ItemQuality.Common ? HoverCard.Gold : QualityColour(tip.Quality);
+        _rows.AddChild(HoverCard.Head(icon, tip.Name, nameColour, kind));
+
+        // The rest in groups: a rule before each, rows 23 apart; Value and Burden as the foot.
+        var groups = new List<List<TooltipLine>> { new() };
+        if (tags.Count > 0) groups[0].AddRange(tags.Select(t => new TooltipLine(t, "", TooltipStyle.Binding)));
+        for (; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (line.Style == TooltipStyle.Spacer) { groups.Add(new()); continue; }
+            bool foot = IsFoot(line);
+            bool tag = line.Style is TooltipStyle.Binding or TooltipStyle.Set;
+            var last = groups[^1];
+            // The item's own words, the foot and the tags each get their own group.
+            if (last.Count > 0 && (foot || IsFoot(last[^1]) || (line.Style == TooltipStyle.Flavor) != (last[^1].Style == TooltipStyle.Flavor) || tag != IsTag(last[^1])))
+                groups.Add(last = new());
+            last.Add(line);
+        }
+        foreach (var group in groups.Where(g => g.Count > 0))
+        {
+            _rows.AddChild(HoverCard.Rule(above: 9, below: 9));
+            AddGroup(group);
+        }
+        if (waiting && !tip.Appraised)
+        {
+            _rows.AddChild(HoverCard.Gap(HoverCard.RowGap));
+            _rows.AddChild(HoverCard.Line("Appraising…", HoverCard.Muted, 14));
+        }
         Visible = true;
         ResetSize();
     }
 
-    /// <summary>A plain one- or two-line tooltip (an empty equipment slot, say).</summary>
+    /// <summary>A plain one- or two-line tooltip (an empty equipment slot, say): the titled tooltip.</summary>
     public void ShowText(string title, string note = "")
     {
         Clear();
-        Edge(Palette.PanelEdge);
-        _rows.AddChild(Text(title, 14, Palette.Text));
-        if (note != "") _rows.AddChild(Text(note, 12, Palette.TextDim));
+        AddThemeStyleboxOverride("panel", HoverCard.TooltipBox());
+        _rows.CustomMinimumSize = Vector2.Zero;
+        _rows.AddChild(HoverCard.TooltipText(title, title: true));
+        if (note != "") _rows.AddChild(HoverCard.TooltipText(note));
         Visible = true;
         ResetSize();
     }
 
-    private void Edge(Color edge)
+    private static bool IsTag(TooltipLine line) => line.Style is TooltipStyle.Binding or TooltipStyle.Set;
+
+    private static bool IsFoot(TooltipLine line) =>
+        line.Style == TooltipStyle.Dim && (line.Left.StartsWith("Value ") || line.Right.StartsWith("Burden "));
+
+    private void AddGroup(List<TooltipLine> group)
     {
-        // ACUI's tooltip bevel; the WoW-style quality colour is the thin line inside it.
-        AddThemeStyleboxOverride("panel", AcuiArt.TooltipCard(edge == Palette.PanelEdge ? null : edge));
+        if (group.All(IsTag))
+        {
+            _rows.AddChild(HoverCard.Tags(group.Select(l => l.Left)));
+            return;
+        }
+        for (int i = 0; i < group.Count; i++)
+        {
+            if (i > 0) _rows.AddChild(HoverCard.Gap(group[i].Style == TooltipStyle.Flavor ? 8 : HoverCard.RowGap));
+            _rows.AddChild(Line(group[i]));
+        }
     }
 
     private void Clear()
@@ -86,34 +143,39 @@ public partial class ItemTooltipView : PanelContainer
 
     private static Control Line(TooltipLine line)
     {
-        var colour = StyleColour(line.Style);
-        if (line.Right == "")
+        if (IsFoot(line))
         {
-            var only = Text(line.Left, 13, colour);
-            if (line.Left.Length > 40)
-            {
-                only.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                only.CustomMinimumSize = new Vector2(MaxWidth - 16, 0);
-            }
-            return only;
+            // "Value 1,800" and "Burden 650": muted labels, bold numbers.
+            var foot = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, HoverCard.RowHeight) };
+            foot.AddThemeConstantOverride("separation", 6);
+            AddPair(foot, line.Left);
+            foot.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+            AddPair(foot, line.Right);
+            return foot;
         }
-        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("separation", 18);
-        var left = Text(line.Left, 13, colour);
-        left.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        row.AddChild(left);
-        // Right-hand text on a coloured line (a spell's "cast on use") is dimmer, like WoW's.
-        row.AddChild(Text(line.Right, 13, line.Style is TooltipStyle.Stat or TooltipStyle.Dim ? colour : Palette.TextDim));
-        return row;
+        if (line.Style == TooltipStyle.Flavor || (line.Right == "" && line.Left.Length > 40))
+            return HoverCard.Paragraph(line.Left, line.Style == TooltipStyle.Flavor ? HoverCard.Ink : Colour(line));
+        if (line.Style == TooltipStyle.Spell)
+            return HoverCard.Line(line.Left, HoverCard.SpellBlue, 15, right: line.Right);
+        if (IsTag(line)) return HoverCard.Tags(new[] { line.Left });
+        if (line.Right == "") return HoverCard.Line(line.Left, Colour(line));
+        // A label and its value: muted label, bold value (green or red when the line is).
+        var colour = Colour(line);
+        return HoverCard.Row(line.Left, line.Right, line.Style is TooltipStyle.Dim or TooltipStyle.Stat ? HoverCard.Ink : colour,
+            labelColour: line.Style is TooltipStyle.Dim or TooltipStyle.Stat ? HoverCard.Muted : colour);
     }
 
-    private static Label Text(string text, int size, Color colour)
+    /// <summary>A line's colour; a requirement that is met is green.</summary>
+    private static Color Colour(TooltipLine line) =>
+        line.Style == TooltipStyle.Stat && line.Left.StartsWith("Requires ") ? HoverCard.Green : StyleColour(line.Style);
+
+    private static void AddPair(HBoxContainer row, string text)
     {
-        var label = new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore };
-        label.AddThemeFontSizeOverride("font_size", size);
-        label.AddThemeColorOverride("font_color", colour);
-        label.AddThemeConstantOverride("outline_size", 3);
-        return label;
+        if (text == "") return;
+        int space = text.IndexOf(' ');
+        string label = space < 0 ? text : text[..space], value = space < 0 ? "" : text[(space + 1)..];
+        row.AddChild(HoverCard.Text(label, 15, HoverCard.Muted, box: HoverCard.RowHeight));
+        if (value != "") row.AddChild(HoverCard.Text(value, 15, HoverCard.Ink, bold: true, box: HoverCard.RowHeight));
     }
 }
 
@@ -195,9 +257,9 @@ public partial class ItemTooltipHost : CanvasLayer
             return;
         }
         bool asking = _context.RequestAppraisal is not null;
-        _main.Show(_context.TooltipFor(item), waiting: asking);
+        _main.Show(_context.TooltipFor(item), waiting: asking, icon: _context.Icons?.For(item));
         for (int i = 0; i < compare.Count && i < _compare.Length; i++)
-            _compare[i].Show(_context.TooltipFor(compare[i]), "Currently equipped", asking);
+            _compare[i].Show(_context.TooltipFor(compare[i]), "Currently equipped", asking, _context.Icons?.For(compare[i]));
     }
 
     private static string SlotTitle(string caption) => caption.Replace('\n', ' ') switch

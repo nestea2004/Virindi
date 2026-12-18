@@ -1,172 +1,103 @@
 using AcClient.Core.World.Appraisal;
 using Godot;
-using Virindi.Ui.Hud;
 
 namespace Virindi.Ui.Inspect;
 
 /// <summary>
-/// The inspect card for people and creatures: name and "Level 87 Sho", health, then for players
-/// their allegiance (name, monarch, patron, rank) and fellowship, and what else they share
-/// (title, PK status, time played); for NPCs and monsters their description. Attributes show
-/// when the appraisal succeeded. Drag by the header.
+/// The examine window for people and creatures (AC++'s examine, player and creature): the name in
+/// the title bar; under it what they are (gender and heritage or creature kind, PK status) centred
+/// at the left and the level boxed at the right ("Character Level", bold 28 gold, in a 1px ring),
+/// ruled off with the title bar's foot line; then the attributes and vitals as rows (when the
+/// appraisal succeeded), for players their allegiance (its name as a heading, Monarch, Patron,
+/// Rank), fellowship and what else they share; for NPCs and monsters their description.
 /// </summary>
-public partial class CreatureInspectWindow : PanelContainer
+public partial class CreatureInspectWindow : ExamineWindow
 {
-    private static readonly Color Rule = new(0.56f, 0.44f, 0.26f, 0.45f);
-    private const int Width = 340;
-
-    private readonly Label _name, _subtitle;
-    private readonly VBoxContainer _body = new();
-    private bool _dragging;
-
     public uint Shown { get; private set; }
-
-    public CreatureInspectWindow()
-    {
-        Theme = Palette.CreateTheme();
-        MouseFilter = MouseFilterEnum.Stop;
-        // ACUI's framed window; its title bar is as tall as this window's header (icon, name, what it is).
-        var window = AcuiArt.Window(titleHeight: 50, side: 14, bottom: 14);
-        window.ContentMarginTop = 8;
-        AddThemeStyleboxOverride("panel", window);
-
-        var root = new VBoxContainer { CustomMinimumSize = new Vector2(Width, 0) };
-        root.AddThemeConstantOverride("separation", 10);
-        AddChild(root);
-
-        var header = new HBoxContainer { MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.Move };
-        header.GuiInput += OnDragInput;
-        root.AddChild(header);
-        var names = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Pass };
-        names.AddThemeConstantOverride("separation", 1);
-        header.AddChild(names);
-        _name = Text("", 18, Palette.Gold);
-        Palette.StyleTitle(_name, 18);
-        names.AddChild(_name);
-        _subtitle = Text("", 12, Palette.TextDim);
-        names.AddChild(_subtitle);
-        var close = AcuiArt.CloseButton();
-        close.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        close.Pressed += () => Visible = false;
-        header.AddChild(close);
-
-        _body.AddThemeConstantOverride("separation", 10);
-        root.AddChild(_body);
-    }
 
     /// <summary>Shows a creature or player appraisal. <paramref name="titleName"/> names character titles.</summary>
     public void Show(ItemAppraisal a, string name, bool player, Func<uint, string>? titleName = null)
     {
         Shown = a.Guid;
-        _name.Text = name;
-        _name.AddThemeColorOverride("font_color", player ? new Color(0.55f, 0.80f, 1f) : Palette.Gold);
-        string subtitle = CreatureSheet.Subtitle(a, player);
-        _subtitle.Text = a.Success ? subtitle : (subtitle == "" ? "" : subtitle + "  ·  ") + "appraisal failed, details hidden";
-        Clear(_body);
+        Begin();
+        Title = name;
 
-        if (a.Creature is { MaxHealth: > 0 } c)
+        var lines = new List<string>();
+        string kind = CreatureSheet.Subtitle(a, player);
+        if (CreatureSheet.Level(a) is int lv and > 0 && kind.StartsWith($"Level {lv}")) kind = kind[$"Level {lv}".Length..].Trim();
+        if (kind != "") lines.Add(kind);
+        if (player) lines.Add(CreatureSheet.PkStatus(a.Int(CreatureSheet.Ids.PlayerKillerStatus)) ?? "Non-Player Killer");
+        if (!a.Success) lines.Add("Appraisal failed");
+        Body.AddChild(new Head(lines, CreatureSheet.Level(a), player ? "Character Level" : "Level"));
+        FootLine(0, 11);
+
+        if (a.Creature?.Attributes is { Length: >= 10 } at)
         {
-            var health = new StatusBar(Palette.Health, 18);
-            health.SetValue(c.Health / (float)c.MaxHealth, $"{c.Health} / {c.MaxHealth}");
-            health.TooltipText = "Health";
-            _body.AddChild(health);
+            string[] order = { "Strength", "Endurance", "Coordination", "Quickness", "Focus", "Self" };
+            foreach (string attribute in order)
+                Row(attribute, at[Array.IndexOf(CreatureSheet.AttributeNames, attribute)].ToString());
+        }
+        if (a.Creature is { MaxHealth: > 0 } c)
+            Row("Health", $"{c.Health}/{c.MaxHealth} ({Math.Round(100.0 * c.Health / c.MaxHealth)}%)");
+        if (a.Creature?.Attributes is { Length: >= 10 } v)
+        {
+            Row("Stamina", $"{v[6]}/{v[8]}");
+            Row("Mana", $"{v[7]}/{v[9]}");
         }
 
         if (player)
         {
-            var allegiance = Section("Allegiance");
-            foreach (var (label, value) in CreatureSheet.Allegiance(a, name))
-                allegiance.AddChild(Row(label == "Allegiance" ? "Name" : label, value, value is "None" ? Palette.TextDim : Palette.Text));
-            var fellowship = Section("Fellowship");
-            string fellow = CreatureSheet.Fellowship(a);
-            fellowship.AddChild(Row("Name", fellow, a.String(CreatureSheet.Ids.Fellowship) is null ? Palette.TextDim : Palette.Text));
+            var allegiance = CreatureSheet.Allegiance(a, name);
+            string heading = allegiance.FirstOrDefault(r => r.Label == "Allegiance").Value is { Length: > 0 } n && n != "None" ? n : "Allegiance";
+            Heading(heading);
+            foreach (var (label, value) in allegiance.Where(r => r.Label != "Allegiance" || r.Value == "None"))
+                Row(label, value, label is "Monarch" or "Patron" ? Acpp.Ink : value == "None" ? Acpp.Muted : null);
+            string? fellowship = a.String(CreatureSheet.Ids.Fellowship);
+            Row("Fellowship", CreatureSheet.Fellowship(a), fellowship is null ? Acpp.Muted : Acpp.Ink);
             var details = CreatureSheet.Details(a, titleName);
             if (details.Count > 0)
             {
-                var section = Section("Details");
-                foreach (var (label, value) in details) section.AddChild(Row(label, value, Palette.Text));
+                Gap(8);
+                foreach (var (label, value) in details)
+                    Row(label == "Played" ? "Time in Dereth" : label, value, label is "Played" or "Title" or "Born" ? Acpp.Ink : null);
             }
         }
         else if (CreatureSheet.Description(a) is { } description)
         {
-            var section = Section("");
-            var text = Text(description, 13, Palette.Text);
-            text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            text.CustomMinimumSize = new Vector2(Width, 0);
-            section.AddChild(text);
-        }
-
-        if (a.Creature?.Attributes is { Length: >= 10 } at)
-        {
-            var section = Section("Attributes");
-            var grid = new GridContainer { Columns = 2 };
-            grid.AddThemeConstantOverride("h_separation", 24);
-            grid.AddThemeConstantOverride("v_separation", 3);
-            for (int i = 0; i < 6; i++) grid.AddChild(Row(CreatureSheet.AttributeNames[i], at[i].ToString(), Palette.Text, 150));
-            grid.AddChild(Row("Stamina", $"{at[6]} / {at[8]}", Palette.Stamina.Lightened(0.3f), 150));
-            grid.AddChild(Row("Mana", $"{at[7]} / {at[9]}", Palette.Mana.Lightened(0.45f), 150));
-            section.AddChild(grid);
+            Gap(8);
+            Paragraph(description);
         }
 
         Visible = true;
-        ResetSize();
-        Callable.From(ResetSize).CallDeferred();
     }
 
-    private VBoxContainer Section(string heading)
+    /// <summary>What they are, centred in 210 at the left on lines 21 apart; the level in its ring at the right.</summary>
+    private sealed partial class Head : Control
     {
-        if (_body.GetChildCount() > 0) _body.AddChild(Line());
-        var section = new VBoxContainer();
-        section.AddThemeConstantOverride("separation", 3);
-        if (heading != "") section.AddChild(Text(heading, 13, Palette.Gold));
-        _body.AddChild(section);
-        return section;
-    }
+        private readonly int? _level;
+        private readonly string _caption;
 
-    private static Control Row(string label, string value, Color valueColour, int width = 0)
-    {
-        var row = new HBoxContainer();
-        if (width > 0) row.CustomMinimumSize = new Vector2(width, 0);
-        row.AddThemeConstantOverride("separation", 12);
-        var l = Text(label, 13, Palette.TextDim);
-        l.CustomMinimumSize = new Vector2(width > 0 ? 0 : 78, 0);
-        if (width > 0) l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        row.AddChild(l);
-        var v = Text(value, 13, valueColour);
-        if (width == 0) { v.SizeFlagsHorizontal = SizeFlags.ExpandFill; v.AutowrapMode = TextServer.AutowrapMode.WordSmart; }
-        row.AddChild(v);
-        return row;
-    }
-
-    /// <summary>ACUI's hairline between sections.</summary>
-    private static Control Line()
-    {
-        var line = new Panel { CustomMinimumSize = new Vector2(0, 2), MouseFilter = MouseFilterEnum.Ignore };
-        line.AddThemeStyleboxOverride("panel", AcuiArt.Nine("hairline", 0));
-        line.Modulate = new Color(1, 1, 1, 0.6f);
-        return line;
-    }
-
-    private static Label Text(string text, int size, Color colour)
-    {
-        var label = new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore };
-        label.AddThemeFontSizeOverride("font_size", size);
-        label.AddThemeColorOverride("font_color", colour);
-        return label;
-    }
-
-    private static void Clear(Node node)
-    {
-        foreach (var child in node.GetChildren()) { node.RemoveChild(child); child.QueueFree(); }
-    }
-
-    private void OnDragInput(InputEvent e)
-    {
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b) _dragging = b.Pressed;
-        else if (e is InputEventMouseMotion m && _dragging)
+        public Head(List<string> lines, int? level, string caption)
         {
-            var parent = GetParentAreaSize();
-            Position = (Position + m.Relative).Clamp(Vector2.Zero, (parent - Size).Max(Vector2.Zero));
+            _level = level;
+            _caption = caption;
+            MouseFilter = MouseFilterEnum.Ignore;
+            CustomMinimumSize = new Vector2(TextWidth, 93);
+            float top = 21 + (3 - Math.Min(lines.Count, 3)) * 10.5f;
+            for (int i = 0; i < lines.Count && i < 3; i++)
+                AddChild(Acpp.Text(lines[i], 15, Acpp.Ink, rect: new Rect2(0, top + 21 * i, 210, 17), align: HorizontalAlignment.Center, ellipsis: true));
+        }
+
+        public override void _Draw()
+        {
+            if (_level is not int level || level <= 0) return;
+            var ring = new Rect2(208, 16, 114, 69);
+            DrawRect(new Rect2(ring.Position, ring.Size.X, 1), Acpp.ThinLine);
+            DrawRect(new Rect2(ring.Position.X, ring.End.Y - 1, ring.Size.X, 1), Acpp.ThinLine);
+            DrawRect(new Rect2(ring.Position, 1, ring.Size.Y), Acpp.ThinLine);
+            DrawRect(new Rect2(ring.End.X - 1, ring.Position.Y, 1, ring.Size.Y), Acpp.ThinLine);
+            Acpp.DrawText(this, _caption, new Rect2(208, 28, 114, 14), 13, Acpp.Muted, align: HorizontalAlignment.Center);
+            Acpp.DrawText(this, level.ToString(), new Rect2(208, 43, 114, 31), 28, Acpp.Gold, true, HorizontalAlignment.Center);
         }
     }
 }
