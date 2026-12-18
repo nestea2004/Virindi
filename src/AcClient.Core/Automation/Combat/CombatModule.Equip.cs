@@ -131,6 +131,13 @@ public sealed partial class CombatModule
         }
     }
 
+    /// <summary>What is in the hands and the other combat slots, by slot, from the server's equipped list.</summary>
+    private static IEnumerable<(EquipMask Location, WorldObject Item)> Equipped(BotContext ctx)
+    {
+        foreach (var slot in new[] { EquipMask.MeleeWeapon, EquipMask.TwoHanded, EquipMask.MissileWeapon, EquipMask.Held, EquipMask.Shield, EquipMask.MissileAmmo })
+            if (ctx.Host.CombatEquippedAt(slot) is { } item) yield return (slot, item);
+    }
+
     private bool CanTry(BotContext ctx, WorldObject item) => !_equipFailed.TryGetValue(item.Guid, out var until) || ctx.Now >= until;
 
     private bool StanceOk(BotContext ctx, CombatMode wanted)
@@ -204,7 +211,13 @@ public sealed partial class CombatModule
         }
         if (!_equipSent || ctx.Now >= _equipRetryAt)
         {
-            ctx.Host.Wield(item.Guid, SlotFor(item));
+            // The server refuses a wield into an occupied slot ("You can't move Sceptre there"
+            // with a bow in hand): what is in the way goes back in the main pack first.
+            var slot = SlotFor(item);
+            if (ctx.Host.PlayerGuid is { } me)
+                foreach (var other in WieldConflicts.For(item.Guid, slot, Equipped(ctx)))
+                    ctx.Host.MoveItem(other.Guid, me, 0);
+            ctx.Host.Wield(item.Guid, slot);
             _equipSent = true;
             _equipRetryAt = ctx.Now + EquipRetry;
         }

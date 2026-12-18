@@ -250,7 +250,11 @@ public class FightingAndLoreTests
         rebuff.Settings.RebuffOnStart = true;
         kit.Start();
         kit.Tick(2);
-        Assert.Contains(kit.Host.Sent, s => s.StartsWith($"Wield {wand.Guid:X}"));
+        int wield = kit.Host.Sent.FindIndex(s => s.StartsWith($"Wield {wand.Guid:X}"));
+        Assert.True(wield >= 0);
+        // The bow goes back in the pack first: the server refuses a wield into a full hand.
+        int stow = kit.Host.Sent.FindIndex(s => s.StartsWith("Move") && s.Contains($"{bow.Guid:X}"));
+        Assert.InRange(stow, 0, wield - 1);
         Assert.Empty(kit.Casts()); // not before the wand is in hand
         Assert.Equal(bow.Guid, combat.Settings.BowGuid);
         // The server puts the wand in hand: now the buff goes.
