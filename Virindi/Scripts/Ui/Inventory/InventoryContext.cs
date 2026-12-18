@@ -209,7 +209,7 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     // ---------------------------------------------------------------- use on a target
 
     /// <summary>Things used on something else (kits, mana stones, keys, salvage): a click picks them up to choose a target.</summary>
-    public static bool NeedsTarget(WorldObject item) => UsesOnSelf(item) || item.Details.TargetType != ItemType.None;
+    public static bool NeedsTarget(WorldObject item) => AcClient.Core.World.Inventory.UseRules.NeedsTarget(item);
 
     /// <summary>The item picked up to be used on a target (AC's targeting mode); null when none.</summary>
     public WorldObject? Armed { get; private set; }
@@ -258,8 +258,7 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     /// equipped item that needs mana) and kits aimed at creatures (healing kits). A plain use of
     /// these fails on the server ("ActOnUse undefined"), so a click uses them on the player.
     /// </summary>
-    public static bool UsesOnSelf(WorldObject item) =>
-        item.Type.HasFlag(ItemType.ManaStone) || (item.Details.TargetType & ItemType.Creature) != 0;
+    public static bool UsesOnSelf(WorldObject item) => AcClient.Core.World.Inventory.UseRules.UsesOnSelf(item);
 
     /// <summary>Uses a mana stone or kit on the player.</summary>
     public void UseOnSelf(WorldObject item)
