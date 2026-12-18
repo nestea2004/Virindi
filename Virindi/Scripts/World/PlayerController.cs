@@ -111,7 +111,15 @@ public partial class PlayerController : Node
         var forced = (seq.Teleport, seq.ForcePosition);
         if (forced == _lastForced) return;
         _lastForced = forced;
-        _fromNetwork.Enqueue(() => _motion.Reset(p));
+        _fromNetwork.Enqueue(() =>
+        {
+            // A long forced move (a teleport, the server sending you to your lifestone): note where
+            // from and to in the log, to tell a portal from a "you're out of the world" correction.
+            if (_motion.Position is { } was && (was.Global - p.Global).Length() > 50f)
+                GD.Print($"Server moved you {(was.Global - p.Global).Length():0} m: cell {was.Cell:X8} ({was.Local.X:0.0}, {was.Local.Y:0.0}, {was.Local.Z:0.0})"
+                    + $" to {p.Cell:X8} ({p.Local.X:0.0}, {p.Local.Y:0.0}, {p.Local.Z:0.0}), teleport {seq.Teleport}");
+            _motion.Reset(p);
+        });
     }
 
     private void OnMotionChanged(uint guid, MotionState state)

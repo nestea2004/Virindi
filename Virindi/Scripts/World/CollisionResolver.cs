@@ -76,8 +76,18 @@ public sealed class CollisionResolver
             ? motion.IndoorCell
             : _locator.Locate(predicted.Cell, resolved - new SysVector3(predicted.LandblockX * 192f, predicted.LandblockY * 192f, 0));
 
+        // A dungeon has no outdoors: its "terrain" is a flat sheet at sea level, usually far above
+        // the rooms. Reporting an outdoor cell there (or standing on that sheet) puts the player
+        // outside the world, and the server sends them to their lifestone. Stay in the last room.
+        bool dungeon = IsDungeon(predicted.LandblockX, predicted.LandblockY);
+        if (dungeon && cell == 0)
+        {
+            uint keep = motion.IndoorCell != 0 ? motion.IndoorCell : predicted.IsIndoors ? predicted.Cell : 0;
+            if (keep != 0) cell = keep;
+        }
+
         // Outdoors the terrain is a floor of last resort (gaps between shapes, a body not yet in the space).
-        if (cell == 0 && _terrain.HeightAt(resolved.X, resolved.Y) is { } ground && resolved.Z < ground - 0.3f)
+        if (cell == 0 && !dungeon && _terrain.HeightAt(resolved.X, resolved.Y) is { } ground && resolved.Z < ground - 0.3f)
         {
             resolved.Z = ground;
             onGround = true;
@@ -93,6 +103,15 @@ public sealed class CollisionResolver
         }
 
         return motion.ApplyResolved(resolved, onGround, cell, result.BlockedAbove);
+    }
+
+    private readonly Dictionary<(int, int), bool> _dungeons = new();
+
+    /// <summary>Whether the landblock is a dungeon (cells only, no landscape); remembered per block.</summary>
+    private bool IsDungeon(int x, int y)
+    {
+        if (!_dungeons.TryGetValue((x, y), out bool dungeon)) _dungeons[(x, y)] = dungeon = _terrain.IsDungeon(x, y);
+        return dungeon;
     }
 
     private static SysVector3 FromGodot(Vector3 v) => AcSpace.Origin + new SysVector3(v.X, -v.Z, v.Y);

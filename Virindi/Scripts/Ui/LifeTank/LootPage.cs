@@ -95,7 +95,10 @@ public partial class LootPage : LifeTankPage
         left.AddChild(Check("Salvage filters", S.LootSalvages, v => S.LootSalvages = v));
 
         // ---- right: filters and name lists
-        var rightScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        // ShowNever, not Disabled: a Disabled scroll box takes its contents' full width as its own
+        // minimum, which pushed the page past the window's right edge. This one fits the room given.
+        var rightScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.ShowNever, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+        rightScroll.Resized += () => { if (rightScroll.GetChildCount() > 0 && rightScroll.GetChild(0) is Control inside) inside.CustomMinimumSize = new Vector2(rightScroll.Size.X - 16, 0); };
         columns.AddChild(rightScroll);
         var right = LootKit.Column(5);
         right.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -107,7 +110,10 @@ public partial class LootPage : LifeTankPage
         var (filterBox, filterRows) = LootKit.List(96);
         _filterRows = filterRows;
         right.AddChild(filterBox);
-        var add = LootKit.Row(8);
+        // The buttons wrap onto a second line in a narrow window instead of widening the page past it.
+        var add = new HFlowContainer();
+        add.AddThemeConstantOverride("h_separation", 8);
+        add.AddThemeConstantOverride("v_separation", 6);
         foreach (var kind in Enum.GetValues<LootFilterKind>())
             add.AddChild(MenuKit.Button("+ " + kind, () => AddFilter(kind), min: 70, low: true));
         right.AddChild(add);
@@ -115,11 +121,14 @@ public partial class LootPage : LifeTankPage
         right.AddChild(_editor);
 
         right.AddChild(MenuKit.Heading("Names"));
-        var listBar = LootKit.Row(8);
-        listBar.AddChild(LootKit.Choice(new[] { "Pickup", "Ignore", "Corpses" }, 0, i => { _list = i; ShowNames(); }, 100));
-        var nameField = MenuKit.Field("Name", 130);
+        var listBar = new HFlowContainer(); // wraps in a narrow window instead of running off its edge
+        listBar.AddThemeConstantOverride("h_separation", 6);
+        listBar.AddThemeConstantOverride("v_separation", 6);
+        listBar.AddChild(LootKit.Choice(new[] { "Pickup", "Ignore", "Corpses" }, 0, i => { _list = i; ShowNames(); }, 86));
+        var nameField = MenuKit.Field("Name", 40);
+        nameField.CustomMinimumSize = new Vector2(150, 0);
         var exact = MenuKit.Check("Exact", true);
-        var count = LootKit.Spin(0, 0, 9999, _ => { }, 56);
+        var count = LootKit.Spin(0, 0, 9999, _ => { }, 46);
         count.TooltipText = "Pickup list: keep picking up until this many are carried (0: no limit)";
         listBar.AddChild(nameField);
         listBar.AddChild(exact);
@@ -132,7 +141,7 @@ public partial class LootPage : LifeTankPage
             nameField.Text = "";
             Changed();
             ShowNames();
-        }, min: 60, low: true));
+        }, min: 50, low: true));
         right.AddChild(listBar);
         var (nameBox, nameRows) = LootKit.List(80);
         nameBox.SizeFlagsVertical = SizeFlags.ExpandFill;
