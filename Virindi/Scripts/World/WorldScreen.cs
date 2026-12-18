@@ -72,6 +72,16 @@ public partial class WorldScreen : Node3D
         _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,
             text => _main.Post(() => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
         AddChild(_lifeTank);
+        // Mag-Tools' "/mt select", "/mt get xy" and "/mt quit" reach the world screen through these.
+        _lifeTank.Host.MagSelectedProvider = () => _targetGuid;
+        _lifeTank.Host.MagSelectHandler = guid =>
+        {
+            if (!_client.Objects.TryGetValue(guid, out var picked)) return false;
+            SetTarget(picked);
+            return true;
+        };
+        _lifeTank.Host.MagCursorProvider = () => GetViewport().GetMousePosition() is var m ? ((int)m.X, (int)m.Y) : null;
+        _lifeTank.Host.MagQuitHandler = () => GetTree().Quit(); // as the game menu's Quit does
         _hud = new Hud(_client) { Journal = _quests, LifeTank = _lifeTank };
         _hud.LogoutRequested += LogOutToCharacterSelect;
         AddChild(_hud);
