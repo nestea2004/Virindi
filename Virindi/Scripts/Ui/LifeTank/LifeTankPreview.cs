@@ -35,7 +35,8 @@ public partial class LifeTankPreview : Control
         var window = new LifeTankWindow(driver) { Visible = true, Position = new Vector2(40, 40) };
         AddChild(window);
         // The mini remote beside it (the window's own pages are the main thing here).
-        AddChild(new MiniRemote(driver, window) { Position = new Vector2(900, 60) });
+        AddChild(new MiniRemote(driver, window));
+        AddChild(new MacroHud(driver));
         // "--shot file.png": save one frame after a moment and quit (to look at a layout).
         int shot = Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot");
         if (shot >= 0 && shot + 1 < OS.GetCmdlineUserArgs().Length)

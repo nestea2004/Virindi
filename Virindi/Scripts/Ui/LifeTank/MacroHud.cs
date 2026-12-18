@@ -27,13 +27,8 @@ public partial class MacroHud : PanelContainer
         MouseFilter = MouseFilterEnum.Stop;
         MouseDefaultCursorShape = CursorShape.Move;
         TooltipText = "LifeTank: drag to move";
-        AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.03f, 0.03f, 0.035f, 0.78f),
-            BorderColor = MenuKit.Line, BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 1,
-            ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 6, ContentMarginBottom = 8,
-            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
-        });
+        // The Quick bar's look: ACUI's thin-border panel on the stone ground.
+        AddThemeStyleboxOverride("panel", Hud.HudArt.ThinPanel(margin: 8));
         var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         column.AddThemeConstantOverride("separation", 2);
         AddChild(column);

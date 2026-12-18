@@ -6,6 +6,7 @@ using AcClient.Core.Automation.Nav;
 using AcClient.Core.Automation.Options;
 using AcClient.Core.Automation.VTank.Meta;
 using Godot;
+using Virindi.Ui.Hud;
 using Virindi.Ui.Options;
 
 namespace Virindi.Ui.LifeTank;
@@ -36,23 +37,16 @@ public partial class MiniRemote : PanelContainer
         Name = "MiniRemote";
         MouseFilter = MouseFilterEnum.Stop;
         TooltipText = "LifeTank mini remote: click a switch; drag to move";
-        AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.03f, 0.03f, 0.035f, 0.82f),
-            BorderColor = MenuKit.Line, BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 1,
-            ContentMarginLeft = 6, ContentMarginRight = 6, ContentMarginTop = 4, ContentMarginBottom = 5,
-            CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3,
-        });
+        // The Quick bar's look: ACUI's thin-border panel on the stone ground.
+        AddThemeStyleboxOverride("panel", HudArt.ThinPanel(margin: 5));
 
         var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        column.AddThemeConstantOverride("separation", 1);
+        column.AddThemeConstantOverride("separation", 0);
         AddChild(column);
 
         var title = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        title.AddChild(MenuKit.Shadow(MenuKit.Text("LifeTank", MenuKit.Gold, bold: true, size: 12)).Also(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));
-        var open = new Button { Text = "≡", Flat = true, FocusMode = FocusModeEnum.None, TooltipText = "Open the LifeTank window", CustomMinimumSize = new Vector2(18, 16) };
-        open.AddThemeFontSizeOverride("font_size", 12);
-        open.AddThemeColorOverride("font_color", MenuKit.Ink);
+        title.AddChild(new BarTitle("LifeTank", HudArt.Gold) { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter });
+        var open = new AcuiButton("winbtn_expand", 18) { TooltipText = "Open the LifeTank window" };
         open.Pressed += () => _window.Toggle();
         title.AddChild(open);
         column.AddChild(title);
@@ -73,16 +67,24 @@ public partial class MiniRemote : PanelContainer
             () => { if (Engine.TryModule<MetaModule>() is { } m) m.Settings.Enabled = !m.Settings.Enabled; });
     }
 
-    /// <summary>One switch: a light and a name; a click flips it and saves the profile.</summary>
+    /// <summary>One switch: a gem and a name on a menu row; a click flips it and saves the profile.</summary>
     private void Row(VBoxContainer column, string name, Func<bool> isOn, Action flip)
     {
-        var row = new Button { Flat = true, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 18), TooltipText = $"Turn {name.ToLowerInvariant()} on or off" };
+        var row = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(104, 20), TooltipText = $"Turn {name.ToLowerInvariant()} on or off" };
+        row.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        row.AddThemeStyleboxOverride("hover", AcuiArt.Nine("menu_row_hover", 0));
+        row.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("menu_row_held", 0));
+        row.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("menu_row_held", 0));
+        row.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         var inside = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         inside.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        inside.AddThemeConstantOverride("separation", 6);
-        var light = new Light { CustomMinimumSize = new Vector2(11, 11), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+        inside.OffsetLeft = 3;
+        inside.AddThemeConstantOverride("separation", 5);
+        var light = new Light(row) { CustomMinimumSize = new Vector2(14, 14), SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
         inside.AddChild(light);
-        inside.AddChild(MenuKit.Shadow(MenuKit.Text(name, MenuKit.Ink, size: 12)));
+        var label = MenuKit.Shadow(MenuKit.Text(name, MenuKit.Ink, size: 12));
+        label.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        inside.AddChild(label);
         row.AddChild(inside);
         row.Pressed += () =>
         {
@@ -112,7 +114,7 @@ public partial class MiniRemote : PanelContainer
 
     public override void _Ready()
     {
-        Position = new Vector2(16, 230);
+        Position = new Vector2(290, 300); // beside the macro HUD's first place
         Refresh();
     }
 
@@ -159,19 +161,31 @@ public partial class MiniRemote : PanelContainer
         foreach (var (light, isOn) in _rows) light.On = isOn();
     }
 
-    /// <summary>The round light: green when on, dark grey when off.</summary>
+    /// <summary>The light: ACUI's small gem, green when on and gold when off, brighter under the mouse and pressed in while held.</summary>
     private partial class Light : Control
     {
+        private const int GemPad = 14; // gem_xs: a 26 pixel gem in 54 with its glow
+        private readonly BaseButton _row;
         private bool _on;
+
+        public Light(BaseButton row)
+        {
+            _row = row;
+            row.MouseEntered += QueueRedraw;
+            row.MouseExited += QueueRedraw;
+            row.ButtonDown += QueueRedraw;
+            row.ButtonUp += QueueRedraw;
+        }
+
         public bool On { get => _on; set { if (_on == value) return; _on = value; QueueRedraw(); } }
 
         public override void _Draw()
         {
-            var centre = Size / 2;
-            float r = Math.Min(Size.X, Size.Y) / 2;
-            DrawCircle(centre, r, new Color(0, 0, 0, 0.8f));
-            DrawCircle(centre, r - 1.5f, _on ? new Color(0.25f, 0.85f, 0.3f) : new Color(0.32f, 0.32f, 0.3f));
-            DrawCircle(centre - new Vector2(r * 0.3f, r * 0.3f), r * 0.3f, new Color(1, 1, 1, _on ? 0.45f : 0.15f)); // shine
+            var mode = _row.GetDrawMode();
+            string look = mode is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed ? (_on ? "gem_xs_on_held" : "gem_xs_held")
+                : mode == BaseButton.DrawMode.Hover ? (_on ? "gem_xs_on_hover" : "gem_xs_off_hover")
+                : _on ? "gem_xs_on" : "gem_xs_off";
+            HudArt.DrawWhole(this, look, new Rect2(Vector2.Zero, Size), GemPad);
         }
     }
 }
