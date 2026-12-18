@@ -147,6 +147,7 @@ public partial class Hud : CanvasLayer
             MagToolsWindow = new Virindi.Ui.MagTools.MagToolsWindow(LifeTank);
             Pin(root, MagToolsWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
             Menu.Handlers[GameAction.OpenMagTools] = MagToolsWindow.Toggle;
+            Virindi.Ui.MagTools.MagToolsHud.Attach(root, LifeTank); // mana left and damage per second, and the lifetime combat files
         }
 
         _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false }; // M toggles it
