@@ -14,7 +14,7 @@ namespace AcClient.Core.Automation.Combat;
 /// with yield, imperil, vuln and other debuffs before war or void spells. Results come from the
 /// host's events (AttackDone, UseDone, combat notices, health, removals and chat).
 /// </summary>
-public sealed partial class CombatModule : BotModule<CombatSettings>
+public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IMacroCommandHandler
 {
     /// <summary>Seconds without progress before the fight is dropped (SECURE_TIMER).</summary>
     public static readonly TimeSpan SecureTime = TimeSpan.FromSeconds(5);
@@ -50,7 +50,12 @@ public sealed partial class CombatModule : BotModule<CombatSettings>
 
     public CombatModule()
     {
-        Targets = new Targeting { Settings = () => Settings, CombatType = () => _ctx?.Macro.CombatType ?? CombatType.Melee };
+        Targets = new Targeting
+        {
+            Settings = () => Settings,
+            CombatType = () => _ctx?.Macro.CombatType ?? CombatType.Melee,
+            PlayerPosition = () => _ctx?.Host.NavPosition,
+        };
     }
 
     public override string Name => "Combat";
@@ -146,6 +151,13 @@ public sealed partial class CombatModule : BotModule<CombatSettings>
 
         if (Target is null && !GoCombat(ctx)) return BotStatus.Done;
 
+        // A melee fight must not drag us away from the sticky point (CheckStickyRange).
+        if (ctx.Macro.CombatType == CombatType.Melee && ctx.TryModule<Nav.StickNavModule>() is { } sticky && sticky.OutOfRange(ctx, (float)Settings.MeleeRadius))
+        {
+            StopCombat(ctx, "sticky range exceeded");
+            return BotStatus.Done;
+        }
+
         if (ctx.Now > _secureUntil)
         {
             StopCombat(ctx, "no progress");
@@ -227,8 +239,8 @@ public sealed partial class CombatModule : BotModule<CombatSettings>
     /// </summary>
     private WorldObject? FindLostCritter(IEnumerable<WorldObject> objects, WorldObject? player, string name, DateTime now) =>
         objects.Where(o => o.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && Targets.IsValidTarget(o, player?.Guid, now, ignoreBlacklist: true))
-            .OrderBy(o => player is null ? 0 : Targeting.Distance(player, o))
-            .FirstOrDefault(o => player is null || Targeting.Distance(player, o) <= 60);
+            .OrderBy(o => Targets.DistanceTo(player, o))
+            .FirstOrDefault(o => Targets.DistanceTo(player, o) <= 60);
 
     private bool CurrentTargetValid(BotContext ctx, WorldObject target) =>
         ctx.Host.Find(target.Guid) is { } live && Targets.IsValidTarget(live, ctx.Host.PlayerGuid, ctx.Now, ignoreBlacklist: Targets.Known(target.Guid)?.Dangerous == true);
@@ -408,7 +420,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>
     private bool EngagingDangerousTarget(BotContext ctx, WorldObject target)
     {
         if (!Settings.DangerZone || ctx.Now >= _dangerUntil || ctx.Host.Player is not { } player) return false;
-        if (Targeting.Distance(player, target) <= Settings.DangerZoneRadius) return false;
+        if (Targets.DistanceTo(player, target) <= Settings.DangerZoneRadius) return false;
         if (Targets.FindBestTarget(ctx.Host.Objects, player, ctx.Now, Settings.DangerZoneRadius) is not { } close || close.Guid == target.Guid) return false;
         Engage(ctx, close, "Danger zone");
         return true;
@@ -425,6 +437,36 @@ public sealed partial class CombatModule : BotModule<CombatSettings>
     private void WarnOnce(BotContext ctx, string key, string text)
     {
         if (_warned.Add(key)) ctx.Log(this, text, BotLogLevel.Warning);
+    }
+
+    // ------------------------------------------------------------------ "/lt" commands
+
+    public IEnumerable<string> CommandHelp =>
+    [
+        "dot : damage statistics (dot on / off / reset)",
+        "target : what combat is doing",
+    ];
+
+    public bool TryCommand(BotContext ctx, string verb, IReadOnlyList<string> args, Action<string> reply)
+    {
+        switch (verb.ToLowerInvariant())
+        {
+            case "dot":
+                string arg = args.Count > 0 ? args[0].ToLowerInvariant() : "";
+                if (arg is "on" or "off") { Settings.TrackDamage = arg == "on"; reply("Damage tracking " + arg); return true; }
+                if (arg == "reset") { Stats.Reset(); reply("Damage statistics reset"); return true; }
+                if (!Settings.TrackDamage) reply("Damage tracking is off (/lt dot on)");
+                reply($"Kills {Stats.Kills}, arrows {Stats.ArrowsUsed}");
+                foreach (var l in Stats.Given.OrderByDescending(l => l.Hits).Take(5))
+                    reply($"To {l.Name}: {l.Hits} hits {l.Min}/{l.Average}/{l.Max}, {l.Crits} crits, {l.MissPercent}% missed");
+                foreach (var l in Stats.Taken.OrderByDescending(l => l.Hits).Take(5))
+                    reply($"From {l.Name}: {l.Hits} hits {l.Min}/{l.Average}/{l.Max}, {l.MissPercent}% evaded");
+                return true;
+            case "target":
+                reply(Status);
+                return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ events

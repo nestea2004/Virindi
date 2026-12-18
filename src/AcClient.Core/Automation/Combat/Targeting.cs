@@ -46,6 +46,8 @@ public sealed class Targeting
 
     public Func<CombatSettings> Settings { get; init; } = () => new CombatSettings();
     public Func<CombatType> CombatType { get; init; } = () => Automation.CombatType.Melee;
+    /// <summary>Where the player is now (the predicted position, which the server's lags behind); null: the player object's.</summary>
+    public Func<Position?> PlayerPosition { get; init; } = () => null;
 
     public bool IsMelee => CombatType() is Automation.CombatType.Melee or Automation.CombatType.Archer;
     public bool IsCaster => CombatType() == Automation.CombatType.Caster;
@@ -113,13 +115,17 @@ public sealed class Targeting
     public static double Distance(WorldObject a, WorldObject b) =>
         a.Position is { } pa && b.Position is { } pb ? System.Numerics.Vector3.Distance(pa.Global, pb.Global) : double.MaxValue;
 
+    /// <summary>Metres from the player (at its predicted position when known) to <paramref name="target"/>.</summary>
+    public double DistanceTo(WorldObject? player, WorldObject target) =>
+        (PlayerPosition() ?? player?.Position) is { } p && target.Position is { } t ? System.Numerics.Vector3.Distance(p.Global, t.Global) : double.MaxValue;
+
     /// <summary>TargetCanBeReached: within <paramref name="range"/> (default: the attack range) and, if asked, on the same ground.</summary>
     public bool CanBeReached(WorldObject target, WorldObject? player, double range, out double distance)
     {
-        distance = player is null ? double.MaxValue : Distance(player, target);
+        distance = DistanceTo(player, target);
         if (range < 0) range = AttackRange();
         if (distance > range) return false;
-        if (Settings().AttackGroundOnly && player?.Position is { } pp && target.Position is { } tp && Math.Abs(tp.Global.Z - pp.Global.Z) > 1)
+        if (Settings().AttackGroundOnly && (PlayerPosition() ?? player?.Position) is { } pp && target.Position is { } tp && Math.Abs(tp.Global.Z - pp.Global.Z) > 1)
             return false;
         return true;
     }
