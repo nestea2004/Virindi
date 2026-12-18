@@ -26,11 +26,21 @@ public partial class OptionsPage : LifeTankPage
         var column = SocialPageKit.Column(content);
 
         column.AddChild(MenuKit.Heading("Macro HUD"));
+        // One switch a line (side by side they ran past the window's edge), the reset beside the first.
         var hud = SocialPageKit.Row();
-        hud.AddChild(MenuKit.Check("Show the macro HUD (state, kills, xp/hour, next rebuff)", Opts.Settings.EnableHUD, on => { Opts.Settings.EnableHUD = on; Changed(); }));
-        hud.AddChild(MenuKit.Check("Show the mini remote (switches for on, buff, combat, navigate, loot, meta)", Opts.Settings.EnableMiniRemote, on => { Opts.Settings.EnableMiniRemote = on; Changed(); }));
-        hud.AddChild(MenuKit.Button("Reset position", () => { Opts.Settings.MacroHudX = Opts.Settings.MacroHudY = -1; Changed(); }, low: true));
+        var showHud = MenuKit.Check("Show the macro HUD (state, kills, xp/hour, next rebuff)", Opts.Settings.EnableHUD, on => { Opts.Settings.EnableHUD = on; Changed(); });
+        showHud.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        hud.AddChild(showHud);
+        var resetPlaces = MenuKit.Button("Reset positions", () =>
+        {
+            Opts.Settings.MacroHudX = Opts.Settings.MacroHudY = -1;
+            Opts.Settings.MiniRemoteX = Opts.Settings.MiniRemoteY = -1;
+            Changed();
+        }, low: true);
+        resetPlaces.TooltipText = "Put the macro HUD and the mini remote back where they start";
+        hud.AddChild(resetPlaces);
         column.AddChild(hud);
+        column.AddChild(MenuKit.Check("Show the mini remote (switches for on, buff, combat, navigate, loot, meta)", Opts.Settings.EnableMiniRemote, on => { Opts.Settings.EnableMiniRemote = on; Changed(); }));
 
         column.AddChild(MenuKit.Heading("Stats"));
         var stats = SocialPageKit.Row();

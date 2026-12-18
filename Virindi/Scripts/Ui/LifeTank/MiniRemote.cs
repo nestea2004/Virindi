@@ -161,9 +161,11 @@ public partial class MiniRemote : PanelContainer
 
     public override void _Ready()
     {
-        Position = new Vector2(290, 300); // beside the macro HUD's first place
+        Position = FirstPlace;
         Refresh();
     }
+
+    private static readonly Vector2 FirstPlace = new(290, 300); // beside the macro HUD's first place
 
     public override void _GuiInput(InputEvent e)
     {
@@ -203,6 +205,8 @@ public partial class MiniRemote : PanelContainer
             _placedFor = s;
             if (s is { MiniRemoteX: >= 0, MiniRemoteY: >= 0 }) Position = new Vector2(s.MiniRemoteX, s.MiniRemoteY);
         }
+        // "Reset positions" (Options page) clears the saved place: go back to the first one now.
+        else if (!_dragging && Settings is { MiniRemoteX: < 0 } && Position != FirstPlace) Position = FirstPlace;
         Visible = Settings?.EnableMiniRemote ?? false;
         if (!Visible) return;
         foreach (var (light, isOn) in _rows) light.On = isOn();

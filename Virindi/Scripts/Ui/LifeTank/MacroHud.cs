@@ -92,7 +92,7 @@ public partial class MacroHud : PanelContainer
 
     public override void _Ready()
     {
-        Position = new Vector2(16, 300);
+        Position = FirstPlace;
         Refresh();
     }
 
@@ -104,6 +104,7 @@ public partial class MacroHud : PanelContainer
     }
 
     private OptionsSettings? _placedFor;
+    private static readonly Vector2 FirstPlace = new(16, 300);
 
     public override void _GuiInput(InputEvent e)
     {
@@ -151,6 +152,8 @@ public partial class MacroHud : PanelContainer
     {
         var engine = _driver.Engine;
         if (Settings is { } settings && !ReferenceEquals(settings, _placedFor)) PlaceFrom(settings);
+        // "Reset positions" (Options page) clears the saved place: go back to the first one now.
+        else if (!_dragging && Settings is { MacroHudX: < 0 } && Position != FirstPlace) Position = FirstPlace;
         Visible = Settings?.EnableHUD ?? false;
         if (!Visible) return;
         _state.Text = !engine.Running ? "Off" : engine.Paused ? "Paused" : engine.State.ToString();
