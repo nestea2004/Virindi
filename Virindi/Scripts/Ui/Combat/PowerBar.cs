@@ -33,7 +33,53 @@ public partial class PowerBar : Control
     public PowerBar()
     {
         CustomMinimumSize = FrameSize;
-        MouseFilter = MouseFilterEnum.Ignore;
+        MouseFilter = MouseFilterEnum.Stop;
+    }
+
+    /// <summary>The player clicked or dragged on the bar: its new setting (0..1).</summary>
+    public event Action<float>? SettingChosen;
+    /// <summary>The player clicked a height button.</summary>
+    public event Action<AttackHeight>? HeightChosen;
+
+    private bool _dragging;
+
+    private float BarWidth => Math.Min(1044, FrameSize.X - BarEndFromRight - BarX);
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } click)
+        {
+            _dragging = false;
+            if (!click.Pressed) return;
+            var p = click.Position;
+            if (p.X >= FrameSize.X - 99)
+            {
+                int row = (int)((p.Y - 3) / (ButtonHeight + 1));
+                if (row is >= 0 and < 3)
+                {
+                    Height = row switch { 0 => AttackHeight.High, 1 => AttackHeight.Medium, _ => AttackHeight.Low };
+                    HeightChosen?.Invoke(Height);
+                }
+            }
+            else if (p.Y < BarY + BarHeight + 8)
+            {
+                _dragging = true;
+                Choose(p.X);
+            }
+            AcceptEvent();
+        }
+        else if (e is InputEventMouseMotion motion && _dragging)
+        {
+            Choose(motion.Position.X);
+            AcceptEvent();
+        }
+    }
+
+    private void Choose(float x)
+    {
+        if (_charging || _attacking) return;
+        Power = (x - BarX) / BarWidth;
+        SettingChosen?.Invoke(Power);
     }
 
     /// <summary>Fill 0..1.</summary>

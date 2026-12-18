@@ -15,6 +15,11 @@ public sealed class RebuffSettings
     public bool EnableBuffing { get; set; } = true;
     /// <summary>The families to keep up, in casting order ("Strength Self", "Armor Self", "Blood Drinker Self", ...).</summary>
     public List<string> Buffs { get; set; } = new();
+    /// <summary>
+    /// When each item buff was last cast (UTC). Item buffs can't be read off the character, so
+    /// this is how a restart still knows they are on and how long until they need renewing.
+    /// </summary>
+    public Dictionary<string, DateTime> ItemBuffsCastAt { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Highest level to cast (chMaxBuffSpellLevel); the best known level at or under it is used.</summary>
     public int BuffsSpellsLevel { get; set; } = 8;
     /// <summary>Renew a buff when it has less than this many seconds left.</summary>
@@ -67,7 +72,17 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     public override bool RunsWhenStopped => true;
     public override bool Enabled => (Settings.EnableBuffing || _forced.Count > 0) && Settings.Buffs.Count > 0;
 
-    private readonly Dictionary<string, DateTime> _itemCastAt = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The item buffs' cast times, kept in the settings so they outlast a restart.</summary>
+    private Dictionary<string, DateTime> _itemCastAt
+    {
+        get
+        {
+            // Read back from JSON, the dictionary has lost its case-blind comparer.
+            if (Settings.ItemBuffsCastAt.Comparer != StringComparer.OrdinalIgnoreCase)
+                Settings.ItemBuffsCastAt = new(Settings.ItemBuffsCastAt, StringComparer.OrdinalIgnoreCase);
+            return Settings.ItemBuffsCastAt;
+        }
+    }
     private readonly HashSet<string> _itemExpired = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _forced = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The player asked for this rebuff (ForceRebuff): it goes ahead even among monsters.</summary>

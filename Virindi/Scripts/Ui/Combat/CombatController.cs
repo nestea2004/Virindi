@@ -50,6 +50,9 @@ public partial class CombatController : Node
     private CastBar _castBar = null!;
     private readonly CastTracker _cast = new();
     private string? _chargeKey;
+    private double _heldFor;
+    /// <summary>A key let go sooner than this is a tap: attack at the bar's remembered setting.</summary>
+    private const double TapTime = 0.2;
     private double _attackBusy;
     private double _usabilityPoll;
     private int _castingIndex = -1; // bar position of the spell being cast
@@ -97,6 +100,7 @@ public partial class CombatController : Node
         layer.AddChild(root);
 
         _powerBar = new PowerBar { Visible = false };
+        _powerBar.SettingChosen += power => Remembered = power;
         _powerBar.AnchorLeft = _powerBar.AnchorRight = 0.5f;
         _powerBar.AnchorTop = _powerBar.AnchorBottom = 1;
         _powerBar.OffsetLeft = -_powerBar.CustomMinimumSize.X / 2;
@@ -170,6 +174,7 @@ public partial class CombatController : Node
         ShowSpellBars();
         _powerBar.Visible = inCombat && Mode is CombatMode.Melee or CombatMode.Missile;
         _powerBar.Missile = Mode == CombatMode.Missile;
+        if (_chargeKey is null && !_powerBar.Attacking) _powerBar.Power = Remembered;
         PlaceCastBar();
     }
 
@@ -226,7 +231,16 @@ public partial class CombatController : Node
     {
         while (_mainThread.TryDequeue(out var action)) action();
 
-        if (_chargeKey is not null) _powerBar.Power += (float)delta / ChargeTime;
+        if (_chargeKey is not null)
+        {
+            // A tap uses the remembered setting; held past that, the bar charges from empty as before.
+            _heldFor += delta;
+            if (_heldFor > TapTime)
+            {
+                _powerBar.Charging = true;
+                _powerBar.Power = (float)((_heldFor - TapTime) / ChargeTime);
+            }
+        }
         if (_attackBusy > 0 && (_attackBusy -= delta) <= 0) EndAttack();
 
         bool wasAwaiting = _cast.Awaiting;
@@ -246,7 +260,9 @@ public partial class CombatController : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_hud.IsTypingChat || e is not InputEventKey key || key.Echo) return;
+        if (_hud.IsTypingChat || e is not InputEventKey key) return;
+        if (MovePowerBar(e)) { GetViewport().SetInputAsHandled(); return; }
+        if (key.Echo) return;
 
         if (Keybinds.Matches(e, GameAction.OpenSpellbook))
         {
@@ -312,16 +328,50 @@ public partial class CombatController : Node
     private void BeginCharge(string key, AttackHeight height)
     {
         _chargeKey = key;
+        _heldFor = 0;
         _powerBar.Height = height;
-        _powerBar.Power = 0;
-        _powerBar.Charging = true;
+    }
+
+    /// <summary>
+    /// In melee or missile stance Delete / Page Down (the spell keys in magic) move the power bar
+    /// left and right, repeating while held; with Ctrl they go to the ends. True if handled.
+    /// </summary>
+    private bool MovePowerBar(InputEvent e)
+    {
+        if (!InCombat || !_powerBar.Visible || _chargeKey is not null || e is not InputEventKey { Pressed: true }) return false;
+        float? to = Keybinds.Matches(e, GameAction.FirstSpell) ? 0f
+            : Keybinds.Matches(e, GameAction.LastSpell) ? 1f
+            : Keybinds.Matches(e, GameAction.PreviousSpell, allowEcho: true) ? Remembered - PowerStep
+            : Keybinds.Matches(e, GameAction.NextSpell, allowEcho: true) ? Remembered + PowerStep
+            : null;
+        if (to is not { } value) return false;
+        Remembered = Math.Clamp(value, 0f, 1f);
+        if (!_powerBar.Attacking) _powerBar.Power = Remembered;
+        return true;
+    }
+
+    private const float PowerStep = 0.05f;
+
+    /// <summary>The bar's remembered setting for the current stance: missile accuracy or melee power.</summary>
+    private float Remembered
+    {
+        get => Mode == CombatMode.Missile ? GameSettings.Current.MissileAccuracy : GameSettings.Current.MeleePower;
+        set
+        {
+            if (Mode == CombatMode.Missile) GameSettings.Current.MissileAccuracy = value;
+            else GameSettings.Current.MeleePower = value;
+            GameSettings.Current.Save();
+        }
     }
 
     private void EndCharge(bool send)
     {
         if (_chargeKey is null) return;
         _chargeKey = null;
+        bool charged = _powerBar.Charging;
         _powerBar.Charging = false;
+        if (charged) Remembered = _powerBar.Power; // where it was let go is the new setting
+        else _powerBar.Power = Remembered;
         if (send) Attack(_powerBar.Height, _powerBar.Power);
     }
 
@@ -345,7 +395,7 @@ public partial class CombatController : Node
     {
         _attackBusy = 0;
         _powerBar.Attacking = false;
-        if (_chargeKey is null) _powerBar.Power = 0;
+        if (_chargeKey is null) _powerBar.Power = Remembered;
     }
 
     // ------------------------------------------------------------------ magic

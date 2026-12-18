@@ -145,6 +145,12 @@ public sealed class GameSettings
     /// <summary>Small time text on the debuff icons themselves instead of a line underneath.</summary>
     public bool DebuffCompactTimers { get => _debuffCompactTimers; set => Set(ref _debuffCompactTimers, value, nameof(DebuffCompactTimers)); }
     /// <summary>Buffs collapsed to one row, item spells and the overflow folded into a "+N" icon (the bar's arrow tab toggles it).</summary>
+    /// <summary>The melee power bar's setting (0-1): a tap of the attack key attacks at it.</summary>
+    public float MeleePower { get => _meleePower; set => Set(ref _meleePower, Mathf.Clamp(value, 0f, 1f), nameof(MeleePower)); }
+    /// <summary>The missile accuracy bar's setting (0-1).</summary>
+    public float MissileAccuracy { get => _missileAccuracy; set => Set(ref _missileAccuracy, Mathf.Clamp(value, 0f, 1f), nameof(MissileAccuracy)); }
+    private float _meleePower = 0.5f, _missileAccuracy = 0.5f;
+
     public bool BuffsCollapsed { get => _buffsCollapsed; set => Set(ref _buffsCollapsed, value, nameof(BuffsCollapsed)); }
     /// <summary>Debuffs collapsed to one row, the overflow folded into a "+N" icon.</summary>
     public bool DebuffsCollapsed { get => _debuffsCollapsed; set => Set(ref _debuffsCollapsed, value, nameof(DebuffsCollapsed)); }
@@ -187,6 +193,7 @@ public sealed class GameSettings
             _debuffIconSize = d._debuffIconSize; _buffsPerRow = d._buffsPerRow; _debuffsPerRow = d._debuffsPerRow;
             _buffCompactTimers = d._buffCompactTimers; _debuffCompactTimers = d._debuffCompactTimers;
             _buffsCollapsed = d._buffsCollapsed; _debuffsCollapsed = d._debuffsCollapsed;
+            _meleePower = d._meleePower; _missileAccuracy = d._missileAccuracy;
         }
         if (ReferenceEquals(this, _current)) ApplyAll();
         Changed?.Invoke("*");
@@ -397,6 +404,8 @@ public sealed class GameSettings
         s._buffCompactTimers = (bool)c.GetValue("interface", "buff_compact_timers", s._buffCompactTimers);
         s._debuffCompactTimers = (bool)c.GetValue("interface", "debuff_compact_timers", s._debuffCompactTimers);
         s._buffsCollapsed = (bool)c.GetValue("interface", "buffs_collapsed", s._buffsCollapsed);
+        s._meleePower = Mathf.Clamp((float)c.GetValue("interface", "melee_power", s._meleePower), 0f, 1f);
+        s._missileAccuracy = Mathf.Clamp((float)c.GetValue("interface", "missile_accuracy", s._missileAccuracy), 0f, 1f);
         s._debuffsCollapsed = (bool)c.GetValue("interface", "debuffs_collapsed", s._debuffsCollapsed);
         s._showItemSpells = (bool)c.GetValue("interface", "show_item_spells", s._showItemSpells);
         return s;
@@ -447,6 +456,8 @@ public sealed class GameSettings
         c.SetValue("interface", "buff_compact_timers", BuffCompactTimers);
         c.SetValue("interface", "debuff_compact_timers", DebuffCompactTimers);
         c.SetValue("interface", "buffs_collapsed", BuffsCollapsed);
+        c.SetValue("interface", "melee_power", MeleePower);
+        c.SetValue("interface", "missile_accuracy", MissileAccuracy);
         c.SetValue("interface", "debuffs_collapsed", DebuffsCollapsed);
         c.Save(FilePath);
     }

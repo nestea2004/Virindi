@@ -131,12 +131,12 @@ public static class Keybinds
     /// Extra modifiers are tolerated (1 still fires while Shift is held to walk) unless another
     /// action is bound to exactly that chord (Shift+1), which then wins.
     /// </summary>
-    public static bool Matches(InputEvent e, string action)
+    public static bool Matches(InputEvent e, string action, bool allowEcho = false)
     {
         EnsureInitialized();
-        if (!InputMap.HasAction(action) || !e.IsActionPressed(action, allowEcho: false)) return false;
-        return !Exact(action) || e.IsActionPressed(action, false, exactMatch: true)
-            || !_actions.Any(a => a.Id != action && a.Kind == ActionKind.Pressed && e.IsActionPressed(a.Id, false, exactMatch: true));
+        if (!InputMap.HasAction(action) || !e.IsActionPressed(action, allowEcho)) return false;
+        return !Exact(action) || e.IsActionPressed(action, allowEcho, exactMatch: true)
+            || !_actions.Any(a => a.Id != action && a.Kind == ActionKind.Pressed && e.IsActionPressed(a.Id, allowEcho, exactMatch: true));
     }
 
     private static bool Exact(string action) => _byId.TryGetValue(action, out var info) && info.Kind == ActionKind.Pressed;
