@@ -44,6 +44,9 @@ public partial class Hud : CanvasLayer
     /// <summary>Your portrait was right-clicked: open your own inspection window.</summary>
     public event Action? InspectSelfRequested;
 
+    /// <summary>The target frame's portrait was right-clicked: inspect the target.</summary>
+    public event Action? InspectTargetRequested;
+
     /// <summary>The quest journal behind the quest log and tracker; set before the HUD enters the tree.</summary>
     public Virindi.Ui.Quests.QuestJournal? Journal { get; set; }
 
@@ -92,6 +95,7 @@ public partial class Hud : CanvasLayer
         Pin(root, _player, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin, Margin));
 
         _target = new UnitFrame(240, Palette.Health) { Visible = false };
+        _target.PortraitClicked += button => { if (button == MouseButton.Right) InspectTargetRequested?.Invoke(); };
         _tradeButton = _target.AddButton("Trade", "Ask this player to trade (you both need to be out of combat mode)", TradeWithTarget);
         Pin(root, _target, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 270 + 12, Margin));
 

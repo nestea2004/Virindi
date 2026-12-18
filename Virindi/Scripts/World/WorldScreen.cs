@@ -167,13 +167,15 @@ public partial class WorldScreen : Node3D
         InspectRequested += guid => inspect.Inspect(guid);
         _hud.SelectSelfRequested += () => { if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self)) SetTarget(self); };
         _hud.InspectSelfRequested += () => { if (_client.PlayerGuid is { } me) InspectRequested?.Invoke(me); };
-        // A quick right-click (not a camera drag) on someone targets and inspects them.
+        // A quick right-click (not a camera drag) on anything you can pick (a person, a creature,
+        // an item on the ground, a door) targets and inspects it.
         _camera.RightClicked += at =>
         {
-            if (_hud.IsTypingChat || _menu.IsOpen || Pick(at, includeSelf: true) is not { IsCreature: true } person) return;
-            if (person.Guid != _client.PlayerGuid) SetTarget(person); // inspecting yourself leaves your target alone
-            InspectRequested?.Invoke(person.Guid);
+            if (_hud.IsTypingChat || _menu.IsOpen || Pick(at, includeSelf: true) is not { } thing) return;
+            if (thing.Guid != _client.PlayerGuid) SetTarget(thing); // inspecting yourself leaves your target alone
+            InspectRequested?.Invoke(thing.Guid);
         };
+        _hud.InspectTargetRequested += () => { if (_targetGuid is { } target) InspectRequested?.Invoke(target); };
         inventory.Context.InspectRequested += (guid, window) => { if (window) inspect.Inspect(guid); else inspect.Summarize(guid); };
 
         // Sound and effects must exist before any marker is created (markers read them on creation).
