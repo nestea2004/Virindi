@@ -8,7 +8,12 @@ namespace Virindi;
 /// </summary>
 public partial class GlobalHotkeys : Node
 {
-    public const string ScreenshotFolder = "user://screenshots";
+    /// <summary>The game's own screenshot folder, used unless Options names another.</summary>
+    public const string DefaultScreenshotFolder = "user://screenshots";
+
+    /// <summary>Where screenshots go: the folder chosen in Options (Interface), else the game's own.</summary>
+    public static string ScreenshotFolder =>
+        GameSettings.Current.ScreenshotFolder is { Length: > 0 } chosen ? chosen.Replace('\\', '/').TrimEnd('/') : DefaultScreenshotFolder;
 
     /// <summary>Raised with the saved file's absolute path (e.g. for a chat line).</summary>
     public static event Action<string>? ScreenshotSaved;
@@ -32,8 +37,9 @@ public partial class GlobalHotkeys : Node
     public static string? TakeScreenshot(Viewport viewport)
     {
         var image = viewport.GetTexture().GetImage();
-        DirAccess.MakeDirRecursiveAbsolute(ScreenshotFolder);
-        string file = $"{ScreenshotFolder}/virindi-{DateTime.Now:yyyyMMdd-HHmmss}.png";
+        string folder = ScreenshotFolder;
+        DirAccess.MakeDirRecursiveAbsolute(folder);
+        string file = $"{folder}/virindi-{DateTime.Now:yyyyMMdd-HHmmss}.png";
         if (image.SavePng(file) != Error.Ok) return null;
         string absolute = ProjectSettings.GlobalizePath(file);
         GD.Print($"Screenshot saved: {absolute}");

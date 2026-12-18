@@ -199,6 +199,7 @@ public partial class OptionsWindow : MenuWindow
         Check(grid, "Chat timestamps", s.ChatTimestamps, v => s.ChatTimestamps = v);
         Check(grid, "Show names over heads", s.ShowNames, v => s.ShowNames = v);
         Check(grid, "Show all NPC and creature names (off: only your target's)", s.ShowNpcNames, v => s.ShowNpcNames = v);
+        ScreenshotRow(grid, s);
         grid.Group("Camera and Mouse Options");
         Slider(grid, "Mouse-look sensitivity", 0.1, 3, 0.05, s.MouseSensitivity, v => $"{v:0.00}x", v => s.MouseSensitivity = (float)v);
         Check(grid, "Invert mouse Y", s.InvertY, v => s.InvertY = v);
@@ -251,6 +252,23 @@ public partial class OptionsWindow : MenuWindow
         var row = sheet.Row(new MenuChoice(label, items, selected, MathF.Max(80, MathF.Ceiling(width))));
         row.Drop.ItemSelected += i => changed((int)i);
         return row.Drop;
+    }
+
+    /// <summary>The screenshot folder: typed in (blank for the game's own), taken on Enter or leaving the box.</summary>
+    private static void ScreenshotRow(Sheet sheet, GameSettings s)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        row.AddChild(MenuKit.Text("Screenshot folder", MenuKit.Ink));
+        var folder = MenuKit.Field(ProjectSettings.GlobalizePath(GlobalHotkeys.DefaultScreenshotFolder), 260);
+        folder.Text = s.ScreenshotFolder;
+        folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        folder.TooltipText = "Where screenshots are saved; leave blank for the game's own folder";
+        void Take() => s.ScreenshotFolder = folder.Text;
+        folder.TextSubmitted += _ => Take();
+        folder.FocusExited += Take;
+        row.AddChild(folder);
+        sheet.Row(row);
     }
 
     private static CheckBox Check(Sheet sheet, string label, bool value, Action<bool> changed) =>
