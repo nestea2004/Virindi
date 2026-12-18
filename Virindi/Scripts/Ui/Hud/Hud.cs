@@ -38,6 +38,12 @@ public partial class Hud : CanvasLayer
     /// <summary>The player typed /logout: the world screen goes back to character select.</summary>
     public event Action? LogoutRequested;
 
+    /// <summary>Your portrait was left-clicked: make yourself the target.</summary>
+    public event Action? SelectSelfRequested;
+
+    /// <summary>Your portrait was right-clicked: open your own inspection window.</summary>
+    public event Action? InspectSelfRequested;
+
     /// <summary>The quest journal behind the quest log and tracker; set before the HUD enters the tree.</summary>
     public Virindi.Ui.Quests.QuestJournal? Journal { get; set; }
 
@@ -81,11 +87,9 @@ public partial class Hud : CanvasLayer
         Pin(root, _alerts, 0.5f, 0, Control.GrowDirection.Both, Control.GrowDirection.End, new Vector2(0, 118));
 
         _player = new UnitFrame(270, Palette.Health, Palette.Stamina, Palette.Mana);
+        // Your portrait: a left click selects you, a right click opens your inspection.
+        _player.PortraitClicked += button => (button == MouseButton.Left ? SelectSelfRequested : InspectSelfRequested)?.Invoke();
         Pin(root, _player, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin, Margin));
-
-        // The burden readout, just under the player's bars.
-        _burdenWatch = new BurdenWatch();
-        Pin(root, _burdenWatch, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 4, Margin + 82));
 
         _target = new UnitFrame(240, Palette.Health) { Visible = false };
         _tradeButton = _target.AddButton("Trade", "Ask this player to trade (you both need to be out of combat mode)", TradeWithTarget);
@@ -264,10 +268,6 @@ public partial class Hud : CanvasLayer
 
     private WorldObject? _targetObject;
     private Button _tradeButton = null!;
-    private BurdenWatch _burdenWatch = null!;
-
-    /// <summary>A new burden reading (from the inventory), for the readout under the player's bars.</summary>
-    public void SetBurden(int burden, int capacity) => _burdenWatch.Set(burden, capacity);
 
     /// <summary>The social window (O): friends, fellowship, allegiance, ignored.</summary>
     public Virindi.Ui.Social.SocialWindow Social { get; private set; } = null!;

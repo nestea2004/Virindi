@@ -74,8 +74,6 @@ public partial class HudPreview : Node
         if (OS.GetCmdlineUserArgs().Contains("--player-target"))
             _hud.SetTarget(new WorldObject(0x50000077) { Name = "Some Player", Type = ItemType.Creature });
         // Burden: 90%, then over (the readout under the bars).
-        At(0.3, () => _hud.SetBurden(9000, 10000));
-        At(0.8, () => _hud.SetBurden(10150, 10000));
         // "--menu-check": presses Quest log and World map twice each, saying what is open and what the mouse would hit.
         if (OS.GetCmdlineUserArgs().Contains("--menu-check"))
             GetTree().CreateTimer(1.5).Timeout += () =>

@@ -61,6 +61,14 @@ public partial class UnitFrame : PanelContainer
 
         _portrait = new FramePortrait { CustomMinimumSize = new Vector2(56, 56), SizeFlagsVertical = SizeFlags.ShrinkCenter };
         row.AddChild(_portrait);
+        _portrait.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click && _portraitClicked is not null)
+            {
+                _portraitClicked(click.ButtonIndex);
+                _portrait.AcceptEvent();
+            }
+        };
 
         // The player's bars fill the frame's width; the target's name line and meter are the target window's 157.
         var stack = _stack = new VBoxContainer
@@ -139,6 +147,14 @@ public partial class UnitFrame : PanelContainer
     public void SetUnitName(string name) => _name.Text = name;
 
     /// <summary>The text in the round portrait (the level for the player, a tag such as "NPC" for a target).</summary>
+    /// <summary>A left or right click on the portrait; while anything listens the portrait takes the mouse.</summary>
+    public event Action<MouseButton>? PortraitClicked
+    {
+        add { _portraitClicked += value; _portrait.MouseFilter = MouseFilterEnum.Stop; }
+        remove { _portraitClicked -= value; }
+    }
+    private Action<MouseButton>? _portraitClicked;
+
     public void SetBadge(string text) => _portrait.Badge = text;
 
     /// <summary>The small level disc on the portrait's lower edge; 0 hides it (a target's level is known only once assessed).</summary>

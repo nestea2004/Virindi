@@ -101,7 +101,6 @@ public partial class WorldScreen : Node3D
         AddChild(CreateOverlay());
         AddChild(Virindi.Ui.Character.CharacterWindowLayer.For(_client, _main.Dats, () => _hud.IsTypingChat));
         var inventory = Virindi.Ui.Inventory.InventoryUi.ForClient(_client, _main.Dats, _hud.Bags, () => _hud.IsTypingChat || _menu.IsOpen);
-        inventory.BurdenChanged += _hud.SetBurden;
         AddChild(inventory);
         _hud.QuickBarHost?.AddChild(new Virindi.Ui.Inventory.QuickBar(inventory.Context, _client.Shortcuts,
             (index, item) => { try { _client.SetShortcut(index, item); } catch (Exception) { /* not connected */ } },
@@ -166,6 +165,8 @@ public partial class WorldScreen : Node3D
             _combat.SpellbookKey = () => window.Open(Virindi.Ui.Character.CharacterWindow.Page.Spellbook);
         }
         InspectRequested += guid => inspect.Inspect(guid);
+        _hud.SelectSelfRequested += () => { if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self)) SetTarget(self); };
+        _hud.InspectSelfRequested += () => { if (_client.PlayerGuid is { } me) InspectRequested?.Invoke(me); };
         // A quick right-click (not a camera drag) on someone targets and inspects them.
         _camera.RightClicked += at =>
         {
