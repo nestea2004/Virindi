@@ -1,0 +1,51 @@
+using AcClient.Core.Automation.Nav;
+using AcClient.Core.World;
+
+namespace AcClient.Core.Automation
+{
+    /// <summary>What navigation needs of the game beyond the shared host.</summary>
+    public partial interface IBotHost
+    {
+        /// <summary>
+        /// The player's position as best known: the client's own prediction while it moves the
+        /// character (the server's echo trails behind), else the last position the server sent.
+        /// </summary>
+        Position? NavPosition { get; }
+        /// <summary>The player is pressing movement keys (or just let go): macro steering is held off meanwhile.</summary>
+        bool NavPlayerControlling { get; }
+        /// <summary>A teleport (portal, recall) is under way.</summary>
+        bool NavTeleporting { get; }
+        /// <summary>Jumps (power 0..1), as a stuck recovery.</summary>
+        void NavJump(float power);
+        /// <summary>Holds a sidestep: -1 left, 1 right, 0 none.</summary>
+        void NavStrafe(int direction);
+    }
+
+    public sealed partial class GameClientBotHost
+    {
+        private INavSteering? NavSteering => Steering as INavSteering;
+
+        public Position? NavPosition => NavSteering?.Position ?? Player?.Position;
+        public bool NavPlayerControlling => NavSteering?.PlayerControlling ?? false;
+        public bool NavTeleporting => Client.IsTeleporting;
+        public void NavJump(float power) => NavSteering?.Jump(power);
+        public void NavStrafe(int direction) => NavSteering?.Strafe(direction);
+    }
+}
+
+namespace AcClient.Core.Automation.Nav
+{
+    /// <summary>
+    /// Steering by the client's own movement with the extras navigation uses: where the
+    /// character is predicted to be, whether the player has taken the keys, a jump and a sidestep.
+    /// </summary>
+    public interface INavSteering : ISteering
+    {
+        /// <summary>The predicted position, or null before the server placed the player.</summary>
+        Position? Position { get; }
+        /// <summary>True while the player's own movement keys override the macro.</summary>
+        bool PlayerControlling { get; }
+        void Jump(float power);
+        void Strafe(int direction);
+    }
+}

@@ -22,6 +22,12 @@ namespace Virindi.Ui.Hud;
 /// </summary>
 public partial class Minimap : VBoxContainer
 {
+    /// <summary>
+    /// The macro's route to draw on the radar while it is walked or recorded: the waypoints (AC
+    /// global x east, y north) and the index of the next one; null draws none. Set by LifeTank's Nav page.
+    /// </summary>
+    public static Func<(IReadOnlyList<Vector2> Points, int Next)?>? RouteSource { get; set; }
+
     /// <summary>Default radius of the radar, in AC units (metres).</summary>
     public const float Range = 120f;
     public const float MinRange = 30f;
@@ -281,6 +287,7 @@ public partial class Minimap : VBoxContainer
             {
                 // Range ring at half radius.
                 DrawArc(middle, mapRadius * 0.5f, 0, Mathf.Tau, 48, new Color(1, 1, 1, 0.18f), 1f, antialiased: true);
+                if (RouteSource?.Invoke() is { Points.Count: > 0 } route) DrawRoute(middle, scale, mapRadius, route.Points, route.Next);
                 foreach (var blip in Blips)
                 {
                     var offset = ToScreen(blip.East - Centre.X, blip.North - Centre.Y, scale);
@@ -427,6 +434,29 @@ public partial class Minimap : VBoxContainer
         private bool Covers(MapImage map, float reach) =>
             Centre.X - reach >= map.WestEdge && Centre.X + reach <= map.WestEdge + map.WidthMetres
             && Centre.Y - reach >= map.SouthEdge && Centre.Y + reach <= map.SouthEdge + map.HeightMetres;
+
+        private static readonly Color RouteLine = new(0.96f, 0.92f, 0.70f, 0.55f), RouteNext = new("#79D279");
+
+        /// <summary>The route: a thin line through its waypoints, a dot on each, the next one green.</summary>
+        private void DrawRoute(Vector2 middle, float scale, float mapRadius, IReadOnlyList<Vector2> points, int next)
+        {
+            float inside = mapRadius - 2f;
+            Vector2 At(Vector2 p) => middle + ToScreen(p.X - Centre.X, p.Y - Centre.Y, scale);
+            bool In(Vector2 s) => (s - middle).Length() <= inside;
+            for (int i = 1; i < points.Count; i++)
+            {
+                var a = At(points[i - 1]);
+                var b = At(points[i]);
+                if (In(a) && In(b)) DrawLine(a, b, RouteLine, 1.2f, antialiased: true);
+            }
+            for (int i = 0; i < points.Count; i++)
+            {
+                var at = At(points[i]);
+                if (!In(at)) continue;
+                if (i == next) { DrawCircle(at, 3.2f, Colors.Black); DrawCircle(at, 2.4f, RouteNext); }
+                else DrawCircle(at, 1.6f, RouteLine);
+            }
+        }
 
         private void DrawBlip(Vector2 at, Blip blip)
         {
