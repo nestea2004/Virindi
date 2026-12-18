@@ -18,7 +18,7 @@ namespace AcClient.Core.Automation
         SkillTraining MagSkillTraining(uint skill);
 
         /// <summary>Ground containers (chests, corpses) the player has open.</summary>
-        IReadOnlyList<WorldObject> MagOpenContainers { get; }
+        IReadOnlyList<WorldObject> MagOpenContainerObjects { get; }
     }
 
     public sealed partial class GameClientBotHost
@@ -49,7 +49,7 @@ namespace AcClient.Core.Automation
 
         public SkillTraining MagSkillTraining(uint skill) => Client.Character.FindSkill(skill)?.Training ?? SkillTraining.Untrained;
 
-        public IReadOnlyList<WorldObject> MagOpenContainers => Client.Inventory.OpenContainers;
+        public IReadOnlyList<WorldObject> MagOpenContainerObjects => Client.Inventory.OpenContainers;
     }
 }
 

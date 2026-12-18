@@ -48,7 +48,7 @@ public sealed class IdleActionsModule : MagToolsFeature<IdleActionsSettings>
         if (!Enabled) return; // the engine runs every module's Background, enabled or not
         var host = ctx.Host;
         if (ctx.Now < _next || host.PlayerGuid is null) return;
-        bool chestOpen = host.MagOpenContainers.Any(c => c.Name.EndsWith(" Chest", StringComparison.OrdinalIgnoreCase));
+        bool chestOpen = host.MagOpenContainerObjects.Any(c => c.Name.EndsWith(" Chest", StringComparison.OrdinalIgnoreCase));
         _next = ctx.Now + (chestOpen ? IntervalWithChestOpen : Interval);
         // Only when nothing else is going on: peace stance, macro idle, no item in motion.
         if (host.BuffsCombatMode != CombatMode.NonCombat || ctx.Busy || ctx.Engine.State != MacroState.Idle) return;
@@ -80,7 +80,7 @@ public sealed class IdleActionsModule : MagToolsFeature<IdleActionsSettings>
             && items.FirstOrDefault(i => i.Name.StartsWith("Shattered ", StringComparison.OrdinalIgnoreCase) && i.Name.EndsWith(" Key", StringComparison.OrdinalIgnoreCase)) is { } shattered)
             return new IdleUse("Mending a key", carver, shattered, true);
 
-        if (!(Settings.RingKeys || Settings.DeringKeys) || host.MagOpenContainers.Count > 0 && !Settings.DeringKeys) return null;
+        if (!(Settings.RingKeys || Settings.DeringKeys) || host.MagOpenContainerObjects.Count > 0 && !Settings.DeringKeys) return null;
         var keyrings = items.Where(i => i.Name.Equals("Burning Sands Keyring", StringComparison.OrdinalIgnoreCase)).ToList();
         foreach (var ring in keyrings.Where(r => host.BuffsAppraisal(r.Guid) is null)) host.Appraise(ring.Guid);
         var chest = host.Objects.Where(o => o.Name.EndsWith(" Chest", StringComparison.OrdinalIgnoreCase) && !Belongings.IsMine(host, o))
@@ -90,7 +90,7 @@ public sealed class IdleActionsModule : MagToolsFeature<IdleActionsSettings>
         int Held(WorldObject r) => host.BuffsAppraisal(r.Guid)?.Ints.GetValueOrDefault(KeysHeldProperty) ?? 0;
         int Uses(WorldObject r) => host.BuffsAppraisal(r.Guid)?.Ints.GetValueOrDefault(UsesRemainingProperty) ?? 0;
 
-        if (Settings.RingKeys && !chestNear && host.MagOpenContainers.Count == 0 && key is not null)
+        if (Settings.RingKeys && !chestNear && host.MagOpenContainerObjects.Count == 0 && key is not null)
         {
             // The fullest ring that still has room and uses; among empty ones, the most worn.
             var ring = keyrings.Where(r => host.BuffsAppraisal(r.Guid) is not null && Uses(r) > 0 && Held(r) < KeyringCapacity)

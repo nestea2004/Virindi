@@ -13,6 +13,6 @@ public sealed partial class FakeBotHost
     public Dictionary<uint, SkillTraining> Training { get; } = new();
     public SkillTraining MagSkillTraining(uint skill) => Training.GetValueOrDefault(skill, SkillTraining.Untrained);
 
-    public List<WorldObject> OpenContainers { get; } = new();
-    public IReadOnlyList<WorldObject> MagOpenContainers => OpenContainers;
+    public List<WorldObject> OpenContainerObjects { get; } = new();
+    public IReadOnlyList<WorldObject> MagOpenContainerObjects => OpenContainerObjects;
 }
