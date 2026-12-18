@@ -16,6 +16,8 @@ public sealed class MacroCommands
     {
         _engine = engine;
         Print = print;
+        // A VirindiTank meta's "/lt ..." chat lines run here.
+        if (engine.TryModule<VTank.Meta.MetaModule>() is { } meta) meta.LifeTankCommand = Run;
     }
 
     /// <summary>Where answers go (the chat window).</summary>
