@@ -41,6 +41,12 @@ public partial class Hud : CanvasLayer
     /// <summary>The quest journal behind the quest log and tracker; set before the HUD enters the tree.</summary>
     public Virindi.Ui.Quests.QuestJournal? Journal { get; set; }
 
+    /// <summary>The LifeTank macro; set before the HUD enters the tree.</summary>
+    public Virindi.Automation.BotDriver? LifeTank { get; set; }
+
+    /// <summary>The LifeTank window (K), when the macro is running in this client.</summary>
+    public Virindi.Ui.LifeTank.LifeTankWindow? LifeTankWindow { get; private set; }
+
     /// <summary>The quest log window (L).</summary>
     public Virindi.Ui.Quests.QuestLogWindow Quests { get; private set; } = null!;
 
@@ -129,6 +135,13 @@ public partial class Hud : CanvasLayer
             OpenQuest = name => { Quests.Select(name); Quests.Visible = true; },
         };
         Pin(root, QuestTracker, 1, 0, Control.GrowDirection.Begin, Control.GrowDirection.End, new Vector2(-Margin, Margin + _minimap.GetCombinedMinimumSize().Y + 10));
+
+        if (LifeTank is not null)
+        {
+            LifeTankWindow = new Virindi.Ui.LifeTank.LifeTankWindow(LifeTank);
+            Pin(root, LifeTankWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
+            Menu.Handlers[GameAction.OpenLifeTank] = LifeTankWindow.Toggle;
+        }
 
         _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false }; // M toggles it
         Pin(root, _worldMap, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);

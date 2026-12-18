@@ -1,0 +1,44 @@
+using AcClient.Core.Session;
+using Godot;
+
+namespace Virindi.Ui.LifeTank;
+
+/// <summary>
+/// Development aid (<c>--lifetank-preview [page title]</c>): the LifeTank window on an offline
+/// client, opened at the named page (e.g. "--lifetank-preview Loot"), with a few log lines.
+/// </summary>
+public partial class LifeTankPreview : Control
+{
+    private readonly Main _main;
+    private readonly string? _page;
+
+    public LifeTankPreview(Main main, string? page)
+    {
+        _main = main;
+        _page = page;
+    }
+
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var ground = new ColorRect { Color = new Color(0.16f, 0.2f, 0.15f) };
+        ground.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(ground);
+
+        var driver = new Automation.BotDriver(new GameClient(), _main, null, _ => { });
+        AddChild(driver);
+        driver.Engine.Log("Macro", "Started (Normal, Melee)", AcClient.Core.Automation.BotLogLevel.Action);
+        driver.Engine.Log("Combat", "Attacking Drudge Slinker");
+        driver.Engine.Log("Healing", "Health at 42%: drinking a Healing Potion", AcClient.Core.Automation.BotLogLevel.Warning);
+
+        var window = new LifeTankWindow(driver) { Visible = true, Position = new Vector2(40, 40) };
+        AddChild(window);
+        if (_page is not null)
+            for (int i = 0; ; i++)
+            {
+                Control page;
+                try { page = window.Page(i); } catch (ArgumentOutOfRangeException) { break; }
+                if (page.Name.ToString().Equals(_page.Replace(" ", ""), StringComparison.OrdinalIgnoreCase)) { window.ShowPage(i); break; }
+            }
+    }
+}

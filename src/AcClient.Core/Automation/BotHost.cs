@@ -1,0 +1,117 @@
+using AcClient.Core.Messages;
+using AcClient.Core.Session;
+using AcClient.Core.World;
+using AcClient.Core.World.Combat;
+
+namespace AcClient.Core.Automation;
+
+/// <summary>
+/// Everything a macro module sees of the game and can do in it. A partial interface: a module
+/// that needs more adds members in its own file (and implements them in its own part of
+/// <see cref="GameClientBotHost"/> and the tests' fake host), so modules never edit a shared file.
+/// </summary>
+public partial interface IBotHost
+{
+    /// <summary>The player's guid, or null when not in the world.</summary>
+    uint? PlayerGuid { get; }
+    WorldObject? Player { get; }
+    /// <summary>Every object the client knows (in the world, carried, worn). Snapshot per call.</summary>
+    IReadOnlyCollection<WorldObject> Objects { get; }
+    WorldObject? Find(uint guid);
+    CharacterSheet Sheet { get; }
+    Spellbook Spellbook { get; }
+    EnchantmentRegistry Enchantments { get; }
+    ISteering Steering { get; }
+
+    void SetCombatMode(CombatMode mode);
+    void Attack(uint target, AttackHeight height, float power, bool missile);
+    void CancelAttack();
+    void Cast(uint spellId, uint? target = null);
+    void Use(uint guid);
+    void UseWithTarget(uint source, uint target);
+    void MoveItem(uint item, uint container, int placement = 0);
+    void Wield(uint item, World.Inventory.EquipMask location);
+    void Give(uint target, uint item, int amount);
+    void Say(string text);
+    void Tell(string target, string text);
+    void QueryHealth(uint guid);
+    void Appraise(uint guid);
+    /// <summary>Shows a line to the player only (in the chat window), not to the server.</summary>
+    void Notify(string text);
+
+    event Action<ChatLine>? Chat;
+    event Action<WorldObject>? ObjectAdded;
+    event Action<uint>? ObjectRemoved;
+    event Action<uint, float>? HealthUpdated;
+    event Action<CombatNotice>? CombatNotice;
+    event Action<uint>? AttackDone;
+    event Action<uint>? UseDone;
+}
+
+/// <summary>The real game, through <see cref="GameClient"/>. Partial: modules add their own members in their own files.</summary>
+public sealed partial class GameClientBotHost : IBotHost
+{
+    private readonly GameClient _client;
+
+    /// <param name="post">
+    /// Runs a callback on the thread that ticks the engine. The client raises its events on the
+    /// network thread; every host event is passed through this, so modules see them in order on the
+    /// game thread. Null runs them at once (tests, a single-threaded caller).
+    /// </param>
+    public GameClientBotHost(GameClient client, ISteering? steering = null, Action<string>? notify = null, Action<Action>? post = null)
+    {
+        _client = client;
+        Steering = steering ?? new NullSteering();
+        _notify = notify;
+        _post = post ?? (a => a());
+        client.Chat += line => _post(() => Chat?.Invoke(line));
+        client.ObjectAdded += o => _post(() => ObjectAdded?.Invoke(o));
+        client.ObjectRemoved += g => _post(() => ObjectRemoved?.Invoke(g));
+        client.HealthUpdated += (g, f) => _post(() => HealthUpdated?.Invoke(g, f));
+        client.CombatNotice += n => _post(() => CombatNotice?.Invoke(n));
+        client.AttackDone += e => _post(() => AttackDone?.Invoke(e));
+        client.UseDone += e => _post(() => UseDone?.Invoke(e));
+    }
+
+    private readonly Action<Action> _post;
+
+    /// <summary>For a module's own partial members: pass a client event through to the game thread.</summary>
+    public void Post(Action a) => _post(a);
+
+    private readonly Action<string>? _notify;
+
+    /// <summary>The client itself, for a module's own partial members.</summary>
+    public GameClient Client => _client;
+
+    public uint? PlayerGuid => _client.PlayerGuid;
+    public WorldObject? Player => _client.Player;
+    public IReadOnlyCollection<WorldObject> Objects => _client.Objects.Values.ToList();
+    public WorldObject? Find(uint guid) => _client.Objects.TryGetValue(guid, out var o) ? o : null;
+    public CharacterSheet Sheet => _client.Sheet;
+    public Spellbook Spellbook => _client.Spellbook;
+    public EnchantmentRegistry Enchantments => _client.Enchantments;
+    public ISteering Steering { get; set; }
+
+    public void SetCombatMode(CombatMode mode) => _client.SetCombatMode(mode);
+    public void Attack(uint target, AttackHeight height, float power, bool missile) => _client.Attack(target, height, power, missile);
+    public void CancelAttack() => _client.CancelAttack();
+    public void Cast(uint spellId, uint? target = null) => _client.Cast(spellId, target);
+    public void Use(uint guid) => _client.Use(guid);
+    public void UseWithTarget(uint source, uint target) => _client.UseWithTarget(source, target);
+    public void MoveItem(uint item, uint container, int placement = 0) => _client.MoveItem(item, container, placement);
+    public void Wield(uint item, World.Inventory.EquipMask location) => _client.Wield(item, location);
+    public void Give(uint target, uint item, int amount) => _client.Give(target, item, amount);
+    public void Say(string text) => _client.Say(text);
+    public void Tell(string target, string text) => _client.Tell(target, text);
+    public void QueryHealth(uint guid) => _client.QueryHealth(guid);
+    public void Appraise(uint guid) => _client.Appraise(guid);
+    public void Notify(string text) => _notify?.Invoke(text);
+
+    public event Action<ChatLine>? Chat;
+    public event Action<WorldObject>? ObjectAdded;
+    public event Action<uint>? ObjectRemoved;
+    public event Action<uint, float>? HealthUpdated;
+    public event Action<CombatNotice>? CombatNotice;
+    public event Action<uint>? AttackDone;
+    public event Action<uint>? UseDone;
+}

@@ -19,6 +19,7 @@ public partial class MicroMenu : HBoxContainer
         (GameAction.OpenInventory, "Inventory", "game/mainpack_closed"),
         (GameAction.OpenSpellbook, "Spellbook", "sym_spells_xs"),
         (GameAction.OpenQuests, "Quest log", "sym_wiki_sm"),
+        (GameAction.OpenLifeTank, "LifeTank macro", "sym_autotarget_sm"),
         (GameAction.OpenFriends, "Social", "sym_community_xs"),
         (GameAction.OpenMap, "World map", "sym_world_xs"),
         (GameAction.OpenOptions, "Options", "sym_settings_xs"),

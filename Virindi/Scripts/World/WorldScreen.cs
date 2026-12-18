@@ -28,6 +28,7 @@ public partial class WorldScreen : Node3D
     private OrbitCamera _camera = null!;
     private PlayerController _player = null!;
     private Virindi.Ui.Quests.QuestJournal _quests = null!;
+    private Virindi.Automation.BotDriver _lifeTank = null!;
     private MotionState _ownMotion = MotionState.Idle;
     private uint? _targetGuid;
     private Hud _hud = null!;
@@ -67,7 +68,11 @@ public partial class WorldScreen : Node3D
 
         _quests = new Virindi.Ui.Quests.QuestJournal(_client);
         AddChild(_quests);
-        _hud = new Hud(_client) { Journal = _quests };
+        // LifeTank, the macro: its engine runs here, its window lives in the HUD (K).
+        _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,
+            text => _main.Post(() => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
+        AddChild(_lifeTank);
+        _hud = new Hud(_client) { Journal = _quests, LifeTank = _lifeTank };
         _hud.LogoutRequested += LogOutToCharacterSelect;
         AddChild(_hud);
         _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
