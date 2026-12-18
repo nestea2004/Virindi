@@ -21,7 +21,12 @@ public partial class BotDriver : Node
         Name = "LifeTank";
         Host = new GameClientBotHost(client, steering, notify, main.Post);
         // Spell names, families and levels from the dat, for casting by family (combat, buffs).
-        if (main.Dats is { } dats) Host.CombatSpellTable = Virindi.Ui.Combat.SpellData.For(dats).Table?.Spells;
+        if (main.Dats is { } dats)
+        {
+            var table = Virindi.Ui.Combat.SpellData.For(dats).Table;
+            Host.CombatSpellTable = table?.Spells;
+            Host.BuffsSpells = table;
+        }
         Engine = new BotEngine(Host);
     }
 
