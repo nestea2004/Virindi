@@ -832,7 +832,7 @@ public partial class WorldScreen : Node3D
     private void OnTeleportStarted() => _main.Post(() =>
     {
         // The lifestone recall (or a portal's) animation is cut off by the teleport: its glow must not come along.
-        if (_client.PlayerGuid is { } me && _markers.TryGetValue(me, out var marker)) marker.Effects?.EndAnimationEffects();
+        if (_client.PlayerGuid is { } me && _markers.TryGetValue(me, out var marker)) marker.Effects?.EndTemporaryEffects();
         _portal.Enter(DestinationReady);
     });
 

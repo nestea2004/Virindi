@@ -46,6 +46,19 @@ public sealed class SpellQueue
     private bool _noticeSuccess;
     private DateTime _lastStanceRequest = DateTime.MinValue;
     private string _itemSource = "";
+    private DateTime _settleUntil;
+
+    /// <summary>
+    /// After "You're too busy" the server is still doing something (and answers each refusal twice:
+    /// a chat line and a use-done): sending the next spell at once would be refused too, and its
+    /// stray answer would end the one after. So wait this long first.
+    /// </summary>
+    public static readonly TimeSpan BusySettle = TimeSpan.FromSeconds(1.2);
+    /// <summary>After a cast that got no answer at all, the server may still be casting it.</summary>
+    public static readonly TimeSpan NoAnswerSettle = TimeSpan.FromSeconds(2);
+
+    /// <summary>True while waiting for the server to settle after a refusal or an unanswered cast.</summary>
+    public bool Settling => _ctx.Now < _settleUntil;
 
     private SpellQueue(BotContext ctx)
     {
@@ -97,7 +110,7 @@ public sealed class SpellQueue
     public bool TryCast(SpellRequest request)
     {
         Update();
-        if (Awaiting || _ctx.Busy) return false;
+        if (Awaiting || _ctx.Busy || Settling) return false;
         var host = _ctx.Host;
         if (host.PlayerGuid is not { } me) return false;
         if (!EnsureMagicStance()) return false;
@@ -121,7 +134,7 @@ public sealed class SpellQueue
     public bool TryUse(uint item, bool onSelf = false, uint? target = null, string source = "")
     {
         Update();
-        if (Awaiting || _ctx.Busy) return false;
+        if (Awaiting || _ctx.Busy || Settling) return false;
         var host = _ctx.Host;
         if (host.PlayerGuid is not { } me) return false;
         CurrentItem = item;
@@ -153,8 +166,12 @@ public sealed class SpellQueue
     {
         if (!Awaiting || _ctx.Now < _deadline) return;
         if (Current is not null)
+        {
+            bool answered = _noticeSuccess || _noticeFailure != CastFailure.None;
+            if (!answered) _settleUntil = _ctx.Now + NoAnswerSettle;
             FinishCast(_noticeSuccess && _noticeFailure == CastFailure.None, _noticeFailure != CastFailure.None ? _noticeFailure : _noticeSuccess ? CastFailure.None : CastFailure.Failed,
                 _noticeText.Length > 0 ? _noticeText : "no answer");
+        }
         else FinishUse(false, "no answer");
     }
 
@@ -222,6 +239,7 @@ public sealed class SpellQueue
         Current = null;
         _pending.Remove(cast);
         _ctx.Release();
+        if (failure is CastFailure.Busy) _settleUntil = _ctx.Now + BusySettle;
         var result = new ActionResult(success, success ? CastFailure.None : failure == CastFailure.None ? CastFailure.Failed : failure, text);
         Last = result;
         CastFinished?.Invoke(cast, result);

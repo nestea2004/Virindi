@@ -1,3 +1,5 @@
+using AcClient.Core.World;
+using AcClient.Core.World.Appraisal;
 using System.Text.RegularExpressions;
 using AcClient.Core.Dat.Spells;
 using AcClient.Core.Automation.Options;
@@ -77,6 +79,19 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     private DateTime _startedAt = DateTime.MinValue;
     private bool _wasRunning;
     private DateTime _pausedUntil;
+    private DateTime _lastSentAt;
+
+    // Worn items appraised when the macro starts, to see which item buffs are already on them.
+    private readonly Dictionary<uint, ItemAppraisal?> _appraisedBefore = new();
+    private DateTime _checkItemsUntil;
+
+    /// <summary>Longest wait, when the macro starts, for the worn items' appraisals before casting item buffs.</summary>
+    public static readonly TimeSpan ItemCheckWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>Longest rebuff may hold control without getting a spell sent before stepping aside.</summary>
+    public static readonly TimeSpan StuckTime = TimeSpan.FromSeconds(15);
+    /// <summary>How long it then leaves the others (combat) to it.</summary>
+    public static readonly TimeSpan StuckPause = TimeSpan.FromSeconds(30);
     private int _castThisTurn;
 
     /// <summary>Buffs cast since the module took control, and how many it meant to cast (LifeTank's progBuffs).</summary>
@@ -154,6 +169,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     private void OnMacroStart(BotContext ctx)
     {
         _startedAt = ctx.Now;
+        AppraiseWornItems(ctx);
         _forcedByPlayer = false;
         _skipUntil.Clear();
         _failures.Clear();
@@ -167,6 +183,49 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         // Rebuff on start: renew whatever would run out soon, so the hunt starts fully buffed.
         foreach (var s in Status(ctx))
             if (s.Spell is not null && (s.Remaining is null || s.Remaining < Settings.RebuffOnStartMinutes * 60.0)) _forced.Add(s.Family);
+    }
+
+    /// <summary>Asks the server for fresh appraisals of the worn items (they list the item buffs on each).</summary>
+    private void AppraiseWornItems(BotContext ctx)
+    {
+        _appraisedBefore.Clear();
+        foreach (var item in WornItems(ctx))
+        {
+            _appraisedBefore[item.Guid] = ctx.Host.BuffsAppraisal(item.Guid);
+            ctx.Host.Appraise(item.Guid);
+        }
+        _checkItemsUntil = _appraisedBefore.Count > 0 ? ctx.Now + ItemCheckWait : default;
+    }
+
+    private static IEnumerable<WorldObject> WornItems(BotContext ctx) =>
+        ctx.Host.Objects.Where(o => Belongings.IsWorn(ctx.Host, o)).ToList();
+
+    /// <summary>The appraisal asked for at the start has come back (a new one replaces the old).</summary>
+    private bool Fresh(BotContext ctx, uint guid) =>
+        ctx.Host.BuffsAppraisal(guid) is { } now && (!_appraisedBefore.TryGetValue(guid, out var before) || !ReferenceEquals(now, before));
+
+    /// <summary>Still waiting (briefly) for the start's appraisals.</summary>
+    private bool CheckingItems(BotContext ctx) =>
+        ctx.Now < _checkItemsUntil && _appraisedBefore.Keys.Any(g => !Fresh(ctx, g));
+
+    /// <summary>
+    /// Whether <paramref name="spell"/> (or a stronger one of its kind) is on every worn item it is
+    /// cast on, by their fresh appraisals: true, false, or null when that can't be told.
+    /// </summary>
+    public bool? OnWornItems(BotContext ctx, SpellInfo spell)
+    {
+        var targets = WornItems(ctx).Where(o => ((uint)o.Type & spell.TargetMask) != 0).ToList();
+        if (targets.Count == 0) return null;
+        var table = ctx.Host.BuffsSpellTable;
+        foreach (var item in targets)
+        {
+            if (!Fresh(ctx, item.Guid) || ctx.Host.BuffsAppraisal(item.Guid) is not { } appraisal) return null;
+            bool on = appraisal.Spells.Any(id => (id & ItemAppraisal.ActiveEnchantment) != 0
+                && table.TryGetValue(id & ~ItemAppraisal.ActiveEnchantment, out var e)
+                && (e.Id == spell.Id || (spell.Category != 0 && e.Category == spell.Category && e.Power >= spell.Power)));
+            if (!on) return false;
+        }
+        return true;
     }
 
     /// <summary>LifeTank's ForceRebuff: cast every buff in the list once, whatever its time left.</summary>
@@ -234,6 +293,9 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         bool skipped = _skipUntil.TryGetValue(familyName, out var until) && ctx.Now < until;
         bool forced = _forced.Contains(familyName);
         double renewAt = Settings.RebuffSecondsLeft;
+        // When the macro starts, wait for the worn items' appraisals before deciding an item buff is missing.
+        if (spell.School == MagicSchool.Item && remaining is null && CheckingItems(ctx))
+            return new BuffStatus(familyName, spell, null, false, "checking items");
         bool due = !skipped && (forced || remaining is null || remaining < renewAt || (spell.School == MagicSchool.Item && _itemExpired.Contains(familyName)));
         string note = skipped ? "waiting after failures" : forced ? "renewing" : remaining is null ? "missing" : due ? "running out" : "";
         return new BuffStatus(familyName, spell, remaining, due, note);
@@ -249,7 +311,14 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         if (spell.School == MagicSchool.Item)
         {
             var family = SpellCatalog.For(ctx.Host).FamilyOf(spell.Id);
-                if (family is null || !_itemCastAt.TryGetValue(family.Name, out var at)) return null;
+                if (family is null) return null;
+            if (!_itemCastAt.TryGetValue(family.Name, out var at))
+            {
+                // Not cast by us yet: already on every worn item it is for? Then it counts as just renewed.
+                if (OnWornItems(ctx, spell) != true) return null;
+                _itemCastAt[family.Name] = at = ctx.Now;
+                _forced.Remove(family.Name);
+            }
             double left = Settings.RebuffInterval * 60.0 - (ctx.Now - at).TotalSeconds;
             return left > 0 ? left : null;
         }
@@ -277,6 +346,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         queue.Clear(Name);
         Fill(ctx, queue);
         _castThisTurn = 0;
+        _lastSentAt = ctx.Now;
         Progress = 0;
         ToCast = queue.Count(Name);
         ctx.Log(this, $"Rebuffing: {ToCast} to cast");
@@ -299,6 +369,14 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     public override BotStatus Tick(BotContext ctx)
     {
         var queue = SpellQueue.For(ctx);
+        if (queue.Awaiting) _lastSentAt = ctx.Now;
+        else if (ctx.Now - _lastSentAt > StuckTime)
+        {
+            string why = ctx.Busy ? "busy" : queue.Settling ? "the server is busy" : ctx.Host.BuffsCombatMode != CombatMode.Magic ? $"can't get into magic stance (in {ctx.Host.BuffsCombatMode})" : "no spell could be sent";
+            ctx.Log(this, $"Nothing cast in {StuckTime.TotalSeconds:0} s ({why}): stepping aside for {StuckPause.TotalSeconds:0} s", BotLogLevel.Warning);
+            _pausedUntil = ctx.Now + StuckPause;
+            return BotStatus.Done;
+        }
         if (queue.Awaiting || ctx.Busy) return BotStatus.Running;
         if (Settings.ContinuousBuffing && _castThisTurn >= Math.Max(1, Settings.NumContinuousBuffs))
         {
@@ -311,7 +389,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
             var status = StatusOf(ctx, (string)next.Tag!);
             if (!status.Due || status.Spell is null || (Fighting(ctx) && !Urgent(status))) { queue.Remove(next); continue; }
             if (status.Spell.Id != next.Spell.Id) { queue.Remove(next); queue.Enqueue(next with { Spell = status.Spell }); continue; }
-            if (queue.TryCast(next)) ctx.Log(this, $"Casting {next.Spell.Name} ({Progress + 1}/{Math.Max(ToCast, Progress + 1)})", BotLogLevel.Action);
+            if (queue.TryCast(next)) { _lastSentAt = ctx.Now; ctx.Log(this, $"Casting {next.Spell.Name} ({Progress + 1}/{Math.Max(ToCast, Progress + 1)})", BotLogLevel.Action); }
             return BotStatus.Running;
         }
         // The queue ran dry: anything that came due meanwhile (or failed and should be retried)?

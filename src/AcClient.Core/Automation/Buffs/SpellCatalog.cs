@@ -150,8 +150,10 @@ public sealed class SpellCatalog
             }
             foreach (var s in lore)
             {
-                if (numbered.Count == 1 && g.Key.Category != 0) Join(numbered.Values.First(), s);
-                else if (g.Key.Category != 0 && SameEffect(numbered.Values, s) is { } family) Join(family, s);
+                // Only into a family of the same kind: Vim (an enchantment) shares Revitalize's category.
+                var alike = numbered.Values.Where(f => f.IsEnchantment == IsEnchantmentSpell(s)).ToList();
+                if (alike.Count == 1 && numbered.Count == 1 && g.Key.Category != 0) Join(alike[0], s);
+                else if (g.Key.Category != 0 && SameEffect(alike, s) is { } family) Join(family, s);
                 else Join(Add(new SpellFamily(s.Name, g.Key.Category, g.Key.Self, g.Key.Fellow, g.Key.School)), s);
             }
         }
@@ -163,6 +165,8 @@ public sealed class SpellCatalog
     /// same effect, numbers aside ("Drains one-half of the caster's Stamina and gives 175% of that
     /// to his/her Mana"); null when none or more than one does.
     /// </summary>
+    private static bool IsEnchantmentSpell(SpellInfo s) => s.Type is SpellType.Enchantment or SpellType.FellowEnchantment;
+
     private static SpellFamily? SameEffect(IEnumerable<SpellFamily> families, SpellInfo spell)
     {
         string effect = Effect(spell.Description);

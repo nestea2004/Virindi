@@ -1,3 +1,4 @@
+using AcClient.Core.Messages;
 using System.Numerics;
 using AcClient.Core.Automation;
 using AcClient.Core.Automation.Buffs;
@@ -148,5 +149,93 @@ public class FightingAndLoreTests
         var revit = rebuff.StatusOf(kit.Engine.Context, "Revitalize Self");
         Assert.False(revit.Due);
         Assert.Equal("instant spell, not a buff", revit.Note);
+    }
+
+    [Fact]
+    public void An_enchantment_with_a_lore_name_does_not_join_an_instant_spell_family()
+    {
+        // In the game's data Vim (an enchantment) shares the Revitalize category: it made Revitalize look like a buff.
+        var instant = new SpellInfo(1177, "Revitalize Self I", "Restores stamina.", MagicSchool.Life, 0, 81, SpellFlags.SelfTargeted | SpellFlags.Beneficial,
+            10, 1, SpellType.Boost, SpellInfo.CreatureTarget, 0, 1, Array.Empty<uint>());
+        var vim = instant with { Id = 2986, Name = "Vim", Type = SpellType.Enchantment, Description = "Raises stamina regeneration." };
+        var robust = instant with { Id = 2083, Name = "Robustification", Level = 7 };
+        var catalog = new SpellCatalog([instant, vim, robust]);
+        var family = catalog.Family("Revitalize Self", null, self: true)!;
+        Assert.Equal(new uint[] { 1177, 2083 }, family.Members.Select(m => m.Id).Order());
+        Assert.False(family.IsEnchantment);
+    }
+
+    [Fact]
+    public void After_too_busy_the_next_spell_waits_and_a_stray_answer_ends_nothing()
+    {
+        var rebuff = new RebuffModule();
+        var kit = new BuffsTestKit(rebuff);
+        rebuff.Settings.Buffs = ["Armor Self", "Strength Self"];
+        kit.Start();
+        kit.Tick();
+        Assert.Single(kit.Casts());
+        // The server refuses, twice over: the chat line, then the use-done.
+        kit.Host.Say(new ChatLine(ChatMessageType.System, "", "You're too busy!"));
+        kit.Tick();
+        Assert.Single(kit.Casts());
+        kit.Host.RaiseUseDone(0x001D);
+        kit.Tick(2);
+        Assert.Single(kit.Casts());
+        kit.Tick(4); // past the settle time
+        Assert.Equal(2, kit.Casts().Count);
+    }
+
+    [Fact]
+    public void Rebuff_steps_aside_when_nothing_can_be_cast()
+    {
+        var rebuff = new RebuffModule();
+        var kit = new BuffsTestKit(rebuff);
+        rebuff.Settings.Buffs = ["Armor Self"];
+        kit.Start();
+        kit.Tick();
+        Assert.Single(kit.Casts());
+        // Every try is refused at once: after a while rebuff lets the others have a turn.
+        for (int i = 0; i < 40 && kit.Engine.State == MacroState.Rebuff; i++)
+        {
+            kit.Host.Say(new ChatLine(ChatMessageType.System, "", "You're too busy!"));
+            kit.Tick(6);
+        }
+        Assert.NotEqual(MacroState.Rebuff, kit.Engine.State);
+        Assert.False(rebuff.WantsControl(kit.Engine.Context));
+    }
+
+    private static (RebuffModule Rebuff, BuffsTestKit Kit) BowWearer(bool bloodDrinkerOn)
+    {
+        var rebuff = new RebuffModule();
+        var kit = new BuffsTestKit(rebuff);
+        rebuff.Settings.Buffs = ["Blood Drinker Self"];
+        rebuff.Settings.RebuffOnStart = true;
+        var bow = kit.Host.Add(new WorldObject(0x5001) { Name = "Bow", Type = ItemType.MissileWeapon, WielderId = FakeBotHost.Me });
+        kit.Start();
+        kit.Tick();
+        Assert.Empty(kit.Casts()); // waits for the appraisal
+        // The server answers the start's appraisal: the bow, with Blood Drinker on it or not.
+        Assert.Contains($"Appraise {bow.Guid:X}", kit.Host.Sent);
+        var appraisal = new AcClient.Core.World.Appraisal.ItemAppraisal { Guid = bow.Guid, Success = true };
+        if (bloodDrinkerOn) appraisal.Spells.Add(Bd6 | AcClient.Core.World.Appraisal.ItemAppraisal.ActiveEnchantment);
+        kit.Host.Appraisals[bow.Guid] = appraisal;
+        return (rebuff, kit);
+    }
+
+    [Fact]
+    public void An_item_buff_already_on_the_worn_items_is_not_recast()
+    {
+        var (rebuff, kit) = BowWearer(bloodDrinkerOn: true);
+        kit.Tick(8);
+        Assert.Empty(kit.Casts());
+        Assert.False(rebuff.StatusOf(kit.Engine.Context, "Blood Drinker Self").Due);
+    }
+
+    [Fact]
+    public void An_item_buff_missing_from_the_worn_items_is_cast()
+    {
+        var (_, kit) = BowWearer(bloodDrinkerOn: false);
+        kit.Tick(8);
+        Assert.Equal(new[] { Bd6 }, kit.Casts());
     }
 }

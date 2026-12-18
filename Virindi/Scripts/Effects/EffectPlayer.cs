@@ -54,6 +54,22 @@ public partial class EffectPlayer : Node3D
         foreach (var (e, _, _) in _emitters) e.Stop();
     }
 
+    private readonly List<uint> _persistent = new();
+
+    /// <summary>
+    /// A teleport: ends every effect under way at once (a spell's glow, the recall's sparks) and
+    /// starts the object's own lasting effects again. A teleport cuts scripts and animations off
+    /// before the step that would end their particles, so without this they would hang on at the
+    /// destination.
+    /// </summary>
+    public void EndTemporaryEffects()
+    {
+        _runner.Clear();
+        foreach (var (e, _, _) in _emitters) e.QueueFree();
+        _emitters.Clear();
+        foreach (uint script in _persistent) Play(script);
+    }
+
     /// <summary>
     /// Ends the particles the object's animations started (a gesture's sparks, the lifestone
     /// recall's glow), at once. A teleport cuts the animation off before the frame whose hook
@@ -155,6 +171,8 @@ public partial class EffectPlayer : Node3D
 
         var player = new EffectPlayer(resources, partTransform);
         bool any = (script != 0 && player.Play(script)) | (typed != 0 && typed != script && player.Play(typed));
+        if (script != 0) player._persistent.Add(script);
+        if (typed != 0 && typed != script) player._persistent.Add(typed);
         if (!any)
         {
             player.Free();
