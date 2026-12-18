@@ -261,4 +261,22 @@ public class FightingAndLoreTests
         kit.Tick(12);
         Assert.Single(kit.Casts());
     }
+
+    [Fact]
+    public void The_buffing_wand_is_taken_up_rather_than_the_combat_wand()
+    {
+        var (kit, rebuff, combat) = Rig("Armor Self");
+        kit.Engine.Macro.CombatType = CombatType.Archer;
+        var bow = kit.Host.Add(new WorldObject(0x5001) { Name = "Bow", Type = ItemType.MissileWeapon, WielderId = FakeBotHost.Me });
+        bow.Details.CurrentWieldedLocation = AcClient.Core.World.Inventory.EquipMask.MissileWeapon;
+        var fighting = kit.Carry(0x5002, "War Wand", ItemType.Caster);
+        var buffing = kit.Carry(0x5003, "Buff Orb", ItemType.Caster);
+        combat.Settings.WandGuid = fighting.Guid;
+        combat.Settings.BuffWandGuid = buffing.Guid;
+        rebuff.Settings.RebuffOnStart = true;
+        kit.Start();
+        kit.Tick(2);
+        Assert.Contains(kit.Host.Sent, s => s.StartsWith($"Wield {buffing.Guid:X}"));
+        Assert.DoesNotContain(kit.Host.Sent, s => s.StartsWith($"Wield {fighting.Guid:X}"));
+    }
 }

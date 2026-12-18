@@ -143,11 +143,12 @@ public sealed partial class CombatModule
     // ------------------------------------------------------------------ casting between fights
 
     /// <summary>
-    /// The wand to buff with: the one set on the Combat page, else the first caster carried.
+    /// The wand to buff with: the Buffing wand set on the Combat page, else the Wand, else the first caster carried.
     /// Null when there is none (the spells are then cast with whatever is in hand).
     /// </summary>
     public WorldObject? CastingWand(BotContext ctx) =>
-        Owned(ctx, Settings.WandGuid) is { } set && (set.Type & ItemType.Caster) != 0 ? set
+        Owned(ctx, Settings.BuffWandGuid) is { } buffing && (buffing.Type & ItemType.Caster) != 0 ? buffing
+        : Owned(ctx, Settings.WandGuid) is { } set && (set.Type & ItemType.Caster) != 0 ? set
         : ctx.Host.CombatCarried.Where(o => (o.Type & ItemType.Caster) != 0).OrderBy(o => o.Guid).FirstOrDefault();
 
     /// <summary>

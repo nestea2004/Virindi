@@ -113,6 +113,7 @@ public partial class CombatPage : LifeTankPage
         GearRow(gear, "Shield", () => S.ShieldGuid, g => S.ShieldGuid = g, EquipMask.Shield);
         GearRow(gear, "Bow", () => S.BowGuid, g => S.BowGuid = g, EquipMask.MissileWeapon);
         GearRow(gear, "Wand", () => S.WandGuid, g => S.WandGuid = g, EquipMask.Held);
+        GearRow(gear, "Buffing wand", () => S.BuffWandGuid, g => S.BuffWandGuid = g, EquipMask.Held);
         page.AddChild(gear);
         var arrows = new HBoxContainer();
         arrows.AddThemeConstantOverride("separation", 12);

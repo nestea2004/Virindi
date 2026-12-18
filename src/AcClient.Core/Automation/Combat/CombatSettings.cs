@@ -129,6 +129,8 @@ public sealed class CombatSettings
     public uint ShieldGuid { get; set; }
     public uint BowGuid { get; set; }
     public uint WandGuid { get; set; }
+    /// <summary>The wand a fighter or archer takes up to buff (and for other spells); 0: the Wand above, else the first one carried.</summary>
+    public uint BuffWandGuid { get; set; }
     /// <summary>Name of the arrows (bolts, darts) to reload with.</summary>
     public string Arrows { get; set; } = "";
     /// <summary>Equip the weapon/wand (and arrows) set for the target's element.</summary>
