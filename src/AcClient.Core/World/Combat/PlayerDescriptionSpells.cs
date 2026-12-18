@@ -103,12 +103,19 @@ public static class PlayerDescriptionSpells
 /// <summary>Picks the combat stance to ask for from what the player wields.</summary>
 public static class CombatStance
 {
-    /// <summary>Missile with a bow, crossbow or thrown weapon in hand, Magic with a wand or orb, otherwise Melee.</summary>
+    /// <summary>
+    /// Missile with a bow, crossbow or thrown weapon in hand, Magic with a wand or orb, otherwise
+    /// Melee (unarmed included). Arrows and bolts are missile weapons too, but ammunition alone
+    /// in the ammo slot is no launcher: the server refuses missile mode without one.
+    /// </summary>
     public static Messages.CombatMode ForEquipment(IEnumerable<WorldObject> objects, uint player)
     {
         var wielded = objects.Where(o => o.WielderId == player).ToList();
-        if (wielded.Any(o => (o.Type & ItemType.MissileWeapon) != 0)) return Messages.CombatMode.Missile;
+        if (wielded.Any(o => (o.Type & ItemType.MissileWeapon) != 0 && !IsAmmo(o))) return Messages.CombatMode.Missile;
         if (wielded.Any(o => (o.Type & ItemType.Caster) != 0)) return Messages.CombatMode.Magic;
         return Messages.CombatMode.Melee;
     }
+
+    private static bool IsAmmo(WorldObject o) =>
+        ((o.Details.CurrentWieldedLocation | o.Details.ValidLocations) & Inventory.EquipMask.MissileAmmo) != 0;
 }

@@ -12,6 +12,16 @@ public partial interface IBotHost
     /// <summary>Everything the player carries or wields (packs included).</summary>
     IReadOnlyList<WorldObject> CombatCarried { get; }
 
+    /// <summary>
+    /// What the player wears or wields in any of <paramref name="slot"/>'s slots, from the
+    /// server's equipped list (an item's own wielded-location field can be missing for what was
+    /// already worn at login).
+    /// </summary>
+    WorldObject? CombatEquippedAt(World.Inventory.EquipMask slot);
+
+    /// <summary>True when the server's equipped list has the item (worn or wielded).</summary>
+    bool CombatIsEquipped(uint guid);
+
     /// <summary>The spell table from the dats (names, schools, levels, families), or null when it is not available.</summary>
     IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; }
 }
@@ -31,6 +41,10 @@ public sealed partial class GameClientBotHost
     }
 
     public IReadOnlyList<WorldObject> CombatCarried => Client.Inventory.AllCarried();
+
+    public WorldObject? CombatEquippedAt(World.Inventory.EquipMask slot) => Client.Inventory.EquippedAt(slot);
+
+    public bool CombatIsEquipped(uint guid) => Client.Inventory.Equipped.Any(e => e.Item.Guid == guid);
 
     /// <summary>Given by the client side once the dats are open (the LifeTank combat page does it).</summary>
     public IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; set; }

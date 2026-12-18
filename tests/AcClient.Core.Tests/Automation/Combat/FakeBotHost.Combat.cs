@@ -11,5 +11,10 @@ public sealed partial class FakeBotHost
 
     public IReadOnlyList<WorldObject> CombatCarried => Objects.Where(o => o.ContainerId == Me || o.WielderId == Me).ToList();
 
+    public WorldObject? CombatEquippedAt(AcClient.Core.World.Inventory.EquipMask slot) =>
+        Objects.FirstOrDefault(o => o.WielderId == Me && (o.Details.CurrentWieldedLocation & slot) != 0);
+
+    public bool CombatIsEquipped(uint guid) => Objects.Any(o => o.Guid == guid && o.WielderId == Me);
+
     public IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; set; }
 }

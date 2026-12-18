@@ -36,6 +36,23 @@ public class PlayerInventoryTests
     }
 
     [Fact]
+    public void Worn_items_created_without_their_slot_get_the_listed_one()
+    {
+        const uint Bow = 0x80000030;
+        var inv = new PlayerInventory { PlayerGuid = Player };
+        inv.OnObjectCreated(new WorldObject(Player) { Name = "Me" });
+        inv.Load(new InventoryList([], [new(Bow, EquipMask.MissileWeapon, 0)]));
+        var bow = Item(Bow, "Bow", 0, ItemType.MissileWeapon); // no wielder, no wielded location
+
+        inv.OnObjectCreated(bow);
+
+        Assert.Equal(Player, bow.WielderId);
+        Assert.Equal(EquipMask.MissileWeapon, bow.Details.CurrentWieldedLocation);
+        Assert.Same(bow, inv.EquippedAt(EquipMask.MissileWeapon));
+        Assert.Equal(CombatMode.Missile, AcClient.Core.World.Combat.CombatStance.ForEquipment([bow], Player));
+    }
+
+    [Fact]
     public void Login_fills_main_pack_side_packs_and_equipment()
     {
         var (inv, _) = LoggedIn();

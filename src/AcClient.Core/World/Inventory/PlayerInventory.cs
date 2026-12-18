@@ -176,6 +176,15 @@ public sealed class PlayerInventory
             if (!relevant) return;
             _objects[obj.Guid] = obj;
 
+            // Listed as worn by the character description (or a WieldObject) before it was
+            // created: the item's own fields may not say so, so give it the listed slot.
+            if (_equipped.TryGetValue(obj.Guid, out var listed) && listed != EquipMask.None
+                && obj.ContainerId == 0 && (obj.WielderId == 0 || obj.WielderId == _player))
+            {
+                obj.WielderId = _player;
+                if (obj.Details.CurrentWieldedLocation == EquipMask.None) obj.Details.CurrentWieldedLocation = listed;
+            }
+
             if (obj.WielderId != 0 && obj.WielderId == _player && obj.Details.CurrentWieldedLocation != EquipMask.None)
             {
                 Detach(obj.Guid);

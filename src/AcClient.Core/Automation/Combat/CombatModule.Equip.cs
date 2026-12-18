@@ -35,13 +35,13 @@ public sealed partial class CombatModule
 
     // ------------------------------------------------------------------ what to hold
 
-    private static bool IsWielded(BotContext ctx, WorldObject o) => o.WielderId != 0 && o.WielderId == ctx.Host.PlayerGuid;
+    private static bool IsWielded(BotContext ctx, WorldObject o) =>
+        (o.WielderId != 0 && o.WielderId == ctx.Host.PlayerGuid) || ctx.Host.CombatIsEquipped(o.Guid);
 
     private static WorldObject? Owned(BotContext ctx, uint guid) =>
         guid == 0 ? null : ctx.Host.CombatCarried.FirstOrDefault(o => o.Guid == guid);
 
-    private static WorldObject? WieldedAt(BotContext ctx, EquipMask slot) =>
-        ctx.Host.CombatCarried.FirstOrDefault(o => IsWielded(ctx, o) && (o.Details.CurrentWieldedLocation & slot) != 0);
+    private static WorldObject? WieldedAt(BotContext ctx, EquipMask slot) => ctx.Host.CombatEquippedAt(slot);
 
     public static WorldObject? WieldedAmmo(BotContext ctx) => WieldedAt(ctx, EquipMask.MissileAmmo);
 

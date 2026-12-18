@@ -222,10 +222,7 @@ public partial class CombatPage : LifeTankPage
         _ => EquipMask.MeleeWeapon | EquipMask.TwoHanded,
     };
 
-    private WorldObject? Wielded(EquipMask slot) =>
-        Driver.Host.PlayerGuid is { } me
-            ? Driver.Host.CombatCarried.FirstOrDefault(o => o.WielderId == me && (o.Details.CurrentWieldedLocation & slot) != 0)
-            : null;
+    private WorldObject? Wielded(EquipMask slot) => Driver.Host.CombatEquippedAt(slot);
 
     private string ItemName(uint guid)
     {

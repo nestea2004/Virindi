@@ -101,6 +101,22 @@ public class CombatActionTests
         Assert.Equal(CombatMode.Magic, CombatStance.ForEquipment(new[] { wand }, me));
         Assert.Equal(CombatMode.Melee, CombatStance.ForEquipment(Array.Empty<WorldObject>(), me));
     }
+
+    [Fact]
+    public void ArrowsWithoutABowFightUnarmed()
+    {
+        const uint me = 0x50000001;
+        var arrows = new WorldObject(5) { Type = ItemType.MissileWeapon, WielderId = me };
+        arrows.Details.CurrentWieldedLocation = AcClient.Core.World.Inventory.EquipMask.MissileAmmo;
+        var looseArrows = new WorldObject(6) { Type = ItemType.MissileWeapon, WielderId = me };
+        looseArrows.Details.ValidLocations = AcClient.Core.World.Inventory.EquipMask.MissileAmmo;
+        var bow = new WorldObject(7) { Type = ItemType.MissileWeapon, WielderId = me };
+        bow.Details.CurrentWieldedLocation = AcClient.Core.World.Inventory.EquipMask.MissileWeapon;
+
+        Assert.Equal(CombatMode.Melee, CombatStance.ForEquipment(new[] { arrows }, me));
+        Assert.Equal(CombatMode.Melee, CombatStance.ForEquipment(new[] { looseArrows }, me));
+        Assert.Equal(CombatMode.Missile, CombatStance.ForEquipment(new[] { arrows, bow }, me));
+    }
 }
 
 /// <summary>Combat game events as ACE writes them, and the chat lines they become.</summary>
