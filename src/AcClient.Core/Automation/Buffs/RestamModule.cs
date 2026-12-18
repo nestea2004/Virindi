@@ -101,6 +101,11 @@ public sealed class RestamModule : BotModule<RestamSettings>
         ctx.Log(this, $"Stamina {VitalsInfo.StaminaPercent(ctx.Host):0}%, mana {VitalsInfo.ManaPercent(ctx.Host):0}%: restoring");
     }
 
+    public override void End(BotContext ctx, bool interrupted)
+    {
+        if (interrupted) SpellQueue.For(ctx).Abandon(Name);
+    }
+
     public override BotStatus Tick(BotContext ctx)
     {
         var host = ctx.Host;
@@ -132,7 +137,7 @@ public sealed class RestamModule : BotModule<RestamSettings>
         {
             if (ctx.Now < _nextItem) return BotStatus.Running;
             var potion = Belongings.FindFromList(host, Settings.StamItems)!;
-            if (queue.TryUse(potion.Guid))
+            if (queue.TryUse(potion.Guid, source: Name))
             {
                 _nextItem = ctx.Now + TimeSpan.FromSeconds(0.5);
                 ctx.Log(this, "Drinking " + potion.Name, BotLogLevel.Action);

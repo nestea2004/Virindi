@@ -60,13 +60,13 @@ public partial class BuffsPage : LifeTankPage
         right.AddChild(MenuKit.Heading("Buddy buffs"));
         _buddyBuffs = new MenuTable(("", 34), ("Buff", 190), ("Spell", 0)) { CustomMinimumSize = new Vector2(0, 190) };
         right.AddChild(_buddyBuffs);
-        Rebuild();
+        RebuildRows();
     }
 
     private IBotHost Host => Engine.Host;
 
     /// <summary>The rows: every buff family the character knows, and any listed one it does not.</summary>
-    private void Rebuild()
+    private void RebuildRows()
     {
         var r = _rebuff.Settings;
         _spellCount = Host.BuffsSpellTable.Count;
@@ -117,7 +117,7 @@ public partial class BuffsPage : LifeTankPage
     public override void Refresh()
     {
         BuffsUi.EnsureSpellTable(Driver);
-        if (Host.BuffsSpellTable.Count != _spellCount || Host.Spellbook.Count != _knownCount) Rebuild();
+        if (Host.BuffsSpellTable.Count != _spellCount || Host.Spellbook.Count != _knownCount) RebuildRows();
         var ctx = Engine.Context;
         var listed = _rebuff.Settings.Buffs;
         foreach (var (family, row) in _rows)

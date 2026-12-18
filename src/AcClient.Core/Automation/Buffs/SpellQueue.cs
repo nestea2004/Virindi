@@ -45,6 +45,7 @@ public sealed class SpellQueue
     private string _noticeText = "";
     private bool _noticeSuccess;
     private DateTime _lastStanceRequest = DateTime.MinValue;
+    private string _itemSource = "";
 
     private SpellQueue(BotContext ctx)
     {
@@ -117,13 +118,14 @@ public sealed class SpellQueue
     /// Uses an item: on the player (<paramref name="onSelf"/>: a healing kit, a mana charge), on
     /// another object, or plainly (a potion). False while busy.
     /// </summary>
-    public bool TryUse(uint item, bool onSelf = false, uint? target = null)
+    public bool TryUse(uint item, bool onSelf = false, uint? target = null, string source = "")
     {
         Update();
         if (Awaiting || _ctx.Busy) return false;
         var host = _ctx.Host;
         if (host.PlayerGuid is not { } me) return false;
         CurrentItem = item;
+        _itemSource = source;
         _deadline = _ctx.Now + UseTimeout;
         _ctx.Wait(UseTimeout);
         if (target is { } t) host.UseWithTarget(item, t);
@@ -154,6 +156,20 @@ public sealed class SpellQueue
             FinishCast(_noticeSuccess && _noticeFailure == CastFailure.None, _noticeFailure != CastFailure.None ? _noticeFailure : _noticeSuccess ? CastFailure.None : CastFailure.Failed,
                 _noticeText.Length > 0 ? _noticeText : "no answer");
         else FinishUse(false, "no answer");
+    }
+
+    /// <summary>
+    /// The module that sent the action under way lost control: stop waiting for its answer and
+    /// release the action lock (as the combat module does when interrupted).
+    /// </summary>
+    public void Abandon(string source)
+    {
+        _pending.RemoveAll(r => r.Source == source);
+        bool mine = (Current is { } c && c.Source == source) || (CurrentItem is not null && _itemSource == source);
+        if (!mine) return;
+        Current = null;
+        CurrentItem = null;
+        _ctx.Release();
     }
 
     /// <summary>Forgets what is under way (the macro stopped); the lock runs out by itself.</summary>

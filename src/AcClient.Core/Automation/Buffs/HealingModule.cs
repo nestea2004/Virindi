@@ -93,6 +93,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
     public override void End(BotContext ctx, bool interrupted)
     {
         _healing = false;
+        if (interrupted) SpellQueue.For(ctx).Abandon(Name);
         if (!interrupted && NeedHealing(ctx.Host)) _pausedUntil = ctx.Now + FailurePause;
     }
 
@@ -170,7 +171,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
             ctx.Wait(SpellQueue.StanceWait);
             return BotStatus.Running;
         }
-        if (queue.TryUse(kit.Guid, onSelf: true))
+        if (queue.TryUse(kit.Guid, onSelf: true, source: Name))
         {
             _healing = true;
             ctx.Log(this, "Applying " + kit.Name, BotLogLevel.Action);
@@ -189,7 +190,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
             if (Settings.UseHealSpell) { Method = HealMethod.Spell; return BotStatus.Running; }
             return BotStatus.Failed;
         }
-        if (queue.TryUse(item.Guid))
+        if (queue.TryUse(item.Guid, source: Name))
         {
             _healing = true;
             ctx.Log(this, "Using " + item.Name, BotLogLevel.Action);

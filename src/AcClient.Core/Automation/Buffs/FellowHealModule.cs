@@ -101,6 +101,11 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowReq
 
     public override void Begin(BotContext ctx) => _turnEnds = ctx.Now + TurnLength;
 
+    public override void End(BotContext ctx, bool interrupted)
+    {
+        if (interrupted) SpellQueue.For(ctx).Abandon(Name);
+    }
+
     public override BotStatus Tick(BotContext ctx)
     {
         var queue = SpellQueue.For(ctx);

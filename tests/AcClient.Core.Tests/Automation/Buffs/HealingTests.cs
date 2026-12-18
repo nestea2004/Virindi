@@ -135,4 +135,22 @@ public class HealingTests
         kit.Tick(8);
         Assert.Equal(new[] { HealSelf7 }, kit.Casts());
     }
+
+    [Fact]
+    public void A_heal_interrupting_a_rebuff_releases_the_lock_and_heals_at_once()
+    {
+        var heal = new HealingModule();
+        var rebuff = new RebuffModule();
+        var kit = new BuffsTestKit(heal, rebuff);
+        rebuff.Settings.Buffs = ["Strength Self"];
+        rebuff.Settings.RebuffOnStart = false;
+        kit.Start();
+        kit.Tick();
+        Assert.Equal(new[] { Str8 }, kit.Casts());
+        kit.SetVitals(40, 100, 100);
+        kit.Tick();
+        Assert.Equal(MacroState.Healing, kit.Engine.State);
+        Assert.False(kit.Engine.Context.Busy && !SpellQueue.For(kit.Engine.Context).Awaiting);
+        Assert.Equal(new[] { Str8, HealSelf7 }, kit.Casts());
+    }
 }

@@ -249,7 +249,12 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         ctx.Log(this, $"Rebuffing: {ToCast} to cast");
     }
 
-    public override void End(BotContext ctx, bool interrupted) => SpellQueue.For(ctx).Clear(Name);
+    public override void End(BotContext ctx, bool interrupted)
+    {
+        var queue = SpellQueue.For(ctx);
+        if (interrupted) queue.Abandon(Name);
+        else queue.Clear(Name);
+    }
 
     private void Fill(BotContext ctx, SpellQueue queue)
     {
