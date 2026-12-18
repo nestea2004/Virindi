@@ -10,7 +10,7 @@ namespace Virindi.Ui.LifeTank;
 /// </summary>
 public partial class FellowshipPage : LifeTankPage
 {
-    public override string Title => "Fellowship";
+    public override string Title => "Fellow";
     public override int Order => 60;
 
     private FellowCommandModule Fellow => Engine.Module<FellowCommandModule>();

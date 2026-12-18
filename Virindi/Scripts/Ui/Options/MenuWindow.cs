@@ -23,6 +23,9 @@ public partial class MenuWindow : Control
     public static readonly Vector2 PageSize = new(Width - 2 * Frame, Height - PageTop - Frame);
     public const int Padding = 16;
 
+    /// <summary>Space each side of a page tab's label (16 in AC++); a window with many pages may set less before adding them.</summary>
+    protected float PageTabSides { get; set; } = 16;
+
     private static readonly (float At, Color Colour)[] PageFade =
     [
         (0, C("#000000E6")), (58, C("#000000C7")), (170, C("#00000000")), (208.76f, C("#00000000")),
@@ -88,7 +91,7 @@ public partial class MenuWindow : Control
         page.MouseFilter = MouseFilterEnum.Pass;
         page.Visible = false;
         float x = _pages.Count == 0 ? Frame : _pages[^1].X + _pages[^1].W;
-        _pages.Add((name, page, x, TabWidth(name, 16)));
+        _pages.Add((name, page, x, TabWidth(name, PageTabSides)));
         AddChild(page);
         MoveChild(page, 0);
         if (_current < 0) ShowPage(0);

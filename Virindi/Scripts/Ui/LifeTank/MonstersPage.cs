@@ -11,7 +11,7 @@ namespace Virindi.Ui.LifeTank;
 /// </summary>
 public partial class MonstersPage : LifeTankPage
 {
-    public override string Title => "Monsters";
+    public override string Title => "Mobs";
     public override int Order => 25;
 
     private CombatModule _combat = null!;
