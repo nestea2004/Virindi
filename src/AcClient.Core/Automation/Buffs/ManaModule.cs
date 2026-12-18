@@ -55,7 +55,12 @@ public sealed class ManaModule : BotModule<ManaSettings>
             if (t.Contains("low on mana", StringComparison.OrdinalIgnoreCase) || t.Contains("out of mana", StringComparison.OrdinalIgnoreCase))
                 SetLowManaCheck();
         };
-        SpellQueue.For(ctx).UseFinished += (_, result) => { if (ctx.Engine.Current == this) _used = true; };
+        SpellQueue.For(ctx).UseFinished += (item, result) =>
+        {
+            if (ctx.Engine.Current != this) return;
+            _used = true;
+            if (!result.Success) _refused[item] = ctx.Now + RefusedTime;
+        };
     }
 
     /// <summary>setLowManaCheck.</summary>
@@ -89,7 +94,19 @@ public sealed class ManaModule : BotModule<ManaSettings>
         _appraisedAt.Remove(stone);
     }
 
-    private static bool IsStone(WorldObject o) => (o.Type & ItemType.ManaStone) != 0 && o.Name.Contains("Stone", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// A mana stone for refilling items. Not an Aetheria Mana Stone: that one reveals an Aetheria's
+    /// sigil ("You can't use the Aetheria Mana Stone on Aetheria because the sigil is already visible").
+    /// </summary>
+    private static bool IsStone(WorldObject o) => (o.Type & ItemType.ManaStone) != 0 && o.Name.Contains("Stone", StringComparison.OrdinalIgnoreCase)
+        && !o.Name.Contains("Aetheria", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A stone or charge the server refused: left alone for <see cref="RefusedTime"/> instead of tried over and over.</summary>
+    private readonly Dictionary<uint, DateTime> _refused = new();
+    private static readonly TimeSpan RefusedTime = TimeSpan.FromMinutes(10);
+    private DateTime _now;
+
+    private bool Refused(WorldObject o) => _refused.TryGetValue(o.Guid, out var until) && until > _now;
 
     /// <summary>Appraises carried mana stones whose mana is not known yet, one a second (idManaStones).</summary>
     private void IdManaStones(BotContext ctx)
@@ -110,10 +127,10 @@ public sealed class ManaModule : BotModule<ManaSettings>
         var items = Belongings.Items(host).Where(o => !Belongings.IsWorn(host, o)).ToList();
         if (Settings.UseManaStone)
         {
-            var stone = items.Where(o => IsStone(o) && ManaOf(host, o) is > 1).OrderBy(o => ManaOf(host, o)).FirstOrDefault();
+            var stone = items.Where(o => IsStone(o) && !Refused(o) && ManaOf(host, o) is > 1).OrderBy(o => ManaOf(host, o)).FirstOrDefault();
             if (stone is not null) return stone;
         }
-        return items.FirstOrDefault(o => o.Name.EndsWith("Mana Charge", StringComparison.OrdinalIgnoreCase)
+        return items.FirstOrDefault(o => !Refused(o) && o.Name.EndsWith("Mana Charge", StringComparison.OrdinalIgnoreCase)
             && (Settings.UseMassiveCharges || !o.Name.Contains("Massive", StringComparison.OrdinalIgnoreCase)));
     }
 
@@ -135,6 +152,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
     public override bool WantsControl(BotContext ctx)
     {
         var host = ctx.Host;
+        _now = ctx.Now;
         if (NeedManaCharge || Settings.RechargeManaStones) IdManaStones(ctx);
         if (NeedManaCharge)
         {
@@ -165,6 +183,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
     public override BotStatus Tick(BotContext ctx)
     {
         var host = ctx.Host;
+        _now = ctx.Now;
         var queue = SpellQueue.For(ctx);
         if (queue.Awaiting || ctx.Busy) return BotStatus.Running;
         if (_used)

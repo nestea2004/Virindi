@@ -277,6 +277,37 @@ public class RebuffTests
     }
 
     [Fact]
+    public void Aetheria_mana_stones_are_not_used_for_mana()
+    {
+        var mana = new ManaModule();
+        var kit = new BuffsTestKit(mana);
+        kit.Carry(0x602, "Aetheria Mana Stone", ItemType.ManaStone);
+        kit.Host.Appraisals[0x602] = Appraisal(0x602, 5000);
+        kit.Start();
+        kit.Host.ServerSays("Your Robe is low on Mana.");
+        kit.Tick(3);
+        Assert.DoesNotContain(kit.Host.Sent, s => s.StartsWith("UseWith 602"));
+    }
+
+    [Fact]
+    public void A_stone_the_server_refuses_is_not_tried_again_and_again()
+    {
+        var mana = new ManaModule();
+        var kit = new BuffsTestKit(mana);
+        kit.Carry(0x603, "Mana Stone", ItemType.ManaStone);
+        kit.Host.Appraisals[0x603] = Appraisal(0x603, 5000);
+        kit.Start();
+        kit.Host.ServerSays("Your Robe is low on Mana.");
+        kit.Tick();
+        Assert.Single(kit.Host.Sent, s => s.StartsWith("UseWith 603"));
+        kit.Host.RaiseUseDone(0x0437);
+        kit.Tick(3);
+        kit.Host.ServerSays("Your Robe is low on Mana.");
+        kit.Tick(5);
+        Assert.Single(kit.Host.Sent, s => s.StartsWith("UseWith 603"));
+    }
+
+    [Fact]
     public void Unknown_stones_are_appraised_first()
     {
         var mana = new ManaModule();
