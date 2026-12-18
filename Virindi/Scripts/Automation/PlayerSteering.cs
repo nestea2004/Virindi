@@ -1,0 +1,87 @@
+using AcClient.Core.Automation.Nav;
+using AcClient.Core.World.Movement;
+using Virindi.World;
+using AcPosition = AcClient.Core.World.Position;
+
+namespace Virindi.Automation;
+
+/// <summary>
+/// The macro's steering through Virindi's own movement: what the macro asks ("face heading H and
+/// run", "stop", a jump, a sidestep) becomes the movement keys the <see cref="PlayerController"/>
+/// holds each frame, so the character moves, is predicted and is reported (MoveToState,
+/// AutonomousPosition) exactly as if the player pressed them. The player's own keys win: while
+/// any movement key is down, and for a moment after, the macro's keys are ignored
+/// (<see cref="PlayerControlling"/>), and they take over again once the player lets go.
+/// </summary>
+public sealed class PlayerSteering : INavSteering
+{
+    /// <summary>Facing within this of the wanted heading is facing it.</summary>
+    private const float Tolerance = 3f * MathF.PI / 180f;
+    /// <summary>Run forward only when facing within this of the way (else turn on the spot first).</summary>
+    private const float RunWithin = 50f * MathF.PI / 180f;
+
+    private readonly PlayerController _player;
+    private bool _jump;
+    private float _jumpPower;
+
+    public PlayerSteering(PlayerController player)
+    {
+        _player = player;
+        player.MacroSteering = this;
+    }
+
+    /// <summary>The heading asked for (radians clockwise from north), or null when not steering.</summary>
+    public float? Heading { get; private set; }
+    public bool Run { get; private set; }
+    public int StrafeDirection { get; private set; }
+
+    public bool IsSteering => Heading is not null || StrafeDirection != 0;
+    public AcPosition? Position => _player.PredictedPosition;
+    public bool PlayerControlling => _player.MacroOverridden;
+
+    public void Steer(float heading, bool run)
+    {
+        Heading = NavGeometry.Normalize(heading);
+        Run = run;
+    }
+
+    public void Stop()
+    {
+        Heading = null;
+        Run = false;
+        StrafeDirection = 0;
+        _jump = false;
+    }
+
+    public void Jump(float power)
+    {
+        _jump = true;
+        _jumpPower = Math.Clamp(power, PlayerController.MinimumJump, 1f);
+    }
+
+    public void Strafe(int direction) => StrafeDirection = Math.Sign(direction);
+
+    /// <summary>
+    /// The keys to hold this frame for a character facing <paramref name="heading"/>, or null
+    /// when the macro isn't steering. <paramref name="jumpPower"/> is set when a jump is asked for.
+    /// </summary>
+    public MovementInput? Keys(float heading, float delta, out float jumpPower)
+    {
+        jumpPower = 0;
+        if (!IsSteering && !_jump) return null;
+        int turn = 0, forward = 0;
+        if (Heading is { } wanted)
+        {
+            float error = NavGeometry.Wrap(wanted - heading);
+            // Don't turn past it: within what one frame's turn would carry, it counts as faced
+            // (a frame's turn at most overshoots by a little, and the next one is then inside this).
+            float step = MathF.Max(MathF.Abs(MotionSpeeds.Turn(1, true)), MathF.Abs(MotionSpeeds.Turn(1, false))) * delta;
+            float tolerance = MathF.Max(Tolerance, step * 0.6f);
+            if (MathF.Abs(error) > tolerance) turn = MathF.Sign(error);
+            if (Run && MathF.Abs(error) < RunWithin) forward = 1;
+        }
+        bool jump = _jump;
+        if (jump) { jumpPower = _jumpPower; _jump = false; }
+        return new MovementInput(Forward: forward, Strafe: StrafeDirection, Turn: turn, Jump: jump);
+    }
+}

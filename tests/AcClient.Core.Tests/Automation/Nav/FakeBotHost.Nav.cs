@@ -1,0 +1,21 @@
+using AcClient.Core.World;
+
+namespace AcClient.Core.Tests.Automation;
+
+/// <summary>The navigation part of the pretend game: the player's position is the fake player's, and jumps and sidesteps are recorded.</summary>
+public sealed partial class FakeBotHost
+{
+    public Position? NavPosition => Player?.Position;
+    public bool NavPlayerControlling { get; set; }
+    public bool NavTeleporting { get; set; }
+    public int NavStrafeDirection { get; private set; }
+    public void NavJump(float power) => Sent.Add("Jump");
+    public void NavStrafe(int direction)
+    {
+        NavStrafeDirection = direction;
+        Sent.Add($"Strafe {direction}");
+    }
+
+    /// <summary>Puts the player at <paramref name="p"/>.</summary>
+    public void PlacePlayer(Position p) => Player!.Position = p;
+}

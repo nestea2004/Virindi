@@ -157,6 +157,7 @@ public partial class WorldScreen : Node3D
         _hud.JumpBar.Source = () => (_player.JumpCharging, _player.JumpCharge, _player.JumpPrecision, _player.LastJump);
         _player.Moved += OnPredictedMove;
         AddChild(_player);
+        _lifeTank.SetSteering(new Virindi.Automation.PlayerSteering(_player)); // LifeTank moves the character through it
 
         _client.ObjectAdded += OnObjectAdded;
         _client.ObjectMoved += OnObjectMoved;
