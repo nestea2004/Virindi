@@ -16,8 +16,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 w = pow(weights, vec3(sharpness));
-	w /= w.x + w.y + w.z;
+	// On a triangle's edge (and with MSAA, just past it) a weight can come out a hair below
+	// zero, and pow() of a negative number is undefined: black pixels along every edge.
+	vec3 w = pow(clamp(weights, 0.0, 1.0), vec3(sharpness));
+	w /= max(w.x + w.y + w.z, 1e-6);
 	vec3 a = texture(layers, vec3(UV, types.x)).rgb;
 	vec3 b = texture(layers, vec3(UV, types.y)).rgb;
 	vec3 c = texture(layers, vec3(UV, types.z)).rgb;
