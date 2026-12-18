@@ -1,0 +1,81 @@
+using AcClient.Core.Messages;
+using AcClient.Core.World.Quests;
+
+namespace AcClient.Core.Tests.Quests;
+
+public class QuestLogTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static ChatLine Server(string text) => new(ChatMessageType.Broadcast, "", text);
+
+    // The exact shape of ACE's HandleQuests line: name - N solves (unix)"message" max delta
+    private static string AceLine(string name, int solves, DateTimeOffset last, string message, int max, int delta) =>
+        $"{name} - {solves} solves ({last.ToUnixTimeSeconds()})\"{message}\" {max} {delta}";
+
+    [Fact]
+    public void Parses_an_ace_myquests_line()
+    {
+        var q = QuestLog.ParseLine(AceLine("academyexittoken", 1, T0, "Received the Academy exit token", 1, 0))!;
+        Assert.Equal("academyexittoken", q.Name);
+        Assert.Equal(1, q.Solves);
+        Assert.Equal(T0, q.LastSolved);
+        Assert.Equal("Received the Academy exit token", q.Title);
+        Assert.Equal(QuestStatus.Finished, q.StatusAt(T0));
+        Assert.Null(QuestLog.ParseLine("You say, \"hello\""));
+    }
+
+    [Fact]
+    public void Cooldown_runs_out()
+    {
+        var q = QuestLog.ParseLine(AceLine("bloodypillagerkill", 3, T0, "", -1, 3600))!;
+        Assert.Equal("Bloodypillagerkill", q.Title);
+        Assert.Equal(QuestStatus.Cooldown, q.StatusAt(T0.AddMinutes(30)));
+        Assert.Equal(QuestStatus.Ready, q.StatusAt(T0.AddMinutes(61)));
+        Assert.Equal(T0.AddHours(1), q.NextSolveAt);
+    }
+
+    [Fact]
+    public void Own_refresh_lines_are_hidden_and_a_new_quest_is_credited_to_the_last_speaker()
+    {
+        var log = new QuestLog();
+        log.BeginRefresh(T0);
+        Assert.True(log.Offer(Server(AceLine("oldquest", 1, T0.AddDays(-3), "", 1, 0)), T0));
+        log.Tick(T0.AddSeconds(5));
+        Assert.False(log.Refreshing);
+        Assert.Null(log.Find("oldquest")!.Giver); // the first look: old quests get no giver
+
+        log.RecordSpeech("Jonathan", "Take this token to the portal.", "Training Academy", T0.AddMinutes(1));
+        Assert.False(log.Offer(Server(AceLine("newquest", 0, DateTimeOffset.FromUnixTimeSeconds(0), "", 1, 0)), T0.AddMinutes(2)));
+        var fresh = log.Find("newquest")!;
+        Assert.Equal("Jonathan", fresh.Giver);
+        Assert.Equal("Training Academy", fresh.Place);
+        Assert.Single(fresh.Notes);
+        Assert.Null(fresh.LastSolved);
+        Assert.Equal(QuestStatus.Ready, fresh.StatusAt(T0));
+    }
+
+    [Fact]
+    public void Disabled_server_is_noticed()
+    {
+        var log = new QuestLog();
+        log.BeginRefresh(T0);
+        Assert.True(log.Offer(Server("The command \"myquests\" is not currently enabled on this server."), T0));
+        Assert.True(log.ServerDisabled);
+        Assert.False(log.Refreshing);
+    }
+
+    [Fact]
+    public void Round_trips_through_json()
+    {
+        var log = new QuestLog();
+        log.Offer(Server(AceLine("q", 2, T0, "A quest", 5, 60)), T0);
+        log.SetTracked("q", true);
+        log.RecordSpeech("Ella", "Hello", null, T0);
+        var back = QuestLog.FromJson(log.ToJson());
+        Assert.True(back.Find("q")!.Tracked);
+        Assert.Equal(2, back.Find("q")!.Solves);
+        Assert.Single(back.Conversations["Ella"]);
+        Assert.Empty(QuestLog.FromJson("not json").Quests);
+    }
+}

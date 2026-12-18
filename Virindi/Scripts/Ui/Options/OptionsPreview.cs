@@ -1,0 +1,129 @@
+using Godot;
+
+namespace Virindi.Ui.Options;
+
+/// <summary>
+/// Development aid: the escape menu or one options page over a backdrop, no login needed.
+/// Pages: menu, video, audio, interface, keys, capture (a binding waiting for a key).
+/// </summary>
+public partial class OptionsPreview : Control
+{
+    private readonly Main? _main;
+    private readonly string _page;
+
+    public OptionsPreview(Main? main, string page)
+    {
+        _main = main;
+        _page = page.ToLowerInvariant();
+        Name = "OptionsPreview";
+    }
+
+    public override void _Ready()
+    {
+        if (_page == "selftest") SelfTest();
+        Keybinds.Initialize();
+        GameSettings.Current.ApplyAll(includeWindow: false);
+        Screen.Backdrop(this);
+
+        var menu = new EscapeMenu(_main);
+        AddChild(menu);
+        switch (_page)
+        {
+            case "menu": menu.Open(); break;
+            case "audio": menu.OpenOptions(OptionsWindow.Page.Audio); break;
+            case "interface": menu.OpenOptions(OptionsWindow.Page.Interface); break;
+            case "keys" or "capture": menu.OpenOptions(OptionsWindow.Page.Keybindings); break;
+            default: menu.OpenOptions(OptionsWindow.Page.Video); break;
+        }
+        if (_page == "capture")
+        {
+            var button = FindButton(this, "R");
+            button?.EmitSignal(BaseButton.SignalName.Pressed);
+        }
+    }
+
+    /// <summary>
+    /// Checks the registry and settings round trips, printing PASS/FAIL lines. The player's
+    /// keybinds.cfg and settings.cfg are copied aside first and put back afterwards.
+    /// </summary>
+    private static void SelfTest()
+    {
+        string[] files = { Keybinds.ConfigPath, "user://settings.cfg" };
+        var saved = files.ToDictionary(f => f, f => Godot.FileAccess.FileExists(f) ? Godot.FileAccess.GetFileAsBytes(f) : null);
+        int failures = 0;
+        void Check(bool ok, string what)
+        {
+            GD.Print($"{(ok ? "PASS" : "FAIL")} {what}");
+            if (!ok) failures++;
+        }
+        try
+        {
+            foreach (var f in files) DirAccess.RemoveAbsolute(f);
+            Keybinds.Initialize();
+            Check(Keybinds.Get(GameAction.MoveForward) == KeyChord.Of(Key.W), "default move_forward = W");
+            Check(Keybinds.Get(GameAction.Walk) == KeyChord.Of(Key.Shift), "default walk = Shift");
+            Check(Keybinds.Label(GameAction.ActionBar(12)) == "=", "action bar 12 label '='");
+            Check(InputMap.HasAction(GameAction.OpenOptions) && InputMap.ActionGetEvents(GameAction.MoveForward).Count == 2, "InputMap rebuilt");
+
+            foreach (var text in new[] { "W", "Ctrl+1", "Shift+Alt+F5", "Mouse:Middle", "Mouse:Xbutton1", "QuoteLeft", "Shift" })
+                Check(KeyChord.Parse(text).ToString() == text, $"chord round trip '{text}' -> '{KeyChord.Parse(text)}'");
+            Check(KeyChord.Parse("Nonsense").IsNone && KeyChord.Parse("").IsNone, "bad chord text is None");
+
+            var displaced = Keybinds.Rebind(GameAction.Jump, 0, KeyChord.Of(Key.W));
+            Check(displaced.Count == 1 && displaced[0].Action.Id == GameAction.MoveForward, "rebind reports displaced action");
+            Check(Keybinds.Get(GameAction.MoveForward).IsNone && Keybinds.Get(GameAction.Jump) == KeyChord.Of(Key.W), "conflict moved the key");
+            Keybinds.Rebind(GameAction.Use, 1, KeyChord.Parse("Ctrl+1"));
+            Keybinds.Initialize(); // reload from disk
+            Check(Keybinds.Get(GameAction.Jump) == KeyChord.Of(Key.W) && Keybinds.Get(GameAction.Use, 1) == KeyChord.Parse("Ctrl+1"), "bindings persist in keybinds.cfg");
+            Check(Keybinds.Rebind(GameAction.Menu, 0, KeyChord.Of(Key.F1)).Count == 0 && Keybinds.Get(GameAction.Menu) == KeyChord.Of(Key.Escape), "menu key is fixed");
+
+            var ctrl1 = new InputEventKey { PhysicalKeycode = Key.Key1, CtrlPressed = true, Pressed = true };
+            var shift1 = new InputEventKey { PhysicalKeycode = Key.Key1, ShiftPressed = true, Pressed = true };
+            Check(Keybinds.Matches(ctrl1, GameAction.Use) && !Keybinds.Matches(ctrl1, GameAction.ActionBar(1)), "exact chord wins (Ctrl+1 -> use)");
+            Check(Keybinds.Matches(shift1, GameAction.ActionBar(1)), "extra modifier tolerated (Shift+1 -> slot 1)");
+            Keybinds.ResetToDefaults();
+            Check(Keybinds.Get(GameAction.MoveForward) == KeyChord.Of(Key.W) && Keybinds.Get(GameAction.Use, 1).IsNone, "reset to defaults");
+
+            var settings = GameSettings.Current;
+            string? changed = null;
+            GameSettings.Changed += n => changed = n;
+            settings.Fov = 75;
+            Check(changed == nameof(GameSettings.Fov), "Changed event names the property");
+            settings.ViewDistance = 99;
+            Check(settings.ViewDistance == 6, "view distance clamped");
+            settings.MusicVolume = 0.25f;
+            settings.Save();
+            var reloaded = GameSettings.Load();
+            Check(Mathf.IsEqualApprox(reloaded.Fov, 75) && reloaded.ViewDistance == 6 && Mathf.IsEqualApprox(reloaded.MusicVolume, 0.25f), "settings persist");
+            Check(GameSettings.Buses.All.All(b => AudioServer.GetBusIndex(b) >= 0), "audio buses exist: " + string.Join(",", Enumerable.Range(0, AudioServer.BusCount).Select(AudioServer.GetBusName)));
+            var cfg = new ConfigFile();
+            cfg.Load("user://settings.cfg");
+            cfg.SetValue("server", "host", "example");
+            cfg.Save("user://settings.cfg");
+            settings.Save();
+            cfg = new ConfigFile();
+            cfg.Load("user://settings.cfg");
+            Check((string)cfg.GetValue("server", "host", "") == "example", "GameSettings.Save keeps [server]");
+            settings.ResetToDefaults();
+        }
+        finally
+        {
+            foreach (var (file, bytes) in saved)
+            {
+                DirAccess.RemoveAbsolute(file);
+                if (bytes is null) continue;
+                using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Write);
+                f.StoreBuffer(bytes);
+            }
+        }
+        GD.Print(failures == 0 ? "SELFTEST OK" : $"SELFTEST FAILED ({failures})");
+    }
+
+    private static Button? FindButton(Node node, string text)
+    {
+        if (node is Button b && b.Text == text) return b;
+        foreach (var child in node.GetChildren())
+            if (FindButton(child, text) is { } found) return found;
+        return null;
+    }
+}

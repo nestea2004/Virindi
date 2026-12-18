@@ -1,0 +1,114 @@
+using AcClient.Core.World;
+using AcClient.Core.World.Appearance;
+using Godot;
+
+namespace Virindi.World;
+
+/// <summary>
+/// Development aid: one dat model on a turntable, lit, with its id on screen. Drawn through
+/// <see cref="ObjectMarker"/>, so it animates and can be re-coloured like objects in the world.
+/// Extra options after "--": "--motion 44000007" plays a motion (hex), "--mtable 09000001" picks
+/// the motion table, "--palette 0400xxxx" swaps the whole palette of indexed textures,
+/// "--still" stops the turntable, "--then 4000000B" switches to a second motion after a second
+/// (to watch a transition, e.g. a door swinging open from 4000000C). "--cast 1000006F" stands in
+/// the magic stance and repeats that spell gesture, with its particle effects.
+/// </summary>
+public partial class ModelViewer : Node3D
+{
+    private readonly Main _main;
+    private readonly uint _id;
+    private Node3D _turntable = null!;
+    private bool _spin = true;
+    private ObjectMarker? _marker;
+    private uint _then;
+    private double _thenIn = 1.0;
+    private uint _cast;
+    private double _castIn = 0.5;
+    private ushort _castStamp;
+    private uint _effectType, _effectTable;
+    private double _effectIn = 0.3;
+    private Virindi.Effects.EffectResources? _resources;
+
+    public ModelViewer(Main main, uint id)
+    {
+        _main = main;
+        _id = id;
+    }
+
+    public override void _Ready()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        uint Hex(string name, uint fallback)
+        {
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? Convert.ToUInt32(args[i + 1], 16) : fallback;
+        }
+        uint motion = Hex("--motion", 0), palette = Hex("--palette", 0);
+        // Humans get their motion table from the server; default to the human one for them.
+        uint table = Hex("--mtable", _id is 0x02000001 or 0x0200004E ? 0x09000001u : 0);
+        _spin = Array.IndexOf(args, "--still") < 0;
+
+        AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.16f, 0.17f, 0.2f), AmbientLightColor = Colors.White, AmbientLightEnergy = 0.5f } });
+        AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 30, 0) });
+
+        _turntable = new Node3D();
+        AddChild(_turntable);
+
+        var obj = new WorldObject(0x80000001) { Name = "viewer", SetupId = _id, MotionTableId = table };
+        if (palette != 0)
+            obj.Appearance = new ObjDesc { PaletteBase = palette, SubPalettes = [new SubPalette(palette, 0, 0)] };
+        _cast = Hex("--cast", 0);
+        _effectType = Hex("--effect-type", 0);
+        _effectTable = Hex("--table", 0x340000C9);
+        var effects = _cast != 0 || _effectType != 0 ? Virindi.Effects.EffectResources.For(_main.Dats!, _main.Models!) : null;
+        var marker = new ObjectMarker(obj, false, _main.Models!, effects);
+        _resources = effects;
+        _turntable.AddChild(marker);
+        if (_cast != 0) marker.SetMotion(MotionState.Idle with { Stance = 0x80000049 });
+        else if (motion != 0) marker.SetMotion(MotionState.Idle with { ForwardCommand = motion, ForwardSpeed = 1f });
+        _marker = marker;
+        _then = Hex("--then", 0);
+
+        var label = new Label { Text = $"0x{_id:X8}" + (table != 0 ? $"  table 0x{table:X8}" : "") + (motion != 0 ? $"  motion 0x{motion:X8}" : "") + (palette != 0 ? $"  palette 0x{palette:X8}" : ""), Position = new Vector2(16, 16) };
+        var layer = new CanvasLayer();
+        layer.AddChild(label);
+        AddChild(layer);
+
+        float height = Math.Max(marker.PickHeight, 0.5f);
+        var centre = new Vector3(0, height * 0.5f, 0);
+        var camera = new Camera3D { Fov = 40 };
+        AddChild(camera);
+        // "--target": show the target indicator on the model, seen from above as in play.
+        if (OS.GetCmdlineUserArgs().Contains("--target"))
+        {
+            var ring = new TargetIndicator();
+            AddChild(ring);
+            ring.SetTarget(marker);
+            camera.LookAtFromPosition(centre + new Vector3(0, height * 1.5f, height * 3.4f), centre + new Vector3(0, height * 0.15f, 0), Vector3.Up);
+            return;
+        }
+        camera.LookAtFromPosition(centre + new Vector3(0, height * 0.3f, height * 2.2f), centre, Vector3.Up);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_spin) _turntable.RotateY((float)delta * 0.6f);
+        // "--effect-type 1E [--table 340000C9]": an effect played the way the server's PlayEffect plays it.
+        if (_effectType != 0 && _marker is not null && _resources is not null && (_effectIn -= delta) <= 0)
+        {
+            _marker.EnsureEffects(_resources).PlayType(_effectTable, _effectType, 1f);
+            _effectIn = 4.0;
+        }
+        if (_cast != 0 && _marker is not null && (_castIn -= delta) <= 0)
+        {
+            // The way ACE sends a cast: the gesture as an action over the magic stance.
+            _marker.PlayActions(MotionState.Idle with { Stance = 0x80000049, Actions = [new MotionAction(_cast, ++_castStamp, 1f)] });
+            _castIn = 3.0;
+        }
+        if (_then != 0 && (_thenIn -= delta) <= 0)
+        {
+            _marker?.SetMotion(MotionState.Idle with { ForwardCommand = _then, ForwardSpeed = 1f });
+            _then = 0;
+        }
+    }
+}

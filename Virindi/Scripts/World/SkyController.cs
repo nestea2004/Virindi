@@ -1,0 +1,231 @@
+using AcClient.Core.Dat;
+using AcClient.Core.Dat.Sky;
+using AcClient.Core.Dat.Textures;
+using Godot;
+
+namespace Virindi.World;
+
+/// <summary>
+/// Dereth's sky from the Region's SkyDesc: the day's sky variant (day group), the sun light,
+/// ambient light and fog keyframed over the day, and the sky objects (sky box, stars, moons,
+/// clouds, sun) as their own GfxObjs.
+/// <para>
+/// The sky objects live in a separate world rendered by a <see cref="SkyViewport"/> with a camera
+/// that turns with the active one but stays at the origin; the main environment draws that
+/// picture as its background through a sky shader. So the sky is always behind everything, at
+/// any size, without fighting the world's depth buffer or the camera's far plane. Weather that
+/// falls around the player (rain, Properties bit 4) is drawn in the main world instead,
+/// following the camera.
+/// </para>
+/// Without sky data it falls back to a plain gradient sky and a fixed sun.
+/// </summary>
+public partial class SkyController : Node3D
+{
+    /// <summary>Godot light energy per unit of the dat's DirBright / AmbBright.</summary>
+    private const float SunEnergyScale = 1.5f, AmbientEnergyScale = 1.6f;
+    /// <summary>The light never sinks below this (degrees) so shadows stay short at dawn, dusk and night.</summary>
+    private const float MinLightPitch = 20f;
+    /// <summary>Seconds between lighting/fog/object re-evaluations (objects still follow the camera every frame).</summary>
+    private const double UpdateInterval = 0.1;
+
+    private static readonly Dictionary<DatCollection, RegionSky?> Loaded = new();
+
+    private readonly Main _main;
+    private readonly Func<double>? _serverTime;
+    private readonly RegionSky? _sky;
+    private readonly DerethTime _clock;
+    private readonly WorldEnvironment _environment = new() { Name = "Environment" };
+    private readonly DirectionalLight3D _light = new() { Name = "Sun", ShadowEnabled = true, DirectionalShadowMaxDistance = 150f };
+    private readonly Node3D _weather = new() { Name = "Weather", TopLevel = true };
+    private SkyViewport? _viewport;
+    private SkyPieces? _weatherPieces;
+    private Func<uint, SurfaceInfo?>? _surfaceInfo;
+    private ShaderMaterial? _skyMaterial;
+    private int _groupIndex = -1;
+    private double _sinceUpdate = double.MaxValue, _elapsed;
+
+    /// <param name="serverTime">The server's clock in seconds (ACE Portal Year ticks); NaN or null uses <see cref="FixedDayFraction"/>.</param>
+    public SkyController(Main main, Func<double>? serverTime)
+    {
+        _main = main;
+        _serverTime = serverTime;
+        Name = "Sky";
+        ProcessPriority = 1000; // after the cameras have moved this frame
+        if (main.Dats is { } dats)
+        {
+            if (!Loaded.TryGetValue(dats, out _sky))
+            {
+                Loaded[dats] = _sky = RegionSky.Load(dats.Portal, out string? error);
+                if (error is not null) GD.PushWarning($"Sky unavailable: {error}");
+            }
+        }
+        _clock = new DerethTime(_sky?.Time ?? DerethTime.RetailCalendar);
+    }
+
+    /// <summary>Time of day (0..1, 0.25 = Dawnsong, 0.5 = Midsong) used when there is no server clock.</summary>
+    public double FixedDayFraction { get; set; } = 0.55;
+
+    /// <summary>Forces a day group (sky variant) instead of the day's roll; null = by day.</summary>
+    public int? FixedDayGroup { get; set; }
+
+    /// <summary>Fog never starts nearer or ends nearer than these (metres), so the dats' thick night fog stays playable.</summary>
+    public float MinFogStart { get; set; } = 40f;
+    public float MinFogEnd { get; set; } = 700f;
+
+    /// <summary>How far from the camera the sun casts shadows.</summary>
+    public float ShadowDistance
+    {
+        get => _light.DirectionalShadowMaxDistance;
+        set => _light.DirectionalShadowMaxDistance = value;
+    }
+
+    /// <summary>The sky as last evaluated, or null before the first frame or without sky data.</summary>
+    public SkyState? State { get; private set; }
+
+    /// <summary>The day group shown, or null without sky data.</summary>
+    public DayGroup? DayGroup => _sky is { } s && _groupIndex >= 0 && _groupIndex < s.DayGroups.Count ? s.DayGroups[_groupIndex] : null;
+
+    /// <summary>The Derethian date and hour now (by the server clock, or the fixed time of day).</summary>
+    public string Describe() => ServerTime() is double t ? _clock.Describe(t) : _clock.HourAt(FixedDayFraction)?.Name ?? "";
+
+    public override void _Ready()
+    {
+        AddChild(_environment);
+        AddChild(_light);
+        AddChild(_weather);
+
+        if (_sky is null || _sky.DayGroups.Count == 0 || _main.Models is null)
+        {
+            _environment.Environment = FallbackEnvironment();
+            _light.RotationDegrees = new Vector3(-50, -30, 0);
+            _light.LightEnergy = 1.1f;
+            return;
+        }
+
+        var surfaces = new TextureLibrary(_main.Dats!.Portal, _main.Dats.HighRes);
+        _surfaceInfo = surfaces.GetSurfaceInfo;
+        _viewport = new SkyViewport(_main.Models, _surfaceInfo);
+        AddChild(_viewport);
+        _skyMaterial = new ShaderMaterial { Shader = new Shader { Code = SkyShader } };
+        _skyMaterial.SetShaderParameter("sky_view", _viewport.GetTexture());
+        _environment.Environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Godot.Sky { SkyMaterial = _skyMaterial, RadianceSize = Godot.Sky.RadianceSizeEnum.Size32 },
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
+            TonemapMode = Godot.Environment.ToneMapper.Linear,
+            FogEnabled = true,
+            FogMode = Godot.Environment.FogModeEnum.Depth,
+            FogDensity = 1f,
+            FogSkyAffect = 0f,
+            FogDepthCurve = 1f,
+        };
+    }
+
+    public override void _Process(double delta)
+    {
+        _elapsed += delta;
+        var camera = GetViewport().GetCamera3D();
+        if (_viewport is null || _sky is null) return;
+
+        _sinceUpdate += delta;
+        if (_sinceUpdate >= UpdateInterval)
+        {
+            _sinceUpdate = 0;
+            Evaluate();
+        }
+        _viewport.Follow(camera, GetViewport().GetVisibleRect().Size);
+        if (camera is not null) _weather.GlobalPosition = camera.GlobalPosition;
+        if (State is { } state)
+        {
+            _viewport.Pieces.Update(state, _elapsed);
+            _weatherPieces?.Update(state, _elapsed);
+        }
+    }
+
+    private double? ServerTime() => _serverTime?.Invoke() is double t && !double.IsNaN(t) ? t : null;
+
+    private void Evaluate()
+    {
+        double? now = ServerTime();
+        double fraction = now is double t ? _clock.DayFraction(t) : FixedDayFraction;
+        int group = FixedDayGroup ?? (now is double t2 ? SkyEvaluator.PickDayGroup(_sky!.DayGroups, _clock.DayNumber(t2)) : 0);
+        group = Math.Clamp(group, 0, _sky!.DayGroups.Count - 1);
+        if (group != _groupIndex)
+        {
+            _groupIndex = group;
+            var dayGroup = _sky.DayGroups[group];
+            _viewport!.Pieces.Build(dayGroup, foreground: false);
+            _weatherPieces ??= new SkyPieces(_main.Models!, _surfaceInfo!, _weather, inWorld: true);
+            _weatherPieces.Build(dayGroup, foreground: true);
+        }
+
+        var state = SkyEvaluator.Evaluate(_sky.DayGroups[_groupIndex], fraction);
+        State = state;
+        ApplyLight(state);
+    }
+
+    private void ApplyLight(SkyState s)
+    {
+        var env = _environment.Environment;
+        var sunColor = ToColor(s.SunColor);
+        _light.LightColor = sunColor;
+        _light.LightEnergy = s.SunBrightness * SunEnergyScale;
+
+        // Toward the light in Godot axes, lifted so it never skims the ground; the light shines the other way.
+        float pitch = Mathf.DegToRad(Math.Max(s.SunPitch, MinLightPitch));
+        float heading = Mathf.DegToRad(s.SunHeading);
+        var toSun = new Vector3(Mathf.Sin(heading) * Mathf.Cos(pitch), Mathf.Sin(pitch), -Mathf.Cos(heading) * Mathf.Cos(pitch));
+        var up = Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Back : Vector3.Up;
+        _light.Basis = Basis.LookingAt(-toSun, up);
+
+        env.AmbientLightColor = ToColor(s.AmbientColor);
+        env.AmbientLightEnergy = s.AmbientBrightness * AmbientEnergyScale;
+
+        var fog = ToColor(s.FogColor);
+        env.FogLightColor = fog;
+        env.FogDepthBegin = Math.Max(s.FogStart, MinFogStart);
+        env.FogDepthEnd = Math.Max(Math.Max(s.FogEnd, MinFogEnd), env.FogDepthBegin + 50f);
+        _skyMaterial?.SetShaderParameter("radiance_color", fog);
+    }
+
+    private static Color ToColor(System.Numerics.Vector3 c) => new(c.X, c.Y, c.Z);
+
+    private static Godot.Environment FallbackEnvironment() => new()
+    {
+        BackgroundMode = Godot.Environment.BGMode.Sky,
+        Sky = new Godot.Sky
+        {
+            SkyMaterial = new ProceduralSkyMaterial
+            {
+                SkyTopColor = new Color(0.22f, 0.40f, 0.70f),
+                SkyHorizonColor = new Color(0.70f, 0.78f, 0.86f),
+                GroundBottomColor = new Color(0.20f, 0.20f, 0.18f),
+                GroundHorizonColor = new Color(0.62f, 0.66f, 0.68f),
+            },
+        },
+        AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+        AmbientLightEnergy = 0.7f,
+        TonemapMode = Godot.Environment.ToneMapper.Filmic,
+        FogEnabled = true,
+        FogMode = Godot.Environment.FogModeEnum.Depth,
+        FogLightColor = new Color(0.68f, 0.74f, 0.82f),
+        FogDepthBegin = 150f,
+        FogDepthEnd = 1500f,
+    };
+
+    // The sky world's picture, full screen; the radiance pass (unused for lighting) gets a flat colour.
+    private const string SkyShader = """
+        shader_type sky;
+        uniform sampler2D sky_view : source_color, filter_linear;
+        uniform vec3 radiance_color : source_color = vec3(0.7, 0.75, 0.85);
+        void sky() {
+            if (AT_CUBEMAP_PASS) {
+                COLOR = radiance_color;
+            } else {
+                COLOR = texture(sky_view, SCREEN_UV).rgb;
+            }
+        }
+        """;
+}

@@ -1,0 +1,3158 @@
+{
+  "set": 100,
+  "about": "Each piece gives its file; how it is drawn (nine-slice: the margins, in the order left, top, right, bottom, stay fixed and the rest stretches; whole: drawn as it is; tile: repeated); its family and state (state is null for a piece with one picture); for some pieces a tint the interface applies when it draws them; and for a chain tile its link, the length of one chain link along the tile, which holds a whole number of links. w, h, margins and link are pixels of the files in this folder, the padding included; design gives pad and margins in pixels at 100%, the margins counted from the art's edge without the pad. pad is the transparent room baked around the art on every side: the piece is drawn over its box grown by pad on every side, so its box is the picture less twice the pad.",
+  "pieces": {
+    "frame_thin": {
+      "file": "frame_thin.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 224,
+      "margins": [44, 44, 44, 44],
+      "design": { "pad": 8, "margins": [36, 36, 36, 36] },
+      "family": "frame_thin",
+      "state": null
+    },
+    "shadow_panel": {
+      "file": "shadow_panel.png",
+      "draw": "nine-slice",
+      "w": 280, "h": 280,
+      "margins": [88, 88, 88, 88],
+      "design": { "pad": 40, "margins": [48, 48, 48, 48] },
+      "family": "shadow_panel",
+      "state": null
+    },
+    "titlebar": {
+      "file": "titlebar.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 40,
+      "margins": [12, 0, 12, 0],
+      "design": { "pad": 0, "margins": [12, 0, 12, 0] },
+      "family": "titlebar",
+      "state": null
+    },
+    "tile_stone": {
+      "file": "tile_stone.png",
+      "draw": "tile",
+      "w": 420, "h": 420,
+      "design": { "pad": 0 },
+      "tint": "alpha times the window's background opacity (the Main Window Opacity setting)",
+      "family": "tile_stone",
+      "state": null
+    },
+    "tile_grain": {
+      "file": "tile_grain.png",
+      "draw": "tile",
+      "w": 160, "h": 160,
+      "design": { "pad": 0 },
+      "tint": "alpha times the window's background opacity (the Main Window Opacity setting)",
+      "family": "tile_grain",
+      "state": null
+    },
+    "tile_cloud": {
+      "file": "tile_cloud.png",
+      "draw": "tile",
+      "w": 600, "h": 600,
+      "design": { "pad": 0 },
+      "tint": "alpha times the window's background opacity (the Main Window Opacity setting)",
+      "family": "tile_cloud",
+      "state": null
+    },
+    "button_red": {
+      "file": "button_red.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_red",
+      "state": "ready"
+    },
+    "button_red_pressed": {
+      "file": "button_red_pressed.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_red",
+      "state": "pressed"
+    },
+    "button_red_hover": {
+      "file": "button_red_hover.png",
+      "draw": "nine-slice",
+      "w": 148, "h": 60,
+      "margins": [22, 20, 22, 20],
+      "design": { "pad": 14, "margins": [8, 6, 8, 6] },
+      "family": "button_red",
+      "state": "hover"
+    },
+    "button_red_disabled": {
+      "file": "button_red_disabled.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_red",
+      "state": "disabled"
+    },
+    "button_red_low": {
+      "file": "button_red_low.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_red_low",
+      "state": "ready"
+    },
+    "button_red_low_pressed": {
+      "file": "button_red_low_pressed.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_red_low",
+      "state": "pressed"
+    },
+    "button_grey": {
+      "file": "button_grey.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_grey",
+      "state": "ready"
+    },
+    "button_grey_pressed": {
+      "file": "button_grey_pressed.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_grey",
+      "state": "pressed"
+    },
+    "button_grey_disabled": {
+      "file": "button_grey_disabled.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_grey",
+      "state": "disabled"
+    },
+    "button_menu": {
+      "file": "button_menu.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_menu",
+      "state": "ready"
+    },
+    "button_menu_pressed": {
+      "file": "button_menu_pressed.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_menu",
+      "state": "pressed"
+    },
+    "winbtn": {
+      "file": "winbtn.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn",
+      "state": "ready"
+    },
+    "winbtn_close": {
+      "file": "winbtn_close.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_close",
+      "state": "ready"
+    },
+    "winbtn_minimize": {
+      "file": "winbtn_minimize.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_minimize",
+      "state": "ready"
+    },
+    "button_red_low_hover": {
+      "file": "button_red_low_hover.png",
+      "draw": "nine-slice",
+      "w": 148, "h": 60,
+      "margins": [22, 20, 22, 20],
+      "design": { "pad": 14, "margins": [8, 6, 8, 6] },
+      "family": "button_red_low",
+      "state": "hover"
+    },
+    "button_grey_hover": {
+      "file": "button_grey_hover.png",
+      "draw": "nine-slice",
+      "w": 148, "h": 60,
+      "margins": [22, 20, 22, 20],
+      "design": { "pad": 14, "margins": [8, 6, 8, 6] },
+      "family": "button_grey",
+      "state": "hover"
+    },
+    "button_grey_low": {
+      "file": "button_grey_low.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_grey_low",
+      "state": "ready"
+    },
+    "button_grey_low_pressed": {
+      "file": "button_grey_low_pressed.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_grey_low",
+      "state": "pressed"
+    },
+    "button_grey_low_hover": {
+      "file": "button_grey_low_hover.png",
+      "draw": "nine-slice",
+      "w": 148, "h": 60,
+      "margins": [22, 20, 22, 20],
+      "design": { "pad": 14, "margins": [8, 6, 8, 6] },
+      "family": "button_grey_low",
+      "state": "hover"
+    },
+    "button_menu_hover": {
+      "file": "button_menu_hover.png",
+      "draw": "nine-slice",
+      "w": 228, "h": 60,
+      "margins": [22, 20, 22, 20],
+      "design": { "pad": 14, "margins": [8, 6, 8, 6] },
+      "family": "button_menu",
+      "state": "hover"
+    },
+    "winbtn_hover": {
+      "file": "winbtn_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn",
+      "state": "hover"
+    },
+    "winbtn_close_hover": {
+      "file": "winbtn_close_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_close",
+      "state": "hover"
+    },
+    "winbtn_minimize_hover": {
+      "file": "winbtn_minimize_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_minimize",
+      "state": "hover"
+    },
+    "winbtn_held": {
+      "file": "winbtn_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn",
+      "state": "held"
+    },
+    "winbtn_close_held": {
+      "file": "winbtn_close_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_close",
+      "state": "held"
+    },
+    "winbtn_minimize_held": {
+      "file": "winbtn_minimize_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_minimize",
+      "state": "held"
+    },
+    "winbtn_expand": {
+      "file": "winbtn_expand.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_expand",
+      "state": "ready"
+    },
+    "winbtn_expand_hover": {
+      "file": "winbtn_expand_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_expand",
+      "state": "hover"
+    },
+    "winbtn_expand_held": {
+      "file": "winbtn_expand_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_expand",
+      "state": "held"
+    },
+    "winbtn_pin": {
+      "file": "winbtn_pin.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_pin",
+      "state": "ready"
+    },
+    "winbtn_pin_hover": {
+      "file": "winbtn_pin_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_pin",
+      "state": "hover"
+    },
+    "winbtn_pin_held": {
+      "file": "winbtn_pin_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_pin",
+      "state": "held"
+    },
+    "winbtn_pin_on": {
+      "file": "winbtn_pin_on.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_pin_on",
+      "state": "ready"
+    },
+    "winbtn_pin_on_hover": {
+      "file": "winbtn_pin_on_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_pin_on",
+      "state": "hover"
+    },
+    "winbtn_pin_on_held": {
+      "file": "winbtn_pin_on_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_pin_on",
+      "state": "held"
+    },
+    "gem_off": {
+      "file": "gem_off.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "off"
+    },
+    "gem_off_hover": {
+      "file": "gem_off_hover.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "off_hover"
+    },
+    "gem_held": {
+      "file": "gem_held.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "held"
+    },
+    "gem_on": {
+      "file": "gem_on.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "on"
+    },
+    "gem_on_hover": {
+      "file": "gem_on_hover.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "on_hover"
+    },
+    "gem_on_held": {
+      "file": "gem_on_held.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "on_held"
+    },
+    "gem_disabled": {
+      "file": "gem_disabled.png",
+      "draw": "whole",
+      "w": 66, "h": 66,
+      "design": { "pad": 14 },
+      "family": "gem",
+      "state": "disabled"
+    },
+    "gem_sm_off": {
+      "file": "gem_sm_off.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "off"
+    },
+    "gem_sm_off_hover": {
+      "file": "gem_sm_off_hover.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "off_hover"
+    },
+    "gem_sm_held": {
+      "file": "gem_sm_held.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "held"
+    },
+    "gem_sm_on": {
+      "file": "gem_sm_on.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "on"
+    },
+    "gem_sm_on_hover": {
+      "file": "gem_sm_on_hover.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "on_hover"
+    },
+    "gem_sm_on_held": {
+      "file": "gem_sm_on_held.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "on_held"
+    },
+    "gem_sm_disabled": {
+      "file": "gem_sm_disabled.png",
+      "draw": "whole",
+      "w": 56, "h": 56,
+      "design": { "pad": 14 },
+      "family": "gem_sm",
+      "state": "disabled"
+    },
+    "sym_recharge_equipment_sm_off": {
+      "file": "sym_recharge_equipment_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_recharge_equipment_sm",
+      "state": "off"
+    },
+    "sym_recharge_equipment_sm_on": {
+      "file": "sym_recharge_equipment_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_recharge_equipment_sm",
+      "state": "on"
+    },
+    "sym_lock_interface_sm_off": {
+      "file": "sym_lock_interface_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_lock_interface_sm",
+      "state": "off"
+    },
+    "sym_lock_interface_sm_on": {
+      "file": "sym_lock_interface_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_lock_interface_sm",
+      "state": "on"
+    },
+    "sym_enter_coordinates_sm_off": {
+      "file": "sym_enter_coordinates_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_enter_coordinates_sm",
+      "state": "off"
+    },
+    "sym_enter_coordinates_sm_on": {
+      "file": "sym_enter_coordinates_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_enter_coordinates_sm",
+      "state": "on"
+    },
+    "sym_sell_all_off": {
+      "file": "sym_sell_all_off.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_sell_all",
+      "state": "off"
+    },
+    "sym_sell_all_on": {
+      "file": "sym_sell_all_on.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_sell_all",
+      "state": "on"
+    },
+    "sym_recharge_equipment_off": {
+      "file": "sym_recharge_equipment_off.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_recharge_equipment",
+      "state": "off"
+    },
+    "sym_recharge_equipment_on": {
+      "file": "sym_recharge_equipment_on.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_recharge_equipment",
+      "state": "on"
+    },
+    "sym_zoom_in_sm_off": {
+      "file": "sym_zoom_in_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_zoom_in_sm",
+      "state": "off"
+    },
+    "sym_zoom_in_sm_on": {
+      "file": "sym_zoom_in_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_zoom_in_sm",
+      "state": "on"
+    },
+    "sym_zoom_out_sm_off": {
+      "file": "sym_zoom_out_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_zoom_out_sm",
+      "state": "off"
+    },
+    "sym_zoom_out_sm_on": {
+      "file": "sym_zoom_out_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_zoom_out_sm",
+      "state": "on"
+    },
+    "sym_center_on_character_sm_off": {
+      "file": "sym_center_on_character_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_center_on_character_sm",
+      "state": "off"
+    },
+    "sym_center_on_character_sm_on": {
+      "file": "sym_center_on_character_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_center_on_character_sm",
+      "state": "on"
+    },
+    "sym_move_page_up_sm_off": {
+      "file": "sym_move_page_up_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_move_page_up_sm",
+      "state": "off"
+    },
+    "sym_move_page_up_sm_on": {
+      "file": "sym_move_page_up_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_move_page_up_sm",
+      "state": "on"
+    },
+    "sym_move_page_down_sm_off": {
+      "file": "sym_move_page_down_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_move_page_down_sm",
+      "state": "off"
+    },
+    "sym_move_page_down_sm_on": {
+      "file": "sym_move_page_down_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_move_page_down_sm",
+      "state": "on"
+    },
+    "sym_auto_combine_sm_off": {
+      "file": "sym_auto_combine_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_auto_combine_sm",
+      "state": "off"
+    },
+    "sym_auto_combine_sm_on": {
+      "file": "sym_auto_combine_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_auto_combine_sm",
+      "state": "on"
+    },
+    "sym_select_target_sm_off": {
+      "file": "sym_select_target_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_select_target_sm",
+      "state": "off"
+    },
+    "sym_select_target_sm_on": {
+      "file": "sym_select_target_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_select_target_sm",
+      "state": "on"
+    },
+    "sym_give_selected_off": {
+      "file": "sym_give_selected_off.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_give_selected",
+      "state": "off"
+    },
+    "sym_give_selected_on": {
+      "file": "sym_give_selected_on.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_give_selected",
+      "state": "on"
+    },
+    "sym_autopack_off": {
+      "file": "sym_autopack_off.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_autopack",
+      "state": "off"
+    },
+    "sym_autopack_on": {
+      "file": "sym_autopack_on.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_autopack",
+      "state": "on"
+    },
+    "sym_give_all_off": {
+      "file": "sym_give_all_off.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_give_all",
+      "state": "off"
+    },
+    "sym_give_all_on": {
+      "file": "sym_give_all_on.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_give_all",
+      "state": "on"
+    },
+    "sym_show_protected_items_off": {
+      "file": "sym_show_protected_items_off.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_show_protected_items",
+      "state": "off"
+    },
+    "sym_show_protected_items_on": {
+      "file": "sym_show_protected_items_on.png",
+      "draw": "whole",
+      "w": 46, "h": 46,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_show_protected_items",
+      "state": "on"
+    },
+    "sym_sell_all_sm_off": {
+      "file": "sym_sell_all_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_sell_all_sm",
+      "state": "off"
+    },
+    "sym_sell_all_sm_on": {
+      "file": "sym_sell_all_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_sell_all_sm",
+      "state": "on"
+    },
+    "check_off": {
+      "file": "check_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "check",
+      "state": "off"
+    },
+    "check_off_hover": {
+      "file": "check_off_hover.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "check",
+      "state": "off_hover"
+    },
+    "check_off_held": {
+      "file": "check_off_held.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "check",
+      "state": "off_held"
+    },
+    "check_on": {
+      "file": "check_on.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "check",
+      "state": "on"
+    },
+    "check_on_hover": {
+      "file": "check_on_hover.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "check",
+      "state": "on_hover"
+    },
+    "check_on_held": {
+      "file": "check_on_held.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "check",
+      "state": "on_held"
+    },
+    "check_disabled_off": {
+      "file": "check_disabled_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "tint": "alpha times the control's opacity while not available (1, or 0.45 on the Settings page)",
+      "family": "check",
+      "state": "disabled_off"
+    },
+    "check_disabled_on": {
+      "file": "check_disabled_on.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "tint": "alpha times the control's opacity while not available (1, or 0.45 on the Settings page)",
+      "family": "check",
+      "state": "disabled_on"
+    },
+    "radio_off": {
+      "file": "radio_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "radio",
+      "state": "off"
+    },
+    "radio_off_hover": {
+      "file": "radio_off_hover.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "radio",
+      "state": "off_hover"
+    },
+    "radio_off_held": {
+      "file": "radio_off_held.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "radio",
+      "state": "off_held"
+    },
+    "radio_on": {
+      "file": "radio_on.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "radio",
+      "state": "on"
+    },
+    "radio_on_hover": {
+      "file": "radio_on_hover.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "radio",
+      "state": "on_hover"
+    },
+    "radio_on_held": {
+      "file": "radio_on_held.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "radio",
+      "state": "on_held"
+    },
+    "radio_disabled_off": {
+      "file": "radio_disabled_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "tint": "alpha times the control's opacity while not available (1, or 0.45 on the Settings page)",
+      "family": "radio",
+      "state": "disabled_off"
+    },
+    "radio_disabled_on": {
+      "file": "radio_disabled_on.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "tint": "alpha times the control's opacity while not available (1, or 0.45 on the Settings page)",
+      "family": "radio",
+      "state": "disabled_on"
+    },
+    "toggle_off": {
+      "file": "toggle_off.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "family": "toggle",
+      "state": "off"
+    },
+    "toggle_off_hover": {
+      "file": "toggle_off_hover.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "family": "toggle",
+      "state": "off_hover"
+    },
+    "toggle_off_held": {
+      "file": "toggle_off_held.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "family": "toggle",
+      "state": "off_held"
+    },
+    "toggle_on": {
+      "file": "toggle_on.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "family": "toggle",
+      "state": "on"
+    },
+    "toggle_on_hover": {
+      "file": "toggle_on_hover.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "family": "toggle",
+      "state": "on_hover"
+    },
+    "toggle_on_held": {
+      "file": "toggle_on_held.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "family": "toggle",
+      "state": "on_held"
+    },
+    "toggle_disabled_off": {
+      "file": "toggle_disabled_off.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "tint": "alpha times the control's opacity while not available (1, or 0.45 on the Settings page)",
+      "family": "toggle",
+      "state": "disabled_off"
+    },
+    "toggle_disabled_on": {
+      "file": "toggle_disabled_on.png",
+      "draw": "whole",
+      "w": 64, "h": 46,
+      "design": { "pad": 12 },
+      "tint": "alpha times the control's opacity while not available (1, or 0.45 on the Settings page)",
+      "family": "toggle",
+      "state": "disabled_on"
+    },
+    "drop_ready": {
+      "file": "drop_ready.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop",
+      "state": "ready"
+    },
+    "drop_hover": {
+      "file": "drop_hover.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop",
+      "state": "hover"
+    },
+    "drop_held": {
+      "file": "drop_held.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop",
+      "state": "held"
+    },
+    "drop_open": {
+      "file": "drop_open.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop",
+      "state": "open"
+    },
+    "drop_green_ready": {
+      "file": "drop_green_ready.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop_green",
+      "state": "ready"
+    },
+    "drop_green_hover": {
+      "file": "drop_green_hover.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop_green",
+      "state": "hover"
+    },
+    "drop_green_held": {
+      "file": "drop_green_held.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop_green",
+      "state": "held"
+    },
+    "drop_green_open": {
+      "file": "drop_green_open.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 56,
+      "margins": [20, 20, 44, 20],
+      "design": { "pad": 12, "margins": [8, 8, 32, 8] },
+      "family": "drop_green",
+      "state": "open"
+    },
+    "input": {
+      "file": "input.png",
+      "draw": "nine-slice",
+      "w": 208, "h": 40,
+      "margins": [12, 12, 12, 12],
+      "design": { "pad": 4, "margins": [8, 8, 8, 8] },
+      "family": "input",
+      "state": null
+    },
+    "input_low": {
+      "file": "input_low.png",
+      "draw": "nine-slice",
+      "w": 208, "h": 32,
+      "margins": [12, 10, 12, 10],
+      "design": { "pad": 4, "margins": [8, 6, 8, 6] },
+      "family": "input_low",
+      "state": null
+    },
+    "slider_track": {
+      "file": "slider_track.png",
+      "draw": "nine-slice",
+      "w": 252, "h": 34,
+      "margins": [12, 6, 12, 6],
+      "design": { "pad": 6, "margins": [6, 0, 6, 0] },
+      "family": "slider_track",
+      "state": null
+    },
+    "slider_handle_ready": {
+      "file": "slider_handle_ready.png",
+      "draw": "whole",
+      "w": 46, "h": 54,
+      "design": { "pad": 16 },
+      "family": "slider_handle",
+      "state": "ready"
+    },
+    "slider_handle_hover": {
+      "file": "slider_handle_hover.png",
+      "draw": "whole",
+      "w": 46, "h": 54,
+      "design": { "pad": 16 },
+      "family": "slider_handle",
+      "state": "hover"
+    },
+    "slider_handle_held": {
+      "file": "slider_handle_held.png",
+      "draw": "whole",
+      "w": 46, "h": 54,
+      "design": { "pad": 16 },
+      "family": "slider_handle",
+      "state": "held"
+    },
+    "scroll_track": {
+      "file": "scroll_track.png",
+      "draw": "nine-slice",
+      "w": 14, "h": 120,
+      "margins": [0, 4, 0, 4],
+      "design": { "pad": 0, "margins": [0, 4, 0, 4] },
+      "family": "scroll_track",
+      "state": null
+    },
+    "scroll_cap_up_ready": {
+      "file": "scroll_cap_up_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_cap_up",
+      "state": "ready"
+    },
+    "scroll_cap_up_hover": {
+      "file": "scroll_cap_up_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_cap_up",
+      "state": "hover"
+    },
+    "scroll_cap_up_held": {
+      "file": "scroll_cap_up_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_cap_up",
+      "state": "held"
+    },
+    "scroll_cap_down_ready": {
+      "file": "scroll_cap_down_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_cap_down",
+      "state": "ready"
+    },
+    "scroll_cap_down_hover": {
+      "file": "scroll_cap_down_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_cap_down",
+      "state": "hover"
+    },
+    "scroll_cap_down_held": {
+      "file": "scroll_cap_down_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_cap_down",
+      "state": "held"
+    },
+    "scroll_thumb_ready": {
+      "file": "scroll_thumb_ready.png",
+      "draw": "nine-slice",
+      "w": 42, "h": 88,
+      "margins": [16, 20, 16, 20],
+      "design": { "pad": 14, "margins": [2, 6, 2, 6] },
+      "family": "scroll_thumb",
+      "state": "ready"
+    },
+    "scroll_thumb_hover": {
+      "file": "scroll_thumb_hover.png",
+      "draw": "nine-slice",
+      "w": 42, "h": 88,
+      "margins": [16, 20, 16, 20],
+      "design": { "pad": 14, "margins": [2, 6, 2, 6] },
+      "family": "scroll_thumb",
+      "state": "hover"
+    },
+    "scroll_thumb_held": {
+      "file": "scroll_thumb_held.png",
+      "draw": "nine-slice",
+      "w": 42, "h": 88,
+      "margins": [16, 20, 16, 20],
+      "design": { "pad": 14, "margins": [2, 6, 2, 6] },
+      "family": "scroll_thumb",
+      "state": "held"
+    },
+    "scroll_chain_cap_up_ready": {
+      "file": "scroll_chain_cap_up_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_chain_cap_up",
+      "state": "ready"
+    },
+    "scroll_chain_cap_up_hover": {
+      "file": "scroll_chain_cap_up_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_chain_cap_up",
+      "state": "hover"
+    },
+    "scroll_chain_cap_up_held": {
+      "file": "scroll_chain_cap_up_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_chain_cap_up",
+      "state": "held"
+    },
+    "scroll_chain_cap_down_ready": {
+      "file": "scroll_chain_cap_down_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_chain_cap_down",
+      "state": "ready"
+    },
+    "scroll_chain_cap_down_hover": {
+      "file": "scroll_chain_cap_down_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_chain_cap_down",
+      "state": "hover"
+    },
+    "scroll_chain_cap_down_held": {
+      "file": "scroll_chain_cap_down_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "scroll_chain_cap_down",
+      "state": "held"
+    },
+    "scroll_chain_thumb_ready": {
+      "file": "scroll_chain_thumb_ready.png",
+      "draw": "nine-slice",
+      "w": 42, "h": 88,
+      "margins": [16, 20, 16, 20],
+      "design": { "pad": 14, "margins": [2, 6, 2, 6] },
+      "family": "scroll_chain_thumb",
+      "state": "ready"
+    },
+    "scroll_chain_thumb_hover": {
+      "file": "scroll_chain_thumb_hover.png",
+      "draw": "nine-slice",
+      "w": 42, "h": 88,
+      "margins": [16, 20, 16, 20],
+      "design": { "pad": 14, "margins": [2, 6, 2, 6] },
+      "family": "scroll_chain_thumb",
+      "state": "hover"
+    },
+    "scroll_chain_thumb_held": {
+      "file": "scroll_chain_thumb_held.png",
+      "draw": "nine-slice",
+      "w": 42, "h": 88,
+      "margins": [16, 20, 16, 20],
+      "design": { "pad": 14, "margins": [2, 6, 2, 6] },
+      "family": "scroll_chain_thumb",
+      "state": "held"
+    },
+    "scroll_thumb_ridges": {
+      "file": "scroll_thumb_ridges.png",
+      "draw": "whole",
+      "w": 14, "h": 16,
+      "design": { "pad": 0 },
+      "family": "scroll_thumb_ridges",
+      "state": null
+    },
+    "hscroll_track": {
+      "file": "hscroll_track.png",
+      "draw": "nine-slice",
+      "w": 120, "h": 14,
+      "margins": [4, 0, 4, 0],
+      "design": { "pad": 0, "margins": [4, 0, 4, 0] },
+      "family": "hscroll_track",
+      "state": null
+    },
+    "hscroll_cap_left_ready": {
+      "file": "hscroll_cap_left_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_cap_left",
+      "state": "ready"
+    },
+    "hscroll_cap_left_hover": {
+      "file": "hscroll_cap_left_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_cap_left",
+      "state": "hover"
+    },
+    "hscroll_cap_left_held": {
+      "file": "hscroll_cap_left_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_cap_left",
+      "state": "held"
+    },
+    "hscroll_cap_right_ready": {
+      "file": "hscroll_cap_right_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_cap_right",
+      "state": "ready"
+    },
+    "hscroll_cap_right_hover": {
+      "file": "hscroll_cap_right_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_cap_right",
+      "state": "hover"
+    },
+    "hscroll_cap_right_held": {
+      "file": "hscroll_cap_right_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_cap_right",
+      "state": "held"
+    },
+    "hscroll_thumb_ready": {
+      "file": "hscroll_thumb_ready.png",
+      "draw": "nine-slice",
+      "w": 88, "h": 42,
+      "margins": [20, 16, 20, 16],
+      "design": { "pad": 14, "margins": [6, 2, 6, 2] },
+      "family": "hscroll_thumb",
+      "state": "ready"
+    },
+    "hscroll_thumb_hover": {
+      "file": "hscroll_thumb_hover.png",
+      "draw": "nine-slice",
+      "w": 88, "h": 42,
+      "margins": [20, 16, 20, 16],
+      "design": { "pad": 14, "margins": [6, 2, 6, 2] },
+      "family": "hscroll_thumb",
+      "state": "hover"
+    },
+    "hscroll_thumb_held": {
+      "file": "hscroll_thumb_held.png",
+      "draw": "nine-slice",
+      "w": 88, "h": 42,
+      "margins": [20, 16, 20, 16],
+      "design": { "pad": 14, "margins": [6, 2, 6, 2] },
+      "family": "hscroll_thumb",
+      "state": "held"
+    },
+    "hscroll_chain_cap_left_ready": {
+      "file": "hscroll_chain_cap_left_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_chain_cap_left",
+      "state": "ready"
+    },
+    "hscroll_chain_cap_left_hover": {
+      "file": "hscroll_chain_cap_left_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_chain_cap_left",
+      "state": "hover"
+    },
+    "hscroll_chain_cap_left_held": {
+      "file": "hscroll_chain_cap_left_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_chain_cap_left",
+      "state": "held"
+    },
+    "hscroll_chain_cap_right_ready": {
+      "file": "hscroll_chain_cap_right_ready.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_chain_cap_right",
+      "state": "ready"
+    },
+    "hscroll_chain_cap_right_hover": {
+      "file": "hscroll_chain_cap_right_hover.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_chain_cap_right",
+      "state": "hover"
+    },
+    "hscroll_chain_cap_right_held": {
+      "file": "hscroll_chain_cap_right_held.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 10 },
+      "family": "hscroll_chain_cap_right",
+      "state": "held"
+    },
+    "hscroll_chain_thumb_ready": {
+      "file": "hscroll_chain_thumb_ready.png",
+      "draw": "nine-slice",
+      "w": 88, "h": 42,
+      "margins": [20, 16, 20, 16],
+      "design": { "pad": 14, "margins": [6, 2, 6, 2] },
+      "family": "hscroll_chain_thumb",
+      "state": "ready"
+    },
+    "hscroll_chain_thumb_hover": {
+      "file": "hscroll_chain_thumb_hover.png",
+      "draw": "nine-slice",
+      "w": 88, "h": 42,
+      "margins": [20, 16, 20, 16],
+      "design": { "pad": 14, "margins": [6, 2, 6, 2] },
+      "family": "hscroll_chain_thumb",
+      "state": "hover"
+    },
+    "hscroll_chain_thumb_held": {
+      "file": "hscroll_chain_thumb_held.png",
+      "draw": "nine-slice",
+      "w": 88, "h": 42,
+      "margins": [20, 16, 20, 16],
+      "design": { "pad": 14, "margins": [6, 2, 6, 2] },
+      "family": "hscroll_chain_thumb",
+      "state": "held"
+    },
+    "hscroll_thumb_ridges": {
+      "file": "hscroll_thumb_ridges.png",
+      "draw": "whole",
+      "w": 16, "h": 14,
+      "design": { "pad": 0 },
+      "family": "hscroll_thumb_ridges",
+      "state": null
+    },
+    "tab_ready": {
+      "file": "tab_ready.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 34,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab",
+      "state": "ready"
+    },
+    "tab_hover": {
+      "file": "tab_hover.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 34,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab",
+      "state": "hover"
+    },
+    "tab_held": {
+      "file": "tab_held.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 34,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab",
+      "state": "held"
+    },
+    "tab_selected": {
+      "file": "tab_selected.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 35,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab",
+      "state": "selected"
+    },
+    "tab_section_ready": {
+      "file": "tab_section_ready.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 34,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab_section",
+      "state": "ready"
+    },
+    "tab_section_hover": {
+      "file": "tab_section_hover.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 34,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab_section",
+      "state": "hover"
+    },
+    "tab_section_held": {
+      "file": "tab_section_held.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 34,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab_section",
+      "state": "held"
+    },
+    "tab_section_selected": {
+      "file": "tab_section_selected.png",
+      "draw": "nine-slice",
+      "w": 140, "h": 35,
+      "margins": [16, 16, 16, 6],
+      "design": { "pad": 0, "margins": [16, 16, 16, 6] },
+      "family": "tab_section",
+      "state": "selected"
+    },
+    "tab_line": {
+      "file": "tab_line.png",
+      "draw": "nine-slice",
+      "w": 120, "h": 4,
+      "margins": [2, 0, 2, 0],
+      "design": { "pad": 0, "margins": [2, 0, 2, 0] },
+      "family": "tab_line",
+      "state": null
+    },
+    "row_ready": {
+      "file": "row_ready.png",
+      "draw": "nine-slice",
+      "w": 400, "h": 32,
+      "margins": [8, 4, 8, 4],
+      "design": { "pad": 0, "margins": [8, 4, 8, 4] },
+      "family": "row",
+      "state": "ready"
+    },
+    "row_hover": {
+      "file": "row_hover.png",
+      "draw": "nine-slice",
+      "w": 400, "h": 32,
+      "margins": [8, 4, 8, 4],
+      "design": { "pad": 0, "margins": [8, 4, 8, 4] },
+      "family": "row",
+      "state": "hover"
+    },
+    "row_held": {
+      "file": "row_held.png",
+      "draw": "nine-slice",
+      "w": 400, "h": 32,
+      "margins": [8, 4, 8, 4],
+      "design": { "pad": 0, "margins": [8, 4, 8, 4] },
+      "family": "row",
+      "state": "held"
+    },
+    "row_selected": {
+      "file": "row_selected.png",
+      "draw": "nine-slice",
+      "w": 400, "h": 32,
+      "margins": [8, 4, 8, 4],
+      "design": { "pad": 0, "margins": [8, 4, 8, 4] },
+      "family": "row",
+      "state": "selected"
+    },
+    "menu_frame": {
+      "file": "menu_frame.png",
+      "draw": "nine-slice",
+      "w": 260, "h": 156,
+      "margins": [36, 36, 36, 36],
+      "design": { "pad": 28, "margins": [8, 8, 8, 8] },
+      "family": "menu_frame",
+      "state": null
+    },
+    "menu_green_frame": {
+      "file": "menu_green_frame.png",
+      "draw": "nine-slice",
+      "w": 264, "h": 160,
+      "margins": [36, 36, 36, 36],
+      "design": { "pad": 28, "margins": [8, 8, 8, 8] },
+      "family": "menu_green_frame",
+      "state": null
+    },
+    "slot_empty_ready": {
+      "file": "slot_empty_ready.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_empty",
+      "state": "ready"
+    },
+    "slot_empty_hover": {
+      "file": "slot_empty_hover.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_empty",
+      "state": "hover"
+    },
+    "slot_empty_held": {
+      "file": "slot_empty_held.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_empty",
+      "state": "held"
+    },
+    "slot_filled_ready": {
+      "file": "slot_filled_ready.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_filled",
+      "state": "ready"
+    },
+    "slot_filled_hover": {
+      "file": "slot_filled_hover.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_filled",
+      "state": "hover"
+    },
+    "slot_filled_held": {
+      "file": "slot_filled_held.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_filled",
+      "state": "held"
+    },
+    "slot_equip_ready": {
+      "file": "slot_equip_ready.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_equip",
+      "state": "ready"
+    },
+    "slot_equip_hover": {
+      "file": "slot_equip_hover.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_equip",
+      "state": "hover"
+    },
+    "slot_equip_held": {
+      "file": "slot_equip_held.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_equip",
+      "state": "held"
+    },
+    "slot_selected": {
+      "file": "slot_selected.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_selected",
+      "state": null
+    },
+    "slot_drop": {
+      "file": "slot_drop.png",
+      "draw": "whole",
+      "w": 68, "h": 68,
+      "design": { "pad": 14 },
+      "family": "slot_drop",
+      "state": null
+    },
+    "list_box": {
+      "file": "list_box.png",
+      "draw": "nine-slice",
+      "w": 208, "h": 128,
+      "margins": [20, 20, 20, 20],
+      "design": { "pad": 4, "margins": [16, 16, 16, 16] },
+      "family": "list_box",
+      "state": null
+    },
+    "tooltip": {
+      "file": "tooltip.png",
+      "draw": "nine-slice",
+      "w": 310, "h": 132,
+      "margins": [26, 26, 26, 26],
+      "design": { "pad": 16, "margins": [10, 10, 10, 10] },
+      "family": "tooltip",
+      "state": null
+    },
+    "rule": {
+      "file": "rule.png",
+      "draw": "nine-slice",
+      "w": 212, "h": 18,
+      "margins": [10, 6, 10, 6],
+      "design": { "pad": 6, "margins": [4, 0, 4, 0] },
+      "family": "rule",
+      "state": null
+    },
+    "rule_gem": {
+      "file": "rule_gem.png",
+      "draw": "whole",
+      "w": 36, "h": 30,
+      "design": { "pad": 12 },
+      "family": "rule_gem",
+      "state": null
+    },
+    "heading_marker": {
+      "file": "heading_marker.png",
+      "draw": "whole",
+      "w": 19, "h": 32,
+      "design": { "pad": 6 },
+      "family": "heading_marker",
+      "state": null
+    },
+    "heading_line": {
+      "file": "heading_line.png",
+      "draw": "whole",
+      "w": 300, "h": 2,
+      "design": { "pad": 0 },
+      "family": "heading_line",
+      "state": null
+    },
+    "hairline": {
+      "file": "hairline.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 2,
+      "margins": [4, 0, 4, 0],
+      "design": { "pad": 0, "margins": [4, 0, 4, 0] },
+      "family": "hairline",
+      "state": null
+    },
+    "drop_list": {
+      "file": "drop_list.png",
+      "draw": "nine-slice",
+      "w": 248, "h": 148,
+      "margins": [32, 32, 32, 32],
+      "design": { "pad": 24, "margins": [8, 8, 8, 8] },
+      "family": "drop_list",
+      "state": null
+    },
+    "drop_green_list": {
+      "file": "drop_green_list.png",
+      "draw": "nine-slice",
+      "w": 248, "h": 152,
+      "margins": [32, 32, 32, 32],
+      "design": { "pad": 24, "margins": [8, 8, 8, 8] },
+      "family": "drop_green_list",
+      "state": null
+    },
+    "menu_arrow": {
+      "file": "menu_arrow.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [8, 4, 28, 4],
+      "design": { "pad": 0, "margins": [8, 4, 28, 4] },
+      "family": "menu_arrow",
+      "state": null
+    },
+    "scroll_chain_track_tile": {
+      "file": "scroll_chain_track_tile.png",
+      "draw": "tile",
+      "w": 14, "h": 96,
+      "link": 6,
+      "design": { "pad": 0 },
+      "family": "scroll_chain_track_tile",
+      "state": null
+    },
+    "hscroll_chain_track_tile": {
+      "file": "hscroll_chain_track_tile.png",
+      "draw": "tile",
+      "w": 96, "h": 14,
+      "link": 6,
+      "design": { "pad": 0 },
+      "family": "hscroll_chain_track_tile",
+      "state": null
+    },
+    "drop_row_ready": {
+      "file": "drop_row_ready.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_row",
+      "state": "ready"
+    },
+    "drop_row_hover": {
+      "file": "drop_row_hover.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_row",
+      "state": "hover"
+    },
+    "drop_row_held": {
+      "file": "drop_row_held.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_row",
+      "state": "held"
+    },
+    "drop_row_selected": {
+      "file": "drop_row_selected.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_row",
+      "state": "selected"
+    },
+    "drop_green_row_ready": {
+      "file": "drop_green_row_ready.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_green_row",
+      "state": "ready"
+    },
+    "drop_green_row_hover": {
+      "file": "drop_green_row_hover.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_green_row",
+      "state": "hover"
+    },
+    "drop_green_row_held": {
+      "file": "drop_green_row_held.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_green_row",
+      "state": "held"
+    },
+    "drop_green_row_selected": {
+      "file": "drop_green_row_selected.png",
+      "draw": "nine-slice",
+      "w": 200, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "drop_green_row",
+      "state": "selected"
+    },
+    "menu_row_ready": {
+      "file": "menu_row_ready.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "menu_row",
+      "state": "ready"
+    },
+    "menu_row_hover": {
+      "file": "menu_row_hover.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "menu_row",
+      "state": "hover"
+    },
+    "menu_row_held": {
+      "file": "menu_row_held.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "menu_row",
+      "state": "held"
+    },
+    "menu_green_row_ready": {
+      "file": "menu_green_row_ready.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "menu_green_row",
+      "state": "ready"
+    },
+    "menu_green_row_hover": {
+      "file": "menu_green_row_hover.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "menu_green_row",
+      "state": "hover"
+    },
+    "menu_green_row_held": {
+      "file": "menu_green_row_held.png",
+      "draw": "nine-slice",
+      "w": 300, "h": 28,
+      "margins": [6, 4, 6, 4],
+      "design": { "pad": 0, "margins": [6, 4, 6, 4] },
+      "family": "menu_green_row",
+      "state": "held"
+    },
+    "targetbar_frame": {
+      "file": "targetbar_frame.png",
+      "draw": "nine-slice",
+      "w": 224, "h": 60,
+      "margins": [16, 16, 16, 16],
+      "design": { "pad": 10, "margins": [6, 6, 6, 6] },
+      "family": "targetbar_frame",
+      "state": null
+    },
+    "targetbar_split": {
+      "file": "targetbar_split.png",
+      "draw": "nine-slice",
+      "w": 84, "h": 44,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "targetbar_split",
+      "state": "ready"
+    },
+    "targetbar_split_hover": {
+      "file": "targetbar_split_hover.png",
+      "draw": "nine-slice",
+      "w": 84, "h": 44,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "targetbar_split",
+      "state": "hover"
+    },
+    "targetbar_split_pressed": {
+      "file": "targetbar_split_pressed.png",
+      "draw": "nine-slice",
+      "w": 84, "h": 44,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "targetbar_split",
+      "state": "pressed"
+    },
+    "targetbar_split_disabled": {
+      "file": "targetbar_split_disabled.png",
+      "draw": "nine-slice",
+      "w": 84, "h": 44,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "targetbar_split",
+      "state": "disabled"
+    },
+    "targetbar_close": {
+      "file": "targetbar_close.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "targetbar_close",
+      "state": "ready"
+    },
+    "targetbar_close_hover": {
+      "file": "targetbar_close_hover.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "targetbar_close",
+      "state": "hover"
+    },
+    "targetbar_close_held": {
+      "file": "targetbar_close_held.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 12 },
+      "family": "targetbar_close",
+      "state": "held"
+    },
+    "raise": {
+      "file": "raise.png",
+      "draw": "whole",
+      "w": 46, "h": 42,
+      "design": { "pad": 8 },
+      "family": "raise",
+      "state": "ready"
+    },
+    "raise_hover": {
+      "file": "raise_hover.png",
+      "draw": "whole",
+      "w": 58, "h": 54,
+      "design": { "pad": 14 },
+      "family": "raise",
+      "state": "hover"
+    },
+    "raise_held": {
+      "file": "raise_held.png",
+      "draw": "whole",
+      "w": 58, "h": 54,
+      "design": { "pad": 14 },
+      "family": "raise",
+      "state": "held"
+    },
+    "raise_disabled": {
+      "file": "raise_disabled.png",
+      "draw": "whole",
+      "w": 46, "h": 42,
+      "design": { "pad": 8 },
+      "family": "raise",
+      "state": "disabled"
+    },
+    "inset": {
+      "file": "inset.png",
+      "draw": "nine-slice",
+      "w": 208, "h": 128,
+      "margins": [24, 24, 24, 24],
+      "design": { "pad": 4, "margins": [20, 20, 20, 20] },
+      "family": "inset",
+      "state": null
+    },
+    "meter_xp_empty": {
+      "file": "meter_xp_empty.png",
+      "draw": "whole",
+      "w": 284, "h": 32,
+      "design": { "pad": 4 },
+      "family": "meter_xp",
+      "state": "empty"
+    },
+    "meter_xp_full": {
+      "file": "meter_xp_full.png",
+      "draw": "whole",
+      "w": 284, "h": 32,
+      "design": { "pad": 4 },
+      "family": "meter_xp",
+      "state": "full"
+    },
+    "meter_raise_empty": {
+      "file": "meter_raise_empty.png",
+      "draw": "whole",
+      "w": 438, "h": 38,
+      "design": { "pad": 4 },
+      "family": "meter_raise",
+      "state": "empty"
+    },
+    "meter_raise_full": {
+      "file": "meter_raise_full.png",
+      "draw": "whole",
+      "w": 438, "h": 38,
+      "design": { "pad": 4 },
+      "family": "meter_raise",
+      "state": "full"
+    },
+    "meter_vital_sm_health_empty": {
+      "file": "meter_vital_sm_health_empty.png",
+      "draw": "whole",
+      "w": 154, "h": 28,
+      "design": { "pad": 4 },
+      "family": "meter_vital_sm_health",
+      "state": "empty"
+    },
+    "meter_vital_sm_health_full": {
+      "file": "meter_vital_sm_health_full.png",
+      "draw": "whole",
+      "w": 154, "h": 28,
+      "design": { "pad": 4 },
+      "family": "meter_vital_sm_health",
+      "state": "full"
+    },
+    "meter_vital_sm_stamina_empty": {
+      "file": "meter_vital_sm_stamina_empty.png",
+      "draw": "whole",
+      "w": 154, "h": 28,
+      "design": { "pad": 4 },
+      "family": "meter_vital_sm_stamina",
+      "state": "empty"
+    },
+    "meter_vital_sm_stamina_full": {
+      "file": "meter_vital_sm_stamina_full.png",
+      "draw": "whole",
+      "w": 154, "h": 28,
+      "design": { "pad": 4 },
+      "family": "meter_vital_sm_stamina",
+      "state": "full"
+    },
+    "meter_vital_sm_mana_empty": {
+      "file": "meter_vital_sm_mana_empty.png",
+      "draw": "whole",
+      "w": 154, "h": 28,
+      "design": { "pad": 4 },
+      "family": "meter_vital_sm_mana",
+      "state": "empty"
+    },
+    "meter_vital_sm_mana_full": {
+      "file": "meter_vital_sm_mana_full.png",
+      "draw": "whole",
+      "w": 154, "h": 28,
+      "design": { "pad": 4 },
+      "family": "meter_vital_sm_mana",
+      "state": "full"
+    },
+    "worldbar_health_empty": {
+      "file": "worldbar_health_empty.png",
+      "draw": "whole",
+      "w": 66, "h": 10,
+      "design": { "pad": 1 },
+      "family": "worldbar_health",
+      "state": "empty"
+    },
+    "worldbar_health_full": {
+      "file": "worldbar_health_full.png",
+      "draw": "whole",
+      "w": 66, "h": 10,
+      "design": { "pad": 1 },
+      "family": "worldbar_health",
+      "state": "full"
+    },
+    "gem_xs_off": {
+      "file": "gem_xs_off.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "off"
+    },
+    "gem_xs_off_hover": {
+      "file": "gem_xs_off_hover.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "off_hover"
+    },
+    "gem_xs_held": {
+      "file": "gem_xs_held.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "held"
+    },
+    "gem_xs_on": {
+      "file": "gem_xs_on.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "on"
+    },
+    "gem_xs_on_hover": {
+      "file": "gem_xs_on_hover.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "on_hover"
+    },
+    "gem_xs_on_held": {
+      "file": "gem_xs_on_held.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "on_held"
+    },
+    "gem_xs_disabled": {
+      "file": "gem_xs_disabled.png",
+      "draw": "whole",
+      "w": 54, "h": 54,
+      "design": { "pad": 14 },
+      "family": "gem_xs",
+      "state": "disabled"
+    },
+    "sym_community_xs_off": {
+      "file": "sym_community_xs_off.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_community_xs",
+      "state": "off"
+    },
+    "sym_community_xs_on": {
+      "file": "sym_community_xs_on.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_community_xs",
+      "state": "on"
+    },
+    "sym_spells_xs_off": {
+      "file": "sym_spells_xs_off.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_spells_xs",
+      "state": "off"
+    },
+    "sym_spells_xs_on": {
+      "file": "sym_spells_xs_on.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_spells_xs",
+      "state": "on"
+    },
+    "sym_shortcut_menu_xs_off": {
+      "file": "sym_shortcut_menu_xs_off.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_shortcut_menu_xs",
+      "state": "off"
+    },
+    "sym_shortcut_menu_xs_on": {
+      "file": "sym_shortcut_menu_xs_on.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_shortcut_menu_xs",
+      "state": "on"
+    },
+    "sym_world_xs_off": {
+      "file": "sym_world_xs_off.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_world_xs",
+      "state": "off"
+    },
+    "sym_world_xs_on": {
+      "file": "sym_world_xs_on.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_world_xs",
+      "state": "on"
+    },
+    "sym_settings_xs_off": {
+      "file": "sym_settings_xs_off.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_settings_xs",
+      "state": "off"
+    },
+    "sym_settings_xs_on": {
+      "file": "sym_settings_xs_on.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_settings_xs",
+      "state": "on"
+    },
+    "sym_character_xs_off": {
+      "file": "sym_character_xs_off.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_character_xs",
+      "state": "off"
+    },
+    "sym_character_xs_on": {
+      "file": "sym_character_xs_on.png",
+      "draw": "whole",
+      "w": 34, "h": 34,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_character_xs",
+      "state": "on"
+    },
+    "status_btn_ready": {
+      "file": "status_btn_ready.png",
+      "draw": "whole",
+      "w": 48, "h": 48,
+      "design": { "pad": 8 },
+      "family": "status_btn",
+      "state": "ready"
+    },
+    "status_btn_hover": {
+      "file": "status_btn_hover.png",
+      "draw": "whole",
+      "w": 48, "h": 48,
+      "design": { "pad": 8 },
+      "family": "status_btn",
+      "state": "hover"
+    },
+    "status_btn_held": {
+      "file": "status_btn_held.png",
+      "draw": "whole",
+      "w": 48, "h": 48,
+      "design": { "pad": 8 },
+      "family": "status_btn",
+      "state": "held"
+    },
+    "status_sym_link_green": {
+      "file": "status_sym_link_green.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_link",
+      "state": "green"
+    },
+    "status_sym_beneficial_blue": {
+      "file": "status_sym_beneficial_blue.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_beneficial",
+      "state": "blue"
+    },
+    "status_sym_harmful_off": {
+      "file": "status_sym_harmful_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_harmful",
+      "state": "off"
+    },
+    "status_sym_vitae_off": {
+      "file": "status_sym_vitae_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_vitae",
+      "state": "off"
+    },
+    "status_sym_burden_green": {
+      "file": "status_sym_burden_green.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_burden",
+      "state": "green"
+    },
+    "status_sym_chess_off": {
+      "file": "status_sym_chess_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_chess",
+      "state": "off"
+    },
+    "status_sym_logoff_gold": {
+      "file": "status_sym_logoff_gold.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_logoff_gold",
+      "state": null
+    },
+    "status_sym_link_yellow": {
+      "file": "status_sym_link_yellow.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_link",
+      "state": "yellow"
+    },
+    "status_sym_harmful_red": {
+      "file": "status_sym_harmful_red.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_harmful",
+      "state": "red"
+    },
+    "status_sym_vitae_rose": {
+      "file": "status_sym_vitae_rose.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_vitae",
+      "state": "rose"
+    },
+    "status_sym_burden_yellow": {
+      "file": "status_sym_burden_yellow.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_burden",
+      "state": "yellow"
+    },
+    "status_sym_link_red": {
+      "file": "status_sym_link_red.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_link",
+      "state": "red"
+    },
+    "status_sym_beneficial_off": {
+      "file": "status_sym_beneficial_off.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_beneficial",
+      "state": "off"
+    },
+    "status_sym_burden_red": {
+      "file": "status_sym_burden_red.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_burden",
+      "state": "red"
+    },
+    "status_sym_chess_on": {
+      "file": "status_sym_chess_on.png",
+      "draw": "whole",
+      "w": 44, "h": 44,
+      "design": { "pad": 6 },
+      "family": "status_sym_chess",
+      "state": "on"
+    },
+    "power_marker": {
+      "file": "power_marker.png",
+      "draw": "whole",
+      "w": 22, "h": 26,
+      "design": { "pad": 4 },
+      "family": "power_marker",
+      "state": null
+    },
+    "height_btn_ready": {
+      "file": "height_btn_ready.png",
+      "draw": "whole",
+      "w": 108, "h": 38,
+      "design": { "pad": 6 },
+      "family": "height_btn",
+      "state": "ready"
+    },
+    "height_btn_hover": {
+      "file": "height_btn_hover.png",
+      "draw": "whole",
+      "w": 108, "h": 38,
+      "design": { "pad": 6 },
+      "family": "height_btn",
+      "state": "hover"
+    },
+    "height_btn_held": {
+      "file": "height_btn_held.png",
+      "draw": "whole",
+      "w": 108, "h": 38,
+      "design": { "pad": 6 },
+      "family": "height_btn",
+      "state": "held"
+    },
+    "height_btn_current": {
+      "file": "height_btn_current.png",
+      "draw": "whole",
+      "w": 108, "h": 38,
+      "design": { "pad": 6 },
+      "family": "height_btn",
+      "state": "current"
+    },
+    "height_btn_current_hover": {
+      "file": "height_btn_current_hover.png",
+      "draw": "whole",
+      "w": 108, "h": 38,
+      "design": { "pad": 6 },
+      "family": "height_btn",
+      "state": "current_hover"
+    },
+    "sym_autorepeat_sm_off": {
+      "file": "sym_autorepeat_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_autorepeat_sm",
+      "state": "off"
+    },
+    "sym_autorepeat_sm_on": {
+      "file": "sym_autorepeat_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_autorepeat_sm",
+      "state": "on"
+    },
+    "sym_autotarget_sm_off": {
+      "file": "sym_autotarget_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_autotarget_sm",
+      "state": "off"
+    },
+    "sym_autotarget_sm_on": {
+      "file": "sym_autotarget_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_autotarget_sm",
+      "state": "on"
+    },
+    "sym_viewcombat_sm_off": {
+      "file": "sym_viewcombat_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_viewcombat_sm",
+      "state": "off"
+    },
+    "sym_viewcombat_sm_on": {
+      "file": "sym_viewcombat_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_viewcombat_sm",
+      "state": "on"
+    },
+    "dot_green": {
+      "file": "dot_green.png",
+      "draw": "whole",
+      "w": 22, "h": 22,
+      "design": { "pad": 6 },
+      "family": "dot",
+      "state": "green"
+    },
+    "dot_yellow": {
+      "file": "dot_yellow.png",
+      "draw": "whole",
+      "w": 22, "h": 22,
+      "design": { "pad": 6 },
+      "family": "dot",
+      "state": "yellow"
+    },
+    "dot_red": {
+      "file": "dot_red.png",
+      "draw": "whole",
+      "w": 22, "h": 22,
+      "design": { "pad": 6 },
+      "family": "dot",
+      "state": "red"
+    },
+    "page_arrow_up": {
+      "file": "page_arrow_up.png",
+      "draw": "whole",
+      "w": 17, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_up",
+      "state": "ready"
+    },
+    "page_arrow_up_hover": {
+      "file": "page_arrow_up_hover.png",
+      "draw": "whole",
+      "w": 17, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_up",
+      "state": "hover"
+    },
+    "page_arrow_down": {
+      "file": "page_arrow_down.png",
+      "draw": "whole",
+      "w": 17, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_down",
+      "state": "ready"
+    },
+    "page_arrow_down_hover": {
+      "file": "page_arrow_down_hover.png",
+      "draw": "whole",
+      "w": 17, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_down",
+      "state": "hover"
+    },
+    "page_arrow_left": {
+      "file": "page_arrow_left.png",
+      "draw": "whole",
+      "w": 16, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_left",
+      "state": "ready"
+    },
+    "page_arrow_left_hover": {
+      "file": "page_arrow_left_hover.png",
+      "draw": "whole",
+      "w": 16, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_left",
+      "state": "hover"
+    },
+    "page_arrow_right": {
+      "file": "page_arrow_right.png",
+      "draw": "whole",
+      "w": 16, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_right",
+      "state": "ready"
+    },
+    "page_arrow_right_hover": {
+      "file": "page_arrow_right_hover.png",
+      "draw": "whole",
+      "w": 16, "h": 20,
+      "design": { "pad": 3 },
+      "tint": "color times 0.5 while the page cannot be turned",
+      "family": "page_arrow_right",
+      "state": "hover"
+    },
+    "toolbar_meter_health_empty": {
+      "file": "toolbar_meter_health_empty.png",
+      "draw": "whole",
+      "w": 157, "h": 11,
+      "design": { "pad": 0 },
+      "family": "toolbar_meter_health",
+      "state": "empty"
+    },
+    "toolbar_meter_health_full": {
+      "file": "toolbar_meter_health_full.png",
+      "draw": "whole",
+      "w": 157, "h": 11,
+      "design": { "pad": 0 },
+      "family": "toolbar_meter_health",
+      "state": "full"
+    },
+    "toolbar_meter_mana_empty": {
+      "file": "toolbar_meter_mana_empty.png",
+      "draw": "whole",
+      "w": 157, "h": 11,
+      "design": { "pad": 0 },
+      "family": "toolbar_meter_mana",
+      "state": "empty"
+    },
+    "toolbar_meter_mana_full": {
+      "file": "toolbar_meter_mana_full.png",
+      "draw": "whole",
+      "w": 157, "h": 11,
+      "design": { "pad": 0 },
+      "family": "toolbar_meter_mana",
+      "state": "full"
+    },
+    "vital_health_full_13": {
+      "file": "vital_health_full_13.png",
+      "draw": "whole",
+      "w": 600, "h": 13,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "13"
+    },
+    "vital_stamina_full_13": {
+      "file": "vital_stamina_full_13.png",
+      "draw": "whole",
+      "w": 600, "h": 13,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "13"
+    },
+    "vital_mana_full_13": {
+      "file": "vital_mana_full_13.png",
+      "draw": "whole",
+      "w": 600, "h": 13,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "13"
+    },
+    "vital_health_full_15": {
+      "file": "vital_health_full_15.png",
+      "draw": "whole",
+      "w": 600, "h": 15,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "15"
+    },
+    "vital_stamina_full_15": {
+      "file": "vital_stamina_full_15.png",
+      "draw": "whole",
+      "w": 600, "h": 15,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "15"
+    },
+    "vital_mana_full_15": {
+      "file": "vital_mana_full_15.png",
+      "draw": "whole",
+      "w": 600, "h": 15,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "15"
+    },
+    "vital_health_full_17": {
+      "file": "vital_health_full_17.png",
+      "draw": "whole",
+      "w": 600, "h": 17,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "17"
+    },
+    "vital_stamina_full_17": {
+      "file": "vital_stamina_full_17.png",
+      "draw": "whole",
+      "w": 600, "h": 17,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "17"
+    },
+    "vital_mana_full_17": {
+      "file": "vital_mana_full_17.png",
+      "draw": "whole",
+      "w": 600, "h": 17,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "17"
+    },
+    "vital_health_full_19": {
+      "file": "vital_health_full_19.png",
+      "draw": "whole",
+      "w": 600, "h": 19,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "19"
+    },
+    "vital_stamina_full_19": {
+      "file": "vital_stamina_full_19.png",
+      "draw": "whole",
+      "w": 600, "h": 19,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "19"
+    },
+    "vital_mana_full_19": {
+      "file": "vital_mana_full_19.png",
+      "draw": "whole",
+      "w": 600, "h": 19,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "19"
+    },
+    "vital_health_full_21": {
+      "file": "vital_health_full_21.png",
+      "draw": "whole",
+      "w": 600, "h": 21,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "21"
+    },
+    "vital_stamina_full_21": {
+      "file": "vital_stamina_full_21.png",
+      "draw": "whole",
+      "w": 600, "h": 21,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "21"
+    },
+    "vital_mana_full_21": {
+      "file": "vital_mana_full_21.png",
+      "draw": "whole",
+      "w": 600, "h": 21,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "21"
+    },
+    "vital_health_full_23": {
+      "file": "vital_health_full_23.png",
+      "draw": "whole",
+      "w": 600, "h": 23,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "23"
+    },
+    "vital_stamina_full_23": {
+      "file": "vital_stamina_full_23.png",
+      "draw": "whole",
+      "w": 600, "h": 23,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "23"
+    },
+    "vital_mana_full_23": {
+      "file": "vital_mana_full_23.png",
+      "draw": "whole",
+      "w": 600, "h": 23,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "23"
+    },
+    "vital_health_full_25": {
+      "file": "vital_health_full_25.png",
+      "draw": "whole",
+      "w": 600, "h": 25,
+      "design": { "pad": 0 },
+      "family": "vital_health_full",
+      "state": "25"
+    },
+    "vital_stamina_full_25": {
+      "file": "vital_stamina_full_25.png",
+      "draw": "whole",
+      "w": 600, "h": 25,
+      "design": { "pad": 0 },
+      "family": "vital_stamina_full",
+      "state": "25"
+    },
+    "vital_mana_full_25": {
+      "file": "vital_mana_full_25.png",
+      "draw": "whole",
+      "w": 600, "h": 25,
+      "design": { "pad": 0 },
+      "family": "vital_mana_full",
+      "state": "25"
+    },
+    "jump_bar_full": {
+      "file": "jump_bar_full.png",
+      "draw": "whole",
+      "w": 1158, "h": 26,
+      "design": { "pad": 4 },
+      "family": "jump_bar",
+      "state": "full"
+    },
+    "jump_bar_empty": {
+      "file": "jump_bar_empty.png",
+      "draw": "whole",
+      "w": 1158, "h": 26,
+      "design": { "pad": 4 },
+      "family": "jump_bar",
+      "state": "empty"
+    },
+    "power_bar_full": {
+      "file": "power_bar_full.png",
+      "draw": "whole",
+      "w": 1158, "h": 26,
+      "design": { "pad": 4 },
+      "family": "power_bar",
+      "state": "full"
+    },
+    "power_bar_empty": {
+      "file": "power_bar_empty.png",
+      "draw": "whole",
+      "w": 1158, "h": 26,
+      "design": { "pad": 4 },
+      "family": "power_bar",
+      "state": "empty"
+    },
+    "mark_protected": {
+      "file": "mark_protected.png",
+      "draw": "whole",
+      "w": 12, "h": 12,
+      "design": { "pad": 0 },
+      "family": "mark_protected",
+      "state": null
+    },
+    "mark_buff_idle": {
+      "file": "mark_buff_idle.png",
+      "draw": "whole",
+      "w": 9, "h": 14,
+      "design": { "pad": 0 },
+      "family": "mark_buff_idle",
+      "state": null
+    },
+    "mark_autocast": {
+      "file": "mark_autocast.png",
+      "draw": "whole",
+      "w": 12, "h": 12,
+      "design": { "pad": 0 },
+      "family": "mark_autocast",
+      "state": null
+    },
+    "mark_autocast_paused": {
+      "file": "mark_autocast_paused.png",
+      "draw": "whole",
+      "w": 12, "h": 12,
+      "design": { "pad": 0 },
+      "family": "mark_autocast_paused",
+      "state": null
+    },
+    "vitals_orient": {
+      "file": "vitals_orient.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_orient",
+      "state": "ready"
+    },
+    "vitals_orient_hover": {
+      "file": "vitals_orient_hover.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_orient",
+      "state": "hover"
+    },
+    "vitals_orient_held": {
+      "file": "vitals_orient_held.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_orient",
+      "state": "held"
+    },
+    "vitals_split": {
+      "file": "vitals_split.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_split",
+      "state": "ready"
+    },
+    "vitals_split_hover": {
+      "file": "vitals_split_hover.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_split",
+      "state": "hover"
+    },
+    "vitals_split_held": {
+      "file": "vitals_split_held.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_split",
+      "state": "held"
+    },
+    "vitals_stack": {
+      "file": "vitals_stack.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_stack",
+      "state": "ready"
+    },
+    "vitals_stack_hover": {
+      "file": "vitals_stack_hover.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_stack",
+      "state": "hover"
+    },
+    "vitals_stack_held": {
+      "file": "vitals_stack_held.png",
+      "draw": "whole",
+      "w": 18, "h": 18,
+      "design": { "pad": 0 },
+      "family": "vitals_stack",
+      "state": "held"
+    },
+    "sym_clear_sm_off": {
+      "file": "sym_clear_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_clear_sm",
+      "state": "off"
+    },
+    "sym_clear_sm_on": {
+      "file": "sym_clear_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_clear_sm",
+      "state": "on"
+    },
+    "sym_compass_sm_off": {
+      "file": "sym_compass_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_compass_sm",
+      "state": "off"
+    },
+    "sym_compass_sm_on": {
+      "file": "sym_compass_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_compass_sm",
+      "state": "on"
+    },
+    "sym_back_sm_off": {
+      "file": "sym_back_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_back_sm",
+      "state": "off"
+    },
+    "sym_back_sm_on": {
+      "file": "sym_back_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_back_sm",
+      "state": "on"
+    },
+    "sym_forward_sm_off": {
+      "file": "sym_forward_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_forward_sm",
+      "state": "off"
+    },
+    "sym_forward_sm_on": {
+      "file": "sym_forward_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_forward_sm",
+      "state": "on"
+    },
+    "sym_reload_sm_off": {
+      "file": "sym_reload_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_reload_sm",
+      "state": "off"
+    },
+    "sym_reload_sm_on": {
+      "file": "sym_reload_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_reload_sm",
+      "state": "on"
+    },
+    "sym_wiki_sm_off": {
+      "file": "sym_wiki_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_wiki_sm",
+      "state": "off"
+    },
+    "sym_wiki_sm_off_hover": {
+      "file": "sym_wiki_sm_off_hover.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "family": "sym_wiki_sm",
+      "state": "off_hover"
+    },
+    "sym_wiki_sm_on": {
+      "file": "sym_wiki_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_wiki_sm",
+      "state": "on"
+    },
+    "sym_wiki_sm_held": {
+      "file": "sym_wiki_sm_held.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "family": "sym_wiki_sm",
+      "state": "held"
+    },
+    "sym_wiki_sm_on_hover": {
+      "file": "sym_wiki_sm_on_hover.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "family": "sym_wiki_sm",
+      "state": "on_hover"
+    },
+    "sym_wiki_sm_on_held": {
+      "file": "sym_wiki_sm_on_held.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "family": "sym_wiki_sm",
+      "state": "on_held"
+    },
+    "sym_home_sm_off": {
+      "file": "sym_home_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_home_sm",
+      "state": "off"
+    },
+    "sym_home_sm_on": {
+      "file": "sym_home_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_home_sm",
+      "state": "on"
+    },
+    "sym_remote_arrow_sm_off": {
+      "file": "sym_remote_arrow_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_remote_arrow_sm",
+      "state": "off"
+    },
+    "sym_remote_arrow_sm_on": {
+      "file": "sym_remote_arrow_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_remote_arrow_sm",
+      "state": "on"
+    },
+    "sym_find_target_sm_off": {
+      "file": "sym_find_target_sm_off.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available",
+      "family": "sym_find_target_sm",
+      "state": "off"
+    },
+    "sym_find_target_sm_on": {
+      "file": "sym_find_target_sm_on.png",
+      "draw": "whole",
+      "w": 36, "h": 36,
+      "design": { "pad": 4 },
+      "tint": "color times 0.5 while its gem is not available, and times 0.78 while its gem is a toggle that is on and held",
+      "family": "sym_find_target_sm",
+      "state": "on"
+    },
+    "winbtn_clear": {
+      "file": "winbtn_clear.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_clear",
+      "state": "ready"
+    },
+    "winbtn_clear_hover": {
+      "file": "winbtn_clear_hover.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_clear",
+      "state": "hover"
+    },
+    "winbtn_clear_held": {
+      "file": "winbtn_clear_held.png",
+      "draw": "whole",
+      "w": 52, "h": 52,
+      "design": { "pad": 14 },
+      "family": "winbtn_clear",
+      "state": "held"
+    },
+    "winbtn_clear_disabled": {
+      "file": "winbtn_clear_disabled.png",
+      "draw": "whole",
+      "w": 40, "h": 40,
+      "design": { "pad": 8 },
+      "family": "winbtn_clear",
+      "state": "disabled"
+    }
+  }
+}

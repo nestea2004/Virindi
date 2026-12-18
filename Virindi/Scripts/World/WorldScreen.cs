@@ -1,0 +1,779 @@
+using AcClient.Core.Messages;
+using AcClient.Core.Session;
+using AcClient.Core.World;
+using Godot;
+using Virindi.Audio;
+using Virindi.Effects;
+using Virindi.Ui;
+using Virindi.Ui.Combat;
+using Virindi.Ui.Hud;
+using Virindi.Ui.Options;
+
+namespace Virindi.World;
+
+/// <summary>
+/// The in-game screen: sky, light, streamed terrain, a marker per object, the orbit camera and
+/// the HUD. It listens to <see cref="GameClient"/> (events are marshalled to the main thread by
+/// <see cref="Main.Post"/>) and keeps the scene in step with what the server reports.
+/// </summary>
+public partial class WorldScreen : Node3D
+{
+    private const float PickRadiusPixels = 40f;
+
+    private readonly Main _main;
+    private readonly GameClient _client;
+    private readonly Dictionary<uint, ObjectMarker> _markers = new();
+    private readonly Node3D _objectRoot = new() { Name = "Objects" };
+    private Terrain _terrain = null!;
+    private OrbitCamera _camera = null!;
+    private PlayerController _player = null!;
+    private Virindi.Ui.Quests.QuestJournal _quests = null!;
+    private MotionState _ownMotion = MotionState.Idle;
+    private uint? _targetGuid;
+    private Hud _hud = null!;
+    private PortalSpace _portal = null!;
+    private EscapeMenu _menu = null!;
+    private CombatController _combat = null!;
+    private Virindi.Ui.Inventory.InventoryUi _inventory = null!;
+    private readonly TargetIndicator _targetRing = new();
+    private AudioManager _audio = null!;
+    private EffectResources _effects = null!;
+    private bool _placed;
+    private double _minimapTimer;
+    private double _ambienceTimer;
+    private uint? _lastClickGuid;
+    private ulong _lastClickTime;
+
+    public WorldScreen(Main main)
+    {
+        _main = main;
+        _client = main.Client ?? throw new InvalidOperationException("Not logged in.");
+        Name = "World";
+    }
+
+    public override void _Ready()
+    {
+        AddChild(CreateEnvironment());
+
+        _terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells);
+        AddChild(_terrain);
+        AddChild(_objectRoot);
+        AddChild(_targetRing);
+        _camera = new OrbitCamera
+        {
+            Subject = () => _client.PlayerGuid is { } self && _markers.TryGetValue(self, out var own) ? own : null,
+        };
+        AddChild(_camera);
+
+        _quests = new Virindi.Ui.Quests.QuestJournal(_client);
+        AddChild(_quests);
+        _hud = new Hud(_client) { Journal = _quests };
+        _hud.LogoutRequested += LogOutToCharacterSelect;
+        AddChild(_hud);
+        _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
+        AddChild(_combat);
+        Interaction();
+        AddChild(CreateOverlay());
+        AddChild(Virindi.Ui.Character.CharacterWindowLayer.For(_client, _main.Dats, () => _hud.IsTypingChat));
+        var inventory = Virindi.Ui.Inventory.InventoryUi.ForClient(_client, _main.Dats, _hud.Bags, () => _hud.IsTypingChat || _menu.IsOpen);
+        AddChild(inventory);
+        _hud.QuickBarHost?.AddChild(new Virindi.Ui.Inventory.QuickBar(inventory.Context, _client.Shortcuts,
+            (index, item) => { try { _client.SetShortcut(index, item); } catch (Exception) { /* not connected */ } },
+            index => { try { _client.ClearShortcut(index); } catch (Exception) { /* not connected */ } })
+        {
+            IsTyping = () => _hud.IsTypingChat || _menu.IsOpen,
+            SpellBarVisible = () => _hud.ActionBar.Visible,
+            OpenMainPack = () => { if (_client.PlayerGuid is { } me) inventory.Backpack.Open(me); },
+        });
+        _inventory = inventory;
+        // Kits and mana stones picked up to use on a target: say so, and show a crosshair cursor.
+        // Dropping an item on someone hands it to them.
+        inventory.Context.WorldTarget = () => Pick(GetViewport().GetMousePosition());
+        inventory.Context.Notice = text => _hud.Alert(text, AcClient.Core.World.Combat.AlertSeverity.Notice);
+        inventory.Context.ArmedChanged += armed => Input.SetDefaultCursorShape(armed is null ? Input.CursorShape.Arrow : Input.CursorShape.Cross);
+        // The corner window buttons call the windows directly (they listen for real key presses).
+        _hud.Menu.Handlers[GameAction.OpenInventory] = inventory.ToggleBackpack;
+        _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;
+        _hud.Menu.Handlers[GameAction.OpenFriends] = _hud.Social.Toggle;
+        _hud.Menu.Handlers[GameAction.OpenOptions] = () => _menu.OpenOptions();
+        if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } characterLayer)
+            _hud.Menu.Handlers[GameAction.OpenCharacter] = characterLayer.Toggle;
+        var inspect = new Virindi.Ui.Inspect.InspectController(_client, _hud, _main.Dats, inventory.Context.Icons);
+        AddChild(inspect);
+        // The character sheet holds the equipment, the skills and the spellbook as tabs (C, P, B).
+        if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } sheet)
+        {
+            var window = sheet.Window;
+            inventory.Equipment.Models = _main.Models;
+            inventory.Equipment.Character = () => _client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var o) ? o : null;
+            // Equipment and model, then allegiance and fellowship underneath.
+            var equipmentColumn = new VBoxContainer();
+            equipmentColumn.AddThemeConstantOverride("separation", 10);
+            equipmentColumn.AddChild(inventory.Equipment);
+            equipmentColumn.AddChild(new Virindi.Ui.Character.AffiliationView
+            {
+                Allegiance = () => _client.Social.Allegiance,
+                Fellowship = () => _client.Social.Fellowship,
+            });
+            window.AttachEquipment(equipmentColumn, inventory.Equipment.Refresh);
+            window.Opened += () => { try { _client.RequestAllegiance(); } catch (Exception) { /* not connected */ } };
+            window.AttachVassals(new Virindi.Ui.Character.VassalsView { Allegiance = () => _client.Social.Allegiance });
+            var titleNames = _main.Dats?.Titles;
+            if (_main.Dats is { } xpDats)
+            {
+                _hud.XpRules = Virindi.Ui.Character.CharacterData.For(xpDats).Rules;
+                _hud.BuffSpells = Virindi.Ui.Combat.SpellData.For(xpDats);
+            }
+            window.AttachTitles(() => _client.Social.Titles, id => titleNames?.Name(id) ?? $"Title {id}", _client.SetTitle);
+            inventory.PaperdollKey = () => window.Open(Virindi.Ui.Character.CharacterWindow.Page.Character);
+            _combat.Spellbook.Embed();
+            window.AttachSpellbook(_combat.Spellbook);
+            _combat.SpellbookKey = () => window.Open(Virindi.Ui.Character.CharacterWindow.Page.Spellbook);
+        }
+        InspectRequested += guid => inspect.Inspect(guid);
+        // A quick right-click (not a camera drag) on someone targets and inspects them.
+        _camera.RightClicked += at =>
+        {
+            if (_hud.IsTypingChat || _menu.IsOpen || Pick(at, includeSelf: true) is not { IsCreature: true } person) return;
+            if (person.Guid != _client.PlayerGuid) SetTarget(person); // inspecting yourself leaves your target alone
+            InspectRequested?.Invoke(person.Guid);
+        };
+        inventory.Context.InspectRequested += (guid, window) => { if (window) inspect.Inspect(guid); else inspect.Summarize(guid); };
+
+        // Sound and effects must exist before any marker is created (markers read them on creation).
+        _audio = new AudioManager(new AcClient.Core.Dat.Sound.SoundLibrary(_main.Dats!.Portal), _main.Models!.Library.GetSetup) { PlayerGuid = _client.PlayerGuid };
+        _audio.ObjectLookup = guid => _markers.TryGetValue(guid, out var m)
+            ? (m, _audio.SoundTableFor(m.Object))
+            : (null, _client.Objects.TryGetValue(guid, out var o) ? _audio.SoundTableFor(o) : 0u);
+        AddChild(_audio);
+        _effects = EffectResources.For(_main.Dats!, _main.Models!);
+
+        _player = new PlayerController(_client, _terrain, () => _hud.IsTypingChat || _menu.IsOpen || _portal.IsActive || _client.LoggingOut);
+        _hud.JumpBar.Source = () => (_player.JumpCharging, _player.JumpCharge, _player.JumpPrecision, _player.LastJump);
+        _player.Moved += OnPredictedMove;
+        AddChild(_player);
+
+        _client.ObjectAdded += OnObjectAdded;
+        _client.ObjectMoved += OnObjectMoved;
+        _client.ObjectRemoved += OnObjectRemoved;
+        _client.Chat += OnChat;
+        _client.SheetChanged += OnSheetChanged;
+        _client.ObjectMotionChanged += OnMotionChanged;
+        _client.ObjectAppearanceChanged += OnAppearanceChanged;
+        _client.HealthUpdated += OnHealthUpdated;
+        _client.SoundPlayed += _audio.OnServerSound;
+        EffectLog.Start();
+        _client.UnhandledMessage += OnUnhandled;
+        _client.ScriptPlayed += OnScriptPlayed;
+        _client.EffectPlayed += OnEffectPlayed;
+        _client.ObjectMoveToOrdered += OnMoveToOrdered;
+        _client.PlayerTeleportStarted += OnTeleportStarted;
+        _client.CombatNotice += OnCombatNotice;
+        _client.Appraised += OnAppraisedForTarget;
+        _hud.CombatTextTargetAnchor = CombatTextAnchor;
+        _hud.CombatTextSelfAnchor = () => _client.PlayerGuid is { } me && _markers.TryGetValue(me, out var own) ? OverHead(own) : null;
+
+        // Anything that arrived before this screen existed.
+        foreach (var obj in _client.Objects.Values.ToList()) Place(obj);
+    }
+
+    private double _detailsIn = 5;
+
+    /// <summary>Level and whereabouts for the character select cards.</summary>
+    private void RememberDetails()
+    {
+        if (_client.Player is not { } me || string.IsNullOrEmpty(me.Name)) return;
+        _main.Looks.RememberDetails(_client.Account, me.Name, _client.Sheet.Level, Virindi.Ui.Quests.QuestJournal.PlaceOf(me.Position));
+    }
+
+    public override void _ExitTree()
+    {
+        RememberDetails();
+        _client.ObjectAdded -= OnObjectAdded;
+        _client.ObjectMoved -= OnObjectMoved;
+        _client.ObjectRemoved -= OnObjectRemoved;
+        _client.Chat -= OnChat;
+        _client.SheetChanged -= OnSheetChanged;
+        _client.ObjectMotionChanged -= OnMotionChanged;
+        _client.ObjectAppearanceChanged -= OnAppearanceChanged;
+        _client.HealthUpdated -= OnHealthUpdated;
+        _client.SoundPlayed -= _audio.OnServerSound;
+        _client.UnhandledMessage -= OnUnhandled;
+        _client.ScriptPlayed -= OnScriptPlayed;
+        _client.EffectPlayed -= OnEffectPlayed;
+        _client.ObjectMoveToOrdered -= OnMoveToOrdered;
+        _client.PlayerTeleportStarted -= OnTeleportStarted;
+        _client.CombatNotice -= OnCombatNotice;
+        _client.Appraised -= OnAppraisedForTarget;
+        _audio.StopAll();
+    }
+
+    /// <summary>Another object was told to turn (an NPC facing whoever talks to it): turn its marker.</summary>
+    private void OnMoveToOrdered(uint guid, MovementType type, MotionTarget target) => _main.Post(() =>
+    {
+        if (guid == _client.PlayerGuid || !_markers.TryGetValue(guid, out var marker)) return;
+        float? heading = type switch
+        {
+            MovementType.TurnToHeading => target.Heading * MathF.PI / 180f,
+            MovementType.TurnToObject or MovementType.MoveToObject => HeadingFromTo(marker.Object, target.TargetGuid),
+            _ => null,
+        };
+        if (heading is { } h) marker.FaceHeading(h);
+    });
+
+    private float? HeadingFromTo(WorldObject from, uint toGuid)
+    {
+        if (from.Position is not { } a) return null;
+        System.Numerics.Vector3 b;
+        if (toGuid == _client.PlayerGuid && _player.PredictedPosition is { } own) b = own.Global;
+        else if (_client.Objects.TryGetValue(toGuid, out var to) && to.Position is { } p) b = p.Global;
+        else return null;
+        var d = b - a.Global;
+        return d.X * d.X + d.Y * d.Y < 1e-4f ? null : MathF.Atan2(d.X, d.Y);
+    }
+
+    private void OnScriptPlayed(uint guid, uint script) => _main.Post(() =>
+    {
+        if (!_markers.TryGetValue(guid, out var m)) { EffectLog.Write($"script 0x{script:X8} for unknown object 0x{guid:X8}"); return; }
+        bool played = m.EnsureEffects(_effects).Play(script);
+        EffectLog.Write($"script 0x{script:X8} on {m.Object.Name} (0x{guid:X8}): " + (played ? "playing" : "could not be read"));
+    });
+
+    private void OnEffectPlayed(uint guid, uint type, float intensity) => _main.Post(() =>
+    {
+        if (!_markers.TryGetValue(guid, out var m)) { EffectLog.Write($"effect 0x{type:X} for unknown object 0x{guid:X8}"); return; }
+        if (type is AcClient.Core.Dat.Effects.PlayScriptType.Explode or AcClient.Core.Dat.Effects.PlayScriptType.ProjectileCollision
+            && m.Object.Velocity != default)
+            StopProjectile(m);
+        var setup = _main.Models!.Library.GetSetup(m.Object.SetupId);
+        uint table = m.Object.PhysicsScriptTableId != 0 ? m.Object.PhysicsScriptTableId : setup?.DefaultScriptTable ?? 0;
+        var player = m.EnsureEffects(_effects);
+        bool played = table != 0 && player.PlayType(table, type, intensity);
+        // Characters and creatures whose table the server didn't send (or that lacks this effect)
+        // use the standard character table, which has every spell effect.
+        bool fallback = false;
+        if (!played && (m.Object.IsPlayer || m.Object.IsCreature) && table != CharacterScriptTable)
+            played = fallback = player.PlayType(CharacterScriptTable, type, intensity);
+        EffectLog.Write($"effect 0x{type:X} x{intensity:F2} on {m.Object.Name} (0x{guid:X8}): table 0x{table:X8}"
+            + (fallback ? ", played from the character table" : played ? ", playing" : ", nothing to play"));
+    });
+
+    // Network thread -> main thread.
+    private void OnObjectAdded(WorldObject obj) => _main.Post(() => Place(obj));
+    private void OnObjectMoved(WorldObject obj) => _main.Post(() => Move(obj));
+    private void OnObjectRemoved(uint guid) => _main.Post(() => Remove(guid));
+    private void OnChat(ChatLine line) => _main.Post(() =>
+    {
+        if (_quests.Offer(line)) return; // the quest journal's own @myquests answer
+        _hud.OnChat(line);
+    });
+    private void OnSheetChanged(CharacterSheet sheet) => _main.Post(() => _hud.OnSheetChanged(sheet));
+    private void OnCombatNotice(AcClient.Core.World.Combat.CombatNotice notice) => _main.Post(() => _hud.OnCombatNotice(notice));
+
+    /// <summary>An assess of the current target reveals its level for the target frame.</summary>
+    private void OnAppraisedForTarget(AcClient.Core.World.Appraisal.ItemAppraisal a) => _main.Post(() =>
+    {
+        if (a.Guid == _targetGuid && a.Int(25) is int level && level > 0) _hud.SetTargetLevel(level);
+    });
+
+    /// <summary>
+    /// Where combat text about <paramref name="name"/> rises: over your target if that is who it
+    /// is (or no name is given), else over the nearest creature of that name; null if off screen.
+    /// </summary>
+    private Vector2? CombatTextAnchor(string? name)
+    {
+        if (_targetGuid is { } t && _markers.TryGetValue(t, out var target) && (name is null || target.Object.Name == name))
+            return OverHead(target);
+        if (name is null) return null;
+        var near = _markers.Values.Where(m => m.Object.Name == name && m.Object.Guid != _client.PlayerGuid)
+            .OrderBy(m => m.GlobalPosition.DistanceSquaredTo(_camera.Target)).FirstOrDefault();
+        return near is null ? null : OverHead(near);
+    }
+
+    /// <summary>The screen point just above a marker's head, or null when it is behind the camera or off screen.</summary>
+    private Vector2? OverHead(ObjectMarker marker)
+    {
+        var head = marker.GlobalPosition + new Vector3(0, Math.Max(marker.PickHeight, 1f) + 0.3f, 0);
+        if (_camera.IsPositionBehind(head)) return null;
+        var at = _camera.UnprojectPosition(head);
+        return GetViewport().GetVisibleRect().HasPoint(at) ? at : null;
+    }
+
+    private void OnMotionChanged(uint guid, MotionState state) => _main.Post(() =>
+    {
+        if (!_markers.TryGetValue(guid, out var marker)) return;
+        // Our own character animates from local input (the server's echo would lag behind it),
+        // but the server's one-shot actions, like spell gestures, still play on it.
+        if (guid != _client.PlayerGuid) marker.SetMotion(state);
+        marker.PlayActions(state);
+    });
+
+    private void OnAppearanceChanged(uint guid, AcClient.Core.World.Appearance.ObjDesc desc) =>
+        _main.Post(() =>
+        {
+            if (!_markers.TryGetValue(guid, out var marker)) return;
+            marker.SetAppearance(desc);
+            if (guid == _client.PlayerGuid) _main.Looks.Remember(_client.Account, marker.Object, _client.Sheet.Heritage);
+        });
+
+    private void OnHealthUpdated(uint guid, float fraction) =>
+        _main.Post(() =>
+        {
+            _knownHealth[guid] = fraction;
+            if (guid == _targetGuid) _hud.SetTargetHealth(fraction);
+        });
+
+    /// <summary>The last health fraction the server reported for each creature, for the mouse-over card.</summary>
+    private readonly Dictionary<uint, float> _knownHealth = new();
+    private double _hoverTimer;
+    private uint? _hoverGuid;
+
+    /// <summary>
+    /// The mouse-over card: what is under the cursor, unless the mouse is over the HUD, turning
+    /// the camera, or the player is typing. Rechecked twenty times a second.
+    /// </summary>
+    private void UpdateHover(double delta)
+    {
+        if ((_hoverTimer -= delta) > 0) return;
+        _hoverTimer = 0.05;
+        var viewport = GetViewport();
+        var mouse = viewport.GetMousePosition();
+        WorldObject? over = null;
+        if (Input.MouseMode == Input.MouseModeEnum.Visible && !_menu.IsOpen && viewport.GuiGetHoveredControl() is null)
+            over = Pick(mouse, includeSelf: true);
+        if (over is null) { _hoverGuid = null; _hud.ShowWorldTooltip(null, default, mouse); return; }
+
+        // A first look at a creature or player asks the server once, so level and allegiance fill in.
+        if (over.Guid != _hoverGuid && (over.IsCreature || over.IsPlayer) && !_client.Appraisals.ContainsKey(over.Guid))
+            try { _client.Appraise(over.Guid); } catch (Exception) { /* not connected */ }
+        _hoverGuid = over.Guid;
+
+        _client.Appraisals.TryGetValue(over.Guid, out var appraisal);
+        float? health = _knownHealth.TryGetValue(over.Guid, out var h) ? h : appraisal?.Creature is { MaxHealth: > 0 } c ? (float)c.Health / c.MaxHealth : null;
+        bool fellow = _client.Social.Fellowship?.Find(over.Guid) is not null;
+        bool self = over.Guid == _client.PlayerGuid;
+        _client.Motions.TryGetValue(over.Guid, out var motion);
+        var lines = AcClient.Core.World.Appraisal.HoverInfo.Build(over, appraisal, health, fellow, self, motion);
+        _hud.ShowWorldTooltip(lines, HoverNameColour(over, appraisal, fellow), mouse);
+    }
+
+    private Color HoverNameColour(WorldObject o, AcClient.Core.World.Appraisal.ItemAppraisal? a, bool fellow)
+    {
+        var reaction = Virindi.Ui.Hud.FrameReactions.Of(o, fellow);
+        if (reaction != Virindi.Ui.Hud.FrameReaction.Object)
+            return Virindi.Ui.Hud.FrameReactions.ColourOf(reaction).Lightened(0.25f);
+        if (o.IsDoor || Virindi.Ui.Hud.FrameReactions.Of(o) == Virindi.Ui.Hud.FrameReaction.Object && o.Details.Value is null)
+            return Virindi.Ui.Palette.Text;
+        var quality = AcClient.Core.World.Appraisal.ItemTooltips.Quality(o.Details, a, id => _main.Dats is { } d ? Virindi.Ui.Combat.SpellData.For(d).Spell(id)?.Name : null);
+        return Virindi.Ui.Inventory.ItemTooltipView.QualityColour(quality);
+    }
+
+    // ------------------------------------------------------------------ objects
+
+    private void Place(WorldObject obj)
+    {
+        Remove(obj.Guid);
+        if (!obj.IsInWorld) return;
+
+        bool isSelf = obj.Guid == _client.PlayerGuid;
+        var marker = new ObjectMarker(obj, isSelf, _main.Models!, _effects);
+        _markers[obj.Guid] = marker;
+        _objectRoot.AddChild(marker);
+
+        if (_client.Motions.TryGetValue(obj.Guid, out var motion) && !isSelf) marker.SetMotion(motion);
+        if (isSelf)
+        {
+            EffectLog.Write($"you: 0x{obj.Guid:X8} setup 0x{obj.SetupId:X8} effect table 0x{obj.PhysicsScriptTableId:X8} motion table 0x{obj.MotionTableId:X8}");
+            _main.Looks.Remember(_client.Account, obj, _client.Sheet.Heritage);
+            OnPlayerMoved(obj, arrived: true);
+        }
+        marker.Sync();
+    }
+
+    private void Move(WorldObject obj)
+    {
+        if (!_markers.TryGetValue(obj.Guid, out var marker))
+        {
+            Place(obj);
+            return;
+        }
+        if (obj.Guid == _client.PlayerGuid)
+        {
+            OnPlayerMoved(obj, arrived: false);
+            if (_player.PredictedPosition is not null) return; // the prediction places our own marker
+        }
+        marker.Sync();
+    }
+
+    private void Remove(uint guid)
+    {
+        if (_markers.Remove(guid, out var marker)) marker.QueueFree();
+    }
+
+    /// <summary>Server-reported player position: re-centres the world and handles arrival.</summary>
+    private void OnPlayerMoved(WorldObject player, bool arrived)
+    {
+        if (player.Position is not { } p) return;
+        Recentre(p);
+
+        if (!_placed || arrived)
+        {
+            Follow(p);
+            _camera.FaceHeading(p.Heading);
+            _portal.Arrive();
+            _placed = true;
+        }
+        else if (_player.PredictedPosition is null)
+        {
+            Follow(p);
+        }
+    }
+
+    /// <summary>Locally predicted player position, every physics tick while moving.</summary>
+    private void OnPredictedMove(AcClient.Core.World.Position p)
+    {
+        Recentre(p);
+        Follow(p);
+        if (_client.PlayerGuid is { } self && _markers.TryGetValue(self, out var marker)) marker.SyncTo(p);
+    }
+
+    private void Follow(AcClient.Core.World.Position p)
+    {
+        _terrain.LoadAround(p.LandblockX, p.LandblockY);
+        _camera.Target = AcSpace.ToGodot(p);
+        _camera.TargetHeading = p.Heading;
+        _hud.SetPlayerPosition(p);
+    }
+
+    private void Recentre(AcClient.Core.World.Position p)
+    {
+        // Keep Godot's origin near the player: re-centre on first arrival or after a long jump.
+        var offset = p.Global - AcSpace.Origin;
+        if (!_placed || Math.Abs(offset.X) > 2000 || Math.Abs(offset.Y) > 2000)
+        {
+            AcSpace.Origin = new System.Numerics.Vector3(p.LandblockX * 192f, p.LandblockY * 192f, 0);
+            _terrain.Reposition();
+            foreach (var marker in _markers.Values) marker.Sync();
+            if (_player.PredictedPosition is { } predicted && _client.PlayerGuid is { } self && _markers.TryGetValue(self, out var own))
+                own.SyncTo(predicted);
+        }
+    }
+
+    // ------------------------------------------------------------------ frame loop and input
+
+    public override void _Process(double delta)
+    {
+        if ((_detailsIn -= delta) <= 0) { _detailsIn = 30; RememberDetails(); }
+        _minimapTimer -= delta;
+        if (_minimapTimer <= 0)
+        {
+            _minimapTimer = 0.25;
+            _hud.SetNearbyObjects(_markers.Values.Select(m => m.Object).ToList());
+        }
+        AnimateOwnCharacter();
+        UpdateHover(delta);
+
+        _ambienceTimer -= delta;
+        if (_ambienceTimer <= 0 && _player.PredictedPosition is { } here)
+        {
+            _ambienceTimer = 1.0;
+            _audio.UpdateAmbience(here, _main.Dats!.GetLandblock);
+        }
+    }
+
+    private const uint FallingMotion = 0x40000015;
+
+    /// <summary>
+    /// /logout or the menu's Character Select: the server plays the logout (about 6 seconds),
+    /// then back to character select on the same connection, no password needed.
+    /// </summary>
+    private async void LogOutToCharacterSelect()
+    {
+        if (_client.LoggingOut || _client.Stage != ClientStage.InWorld) return;
+        _hud.Alert("Logging out…", AcClient.Core.World.Combat.AlertSeverity.Notice);
+        try
+        {
+            await _client.LogOutToCharacterSelectAsync();
+            _main.ShowCharacterSelect();
+        }
+        catch (Exception e) when (e is TimeoutException or InvalidOperationException or IOException or OperationCanceledException)
+        {
+            _hud.Alert($"Couldn't log out ({e.Message}).", AcClient.Core.World.Combat.AlertSeverity.Error);
+        }
+    }
+
+    /// <summary>Plays walk/run/turn on our own character from the motion we are sending.</summary>
+    private void AnimateOwnCharacter()
+    {
+        // The keys we send (WalkForward + Run, speed 1) as the server interprets them (RunForward
+        // at the run rate, ...), with speeds that make the feet cover ground as fast as the
+        // prediction moves us.
+        // Out of combat we always stand at peace. The server's stance can lag behind or come back
+        // wrong (a swing still being resolved when peace mode is chosen arrives after the peace
+        // stance and carries the combat one), which left the character in its fighting pose.
+        if (!_combat.InCombat && _player.Motion.Stance != AcClient.Core.Messages.MotionCommands.NonCombat)
+            _player.Motion.Stance = AcClient.Core.Messages.MotionCommands.NonCombat;
+        var motion = AcClient.Core.World.Movement.MotionSpeeds.AnimationState(_player.Motion.State, _player.Motion.RunRate) with
+        {
+            // The live stance, which the server sets when combat mode changes (the weapon's style);
+            // the sent state only catches up on the next movement message.
+            Stance = _player.Motion.Stance != 0 ? _player.Motion.Stance : MotionState.Idle.Stance,
+        };
+        // In the air: the motion table's takeoff link into the falling loop, and on landing its
+        // link back to standing, walking or running.
+        if (_player.Airborne)
+            motion = motion with { ForwardCommand = FallingMotion, ForwardSpeed = 1f, SideStepCommand = null, TurnCommand = null };
+        if (motion == _ownMotion) return;
+        _ownMotion = motion;
+        if (_client.PlayerGuid is { } self && _markers.TryGetValue(self, out var marker)) marker.SetMotion(motion);
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (_hud.IsTypingChat) return;
+        var interaction = Interaction();
+
+        // Left click targets, unless the right button is down too (both buttons = run forward).
+        // A double-click also uses what it targets (opens a door, talks to an NPC).
+        // A kit or stone picked up: a click in the world uses it on what's under the cursor.
+        if (_inventory.Context.Armed is not null && e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } aim)
+        {
+            if (Pick(aim.Position, includeSelf: true) is { } on) _inventory.Context.UseArmedOn(on.Guid);
+            else _inventory.Context.Disarm();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_inventory.Context.Armed is not null && (Keybinds.Matches(e, GameAction.Menu) || e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }))
+        {
+            _inventory.Context.Disarm();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_inventory.Vendor.Visible && Keybinds.Matches(e, GameAction.Menu))
+        {
+            _inventory.Vendor.Close();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click && !Input.IsMouseButtonPressed(MouseButton.Right))
+        {
+            var target = Pick(click.Position);
+            SetTarget(target);
+            // Godot's own double-click flag, or two clicks on the same thing in quick succession.
+            ulong now = Time.GetTicksMsec();
+            bool doubleClick = click.DoubleClick || (target is not null && target.Guid == _lastClickGuid && now - _lastClickTime < 450);
+            _lastClickGuid = target?.Guid;
+            _lastClickTime = now;
+            if (doubleClick && target is not null)
+            {
+                interaction.Use(target);
+                _lastClickGuid = null; // a third click starts over
+            }
+            GetViewport().SetInputAsHandled();
+        }
+        else if (Keybinds.Matches(e, GameAction.Use) && _targetGuid is not null)
+        {
+            // R uses the target, as the retail client's "use selected" key.
+            interaction.UseTarget();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (Keybinds.Matches(e, GameAction.CombatToggle))
+        {
+            // ` toggles combat mode; the stance follows what is wielded.
+            _combat.ToggleCombat();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (Keybinds.Matches(e, GameAction.Menu))
+        {
+            _menu.Open();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (Keybinds.Matches(e, GameAction.OpenOptions))
+        {
+            _menu.OpenOptions();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    /// <summary>A person or creature was right-clicked in the world.</summary>
+    private event Action<uint>? InspectRequested;
+
+    private readonly AcClient.Core.World.Combat.TabTargeting _tabTargeting = new();
+
+    /// <summary>Makes <paramref name="target"/> the target (null clears it): ring, HUD frame, health.</summary>
+    private void SetTarget(WorldObject? target)
+    {
+        _targetGuid = target?.Guid;
+        _targetRing.SetTarget(target is not null && _markers.TryGetValue(target.Guid, out var picked) ? picked : null);
+        _hud.SetTarget(target);
+        if (target is not null && _client.Appraisals.TryGetValue(target.Guid, out var known) && known.Int(25) is int level && level > 0)
+            _hud.SetTargetLevel(level);
+        Interaction().Select(target);
+        if (target is { IsCreature: true }) _client.QueryHealth(target.Guid);
+    }
+
+    /// <summary>
+    /// Tab / Shift+Tab / Backspace targeting. In _Input so the GUI's Tab focus-cycling doesn't eat
+    /// it, but left alone while a text box has the keyboard.
+    /// </summary>
+    public override void _Input(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true } || _hud.IsTypingChat || _menu.IsOpen) return;
+        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+        bool previous = Keybinds.Matches(e, GameAction.TargetPreviousEnemy);
+        bool next = !previous && Keybinds.Matches(e, GameAction.TargetNextEnemy);
+        bool nearest = !previous && !next && Keybinds.Matches(e, GameAction.TargetNearestEnemy);
+        if (!previous && !next && !nearest) return;
+        GetViewport().SetInputAsHandled();
+
+        var here = _player.PredictedPosition
+            ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
+        if (here is not { } p) return;
+        var objects = _client.Objects.Values;
+        uint? pick = nearest ? _tabTargeting.Nearest(objects, _client.PlayerGuid, p.Global, p.Heading)
+            : previous ? _tabTargeting.Previous(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid)
+            : _tabTargeting.Next(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid);
+        if (pick is null) { _hud.OnChat(new ChatLine(ChatMessageType.System, "", "There are no enemies nearby.")); return; }
+        if (pick != _targetGuid && _client.Objects.TryGetValue(pick.Value, out var enemy)) SetTarget(enemy);
+    }
+
+    /// <summary>The object whose marker is drawn nearest the cursor, if any is close enough.</summary>
+    /// <param name="includeSelf">Also your own character, when nothing else is under the cursor.</param>
+    /// <summary>
+    /// Objects picked by their whole drawn shape rather than a circle round their middle: doors,
+    /// gates and other use-to-open things, portals, life stones, chests.
+    /// </summary>
+    private static bool IsWholeShapePick(WorldObject o) =>
+        AcClient.Core.World.Interaction.Interactions.Classify(o) is AcClient.Core.World.Interaction.InteractionKind.Door
+            or AcClient.Core.World.Interaction.InteractionKind.Portal or AcClient.Core.World.Interaction.InteractionKind.LifeStone
+            or AcClient.Core.World.Interaction.InteractionKind.Switch or AcClient.Core.World.Interaction.InteractionKind.Container;
+
+    private WorldObject? Pick(Vector2 screen, bool includeSelf = false)
+    {
+        ObjectMarker? best = null, self = null, shapeHit = null;
+        float bestDistance = PickRadiusPixels, selfDistance = PickRadiusPixels, bestArea = float.MaxValue;
+        foreach (var marker in _markers.Values)
+        {
+            if (marker.Object.Guid == _client.PlayerGuid)
+            {
+                if (!includeSelf) continue;
+                var middle = marker.GlobalPosition + new Vector3(0, marker.PickHeight / 2, 0);
+                if (!_camera.IsPositionBehind(middle)) selfDistance = _camera.UnprojectPosition(middle).DistanceTo(screen);
+                if (selfDistance < PickRadiusPixels) self = marker;
+                continue;
+            }
+            // Doors, gates and other things you use: anywhere on their drawn shape counts. The
+            // smallest shape under the cursor wins, so a person in front of a gate stays clickable.
+            if (IsWholeShapePick(marker.Object) && marker.TryScreenRect(_camera, out var rect) && rect.Grow(4).HasPoint(screen))
+            {
+                float area = Math.Max(1f, rect.Area);
+                if (area < bestArea) { bestArea = area; shapeHit = marker; }
+                continue;
+            }
+            var centre = marker.GlobalPosition + new Vector3(0, marker.PickHeight / 2, 0);
+            if (_camera.IsPositionBehind(centre)) continue;
+            float d = _camera.UnprojectPosition(centre).DistanceTo(screen);
+            if (d < bestDistance) { bestDistance = d; best = marker; }
+        }
+        // Someone right under the cursor (people, items) beats a large shape behind them; otherwise the shape wins.
+        if (shapeHit is not null && (best is null || bestDistance > PickRadiusPixels / 2)) return shapeHit.Object;
+        return (best ?? self)?.Object;
+    }
+
+    private InteractionController? _interaction;
+
+    /// <summary>
+    /// The node that handles using things (R, double-click, /usekey) and door state changes.
+    /// Created on first use; calling it from _Ready makes it live from the start.
+    /// </summary>
+    private InteractionController Interaction()
+    {
+        if (_interaction is null)
+        {
+            _interaction = new InteractionController(_client, _main, _hud, _markers);
+            AddChild(_interaction);
+        }
+        return _interaction;
+    }
+
+    // ------------------------------------------------------------------ scenery and overlays
+
+    /// <summary>Dereth's sky, sun and fog, following the server's clock (see <see cref="SkyController"/>).</summary>
+    private SkyController CreateEnvironment() => new(_main, () => _client.ServerTime);
+
+    /// <summary>True once the landblock the player stands in has its ground and collision built.</summary>
+    private bool DestinationReady() =>
+        _client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) && me.Position is { } p
+        && _terrain.HasCollision(p.LandblockX, p.LandblockY)
+        && _terrain.PendingBlocks == 0; // the surroundings too, so nothing pops in as the tunnel fades
+
+    /// <summary>
+    /// A projectile hit something (the server played its explosion): it stops flying. With network
+    /// delay it has usually flown on a little, so it comes back to where its path passed closest to
+    /// the creature it hit, so the burst lands on the target rather than behind it.
+    /// </summary>
+    private void StopProjectile(ObjectMarker bolt)
+    {
+        var v = bolt.Object.Velocity;
+        bolt.Object.Velocity = default;
+        var velocity = new Vector3(v.X, v.Z, -v.Y);
+        var end = bolt.Position;
+        var start = end - velocity * 0.6f; // where it was 0.6 s ago
+        // The creature it reached last on its path is the one it hit (the caster may be on the path too).
+        Vector3? best = null;
+        float bestAlong = -1f;
+        foreach (var other in _markers.Values)
+        {
+            if (other == bolt || !other.Object.IsCreature) continue;
+            var centre = other.Position + new Vector3(0, Math.Max(other.PickHeight * 0.5f, 0.5f), 0);
+            var (onPath, along) = ClosestOnSegment(start, end, centre);
+            if (onPath.DistanceTo(centre) < 2.5f && along > bestAlong) { bestAlong = along; best = onPath; }
+        }
+        if (best is { } at) bolt.Position = at;
+        bolt.Spend();
+    }
+
+    private static (Vector3 Point, float Along) ClosestOnSegment(Vector3 a, Vector3 b, Vector3 p)
+    {
+        var ab = b - a;
+        float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
+        return (a + ab * t, t);
+    }
+
+    // Message types the client doesn't handle, each noted once in the effects log (to find what a missing effect arrived as).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _unhandled = new();
+
+    private void OnUnhandled(AcClient.Core.Messages.GameMessage m)
+    {
+        string what = $"0x{(uint)m.Opcode:X4} {m.Opcode}";
+        if (m.Opcode == AcClient.Core.Messages.Opcode.GameEvent)
+        {
+            var r = m.Reader();
+            r.ReadUInt32(); r.ReadUInt32(); // guid, sequence
+            what += $" event 0x{r.ReadUInt32():X4}";
+        }
+        if (_unhandled.TryAdd(what, true)) EffectLog.Write($"unhandled message {what}");
+    }
+
+    /// <summary>The character PhysicsScriptTable: every enchantment, heal and spell-landing effect.</summary>
+    private const uint CharacterScriptTable = 0x34000004;
+
+    private void OnTeleportStarted() => _main.Post(() => _portal.Enter(DestinationReady));
+
+    private CanvasLayer CreateOverlay()
+    {
+        var layer = new CanvasLayer { Layer = 10 };
+        var root = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(root);
+
+        // Portal space while the world loads; it leaves once the ground around us is ready.
+        _portal = new PortalSpace();
+        root.AddChild(_portal);
+        _portal.Enter(DestinationReady);
+
+        _menu = new EscapeMenu(_main) { CharacterSelect = LogOutToCharacterSelect };
+        root.AddChild(_menu);
+        return layer;
+    }
+}

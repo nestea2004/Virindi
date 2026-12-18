@@ -1,0 +1,598 @@
+using AcClient.Core.Dat.Animation;
+using AcClient.Core.Dat.Models;
+using AcClient.Core.World;
+using AcClient.Core.World.Appearance;
+using Godot;
+using Virindi.Audio;
+using Virindi.Effects;
+using AcClient.Core.Dat.Sound;
+using SysQuaternion = System.Numerics.Quaternion;
+
+namespace Virindi.World;
+
+/// <summary>
+/// An object in the world: its real model from the dats, one mesh per part so it can be dressed
+/// (<see cref="SetAppearance"/>) and animated (<see cref="SetMotion"/>), or a coloured shape by
+/// kind when it has none, with a floating name for anything you would want to read (people,
+/// creatures, portals). Meshes and materials come from the shared caches.
+/// </summary>
+public partial class ObjectMarker : Node3D
+{
+    private static readonly Dictionary<Color, StandardMaterial3D> Materials = new();
+
+    private readonly ModelCache _models;
+    private readonly Node3D _body = new() { Name = "Body" };
+    private readonly Setup? _setup;
+    private readonly IReadOnlyList<uint> _setupParts = [];
+    private readonly IReadOnlyList<PartFrame> _rest = [];
+    private Label3D? _nameplate;
+
+    /// <summary>Whether this object's name plate shows: off with "Show names", and for non-players with "Show NPC names" off.</summary>
+    private void ApplyNameSettings()
+    {
+        if (_nameplate is null) return;
+        var s = GameSettings.Current;
+        _nameplate.Visible = s.ShowNames && (_isSelf || Object.IsPlayer || s.ShowNpcNames);
+    }
+
+    private void OnSettingChanged(string name)
+    {
+        if (name is nameof(GameSettings.ShowNames) or nameof(GameSettings.ShowNpcNames) or "*") ApplyNameSettings();
+    }
+    private MeshInstance3D?[] _parts = [];
+    private AnimationSequencer? _sequencer;
+    private bool _hasMotion;
+    private StaticBody3D? _collision;
+    private CollisionShape3D?[] _shapes = [];
+    private double _pending;
+    private int _frameSkip;
+
+    // Remote objects move by their animation's root motion between position updates.
+    private readonly bool _isSelf;
+    private System.Numerics.Vector3 _moveVelocity; // AC object axes, m/s
+    private float _turnRate;                       // rad/s, clockwise
+    private double _sinceSync;
+    private float? _faceHeading;                   // AC heading a server TurnTo is turning us toward
+    private const float FaceTurnRate = 4f;         // rad/s
+    private ushort? _lastActionStamp;              // the newest server action played (15-bit stamp)
+
+    // Sound hooks (footsteps, swings) as animation frames pass.
+    private readonly SoundHookTracker? _sounds = AudioManager.Instance?.CreateTracker();
+    private readonly uint _soundTable;
+
+    // Particle hooks (spell-casting sparks) as animation frames pass.
+    private readonly EffectResources? _effectResources;
+    private readonly AcClient.Core.Dat.Effects.EffectHookTracker? _effectHooks;
+
+    /// <summary>Particle effects on this object (portal swirls, fires, spell visuals), once any have played.</summary>
+    public EffectPlayer? Effects { get; private set; }
+
+    public ObjectMarker(WorldObject obj, bool isSelf, ModelCache models, EffectResources? effects = null)
+    {
+        Object = obj;
+        _isSelf = isSelf;
+        _soundTable = AudioManager.Instance?.SoundTableFor(obj) ?? 0;
+        _models = models;
+        Name = $"{obj.Name} {obj.Guid:X8}";
+
+        float scale = obj.Scale > 0 ? obj.Scale : 1f;
+        _body.Scale = Vector3.One * scale;
+        AddChild(_body);
+
+        // A Setup (0x02…) or a bare GfxObj (0x01…) treated as a one-part Setup.
+        if (obj.SetupId >> 24 == 0x02 && models.Library.GetSetup(obj.SetupId) is { } setup)
+        {
+            _setup = setup;
+            _setupParts = setup.Parts;
+            // The layout the server chose (a sign on its post, a banner hung) else the default.
+            var frames = obj.PlacementId is { } placement && setup.Placements.TryGetValue((int)placement, out var chosen) && chosen.Count > 0
+                ? chosen : setup.DefaultFrames;
+            _rest = Enumerable.Range(0, setup.Parts.Count)
+                .Select(i => i < frames.Count ? frames[i] : PartFrame.Identity).ToArray();
+        }
+        else if (obj.SetupId >> 24 == 0x01)
+        {
+            _setupParts = [obj.SetupId];
+            _rest = [PartFrame.Identity];
+        }
+
+        var (shape, colour, showName) = Placeholder(obj, isSelf);
+        float top;
+        if (BuildParts(obj.Appearance))
+        {
+            if (IsLifeStone(obj) && obj.IsInWorld) { _alwaysSolid = true; BuildBodyCylinder(); }
+            else if (WantsCollision(obj)) BuildCollision();
+            else if (!isSelf && (obj.IsCreature || obj.IsPlayer) && obj.IsInWorld) BuildBodyCylinder();
+            StartAnimation();
+            ApplyPose(_sequencer?.Pose ?? _rest);
+            // The setup records the model's real height; posed-part bounds can be thrown far off
+            // by a single part (a cloak or held item), which floated names high above people.
+            float height = _setup is { Height: > 0.2f and < 60f } ? _setup.Height : Math.Min(BodyTop(), 3f);
+            top = Math.Max(height * scale, 0.5f);
+        }
+        else
+        {
+            _body.AddChild(new MeshInstance3D { Mesh = shape, MaterialOverride = MaterialFor(colour), Position = new Vector3(0, HeightOf(shape), 0) });
+            top = HeightOf(shape) * 2;
+        }
+        PickHeight = top;
+        SetProcess(_sequencer is { IsPlaying: true } || obj.Velocity != default);
+
+        if (showName)
+        {
+            AddChild(_nameplate = new Label3D
+            {
+                Text = obj.Name,
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                FixedSize = true,
+                PixelSize = 0.0009f,
+                FontSize = 22,
+                OutlineSize = 6,
+                Modulate = isSelf ? Ui.Palette.Gold : obj.IsPlayer ? new Color(0.6f, 0.8f, 1f) : obj.IsCreature ? new Color(1f, 0.85f, 0.75f) : new Color(0.85f, 0.75f, 1f),
+                Position = new Vector3(0, top + 0.4f, 0),
+                NoDepthTest = true,
+            });
+            ApplyNameSettings();
+            GameSettings.Changed += OnSettingChanged;
+            TreeExiting += () => GameSettings.Changed -= OnSettingChanged;
+        }
+
+        // Persistent effects: a portal's swirl, a lifestone's glow, a fire's flames.
+        if (effects is not null)
+        {
+            Effects = EffectPlayer.AttachDefault(this, obj, models, effects, PartTransform);
+            _effectResources = effects;
+            _effectHooks = new AcClient.Core.Dat.Effects.EffectHookTracker(effects.Library.GetAnimationHooks);
+        }
+    }
+
+    public WorldObject Object { get; }
+
+    /// <summary>Height of the object, used for its name and when picking with the mouse.</summary>
+    public float PickHeight { get; }
+
+    /// <summary>
+    /// The screen rectangle the object's drawn parts cover (each part's box projected through
+    /// <paramref name="camera"/>), so a click anywhere on a door or gate finds it. False when the
+    /// object has no drawn parts yet or is wholly behind the camera.
+    /// </summary>
+    public bool TryScreenRect(Camera3D camera, out Rect2 rect)
+    {
+        rect = default;
+        bool any = false;
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        foreach (var part in _parts)
+        {
+            if (part is not { Mesh: { } mesh } || !part.IsVisibleInTree()) continue;
+            var box = mesh.GetAabb();
+            var xf = part.GlobalTransform;
+            for (int c = 0; c < 8; c++)
+            {
+                var world = xf * box.GetEndpoint(c);
+                if (camera.IsPositionBehind(world)) return false; // straddles the camera: let the centre test decide
+                var p = camera.UnprojectPosition(world);
+                minX = Math.Min(minX, p.X); minY = Math.Min(minY, p.Y);
+                maxX = Math.Max(maxX, p.X); maxY = Math.Max(maxY, p.Y);
+                any = true;
+            }
+        }
+        if (!any) return false;
+        rect = new Rect2(minX, minY, maxX - minX, maxY - minY);
+        return true;
+    }
+
+    /// <summary>
+    /// Plays what the object is now doing (from the server's motion updates). The first motion
+    /// is the state the object was created in and shows at once (a door already open does not
+    /// swing open as it appears); later ones play their transition, e.g. a door swinging, and
+    /// held poses stay put. Ignored for objects without a motion table.
+    /// </summary>
+    public void SetMotion(MotionState state)
+    {
+        if (_sequencer is null) return;
+        _sequencer.SetMotion(state, immediate: !_hasMotion);
+        _hasMotion = true;
+        if (!_isSelf)
+        {
+            var (v, w) = _sequencer.StateMotion(state);
+            _moveVelocity = v;
+            _turnRate = -w.Z;
+        }
+        if (_sequencer.IsStill) ApplyPose(_sequencer.Pose);
+        SetProcess(_sequencer.IsPlaying);
+    }
+
+    /// <summary>Plays the state's one-shot actions (a spell gesture, an attack swing) over its current motion.</summary>
+    public void PlayActions(MotionState state)
+    {
+        if (_sequencer is null) return;
+        bool played = false;
+        // The server often sends a gesture as the main command (ACE's cast gesture does): for our
+        // own character, whose state comes from local input, play it as a one-shot.
+        if (_isSelf && IsOwnGesture(state.ForwardCommand))
+            played = _sequencer.PlayOnce(StyleFor(state), state.ForwardCommand, state.ForwardSpeed);
+        foreach (var action in state.Actions)
+        {
+            // The server repeats recent actions in later updates; each plays once, by its stamp.
+            ushort stamp = (ushort)(action.Sequence & 0x7FFF);
+            if (_lastActionStamp is { } last && (short)((stamp - last) << 1) <= 0) continue;
+            _lastActionStamp = stamp;
+            _sequencer.Play(StyleFor(state), action.Command, action.Speed);
+            played = true;
+        }
+        if (played) SetProcess(true);
+    }
+
+    /// <summary>
+    /// A server command for our own character that is a gesture to play once, not movement we
+    /// already animate locally: anything but Ready, walking, running, backing up, the held
+    /// postures (sitting, crouching, sleeping) and dying or falling.
+    /// </summary>
+    private static bool IsOwnGesture(uint command)
+    {
+        const uint Dead = 0x40000011, Falling = 0x40000015;
+        if (command is 0 or AnimationSequencer.Ready or AnimationSequencer.WalkForward or AnimationSequencer.WalkBackwards
+            or AnimationSequencer.RunForward or Dead or Falling) return false;
+        uint cls = command >> 24;
+        return cls is 0x10 or 0x12 or 0x13 or 0x40; // actions, emotes, and the gesture substates
+    }
+
+    /// <summary>The style an action plays in: the current one, unless the server's state names another it already uses.</summary>
+    private uint StyleFor(MotionState state) => _sequencer is { } s && s.Style != 0 ? s.Style : state.Stance;
+
+    /// <summary>True if the object has a collision body (doors, chests, fixed things) and it is solid right now.</summary>
+    public bool IsSolid => _collision is not null && (_alwaysSolid || !Object.IsEthereal);
+
+    /// <summary>
+    /// Applies a physics-state change (SetState): an ethereal object (an open door) lets you
+    /// through, so its collision is switched off; it comes back when the door closes.
+    /// </summary>
+    public void SetPhysicsState(AcClient.Core.World.Interaction.PhysicsState state)
+    {
+        Object.PhysicsState = state;
+        UpdateCollisionEnabled();
+    }
+
+    /// <summary>Re-dresses the object (ObjDescEvent): swaps parts, textures and colours; keeps the animation going.</summary>
+    public void SetAppearance(ObjDesc appearance)
+    {
+        Object.Appearance = appearance;
+        if (_parts.Length == 0) return;
+        BuildParts(appearance);
+        if (_collision is not null && !_cylinderBody) BuildCollision(); // a body cylinder doesn't depend on the parts
+        ApplyPose(_sequencer?.Pose ?? _rest);
+    }
+
+    /// <summary>Moves the marker to the object's current position and heading.</summary>
+    public void Sync()
+    {
+        if (Object.Position is not { } p) return;
+        Position = AcSpace.ToGodot(p);
+        if (_faceHeading is null) Rotation = new Vector3(0, -p.Heading, 0);
+        _sinceSync = 0;
+        if (Object.Velocity != default) SetProcess(true);
+    }
+
+    /// <summary>Part i's current transform relative to the marker (body scale included); the body's when absent.</summary>
+    public Transform3D PartTransform(int i) =>
+        i >= 0 && i < _parts.Length && _parts[i] is { } p ? _body.Transform * p.Transform : _body.Transform;
+
+    /// <summary>
+    /// A projectile hit: its model goes and its flight effects stop emitting (what is already in the
+    /// air fades out on its own), so only the explosion played next is left, not a burning bolt
+    /// hanging at the target until the server deletes it.
+    /// </summary>
+    public void Spend()
+    {
+        _body.Visible = false;
+        Effects?.StopAll();
+    }
+
+    /// <summary>The effect player, created on first use.</summary>
+    public EffectPlayer EnsureEffects(EffectResources resources)
+    {
+        if (Effects is null)
+        {
+            Effects = new EffectPlayer(resources, PartTransform);
+            AddChild(Effects);
+        }
+        return Effects;
+    }
+
+    /// <summary>Moves the marker to a given position (the player's own, predicted locally).</summary>
+    public void SyncTo(AcClient.Core.World.Position p)
+    {
+        Position = AcSpace.ToGodot(p);
+        Rotation = new Vector3(0, -p.Heading, 0);
+    }
+
+    /// <summary>
+    /// Turns to face <paramref name="heading"/> (AC radians, clockwise from north), as the server
+    /// orders with TurnTo: an NPC turning toward the player who uses it. Replaces the free spin
+    /// the TurnRight animation would otherwise imply.
+    /// </summary>
+    public void FaceHeading(float heading)
+    {
+        _faceHeading = heading;
+        _turnRate = 0;
+        SetProcess(true);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_faceHeading is { } wanted)
+        {
+            float current = -Rotation.Y;
+            float error = Mathf.Wrap(wanted - current, -Mathf.Pi, Mathf.Pi);
+            float step = FaceTurnRate * (float)delta;
+            if (Mathf.Abs(error) <= step)
+            {
+                Rotation = new Vector3(0, -wanted, 0);
+                _faceHeading = null;
+            }
+            else Rotation = new Vector3(0, -(current + Mathf.Sign(error) * step), 0);
+        }
+        // Free flight: a projectile (a fireball, an arrow) moves at the velocity the server gave it.
+        if (!_isSelf && Object.Velocity != default && _sinceSync < 10.0)
+        {
+            _sinceSync += delta;
+            var v = Object.Velocity;
+            Position += new Vector3(v.X, v.Z, -v.Y) * (float)delta;
+        }
+        // Dead reckoning: carry a running/turning remote object along between server updates.
+        else
+        if (!_isSelf && _sinceSync < 2.0 && (_moveVelocity != default || _turnRate != 0))
+        {
+            _sinceSync += delta;
+            float dt = (float)delta, h = -Rotation.Y; // AC heading, clockwise from north
+            var ac = new System.Numerics.Vector3(MathF.Sin(h), MathF.Cos(h), 0) * _moveVelocity.Y
+                   + new System.Numerics.Vector3(MathF.Cos(h), -MathF.Sin(h), 0) * _moveVelocity.X;
+            Position += new Vector3(ac.X, 0, -ac.Y) * dt;
+            Rotation = new Vector3(0, Rotation.Y - _turnRate * dt, 0);
+        }
+        if (_sequencer is null) return;
+
+        // Distant objects animate less often: the motion is too small to see and it saves the CPU.
+        _pending += delta;
+        if (_frameSkip-- > 0) return;
+        float distance = GetViewport().GetCamera3D() is { } camera ? camera.GlobalPosition.DistanceTo(GlobalPosition) : 0;
+        _frameSkip = distance < 40 ? 0 : distance < 90 ? 2 : 6;
+
+        _sequencer.Advance(_pending);
+        _pending = 0;
+        if (_sounds is not null && _soundTable != 0 && AudioManager.Instance is { } audio)
+        {
+            var hooks = _sounds.Update(_sequencer.CurrentAnimation, _sequencer.CurrentFrame, _sequencer.PlayingForward);
+            if (hooks.Count > 0) audio.OnAnimationHooks(this, _soundTable, hooks, flat: Object.Guid == audio.PlayerGuid);
+        }
+        if (_effectHooks is not null && _effectResources is not null)
+        {
+            var s = _sequencer;
+            var fired = _effectHooks.Update(s.SegmentSerial, s.CurrentAnimation, s.CurrentFrame, s.PlayingForward, s.SegmentStartFrame, s.SegmentEndFrame);
+            if (fired.Count > 0)
+            {
+                var player = EnsureEffects(_effectResources);
+                foreach (var hook in fired) player.FireAnimationHook(hook);
+            }
+        }
+        ApplyPose(_sequencer.Pose);
+        if (_sequencer.IsStill && Object.Velocity == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
+    }
+
+    // ------------------------------------------------------------------ parts
+
+    /// <summary>(Re)creates a MeshInstance3D per part with the appearance applied; false if nothing could be drawn.</summary>
+    private bool BuildParts(ObjDesc desc)
+    {
+        if (_setupParts.Count == 0) return false;
+        var resolved = desc.IsEmpty ? null : ResolvedAppearance.Resolve(_setupParts, desc);
+        var gfxObjs = resolved?.Parts ?? _setupParts;
+
+        var parts = new MeshInstance3D?[gfxObjs.Count];
+        bool any = false;
+        for (int i = 0; i < gfxObjs.Count; i++)
+        {
+            if (_models.GetPart(gfxObjs[i]) is not { } part)
+            {
+                if (i < _parts.Length) _parts[i]?.QueueFree();
+                continue;
+            }
+            var instance = i < _parts.Length && _parts[i] is { } existing ? existing : new MeshInstance3D { Name = $"Part{i}" };
+            if (instance.GetParent() is null) _body.AddChild(instance);
+            instance.Mesh = part.Mesh;
+            for (int s = 0; s < part.SurfaceIds.Length; s++)
+                instance.SetSurfaceOverrideMaterial(s, resolved is null ? null : _models.MaterialFor(part.SurfaceIds[s], i, resolved));
+            parts[i] = instance;
+            any = true;
+        }
+        _parts = parts;
+        return any;
+    }
+
+    private void StartAnimation()
+    {
+        uint tableId = Object.MotionTableId != 0 ? Object.MotionTableId : _setup?.DefaultMotionTable ?? 0;
+        var table = _models.Animations.GetMotionTable(tableId);
+        if (table is not null)
+        {
+            _sequencer = new AnimationSequencer(table, _models.Animations.GetAnimation, _rest);
+            _sequencer.SetMotion(MotionState.Idle);
+        }
+        else if (_setup is { DefaultAnimation: not 0 } setup)
+        {
+            _sequencer = new AnimationSequencer(null, _models.Animations.GetAnimation, _rest);
+            _sequencer.Loop(setup.DefaultAnimation);
+        }
+        _sequencer?.Advance(0);
+    }
+
+    private void ApplyPose(IReadOnlyList<PartFrame> pose)
+    {
+        for (int i = 0; i < _parts.Length; i++)
+        {
+            if (_parts[i] is not { } part) continue;
+            var frame = i < pose.Count ? pose[i] : PartFrame.Identity;
+            var scale = _setup is not null && i < _setup.DefaultScale.Count ? _setup.DefaultScale[i] : System.Numerics.Vector3.One;
+            part.Transform = new Transform3D(new Basis(ToGodot(frame.Orientation)) * Basis.FromScale(new Vector3(scale.X, scale.Z, scale.Y)), ModelCache.ToGodot(frame.Origin));
+            // Collision follows the part without its scale (baked into the shape: physics wants unscaled shapes).
+            if (i < _shapes.Length && _shapes[i] is { } shape)
+                shape.Transform = new Transform3D(new Basis(ToGodot(frame.Orientation)), ModelCache.ToGodot(frame.Origin));
+        }
+    }
+
+    // ------------------------------------------------------------------ collision
+
+    private static readonly Dictionary<(Mesh, Vector3), Shape3D?> ConvexShapes = new();
+
+    /// <summary>
+    /// Fixed things you bump into get a body: doors, chests and other containers, and anything
+    /// the server marks static (signs, wells, lifestones). Creatures and players are left out for
+    /// now, as are loose items, portals (always ethereal) and things that ignore collisions.
+    /// </summary>
+    // Lifestones: the server flags them ethereal / ignore-collisions, yet you can't walk into one.
+    private bool _alwaysSolid, _cylinderBody;
+
+    private static bool IsLifeStone(WorldObject obj) =>
+        AcClient.Core.World.Interaction.Interactions.Classify(obj) == AcClient.Core.World.Interaction.InteractionKind.LifeStone;
+
+    private static bool WantsCollision(WorldObject obj)
+    {
+        if (obj.IsCreature || obj.IsPlayer || !obj.IsInWorld) return false;
+        if ((obj.PhysicsState & AcClient.Core.World.Interaction.PhysicsState.IgnoreCollisions) != 0) return false;
+        var kind = AcClient.Core.World.Interaction.Interactions.Classify(obj);
+        if (kind is AcClient.Core.World.Interaction.InteractionKind.Portal) return false;
+        return kind is AcClient.Core.World.Interaction.InteractionKind.Door or AcClient.Core.World.Interaction.InteractionKind.Container
+            or AcClient.Core.World.Interaction.InteractionKind.LifeStone
+            || (obj.PhysicsState & AcClient.Core.World.Interaction.PhysicsState.Static) != 0
+            // Fixtures the server places (forges, anvils, signs, wells): they can't be picked up
+            // ("stuck") and aren't ethereal, so they block like the retail client.
+            || ((obj.DescriptionFlags & AcClient.Core.World.Interaction.ObjectDescriptionFlags.Stuck) != 0 && !obj.IsEthereal
+                && (obj.DescriptionFlags & AcClient.Core.World.Interaction.ObjectDescriptionFlags.UiHidden) == 0);
+    }
+
+    /// <summary>
+    /// (Re)builds the body: a convex hull per drawn part, posed like the part, on collision layer
+    /// 1 (what the player collides with) and scanning nothing itself. Switched off while ethereal.
+    /// </summary>
+    private void BuildCollision()
+    {
+        if (_collision is null)
+        {
+            _collision = new StaticBody3D { Name = "Collision", CollisionLayer = 1, CollisionMask = 0 };
+            _body.AddChild(_collision);
+        }
+        foreach (var old in _shapes) old?.QueueFree();
+
+        _shapes = new CollisionShape3D?[_parts.Length];
+        for (int i = 0; i < _parts.Length; i++)
+        {
+            if (_parts[i]?.Mesh is not { } mesh) continue;
+            var s = _setup is not null && i < _setup.DefaultScale.Count ? _setup.DefaultScale[i] : System.Numerics.Vector3.One;
+            if (ConvexShape(mesh, new Vector3(s.X, s.Z, s.Y)) is not { } shape) continue;
+            _shapes[i] = new CollisionShape3D { Name = $"Part{i}", Shape = shape };
+            _collision.AddChild(_shapes[i]);
+        }
+        UpdateCollisionEnabled();
+    }
+
+    /// <summary>
+    /// People and creatures: an upright cylinder from the Setup's radius and height (a human is
+    /// about 0.5 m by 1.8 m), so you bump into them as in the retail client. It moves with the
+    /// marker; mounts and huge creatures use their own setup sizes.
+    /// </summary>
+    private void BuildBodyCylinder()
+    {
+        _cylinderBody = true;
+        float radius = _setup is { Radius: > 0.05f and < 20f } ? _setup.Radius : 0.5f;
+        if (_alwaysSolid) radius = Math.Max(radius, 0.7f); // a lifestone's base is wider than a person
+        float height = _setup is { Height: > 0.2f and < 60f } ? _setup.Height : 1.8f;
+        // Setup sizes are already in the object's units; the body node carries the scale.
+        _collision = new StaticBody3D { Name = "Collision", CollisionLayer = 1, CollisionMask = 0 };
+        _body.AddChild(_collision);
+        var shape = new CollisionShape3D
+        {
+            Name = "Body",
+            Shape = new CylinderShape3D { Radius = Math.Min(radius, 0.45f * height), Height = height },
+            Position = new Vector3(0, height / 2, 0),
+        };
+        _collision.AddChild(shape);
+        _shapes = [shape];
+        UpdateCollisionEnabled();
+    }
+
+    private void UpdateCollisionEnabled()
+    {
+        if (_collision is null) return;
+        bool solid = _alwaysSolid || !Object.IsEthereal;
+        foreach (var shape in _shapes)
+            shape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, !solid);
+    }
+
+    /// <summary>The convex hull of a part's mesh with its scale baked in, shared between objects; null for a degenerate mesh.</summary>
+    private static Shape3D? ConvexShape(Mesh mesh, Vector3 scale)
+    {
+        if (ConvexShapes.TryGetValue((mesh, scale), out var cached)) return cached;
+        Shape3D? shape = null;
+        var vertices = mesh.GetFaces();
+        if (vertices.Length >= 3)
+        {
+            var points = vertices.Select(p => p * scale).Distinct().ToList();
+            // A flat panel (a thin door leaf) still needs some thickness to stop you: thicken it
+            // along its thinnest axis.
+            var size = mesh.GetAabb().Size * scale;
+            var thin = size.X <= size.Y && size.X <= size.Z ? Vector3.Right : size.Y <= size.Z ? Vector3.Up : Vector3.Back;
+            if (size.Dot(thin) < 0.05f)
+                points = points.SelectMany(p => new[] { p + thin * 0.05f, p - thin * 0.05f }).ToList();
+            if (size.Length() > 0.05f) shape = new ConvexPolygonShape3D { Points = points.ToArray() };
+        }
+        ConvexShapes[(mesh, scale)] = shape;
+        return shape;
+    }
+
+    /// <summary>AC rotation to Godot: the axis maps like a vector (x, z, -y); the angle is unchanged.</summary>
+    private static Quaternion ToGodot(SysQuaternion q)
+    {
+        var g = new Quaternion(q.X, q.Z, -q.Y, q.W);
+        return g.LengthSquared() > 1e-8f ? g.Normalized() : Quaternion.Identity;
+    }
+
+    /// <summary>The highest point of the posed parts, in the body's space.</summary>
+    private float BodyTop()
+    {
+        float top = 0;
+        foreach (var part in _parts)
+            if (part?.Mesh is { } mesh)
+                top = Math.Max(top, (part.Transform * mesh.GetAabb()).End.Y);
+        return top;
+    }
+
+    // ------------------------------------------------------------------ placeholders
+
+    private static (Mesh Mesh, Color Colour, bool ShowName) Placeholder(WorldObject obj, bool isSelf)
+    {
+        if (isSelf) return (new CapsuleMesh { Radius = 0.4f, Height = 1.8f }, new Color(1f, 0.8f, 0.3f), true);
+        if (obj.IsPlayer) return (new CapsuleMesh { Radius = 0.4f, Height = 1.8f }, new Color(0.35f, 0.6f, 1f), true);
+        if (obj.IsCreature) return (new CapsuleMesh { Radius = 0.45f, Height = 1.8f }, new Color(0.85f, 0.3f, 0.25f), true);
+        if ((obj.Type & ItemType.Portal) != 0) return (new TorusMesh { InnerRadius = 0.9f, OuterRadius = 1.3f }, new Color(0.7f, 0.35f, 1f), true);
+        if ((obj.Type & ItemType.LifeStone) != 0) return (new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.8f, Height = 2f }, new Color(0.3f, 0.9f, 1f), true);
+        if ((obj.Type & ItemType.Container) != 0) return (new BoxMesh { Size = new Vector3(1f, 0.7f, 0.7f) }, new Color(0.55f, 0.38f, 0.2f), false);
+        if ((obj.Type & (ItemType.Misc | ItemType.Useless)) != 0 && obj.Name.Contains("Door")) return (new BoxMesh { Size = new Vector3(1.2f, 2.2f, 0.2f) }, new Color(0.45f, 0.3f, 0.18f), false);
+        return (new BoxMesh { Size = new Vector3(0.5f, 0.5f, 0.5f) }, new Color(0.75f, 0.72f, 0.6f), false);
+    }
+
+    private static float HeightOf(Mesh mesh) => mesh switch
+    {
+        CapsuleMesh c => c.Height / 2,
+        CylinderMesh c => c.Height / 2,
+        BoxMesh b => b.Size.Y / 2,
+        TorusMesh t => t.OuterRadius,
+        _ => 0.5f,
+    };
+
+    private static StandardMaterial3D MaterialFor(Color colour)
+    {
+        if (!Materials.TryGetValue(colour, out var material))
+            Materials[colour] = material = new StandardMaterial3D { AlbedoColor = colour, Roughness = 0.6f };
+        return material;
+    }
+}

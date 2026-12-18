@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AcClient.Core</RootNamespace>
+    
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AcClient.Core.Tests" />
+  </ItemGroup>
+</Project>

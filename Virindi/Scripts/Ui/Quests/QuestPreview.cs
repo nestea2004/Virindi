@@ -1,0 +1,51 @@
+using AcClient.Core.Messages;
+using AcClient.Core.World.Quests;
+using Godot;
+
+namespace Virindi.Ui.Quests;
+
+/// <summary>Development aid (<c>--quests-preview [conversation]</c>): the quest log and tracker with sample quests, no login.</summary>
+public partial class QuestPreview : Control
+{
+    private readonly bool _conversation;
+
+    public QuestPreview(bool conversation) => _conversation = conversation;
+
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(new ColorRect { Color = new Color(0.16f, 0.2f, 0.15f) }.With(r => r.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect)));
+        var theme = new Control { Theme = Palette.CreateTheme() };
+        theme.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(theme);
+
+        var now = DateTimeOffset.Now;
+        var log = new QuestLog();
+        string Ace(string name, int solves, DateTimeOffset? last, string message, int max, int delta) =>
+            $"{name} - {solves} solves ({last?.ToUnixTimeSeconds() ?? 0})\"{message}\" {max} {delta}";
+        log.BeginRefresh(now.AddDays(-2));
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("academyexittoken", 1, now.AddDays(-2), "", 1, 0)), now.AddDays(-2));
+        log.Tick(now.AddDays(-2).AddSeconds(5));
+        log.RecordSpeech("Arwic Town Crier", "Hear ye! Bloody pillagers have been raiding the farms to the south. The Captain pays well for every head.", "Arwic", now.AddMinutes(-50));
+        log.RecordSpeech("Arwic Town Crier", "Bring proof to Captain Rodrick by the gate.", "Arwic", now.AddMinutes(-49));
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("arwicpillagerbounty", 3, now.AddMinutes(-20), "Arwic pillager bounty", -1, 3600)), now.AddMinutes(-48));
+        log.RecordSpeech("Ella Phenwick", "If you find my locket in the old mine, I will see you rewarded.", "Arwic", now.AddMinutes(-30));
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("ellalocket", 0, null, "", 1, 0)), now.AddMinutes(-29));
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("pathwardenfinished", 1, now.AddDays(-2), "Pathwarden armor turned in", 1, 0)), now);
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("glendenwoodkill_0602", 7, now.AddHours(-5), "", -1, 72000)), now);
+        log.SetTracked("arwicpillagerbounty", true);
+        log.SetTracked("ellalocket", true);
+
+        var window = new QuestLogWindow(null) { PreviewLog = log, Visible = true, Position = new Vector2(80, 60) };
+        theme.AddChild(window);
+        if (_conversation) window.CallDeferred(nameof(QuestLogWindow.ShowSpeaker), "Arwic Town Crier");
+        else window.CallDeferred(nameof(QuestLogWindow.Select), "arwicpillagerbounty");
+        var tracker = new QuestTracker(null) { PreviewLog = log, Position = new Vector2(1300, 300) };
+        theme.AddChild(tracker);
+    }
+}
+
+internal static class NodeExtensions
+{
+    public static T With<T>(this T node, Action<T> setup) where T : Node { setup(node); return node; }
+}

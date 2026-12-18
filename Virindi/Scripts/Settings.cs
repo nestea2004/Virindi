@@ -1,0 +1,45 @@
+using Godot;
+
+namespace Virindi;
+
+/// <summary>What the client remembers between runs. The password is never stored.</summary>
+public sealed class Settings
+{
+    private const string FilePath = "user://settings.cfg";
+
+    public string Host { get; set; } = "tethana.tycel.me";
+    public int Port { get; set; } = 9000;
+    public string Account { get; set; } = "";
+    public string AcFolder { get; set; } = @"C:\Games\AC-Dev";
+    /// <summary>The chosen server's name from the server list (display only), or "" for a typed address.</summary>
+    public string ServerName { get; set; } = "";
+    /// <summary>Favourite servers, as <see cref="AcClient.Core.Servers.ServerFavorites.Save"/> writes them.</summary>
+    public string[] Favorites { get; set; } = [];
+
+    public static Settings Load()
+    {
+        var config = new ConfigFile();
+        var settings = new Settings();
+        if (config.Load(FilePath) != Error.Ok) return settings;
+        settings.Host = (string)config.GetValue("server", "host", settings.Host);
+        settings.Port = (int)config.GetValue("server", "port", settings.Port);
+        settings.Account = (string)config.GetValue("server", "account", settings.Account);
+        settings.AcFolder = (string)config.GetValue("client", "ac_folder", settings.AcFolder);
+        settings.ServerName = (string)config.GetValue("server", "name", settings.ServerName);
+        settings.Favorites = config.GetValue("server", "favorites", System.Array.Empty<string>()).AsStringArray();
+        return settings;
+    }
+
+    public void Save()
+    {
+        var config = new ConfigFile();
+        config.Load(FilePath); // keep the sections GameSettings stores in the same file
+        config.SetValue("server", "host", Host);
+        config.SetValue("server", "port", Port);
+        config.SetValue("server", "account", Account);
+        config.SetValue("client", "ac_folder", AcFolder);
+        config.SetValue("server", "name", ServerName);
+        config.SetValue("server", "favorites", Favorites);
+        config.Save(FilePath);
+    }
+}

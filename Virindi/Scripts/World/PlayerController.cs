@@ -1,0 +1,315 @@
+using System.Collections.Concurrent;
+using AcClient.Core.Messages;
+using AcClient.Core.Session;
+using AcClient.Core.World;
+using AcClient.Core.World.Movement;
+using Godot;
+using AcPosition = AcClient.Core.World.Position;
+
+namespace Virindi.World;
+
+/// <summary>
+/// Moves the player from the keyboard: W/S or Up/Down forward and back, A/D or Left/Right turn,
+/// Q/E sidestep, hold Shift to walk (AC runs by default), Space to jump, both mouse buttons to
+/// run forward. Prediction lives in <see cref="PlayerMotion"/>; this node reads input each
+/// frame, sends the MoveToState / AutonomousPosition / Jump messages it asks for, and
+/// takes server corrections. Input is ignored while <c>inputBlocked()</c> (typing in chat).
+/// Each predicted step is resolved against the world's collision (<see cref="CollisionResolver"/>:
+/// walls, stairs, floors, indoor cell tracking) before it is reported. F3 (rebindable) shows the collision shapes.
+/// Server-ordered MoveTo / TurnTo (using NPCs, doors, lifestones) steer the player through
+/// <see cref="AutoMove"/> until done (reporting only positions meanwhile, since a MoveToState
+/// cancels ACE's MoveTo chain); any movement key takes control back.
+/// </summary>
+public partial class PlayerController : Node
+{
+    private readonly GameClient _client;
+    private readonly Terrain _terrain;
+    private readonly Func<bool> _inputBlocked;
+    private readonly PlayerMotion _motion;
+    private readonly ConcurrentQueue<Action> _fromNetwork = new();
+    private CollisionResolver? _collision;
+    private AutoMove? _autoMove;
+    private double _autoMoveLeft, _autoReport;
+    /// <summary>AutonomousPosition cadence while steering, so ACE's MoveTo chain (polling every 0.1 s) sees us arrive.</summary>
+    private const double AutoReportInterval = 0.2;
+    /// <summary>Give up on a MoveTo the player can't complete (blocked) after this long, seconds.</summary>
+    private const double AutoMoveTimeout = 15; // ACE gives up after 15 s too
+    /// <summary>Radii assumed when the server's use range is measured between cylinders: ours (human Setup) and the target's.</summary>
+    private const float OwnRadius = 0.48f, DefaultUseRadius = 0.6f;
+    private bool _jumpHeld, _debugShown;
+    private double _debugRefresh;
+    private (ushort Teleport, ushort Force) _lastForced;
+
+    public PlayerController(GameClient client, Terrain terrain, Func<bool> inputBlocked)
+    {
+        _client = client;
+        _terrain = terrain;
+        _inputBlocked = inputBlocked;
+        _motion = new PlayerMotion(_terrain.HeightAt);
+        Name = "PlayerController";
+    }
+
+    /// <summary>Where the player is predicted to be, or null until the server has placed them.</summary>
+    public AcPosition? PredictedPosition => _motion.Position;
+
+    /// <summary>Raised on the main thread whenever the predicted position or heading changes.</summary>
+    public event Action<AcPosition>? Moved;
+
+    /// <summary>The engine-free prediction, for tuning (run rate, jump skill).</summary>
+    public PlayerMotion Motion => _motion;
+
+    /// <summary>The collision resolver (null before the node is ready).</summary>
+    public CollisionResolver? Collision => _collision;
+
+    public override void _Ready()
+    {
+        _collision = new CollisionResolver(this, _terrain);
+        _client.ObjectAdded += OnObjectAdded;
+        _client.ObjectMoved += OnObjectMoved;
+        _client.ObjectMotionChanged += OnMotionChanged;
+        _client.PlayerTeleportStarted += OnTeleportStarted;
+        _client.ObjectMoveToOrdered += OnMoveToOrdered;
+
+        if (_client.Player?.Position is { } start) _motion.Reset(start);
+        _lastForced = (_client.PlayerSequences.Teleport, _client.PlayerSequences.ForcePosition);
+    }
+
+    public override void _ExitTree()
+    {
+        _client.ObjectAdded -= OnObjectAdded;
+        _client.ObjectMoved -= OnObjectMoved;
+        _client.ObjectMotionChanged -= OnMotionChanged;
+        _client.PlayerTeleportStarted -= OnTeleportStarted;
+        _client.ObjectMoveToOrdered -= OnMoveToOrdered;
+    }
+
+    // Network thread -> frame.
+    private void OnObjectAdded(WorldObject obj)
+    {
+        if (obj.Guid == _client.PlayerGuid && obj.Position is { } p) _fromNetwork.Enqueue(() => _motion.Reset(p));
+    }
+
+    private void OnObjectMoved(WorldObject obj)
+    {
+        if (obj.Guid != _client.PlayerGuid || obj.Position is not { } p) return;
+
+        // The server echoes back the positions we report, a little behind where we already are.
+        // Following those echoes is what made the player rubber-band, so, like the retail client,
+        // only take a server position when it is forcing one (teleport or correction sequence moved).
+        var seq = _client.PlayerSequences;
+        var forced = (seq.Teleport, seq.ForcePosition);
+        if (forced == _lastForced) return;
+        _lastForced = forced;
+        _fromNetwork.Enqueue(() => _motion.Reset(p));
+    }
+
+    private void OnMotionChanged(uint guid, MotionState state)
+    {
+        if (guid != _client.PlayerGuid) return;
+        _fromNetwork.Enqueue(() =>
+        {
+            _motion.Stance = state.Stance;
+            // The server answers our running with RunForward at the run rate it computed: adopt it.
+            if (state.ForwardCommand == MotionCommands.RunForward && state.ForwardSpeed is > 0.5f and < 5f)
+                _motion.RunRate = state.ForwardSpeed;
+        });
+    }
+
+    private void OnTeleportStarted() => _fromNetwork.Enqueue(() =>
+    {
+        _autoMove = null;
+        _motion.Suspend();
+    });
+
+    /// <summary>The server wants the player walked or turned (a Use): steer there ourselves, as the retail client does.</summary>
+    private void OnMoveToOrdered(uint guid, MovementType type, MotionTarget target)
+    {
+        if (guid != _client.PlayerGuid) return;
+        _fromNetwork.Enqueue(() =>
+        {
+            _autoMove = type switch
+            {
+                MovementType.MoveToObject => new AutoMove(() => ObjectPosition(target.TargetGuid), move: true, ArriveDistance(target.TargetGuid)),
+                MovementType.TurnToObject => new AutoMove(() => ObjectPosition(target.TargetGuid), move: false, 0),
+                MovementType.MoveToPosition => new AutoMove(() => new AcPosition(target.Cell, target.Origin, System.Numerics.Quaternion.Identity).Global,
+                    move: true, 0.5f, faceTarget: false),
+                // ACE sends headings in degrees, clockwise from north.
+                MovementType.TurnToHeading => new AutoMove(null, move: false, 0, finalHeading: target.Heading * MathF.PI / 180f),
+                _ => null,
+            };
+            _autoMoveLeft = AutoMoveTimeout;
+            _autoReport = 0;
+        });
+    }
+
+    /// <summary>Where an object is now (AC global), or null once it is gone.</summary>
+    private System.Numerics.Vector3? ObjectPosition(uint guid)
+    {
+        try { return _client.Objects.TryGetValue(guid, out var obj) && obj.Position is { } p ? p.Global : null; }
+        catch (InvalidOperationException) { return null; } // the network thread changed the table mid-read
+    }
+
+    /// <summary>Centre distance that is within use range: the object's use radius plus both bodies' radii.</summary>
+    private float ArriveDistance(uint guid)
+    {
+        float use = DefaultUseRadius;
+        try { if (_client.Objects.TryGetValue(guid, out var obj) && obj.UseRadius > 0) use = obj.UseRadius; }
+        catch (InvalidOperationException) { }
+        // ACE measures between the bodies' edges; the target's radius is unknown here (a door's is
+        // tiny), so stop well inside the radius rather than at its edge and wait for another click.
+        return Math.Max(0.3f, use * 0.7f) + OwnRadius;
+    }
+
+    /// <summary>
+    /// The keys for this frame: the player's own, or the server-ordered move's while one runs
+    /// (<paramref name="steered"/> true, also on the frame it completes). A movement key takes control back.
+    /// </summary>
+    private MovementInput SteerOrRead(bool blocked, double delta, out bool steered)
+    {
+        steered = false;
+        if (blocked) CancelJumpCharge();
+        var keys = blocked ? MovementInput.None : ReadInput(delta);
+        if (_autoMove is null) return keys;
+        if (keys.Forward != 0 || keys.Strafe != 0 || keys.Turn != 0 || keys.Jump || (_autoMoveLeft -= delta) <= 0 || _motion.Position is not { } p)
+        {
+            _autoMove = null;
+            return keys;
+        }
+        steered = true;
+        var steer = _autoMove.Next(p.Global, _motion.Heading);
+        if (steer is null) _autoMove = null;
+        return steer ?? MovementInput.None;
+    }
+
+    public override void _Process(double delta)
+    {
+        while (_fromNetwork.TryDequeue(out var action)) action();
+
+        if (_client.Stage != ClientStage.InWorld || _client.IsTeleporting) return;
+
+        bool blocked = _inputBlocked();
+        var input = SteerOrRead(blocked, delta, out bool steered);
+        if (!blocked) ToggleDebugView();
+        RefreshDebugView(delta);
+
+        _collision?.Begin(_motion);
+        var before = _motion.Position;
+        var step = _motion.Update(input, (float)delta);
+        bool landed = _collision?.End(_motion, (float)delta) ?? false;
+        if (_motion.Position is not { } position) return;
+
+        if (step.Jumped) { _client.SendJump(_motion.JumpExtent, _motion.JumpVelocity); InJump = true; }
+        AirTime = _motion.OnGround ? 0 : AirTime + delta;
+        if (_motion.OnGround) InJump = false;
+        if (steered)
+        {
+            // ACE drops a pending MoveTo chain on any MoveToState, so while it steers us (as the
+            // retail client) only positions are reported: often, and at once on arriving.
+            _autoReport -= delta;
+            if (_autoReport <= 0 || _autoMove is null || landed)
+            {
+                _autoReport = AutoReportInterval;
+                _client.SendAutonomousPosition(position, _motion.OnGround);
+            }
+        }
+        else
+        {
+            if (step.SendMoveToState) _client.SendMoveToState(_motion.State, position, _motion.OnGround);
+            if (step.SendAutonomousPosition || landed) _client.SendAutonomousPosition(position, _motion.OnGround);
+        }
+        float offset = _collision?.VisualOffset ?? 0;
+        if (step.Moved || position != before || MathF.Abs(offset) > 0.001f)
+            Moved?.Invoke(offset == 0 ? position : position with { Local = position.Local with { Z = position.Local.Z + offset } });
+    }
+
+    /// <summary>The "Show collision shapes" key (F3 by default): draw the collision around the player and the player's capsule.</summary>
+    private void ToggleDebugView()
+    {
+        if (!Keybinds.JustPressed(GameAction.DebugCollision)) return;
+        _debugShown = !_debugShown;
+        if (!_debugShown)
+        {
+            CollisionDebugView.Hide(_terrain);
+            if (_collision is not null) CollisionDebugView.Hide(_collision.Mover.Body);
+        }
+        _debugRefresh = 0;
+    }
+
+    private void RefreshDebugView(double delta)
+    {
+        if (!_debugShown || (_debugRefresh -= delta) > 0) return;
+        _debugRefresh = 1; // pick up landblocks loaded since
+        CollisionDebugView.Show(_terrain);
+        if (_collision is not null) CollisionDebugView.Show(_collision.Mover.Body);
+    }
+
+    /// <summary>Seconds to fill the jump bar: a normal hold, and the slow precision fill (Shift+Space).</summary>
+    public const float FillSeconds = 1.0f, PrecisionFillSeconds = 3.0f;
+
+    /// <summary>A tap of Space still hops a little.</summary>
+    public const float MinimumJump = 0.1f;
+
+    /// <summary>The jump bar, 0..1, while Space is held.</summary>
+    public float JumpCharge { get; private set; }
+
+    /// <summary>Space is held and the bar is filling.</summary>
+    public bool JumpCharging { get; private set; }
+
+    /// <summary>This charge is a precision jump (Shift+Space): the slow fill.</summary>
+    public bool JumpPrecision { get; private set; }
+
+    /// <summary>The power of the last jump (for the bar to show briefly after letting go).</summary>
+    public float LastJump { get; private set; }
+
+    /// <summary>
+    /// Whether the character should look airborne: after a jump until landing, or after a real
+    /// fall (a moment in the air, not a step down a slope).
+    /// </summary>
+    public bool Airborne => !_motion.OnGround && (InJump || AirTime > 0.25);
+
+    /// <summary>A jump is under way (from takeoff to landing).</summary>
+    public bool InJump { get; private set; }
+
+    /// <summary>Seconds since leaving the ground; 0 on it.</summary>
+    public double AirTime { get; private set; }
+
+    private void CancelJumpCharge()
+    {
+        JumpCharging = false;
+        JumpCharge = 0;
+        _jumpHeld = false;
+    }
+
+    private MovementInput ReadInput(double delta)
+    {
+        static bool Down(Key a, Key b) => Input.IsPhysicalKeyPressed(a) || Input.IsPhysicalKeyPressed(b);
+
+        bool mouseRun = Input.IsMouseButtonPressed(MouseButton.Left) && Input.IsMouseButtonPressed(MouseButton.Right);
+        int forward = (Down(Key.W, Key.Up) || mouseRun ? 1 : 0) - (Down(Key.S, Key.Down) ? 1 : 0);
+        int turn = (Down(Key.D, Key.Right) ? 1 : 0) - (Down(Key.A, Key.Left) ? 1 : 0);
+        int strafe = (Input.IsPhysicalKeyPressed(Key.E) ? 1 : 0) - (Input.IsPhysicalKeyPressed(Key.Q) ? 1 : 0);
+        bool walk = Input.IsPhysicalKeyPressed(Key.Shift);
+
+        // Jump as in AC: hold Space and the jump bar fills; let go to jump with that much power.
+        // Shift+Space is the precision jump: the bar fills slowly, so you can stop it exactly.
+        bool space = Input.IsPhysicalKeyPressed(Key.Space);
+        bool jump = false;
+        if (space)
+        {
+            if (!_jumpHeld) { JumpCharge = 0; JumpPrecision = walk; }
+            JumpPrecision |= walk && JumpCharge < 0.02f; // Shift pressed together with Space
+            JumpCharging = true;
+            JumpCharge = Math.Min(1f, JumpCharge + (float)delta / (JumpPrecision ? PrecisionFillSeconds : FillSeconds));
+        }
+        else if (_jumpHeld && JumpCharging)
+        {
+            jump = true;
+            _motion.JumpExtent = Math.Max(MinimumJump, JumpCharge);
+            JumpCharging = false;
+            LastJump = _motion.JumpExtent;
+        }
+        _jumpHeld = space;
+
+        return new MovementInput(forward, strafe, turn, walk, jump);
+    }
+}

@@ -1,0 +1,101 @@
+using AcClient.Core.World;
+using AcClient.Core.World.Interaction;
+using Godot;
+using Virindi.Ui.Hud;
+using AcPosition = AcClient.Core.World.Position;
+
+namespace Virindi.Ui.Map;
+
+/// <summary>
+/// Development view ("-- --map-preview", no login): the world map window over a dark backdrop with
+/// three minimaps at Holtburg (turning close-up, north-up close-up, zoomed out) and made-up blips
+/// of every kind. Waits for the map images so a movie render shows them.
+/// </summary>
+public partial class MapPreview : Control
+{
+    private readonly Main _main;
+    private readonly List<Minimap> _minimaps = new();
+    private WorldMapWindow _window = null!;
+    private int _frame;
+
+    public MapPreview(Main main)
+    {
+        _main = main;
+        Name = "MapPreview";
+    }
+
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        Theme = Palette.CreateTheme();
+        AddChild(new ColorRect { Color = new Color(0.12f, 0.12f, 0.14f), AnchorRight = 1, AnchorBottom = 1 });
+
+        var minimaps = new VBoxContainer { Position = new Vector2(1380, 12) };
+        minimaps.AddThemeConstantOverride("separation", 10);
+        AddChild(minimaps);
+        foreach (var (range, northUp) in new[] { (120f, false), (120f, true), (1500f, true) })
+        {
+            var m = new Minimap { Dats = _main.Dats, RangeMetres = range, NorthUp = northUp };
+            minimaps.AddChild(m);
+            _minimaps.Add(m);
+        }
+
+        _window = new WorldMapWindow { Dats = _main.Dats, Position = new Vector2(20, 12), Visible = true };
+        AddChild(_window);
+
+        var player = Holtburg();
+        foreach (var m in _minimaps) m.SetPlayerPosition(player);
+        _window.SetPlayerPosition(player);
+        foreach (var m in _minimaps) m.SetObjects(Blips(player), 0x50000001);
+
+        var args = OS.GetCmdlineUserArgs();
+        int zoom = Array.IndexOf(args, "--map-zoom"); // e.g. "--map-zoom 3" to look at Holtburg close up
+        if (zoom >= 0 && zoom + 1 < args.Length)
+            _window.SetView(float.Parse(args[zoom + 1], System.Globalization.CultureInfo.InvariantCulture), player.Global.X, player.Global.Y);
+    }
+
+    public override void _Process(double delta)
+    {
+        // A movie render runs faster than real time; hold the first frames until the maps exist.
+        if (_frame++ < 3)
+        {
+            WorldMapService.WaitForPending();
+            foreach (var m in _minimaps) m.SetPlayerPosition(Holtburg());
+            WorldMapService.WaitForPending();
+        }
+    }
+
+    /// <summary>Holtburg's crossroads, facing north-east.</summary>
+    private static AcPosition Holtburg()
+    {
+        var g = AcClient.Core.World.Map.MapCoordinates.Parse("42.1N, 33.6E").Global;
+        int bx = (int)(g.X / 192), by = (int)(g.Y / 192);
+        var rotation = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, -MathF.PI / 4);
+        return new AcPosition((uint)(bx << 24 | by << 16 | 0x0001), new System.Numerics.Vector3(g.X - bx * 192, g.Y - by * 192, 60), rotation);
+    }
+
+    private static List<WorldObject> Blips(AcPosition player)
+    {
+        var list = new List<WorldObject>();
+        uint guid = 0x80000000;
+        void Add(float east, float north, ItemType type, ObjectDescriptionFlags flags, uint? id = null)
+        {
+            var local = player.Local + new System.Numerics.Vector3(east, north, 0);
+            list.Add(new WorldObject(id ?? guid++)
+            {
+                Type = type, DescriptionFlags = flags,
+                Position = new AcPosition(player.Cell, local, System.Numerics.Quaternion.Identity),
+            });
+        }
+        Add(20, 30, ItemType.Creature, ObjectDescriptionFlags.Player, 0x50000002);
+        Add(-35, 10, ItemType.Creature, ObjectDescriptionFlags.Player | ObjectDescriptionFlags.PlayerKiller, 0x50000003);
+        Add(10, -25, ItemType.Creature, ObjectDescriptionFlags.Stuck);
+        Add(-15, -40, ItemType.Creature, ObjectDescriptionFlags.Vendor);
+        for (int i = 0; i < 5; i++) Add(60 + i * 8, -50 + i * 6, ItemType.Creature, ObjectDescriptionFlags.Attackable);
+        Add(-60, 55, ItemType.Portal, ObjectDescriptionFlags.Portal);
+        Add(40, 70, ItemType.LifeStone, ObjectDescriptionFlags.LifeStone);
+        Add(-5, 15, ItemType.Misc, ObjectDescriptionFlags.Door);
+        Add(25, -5, ItemType.MeleeWeapon, ObjectDescriptionFlags.None);
+        return list;
+    }
+}

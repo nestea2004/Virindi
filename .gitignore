@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+.idea/
+
+# Godot's import cache and editor state
+.godot/
+*.translation
+
+# Asheron's Call game data is never part of this repository
+*.dat
+
+# Local screenshots (they show the game's own art)
+/server-selection-preview.png
+/spellbar-icons-preview.png

@@ -1,0 +1,454 @@
+using AcClient.Core.Dat;
+using AcClient.Core.Dat.Scenery;
+using Godot;
+
+namespace Virindi.World;
+
+/// <summary>
+/// Streams outdoor terrain around a point: one mesh per 192x192 landblock, built from the cell
+/// dat's 9x9 height grid and textured with the region's ground textures (blended per corner by
+/// Shaders/terrain.gdshader), with the landblock's buildings and fixed objects on it. Without
+/// textures the ground falls back to a colour per terrain type.
+/// <para>
+/// Collision is built on demand (<see cref="EnsureCollisionAround"/>), one static body per
+/// landblock on layer 1 holding the ground, buildings, fixed objects, scenery and indoor cells,
+/// with shapes shared through <see cref="CollisionCache"/>.
+/// </para>
+/// </summary>
+public partial class Terrain : Node3D
+{
+    private const int Radius = 2; // landblocks in each direction: a 5x5 area
+    private readonly DatCollection _dats;
+    private readonly ModelCache _models;
+    private readonly CellBuilder? _cells;
+    private readonly SceneryGenerator? _scenery;
+    private readonly Dictionary<(int, int), Node3D> _blocks = new();
+    private readonly Dictionary<(int, int), IReadOnlyList<SceneryObject>> _sceneryPlaced = new();
+    private readonly Dictionary<(int, int), ulong> _collided = new(); // landblock -> process frame its collision was built
+    private CollisionCache? _collision;
+    private readonly Material _material;
+    private readonly bool _textured;
+    private (int X, int Y)? _centre;
+    // Landblocks still to build, nearest first: built a few milliseconds' worth per frame so arriving
+    // somewhere (logging in, a portal) never freezes the screen.
+    private readonly List<(int X, int Y)> _pending = new();
+    private const double BuildBudgetMs = 5;
+    // Blocks whose dat data, models and textures a background task has already read and decoded,
+    // so building them here is only the Godot side. Bumping the generation abandons a stale task.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), bool> _warm = new();
+    private int _generation;
+    private SceneryGenerator? _backgroundScenery;
+    private volatile bool _warming;
+    private IEnumerator<bool>? _building;           // the block being built, a step per call
+    private (int X, int Y)? _buildingKey;
+    private static readonly bool TraceBuilds = OS.GetCmdlineUserArgs().Contains("--trace-builds");
+
+    public Terrain(DatCollection dats, ModelCache models, Texture2DArray? groundTextures, CellBuilder? cells = null)
+    {
+        _dats = dats;
+        _models = models;
+        _cells = cells;
+        try { _scenery = new SceneryGenerator(dats); }
+        catch (Exception ex) { GD.PushWarning($"Scenery unavailable: {ex.Message}"); }
+        Name = "Terrain";
+        _textured = groundTextures is not null;
+        if (groundTextures is not null)
+        {
+            var shader = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/terrain.gdshader") };
+            shader.SetShaderParameter("layers", groundTextures);
+            _material = shader;
+        }
+        else
+        {
+            _material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        }
+    }
+
+    /// <summary>The indoor cell builder, if interiors are shown.</summary>
+    public CellBuilder? Cells => _cells;
+
+    /// <summary>Collision shapes, created on first use and shared with the cell builder.</summary>
+    public CollisionCache Collision => _collision ??= _cells?.Collision ?? new CollisionCache(_dats);
+
+    /// <summary>Landblocks whose collision exists so far.</summary>
+    public int CollisionBlockCount => _collided.Count;
+
+    /// <summary>
+    /// True when the landblock is loaded and its collision was built at least <paramref name="settleFrames"/>
+    /// frames ago (new bodies join the physics space on its next step).
+    /// </summary>
+    public bool HasCollision(int x, int y, int settleFrames = 0) =>
+        _collided.TryGetValue((x, y), out ulong built) && Engine.GetProcessFrames() - built >= (ulong)settleFrames;
+
+    /// <summary>
+    /// Builds collision for the loaded landblock (x, y) now, and for at most
+    /// <paramref name="neighbourBudget"/> of its 8 loaded neighbours, so the cost is spread over frames.
+    /// </summary>
+    public void EnsureCollisionAround(int x, int y, int neighbourBudget = 1)
+    {
+        BuildCollision(x, y);
+        for (int dx = -1; dx <= 1 && neighbourBudget > 0; dx++)
+        for (int dy = -1; dy <= 1 && neighbourBudget > 0; dy++)
+            if (BuildCollision(x + dx, y + dy)) neighbourBudget--;
+    }
+
+    /// <summary>Builds one landblock's collision body if it is loaded and has none yet; true if built.</summary>
+    private bool BuildCollision(int bx, int by)
+    {
+        if (_collided.ContainsKey((bx, by)) || !_blocks.TryGetValue((bx, by), out var node)) return false;
+        _collided[(bx, by)] = Engine.GetProcessFrames();
+        var cache = Collision;
+        var body = CollisionCache.NewBody("Collision");
+
+        var block = _dats.GetLandblock(bx, by);
+        if (block is not null && node.GetNodeOrNull("Ground") is not null)
+            body.AddChild(new CollisionShape3D { Shape = GroundShape(block), Name = "Ground" });
+
+        if (_dats.GetLandblockInfo(bx, by) is { } info)
+            foreach (var placed in info.Buildings.Concat(info.Objects))
+                cache.AddObject(body, placed.ModelId, Placement(placed.Origin, placed.Orientation));
+
+        foreach (var item in _sceneryPlaced.GetValueOrDefault((bx, by)) ?? [])
+            cache.AddObject(body, item.ModelId, Placement(item.Origin, item.Orientation), item.Scale);
+
+        _cells?.AddCollision(body, bx, by);
+        node.AddChild(body);
+        return true;
+    }
+
+    /// <summary>A landblock-local AC origin and orientation as a Godot transform.</summary>
+    private static Transform3D Placement(System.Numerics.Vector3 o, System.Numerics.Quaternion q)
+    {
+        var rotation = q.LengthSquared() > 1e-8f ? new Quaternion(q.X, q.Z, -q.Y, q.W).Normalized() : Quaternion.Identity;
+        return new Transform3D(new Basis(rotation), new Vector3(o.X, o.Z, -o.Y));
+    }
+
+    /// <summary>The ground as triangles, split per cell exactly as AC (and <see cref="BuildMesh"/>) does.</summary>
+    private ConcavePolygonShape3D GroundShape(Landblock block)
+    {
+        const int n = Landblock.VerticesPerSide;
+        var region = _dats.Region;
+        Vector3 V(int x, int y) => new(x * Landblock.CellSize, region.HeightOf(block.HeightIndexAt(x, y)), -y * Landblock.CellSize);
+        var faces = new Vector3[(n - 1) * (n - 1) * 6];
+        int i = 0;
+        void Tri((int X, int Y) a, (int X, int Y) b, (int X, int Y) c)
+        {
+            faces[i++] = V(a.X, a.Y);
+            faces[i++] = V(b.X, b.Y);
+            faces[i++] = V(c.X, c.Y);
+        }
+        for (int x = 0; x < n - 1; x++)
+        for (int y = 0; y < n - 1; y++)
+        {
+            if (TerrainGeometry.IsSWtoNECut(block.X, block.Y, x, y))
+            {
+                Tri((x, y), (x + 1, y + 1), (x + 1, y));
+                Tri((x, y), (x, y + 1), (x + 1, y + 1));
+            }
+            else
+            {
+                Tri((x, y), (x, y + 1), (x + 1, y));
+                Tri((x + 1, y), (x, y + 1), (x + 1, y + 1));
+            }
+        }
+        return new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true };
+    }
+
+    /// <summary>Landblocks queued but not built yet.</summary>
+    public int PendingBlocks => _pending.Count + (_building is null ? 0 : 1);
+
+    /// <summary>
+    /// Makes sure the landblocks around (x, y) exist and drops ones far away. The block (x, y)
+    /// itself is built now; the others are queued nearest first and built over the next frames.
+    /// </summary>
+    public void LoadAround(int x, int y)
+    {
+        if (_centre == (x, y)) return;
+        _centre = (x, y);
+
+        _pending.Clear();
+        for (int dx = -Radius; dx <= Radius; dx++)
+        for (int dy = -Radius; dy <= Radius; dy++)
+        {
+            int bx = x + dx, by = y + dy;
+            if (bx is < 0 or > 254 || by is < 0 or > 254 || _blocks.ContainsKey((bx, by)) || _buildingKey == (bx, by)) continue;
+            _pending.Add((bx, by));
+        }
+        _pending.Sort((a, b) => Distance(a).CompareTo(Distance(b)));
+        int Distance((int X, int Y) k) => Math.Max(Math.Abs(k.X - x), Math.Abs(k.Y - y)) * 100 + Math.Abs(k.X - x) + Math.Abs(k.Y - y);
+        StartWarming(_pending.ToArray());
+
+        foreach (var key in _blocks.Keys.Where(k => Math.Abs(k.Item1 - x) > Radius + 1 || Math.Abs(k.Item2 - y) > Radius + 1).ToList())
+        {
+            _blocks[key].QueueFree();
+            _blocks.Remove(key);
+            _sceneryPlaced.Remove(key);
+            _collided.Remove(key);
+        }
+        Reposition();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_building is null && (_pending.Count == 0 || _warming)) return; // wait for the background pass: no lock contention
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed.TotalMilliseconds < BuildBudgetMs)
+        {
+            if (_building is null)
+            {
+                if (_pending.Count == 0) break;
+                _buildingKey = _pending[0];
+                _pending.RemoveAt(0);
+                if (_blocks.ContainsKey(_buildingKey.Value)) { _buildingKey = null; continue; }
+                _building = BuildSteps(_buildingKey.Value.X, _buildingKey.Value.Y).GetEnumerator();
+            }
+            if (!_building.MoveNext())
+            {
+                _building.Dispose();
+                _building = null;
+                _buildingKey = null;
+            }
+        }
+        if (TraceBuilds && clock.Elapsed.TotalMilliseconds > BuildBudgetMs * 2) GD.Print($"slow step {clock.Elapsed.TotalMilliseconds:F1} ms");
+    }
+
+    /// <summary>
+    /// Reads and decodes, off the main thread, everything the blocks will need (landblock, cells,
+    /// building and scenery models, their textures), nearest first. The core libraries cache it all.
+    /// </summary>
+    private void StartWarming((int X, int Y)[] blocks)
+    {
+        int generation = ++_generation;
+        _warming = true;
+        var models = _models.Library;
+        var textures = _models.Textures?.Library;
+        var cells = _cells?.Library;
+        _backgroundScenery ??= _scenery is null ? null : new SceneryGenerator(_dats); // its own caches: not shared across threads
+        var scenery = _backgroundScenery;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            var seenSurfaces = new HashSet<uint>();
+            void Model(uint id)
+            {
+                foreach (var (mesh, _) in models.GetSetupParts(id))
+                    foreach (var sub in mesh.Submeshes)
+                        if (seenSurfaces.Add(sub.SurfaceId)) textures?.GetSurface(sub.SurfaceId);
+            }
+            foreach (var (bx, by) in blocks)
+            {
+                if (generation != _generation) return;
+                if (_warm.ContainsKey((bx, by))) continue;
+                try
+                {
+                    if (_dats.GetLandblock(bx, by) is not null)
+                    {
+                        if (_dats.GetLandblockInfo(bx, by) is { } info)
+                            foreach (var placed in info.Buildings.Concat(info.Objects)) Model(placed.ModelId);
+                        if (cells is not null)
+                            foreach (var (cell, mesh) in cells.GetCells(bx, by))
+                            {
+                                if (mesh is not null)
+                                    foreach (var sub in mesh.Submeshes)
+                                        if (seenSurfaces.Add(sub.SurfaceId)) textures?.GetSurface(sub.SurfaceId);
+                                foreach (var o in cell.StaticObjects) Model(o.ModelId);
+                            }
+                        if (scenery is not null)
+                            lock (scenery) foreach (var item in scenery.Generate(bx, by)) Model(item.ModelId);
+                    }
+                }
+                catch (Exception) { } // the main thread builds it anyway and reports what it can't read
+                _warm[(bx, by)] = true;
+            }
+            if (generation == _generation) _warming = false;
+        });
+    }
+
+    /// <summary>
+    /// Builds one landblock a piece at a time (each interior cell, building, object and tree is a
+    /// step), so a town arriving never holds up a frame; the block joins the scene when complete.
+    /// </summary>
+    private IEnumerable<bool> BuildSteps(int bx, int by)
+    {
+        var block = _dats.GetLandblock(bx, by);
+        if (block is null) yield break;
+        var node = new Node3D { Name = $"Landblock {bx:X2}{by:X2}" };
+        var interiors = _cells?.CreateRoot(bx, by);
+        if (interiors is not null)
+            foreach (var step in _cells!.Fill(interiors, bx, by)) yield return step;
+        // Dungeon landblocks have no outdoor ground: all heights zero and only cells.
+        if (interiors is null || !IsFlatAtSeaLevel(block))
+            node.AddChild(new MeshInstance3D { Mesh = BuildMesh(block), Name = "Ground" });
+        yield return true;
+        foreach (var step in AddStatics(node, bx, by)) yield return step;
+        foreach (var step in AddScenery(node, bx, by)) yield return step;
+        if (interiors is not null) node.AddChild(interiors);
+        node.Position = AcSpace.ToGodot(new System.Numerics.Vector3(bx * Landblock.Size, by * Landblock.Size, 0));
+        if (_blocks.ContainsKey((bx, by)) || !NearCentre(bx, by)) { node.QueueFree(); yield break; } // moved away meanwhile
+        AddChild(node);
+        _blocks[(bx, by)] = node;
+        if (TraceBuilds) GD.Print($"block {bx:X2}{by:X2} done");
+    }
+
+    private bool NearCentre(int bx, int by) =>
+        _centre is not { } c || (Math.Abs(bx - c.X) <= Radius + 1 && Math.Abs(by - c.Y) <= Radius + 1);
+
+    /// <summary>Re-places every block after the world origin moves.</summary>
+    public void Reposition()
+    {
+        foreach (var ((bx, by), mesh) in _blocks)
+            mesh.Position = AcSpace.ToGodot(new System.Numerics.Vector3(bx * Landblock.Size, by * Landblock.Size, 0));
+    }
+
+    /// <summary>The landblock's buildings and fixed objects (wells, rocks, signs), from the cell dat.</summary>
+    private IEnumerable<bool> AddStatics(Node3D node, int bx, int by)
+    {
+        if (_dats.GetLandblockInfo(bx, by) is not { } info) yield break;
+        foreach (var placed in info.Buildings.Concat(info.Objects))
+        {
+            if (_models.Get(placed.ModelId) is not { } mesh) continue;
+            var o = placed.Origin;
+            var q = placed.Orientation;
+            node.AddChild(new MeshInstance3D
+            {
+                Mesh = mesh,
+                // Landblock-local AC (x east, y north, z up) to Godot (y up, -z north).
+                Position = new Vector3(o.X, o.Z, -o.Y),
+                Quaternion = new Quaternion(q.X, q.Z, -q.Y, q.W).Normalized(),
+            });
+            yield return true;
+        }
+    }
+
+    /// <summary>Trees, bushes and rocks, placed by AC's deterministic scenery rules.</summary>
+    private IEnumerable<bool> AddScenery(Node3D node, int bx, int by)
+    {
+        if (_scenery is null) yield break;
+        var items = _scenery.Generate(bx, by);
+        _sceneryPlaced[(bx, by)] = items;
+        foreach (var item in items)
+        {
+            if (_models.Get(item.ModelId) is not { } mesh) continue;
+            var o = item.Origin;
+            var q = item.Orientation;
+            node.AddChild(new MeshInstance3D
+            {
+                Mesh = mesh,
+                Position = new Vector3(o.X, o.Z, -o.Y),
+                Quaternion = new Quaternion(q.X, q.Z, -q.Y, q.W).Normalized(),
+                Scale = Vector3.One * item.Scale,
+            });
+            yield return true;
+        }
+    }
+
+    /// <summary>Height of the ground at an AC global x/y, if that landblock is loaded.</summary>
+    public float? HeightAt(float globalX, float globalY)
+    {
+        int bx = (int)(globalX / Landblock.Size), by = (int)(globalY / Landblock.Size);
+        var block = _dats.GetLandblock(bx, by);
+        if (block is null) return null;
+        return TerrainGeometry.Height(block, _dats.Region, globalX - bx * Landblock.Size, globalY - by * Landblock.Size);
+    }
+
+    private ArrayMesh BuildMesh(Landblock block)
+    {
+        const int n = Landblock.VerticesPerSide;
+        var region = _dats.Region;
+        var heights = new float[n, n];
+        for (int x = 0; x < n; x++)
+        for (int y = 0; y < n; y++)
+            heights[x, y] = region.HeightOf(block.HeightIndexAt(x, y));
+
+        Vector3 Vertex(int x, int y) => new(x * Landblock.CellSize, heights[x, y], -y * Landblock.CellSize);
+
+        Vector3 Normal(int x, int y)
+        {
+            float l = heights[Math.Max(x - 1, 0), y], r = heights[Math.Min(x + 1, n - 1), y];
+            float s = heights[x, Math.Max(y - 1, 0)], u = heights[x, Math.Min(y + 1, n - 1)];
+            return new Vector3(l - r, 2 * Landblock.CellSize, u - s).Normalized();
+        }
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        st.SetMaterial(_material);
+        if (_textured) st.SetCustomFormat(0, SurfaceTool.CustomFormat.RgbaFloat);
+
+        // One texture repeat per 24 m cell; UVs run on across landblocks so the seams match.
+        void Triangle((int X, int Y) a, (int X, int Y) b, (int X, int Y) c)
+        {
+            var corners = new[] { a, b, c };
+            var types = new Color(LayerOf(block, a.X, a.Y), LayerOf(block, b.X, b.Y), LayerOf(block, c.X, c.Y), 0);
+            for (int i = 0; i < 3; i++)
+            {
+                var (x, y) = corners[i];
+                if (_textured)
+                {
+                    st.SetCustom(0, types);
+                    st.SetColor(new Color(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0));
+                }
+                else
+                {
+                    st.SetColor(ColourOf(block, x, y));
+                }
+                st.SetUV(new Vector2(x, -y));
+                st.SetNormal(Normal(x, y));
+                st.AddVertex(Vertex(x, y));
+            }
+        }
+
+        for (int x = 0; x < n - 1; x++)
+        for (int y = 0; y < n - 1; y++)
+        {
+            // Two triangles per cell, split along the diagonal AC picks for this cell, wound
+            // clockwise as seen from above.
+            if (TerrainGeometry.IsSWtoNECut(block.X, block.Y, x, y))
+            {
+                Triangle((x, y), (x + 1, y + 1), (x + 1, y));
+                Triangle((x, y), (x, y + 1), (x + 1, y + 1));
+            }
+            else
+            {
+                Triangle((x, y), (x, y + 1), (x + 1, y));
+                Triangle((x + 1, y), (x, y + 1), (x + 1, y + 1));
+            }
+        }
+        return st.Commit();
+    }
+
+    private static bool IsFlatAtSeaLevel(Landblock block)
+    {
+        for (int x = 0; x < Landblock.VerticesPerSide; x++)
+        for (int y = 0; y < Landblock.VerticesPerSide; y++)
+            if (block.HeightIndexAt(x, y) != 0) return false;
+        return true;
+    }
+
+    /// <summary>The texture layer for a vertex: its terrain type, or the road layer.</summary>
+    private static int LayerOf(Landblock block, int x, int y) =>
+        block.IsRoadAt(x, y) ? TextureCache.RoadLayer : (int)block.TypeAt(x, y);
+
+    private static Color ColourOf(Landblock block, int x, int y)
+    {
+        if (block.IsRoadAt(x, y)) return new Color(0.48f, 0.42f, 0.33f);
+        var c = block.TypeAt(x, y) switch
+        {
+            TerrainType.Grassland or TerrainType.PatchyGrassland => new Color(0.36f, 0.50f, 0.22f),
+            TerrainType.LushGrass => new Color(0.28f, 0.48f, 0.18f),
+            TerrainType.MarshSparseSwamp => new Color(0.30f, 0.36f, 0.22f),
+            TerrainType.MudRichDirt or TerrainType.PackedDirt or TerrainType.PatchyDirt => new Color(0.42f, 0.34f, 0.22f),
+            TerrainType.SandYellow => new Color(0.78f, 0.70f, 0.48f),
+            TerrainType.SandGrey or TerrainType.SandRockStrewn => new Color(0.62f, 0.60f, 0.54f),
+            TerrainType.BarrenRock or TerrainType.SemiBarrenRock or TerrainType.SedimentaryRock => new Color(0.45f, 0.43f, 0.40f),
+            TerrainType.ObsidianPlain => new Color(0.18f, 0.17f, 0.20f),
+            TerrainType.Snow => new Color(0.92f, 0.94f, 0.97f),
+            TerrainType.Ice => new Color(0.75f, 0.85f, 0.92f),
+            TerrainType.WaterRunning or TerrainType.WaterStandingFresh => new Color(0.18f, 0.36f, 0.50f),
+            TerrainType.WaterShallowSea or TerrainType.WaterShallowStillSea => new Color(0.14f, 0.34f, 0.52f),
+            TerrainType.WaterDeepSea => new Color(0.08f, 0.20f, 0.38f),
+            _ => new Color(0.4f, 0.4f, 0.4f),
+        };
+        // A little per-vertex variation so flat areas don't look like plastic.
+        float jitter = ((x * 7 + y * 13 + block.X * 3 + block.Y * 5) % 9) / 9f * 0.06f - 0.03f;
+        return c.Lightened(jitter);
+    }
+}

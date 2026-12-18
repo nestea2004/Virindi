@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AcClient.Cli/AcClient.Cli.csproj" />
+    <Project Path="src/AcClient.Core/AcClient.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AcClient.Core.Tests/AcClient.Core.Tests.csproj" />
+  </Folder>
+  <Project Path="Virindi/Virindi.csproj">
+    <BuildType Project="Debug" />
+  </Project>
+</Solution>

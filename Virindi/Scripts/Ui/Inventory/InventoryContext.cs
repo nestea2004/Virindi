@@ -1,0 +1,323 @@
+using AcClient.Core.World;
+using AcClient.Core.World.Appraisal;
+using AcClient.Core.World.Inventory;
+using Godot;
+
+namespace Virindi.Ui.Inventory;
+
+/// <summary>
+/// What the inventory windows share: the model, the icons, the action sink, and the rules for
+/// what a drop or a double-click means (move, split, merge, wield, unwield, drop, use, open).
+/// </summary>
+public sealed class InventoryContext(PlayerInventory model, IInventoryActions actions, ItemIcons? icons)
+{
+    public PlayerInventory Model { get; } = model;
+    public IInventoryActions Actions { get; } = actions;
+    public ItemIcons? Icons { get; } = icons;
+
+    /// <summary>A side pack (or the main pack, as the player's guid) should be shown.</summary>
+    public event Action<uint>? OpenPackRequested;
+    /// <summary>A slot was clicked once.</summary>
+    public event Action<ItemSlot>? SlotClicked;
+
+    // ------------------------------------------------------------------ tooltips
+
+    /// <summary>The cached appraisal of an object, if any (the client's <c>Appraisals</c>); null: tooltips use the basics only.</summary>
+    public Func<uint, ItemAppraisal?>? Appraisal { get; set; }
+
+    /// <summary>Asks the server to appraise an object (quietly: nothing pops up, nothing goes to chat).</summary>
+    public Action<uint>? RequestAppraisal { get; set; }
+
+    /// <summary>Spell names by id, for the spells on a tooltip.</summary>
+    public Func<uint, string?>? SpellName { get; set; }
+
+    /// <summary>The character's numbers, so requirements it doesn't meet show in red; null: unknown.</summary>
+    public IWielderStats? Wielder { get; set; }
+
+    /// <summary>The character's carrying capacity in burden units (0: unknown), for the burden meter.</summary>
+    public Func<int>? BurdenCapacity { get; set; }
+
+    /// <summary>How many side-pack slots the character has (packs and foci together); null: the usual 7.</summary>
+    public Func<int?>? SidePackSlots { get; set; }
+
+    /// <summary>The side-pack slot count to show: what the server says, at least as many as are filled.</summary>
+    public int SideSlotCount => Math.Clamp(Math.Max(SidePackSlots?.Invoke() ?? PlayerInventory.DefaultSidePacks, Model.SidePacks.Count), 1, 16);
+
+    /// <summary>The slot under the mouse, or null; raised on enter and leave.</summary>
+    public event Action<ItemSlot?>? HoverChanged;
+
+    /// <summary>The slot under the mouse, or null.</summary>
+    public ItemSlot? Hovered { get; private set; }
+
+    private readonly Dictionary<uint, ulong> _asked = new();
+
+    public void Hover(ItemSlot slot)
+    {
+        Hovered = slot;
+        HoverChanged?.Invoke(slot);
+    }
+
+    public void Unhover(ItemSlot slot)
+    {
+        if (Hovered != slot) return;
+        Hovered = null;
+        HoverChanged?.Invoke(null);
+    }
+
+    /// <summary>
+    /// The appraisal for a tooltip: the cached one at once, and a quiet request to the server
+    /// when there is none (at most every 3 s per item) or it is getting old (every 30 s).
+    /// </summary>
+    public ItemAppraisal? AppraisalFor(uint guid)
+    {
+        var known = Appraisal?.Invoke(guid);
+        if (RequestAppraisal is { } ask)
+        {
+            ulong now = Time.GetTicksMsec();
+            ulong wait = known is null ? 3_000ul : 30_000ul;
+            if (!_asked.TryGetValue(guid, out ulong last) || now - last >= wait)
+            {
+                _asked[guid] = now;
+                try { ask(guid); } catch (Exception) { /* not connected: the basics will do */ }
+            }
+        }
+        return known;
+    }
+
+    /// <summary>The tooltip of an item, from whatever is known about it now.</summary>
+    public ItemTooltip TooltipFor(WorldObject item) =>
+        ItemTooltips.Build(item, AppraisalFor(item.Guid), SpellName ?? (_ => null), Wielder);
+
+    /// <summary>
+    /// What is worn where <paramref name="item"/> would go, for a "currently equipped" comparison:
+    /// nothing when the item is itself worn or can't be worn. Rings and bracelets give both sides.
+    /// </summary>
+    public List<WorldObject> EquippedInstead(WorldObject item)
+    {
+        var list = new List<WorldObject>();
+        var valid = item.Details.ValidLocations;
+        if (valid == EquipMask.None || item.WielderId != 0 || item.Details.CurrentWieldedLocation != EquipMask.None) return list;
+        // Weapons compare against whatever weapon is in hand, whichever kind it is.
+        if ((valid & (EquipMask.MeleeWeapon | EquipMask.MissileWeapon | EquipMask.TwoHanded | EquipMask.Held)) != 0)
+            valid |= EquipMask.MeleeWeapon | EquipMask.MissileWeapon | EquipMask.TwoHanded | EquipMask.Held;
+        foreach (var slot in EquipSlots.Split(valid))
+            if (Model.EquippedAt(slot) is { } worn && worn.Guid != item.Guid && list.All(o => o.Guid != worn.Guid))
+                list.Add(worn);
+        return list.Take(2).ToList();
+    }
+
+    // ------------------------------------------------------------------ drag payload
+
+    public static Variant DragData(uint guid, bool split) =>
+        new Godot.Collections.Dictionary { ["virindi_item"] = guid, ["split"] = split };
+
+    public static (uint Guid, bool Split)? ReadDrag(Variant data)
+    {
+        if (data.VariantType != Variant.Type.Dictionary) return null;
+        var d = data.AsGodotDictionary();
+        if (!d.ContainsKey("virindi_item")) return null;
+        return (d["virindi_item"].AsUInt32(), d.ContainsKey("split") && d["split"].AsBool());
+    }
+
+    // ------------------------------------------------------------------ rules
+
+    public bool CanDrop(uint guid, DropTarget target, WorldObject? occupant)
+    {
+        var item = Model.Get(guid);
+        if (item is null || occupant?.Guid == guid || guid == Model.PlayerGuid) return false; // the main pack (you) only goes on the quick bar
+        if (target.World) return Model.IsCarried(guid);
+        // A mana stone (or kit) on an equipment slot or the character: use it on yourself.
+        if (target.Slot != EquipMask.None && UsesOnSelf(item)) return Model.IsCarried(guid);
+        if (target.Slot != EquipMask.None) return ChooseLocation(item, target.Slot) != EquipMask.None;
+        // A pack or focus dropped on a side-pack slot (empty or not) moves to that slot.
+        if (target.SideSlot >= 0 && IsSideItem(item)) return Model.IsCarried(guid);
+        if (target.Container == 0 || target.Container == guid) return false;
+        // Packs only go in the main pack's side slots, never inside another pack.
+        bool isPack = item.Type.HasFlag(ItemType.Container);
+        if (target.PackSlot && !IsSideItem(item)) return false;
+        if (Model.Get(target.Container) is { } into && into.Guid != Model.PlayerGuid && !into.Type.HasFlag(ItemType.Container)) return false; // into a focus
+        return !isPack || target.Container == Model.PlayerGuid;
+    }
+
+    /// <summary>Packs and foci: the things that live in the side-pack slots.</summary>
+    public static bool IsSideItem(WorldObject item) =>
+        item.Type.HasFlag(ItemType.Container) || (item.Details.DescriptionFlags & 0x00800000) != 0; // RequiresPackSlot
+
+    /// <summary>The person or creature under the mouse in the 3D view (set by the world screen), for handing items over.</summary>
+    public Func<WorldObject?>? WorldTarget { get; set; }
+
+    /// <summary>
+    /// Dropped on someone in the 3D view: hand it to them (NPCs take quest items, even attuned
+    /// ones, this way; the ground refuses those). A split drag hands over half the stack.
+    /// </summary>
+    public bool TryGive(uint guid, bool split)
+    {
+        if (Model.Get(guid) is not { } item || WorldTarget?.Invoke() is not { } person) return false;
+        if (!(person.IsCreature || person.IsPlayer) || person.Guid == Model.PlayerGuid) return false;
+        int stack = item.Details.StackSize ?? 1;
+        Actions.Give(guid, person.Guid, split && stack > 1 ? stack / 2 : stack);
+        return true;
+    }
+
+    public void Drop(uint guid, bool split, DropTarget target, WorldObject? occupant)
+    {
+        var item = Model.Get(guid);
+        if (item is null || !CanDrop(guid, target, occupant)) return;
+        int stack = item.Details.StackSize ?? 1;
+
+        // Dropped on the 3D view: a mana stone charges what you wear instead of landing on the ground.
+        if (target.World && item.Type.HasFlag(ItemType.ManaStone)) { UseOnSelf(item); return; }
+        if (target.World) { Actions.Drop(guid); return; }
+        if (target.Slot != EquipMask.None && UsesOnSelf(item)) { UseOnSelf(item); return; }
+        if (target.SideSlot >= 0 && IsSideItem(item))
+        {
+            int slot = Math.Min(target.SideSlot, Math.Max(0, Model.SidePacks.Count - (Model.SidePacks.Any(p => p.Guid == guid) ? 1 : 0)));
+            // Show it in the new slot now; the server's answer confirms it (or a refusal puts it back).
+            var type = item.Type.HasFlag(ItemType.Container) ? ContainerType.Container : ContainerType.Foci;
+            Model.PredictMove(guid, Model.PlayerGuid, slot, type);
+            Actions.MoveItem(guid, Model.PlayerGuid, slot);
+            return;
+        }
+        if (target.Slot != EquipMask.None) { WieldClearing(item, ChooseLocation(item, target.Slot)); return; }
+
+        if (occupant is { } other && other.WeenieClassId == item.WeenieClassId && other.Details.IsStackable && item.Details.IsStackable)
+        {
+            int room = (other.Details.MaxStackSize ?? 0) - (other.Details.StackSize ?? 1);
+            if (room > 0) { Actions.MergeStacks(guid, other.Guid, Math.Min(split ? Math.Max(1, stack / 2) : stack, room)); return; }
+        }
+        if (split && stack > 1) { Actions.SplitStack(guid, target.Container, target.Placement, stack / 2); return; }
+        Actions.MoveItem(guid, target.Container, target.Placement);
+    }
+
+    /// <summary>Double-click: unwield what is worn, open packs, take from ground containers, wield wieldables, use the rest.</summary>
+    public void Activate(WorldObject item, ItemSlot slot)
+    {
+        if (Model.EquippedAt(item.Details.CurrentWieldedLocation) is { } worn && worn.Guid == item.Guid && item.Details.CurrentWieldedLocation != EquipMask.None)
+            Actions.MoveItem(item.Guid, Model.PlayerGuid, 0);
+        else if (item.Type.HasFlag(ItemType.Container) && Model.IsCarried(item.Guid))
+            OpenPackRequested?.Invoke(item.Guid);
+        else if (!Model.IsCarried(item.Guid))
+            Actions.MoveItem(item.Guid, Model.PlayerGuid, 0); // loot from a chest or corpse
+        else if (item.Details.CanWield)
+            WieldClearing(item, ChooseLocation(item, EquipMask.None));
+        else if (NeedsTarget(item))
+            Arm(item);
+        else
+            Actions.Use(item.Guid);
+    }
+
+    // ---------------------------------------------------------------- use on a target
+
+    /// <summary>Things used on something else (kits, mana stones, keys, salvage): a click picks them up to choose a target.</summary>
+    public static bool NeedsTarget(WorldObject item) => UsesOnSelf(item) || item.Details.TargetType != ItemType.None;
+
+    /// <summary>The item picked up to be used on a target (AC's targeting mode); null when none.</summary>
+    public WorldObject? Armed { get; private set; }
+
+    /// <summary>Raised when <see cref="Armed"/> changes.</summary>
+    public event Action<WorldObject?>? ArmedChanged;
+
+    /// <summary>A short line for the player (shown as a notice).</summary>
+    public Action<string>? Notice { get; set; }
+
+    /// <summary>Picks <paramref name="item"/> up to use on a target; the same item again puts it down.</summary>
+    public void Arm(WorldObject item)
+    {
+        if (Armed?.Guid == item.Guid) { Disarm(); return; }
+        Armed = item;
+        ArmedChanged?.Invoke(item);
+        string self = UsesOnSelf(item) ? "your main-pack shortcut or bag for yourself, " : "";
+        Notice?.Invoke($"Use {item.Name} on what? Choose {self}something in the world, or an item. Esc cancels.");
+    }
+
+    public void Disarm()
+    {
+        if (Armed is null) return;
+        Armed = null;
+        ArmedChanged?.Invoke(null);
+    }
+
+    /// <summary>Uses the picked-up item on <paramref name="target"/>; false if nothing is picked up.</summary>
+    public bool UseArmedOn(uint target)
+    {
+        if (Armed is not { } item) return false;
+        Disarm();
+        if (target == item.Guid) return true;
+        Actions.UseOn(item.Guid, target);
+        return true;
+    }
+
+    /// <summary>The player as a target: the picked-up item on yourself, else false.</summary>
+    public bool UseArmedOnSelf() => Model.PlayerGuid != 0 && UseArmedOn(Model.PlayerGuid);
+
+    /// <summary>A right-click on an item: true when something else took it (the vendor's sell box), so it isn't inspected.</summary>
+    public Func<WorldObject, bool>? RightClick { get; set; }
+
+    /// <summary>
+    /// Things used on a target that the player can be: mana stones (on yourself they charge every
+    /// equipped item that needs mana) and kits aimed at creatures (healing kits). A plain use of
+    /// these fails on the server ("ActOnUse undefined"), so a click uses them on the player.
+    /// </summary>
+    public static bool UsesOnSelf(WorldObject item) =>
+        item.Type.HasFlag(ItemType.ManaStone) || (item.Details.TargetType & ItemType.Creature) != 0;
+
+    /// <summary>Uses a mana stone or kit on the player.</summary>
+    public void UseOnSelf(WorldObject item)
+    {
+        if (Model.PlayerGuid != 0) Actions.UseOn(item.Guid, Model.PlayerGuid);
+    }
+
+    /// <summary>The character model in the equipment view takes mana stones and kits (used on you) and wieldables (worn).</summary>
+    public bool CanDropOnCharacter(uint guid) =>
+        Model.Get(guid) is { } item && Model.IsCarried(guid) && (UsesOnSelf(item) || item.Details.CanWield);
+
+    public void DropOnCharacter(uint guid)
+    {
+        if (Model.Get(guid) is not { } item || !CanDropOnCharacter(guid)) return;
+        if (UsesOnSelf(item)) UseOnSelf(item);
+        else WieldClearing(item, ChooseLocation(item, EquipMask.None));
+    }
+
+    /// <summary>
+    /// Wields <paramref name="item"/>, first putting what is in the way back in the main pack
+    /// (a sword when an orb goes in hand): the server refuses a wield into an occupied slot.
+    /// </summary>
+    public void WieldClearing(WorldObject item, EquipMask location)
+    {
+        if (location == EquipMask.None) return;
+        foreach (var other in WieldConflicts.For(item.Guid, location, Model.Equipped))
+            Actions.MoveItem(other.Guid, Model.PlayerGuid, 0);
+        Actions.Wield(item.Guid, location);
+    }
+
+    public void Clicked(ItemSlot slot) => SlotClicked?.Invoke(slot);
+
+    /// <summary>An item was right-clicked: appraise it (true: summary in chat and the inspect window; false, with Shift: the chat line only).</summary>
+    public event Action<uint, bool>? InspectRequested;
+
+    public void Inspect(WorldObject item, bool window) => InspectRequested?.Invoke(item.Guid, window);
+
+    /// <summary>
+    /// The location to send with a wield. Armour and clothing send every slot they cover; rings
+    /// and bracelets pick one side (the slot dropped on, else a free one).
+    /// </summary>
+    public EquipMask ChooseLocation(WorldObject item, EquipMask slot)
+    {
+        var valid = item.Details.ValidLocations;
+        if (valid == EquipMask.None) return EquipMask.None;
+        if (slot != EquipMask.None && (valid & slot) == 0) return EquipMask.None;
+
+        foreach (var pair in new[] { EquipMask.FingerWearLeft | EquipMask.FingerWearRight, EquipMask.WristWearLeft | EquipMask.WristWearRight })
+        {
+            if ((valid & pair) == 0 || (valid & ~pair) != 0) continue;
+            if (slot != EquipMask.None) return slot & valid;
+            foreach (var side in EquipSlots.Split(valid & pair))
+                if (Model.EquippedAt(side) is null) return side;
+            return EquipSlots.Split(valid & pair).First();
+        }
+        // Weapons and other one-of-several slots (MeleeWeapon | Held, say): the slot dropped on.
+        if (slot != EquipMask.None && (valid & (EquipMask.MeleeWeapon | EquipMask.MissileWeapon | EquipMask.Held | EquipMask.TwoHanded | EquipMask.Shield)) != 0)
+            return slot & valid;
+        return valid;
+    }
+}

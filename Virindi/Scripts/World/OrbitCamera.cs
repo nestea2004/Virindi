@@ -1,0 +1,236 @@
+using Godot;
+
+namespace Virindi.World;
+
+/// <summary>
+/// Third-person camera that orbits a target: hold the right mouse button to look around,
+/// scroll to zoom. It eases toward the target so movement updates don't jerk the view, and
+/// swings round behind the character as it turns, until you set an angle of your own with the
+/// mouse; the camera-reset key (Numpad 0) puts it back behind you and following again.
+/// </summary>
+public partial class OrbitCamera : Camera3D
+{
+    private float _yaw, _pitch = -0.3f, _distance = 7f;
+    private Vector3 _focus;
+    private bool _dragging;           // right button held and moved: turning the camera, mouse captured
+    private bool _rightHeld;          // right button down, not yet a drag
+    private Vector2 _pressedAt;       // where the cursor was, to put it back after a drag
+    private float _moved;             // pixels moved since the press
+    private const float DragThreshold = 5f;
+    private bool _follow = true;      // swinging round behind the character as it turns
+    private const float DefaultPitch = -0.3f;
+    private const float FollowRate = 4f;   // how quickly it catches up with a turn (1/s)
+
+    public Vector3 Target { get; set; }
+
+    /// <summary>The right button was pressed and released without turning the camera: a click, at that point on screen.</summary>
+    public event Action<Vector2>? RightClicked;
+
+    /// <summary>The character's heading (AC radians, clockwise from north): followed while <see cref="Following"/>.</summary>
+    public float TargetHeading { get; set; }
+
+    /// <summary>False once the player has turned the camera by hand, until the camera-reset key.</summary>
+    public bool Following => _follow;
+
+    /// <summary>Points the camera the way the character faces (AC heading, radians clockwise from north).</summary>
+    public void FaceHeading(float heading)
+    {
+        _yaw = -heading;
+        TargetHeading = heading;
+    }
+
+    /// <summary>Back behind the character at the usual height, following again; the zoom is kept.</summary>
+    public void ResetView()
+    {
+        _follow = true;
+        _pitch = DefaultPitch;
+    }
+
+    public override void _Ready()
+    {
+        Near = 0.05f; // close to walls and furniture when pulled in: keep them from being clipped open
+        Far = 2000f;
+        Fov = 60f;
+        _focus = Target;
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Virindi.Keybinds.Matches(e, Virindi.GameAction.CameraReset))
+        {
+            ResetView();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        switch (e)
+        {
+            // The mouse is only captured once the button is dragged, so a plain right-click leaves
+            // the cursor where it is (and is a click); after a drag the cursor goes back to where it started.
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right } b when b.Pressed:
+                _rightHeld = true;
+                _dragging = false;
+                _moved = 0;
+                _pressedAt = b.Position;
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right }:
+                if (_dragging)
+                {
+                    Input.MouseMode = Input.MouseModeEnum.Visible;
+                    Input.WarpMouse(_pressedAt);
+                }
+                else if (_rightHeld) RightClicked?.Invoke(_pressedAt);
+                _rightHeld = _dragging = false;
+                break;
+            case InputEventMouseMotion m when _rightHeld && !_dragging:
+                _moved += m.Relative.Length();
+                if (_moved < DragThreshold) break;
+                _dragging = true;
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
+                _distance = Mathf.Max(3f, _distance * 0.9f);
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
+                _distance = Mathf.Min(120f, _distance * 1.1f);
+                break;
+            case InputEventMouseMotion m when _dragging:
+                if (m.Relative.LengthSquared() > 0) _follow = false; // an angle of the player's own: hold it
+                _yaw -= m.Relative.X * 0.005f;
+                _pitch = Mathf.Clamp(_pitch - m.Relative.Y * 0.005f, -1.4f, 0.3f);
+                break;
+        }
+    }
+
+    private float _reach = 1f; // fraction of the wanted distance the camera may use
+
+    /// <summary>
+    /// How far along <paramref name="offset"/> the camera can sit without being inside anything: a
+    /// sphere swept from the head toward the camera against the world layer (terrain, building shells,
+    /// indoor cell walls, and the static objects and furniture in them), passing through server objects
+    /// (the player's own body, people, creatures, doors). A ray alone slipped past the edges of bookcases
+    /// and tables, leaving them filling the screen. Pulls in at once when blocked and eases back out.
+    /// </summary>
+    private float Clearance(Vector3 from, Vector3 offset)
+    {
+        float wanted = 1f;
+        var space = GetWorld3D()?.DirectSpaceState;
+        float length = offset.Length();
+        if (space is not null && length > 0.01f)
+        {
+            float free = FreeDistance(space, from, offset / length, length + Margin);
+            wanted = Mathf.Clamp((free - Margin) / length, Mathf.Min(1f, MinDistance / length), 1f);
+        }
+        float dt = (float)GetProcessDeltaTime();
+        // A real obstruction (more than a few cm) snaps in at once, so furniture never fills the view;
+        // small changes and the way back out are eased, so bumpy ground doesn't make the view shudder.
+        if (wanted < _reach && (_reach - wanted) * length > SnapIn) _reach = wanted;
+        else _reach = Mathf.Lerp(_reach, wanted, 1f - Mathf.Exp((wanted < _reach ? -25f : -3f) * dt));
+        return _reach;
+    }
+
+    private const float Margin = 0.25f;      // kept between the camera's sphere and what it hit (m)
+    private const float ProbeRadius = 0.2f;  // the camera's sphere: wider than the near plane's corners
+    private const float MinDistance = 0.35f; // never closer to the head than this (m)
+    private const float SnapIn = 0.15f;      // pull-ins bigger than this (m) are immediate
+    private readonly SphereShape3D _probe = new() { Radius = ProbeRadius };
+
+    /// <summary>
+    /// How far (m, up to <paramref name="reach"/>) the camera's sphere can travel from the head along
+    /// <paramref name="direction"/> before touching world geometry, skipping server objects' bodies.
+    /// </summary>
+    private float FreeDistance(PhysicsDirectSpaceState3D space, Vector3 from, Vector3 direction, float reach)
+    {
+        var exclude = new Godot.Collections.Array<Rid>();
+        var motion = direction * reach;
+        for (int i = 0; i < 6; i++)
+        {
+            var sweep = new PhysicsShapeQueryParameters3D
+            {
+                Shape = _probe, Transform = new Transform3D(Basis.Identity, from), Motion = motion,
+                CollisionMask = CollisionCache.WorldLayer, Exclude = exclude,
+            };
+            var fractions = space.CastMotion(sweep); // [safe, unsafe]; [1, 1] when nothing is in the way
+            if (fractions.Length < 2 || fractions[1] >= 1f) return reach;
+
+            // Which body did it touch? Rest the sphere where it first overlaps and ask (the player's
+            // own body, overlapping the head from the start, is skipped this way too).
+            var touch = new PhysicsShapeQueryParameters3D
+            {
+                Shape = _probe, Transform = new Transform3D(Basis.Identity, from + motion * fractions[1]),
+                CollisionMask = CollisionCache.WorldLayer, Exclude = exclude,
+            };
+            var rest = space.GetRestInfo(touch);
+            if (rest.Count > 0 && InstanceFromId(rest["collider_id"].AsUInt64()) is Node n && IsObject(n))
+            {
+                exclude.Add(rest["rid"].AsRid());
+                continue;
+            }
+            // Head's sphere already against something (a wall beside the head): fall back to a thin ray.
+            if (fractions[1] <= 0f) return RayDistance(space, from, motion, exclude);
+            return reach * fractions[0];
+        }
+        return reach;
+    }
+
+    /// <summary>The fallback when the sphere can't start clear (head against a wall): a thin ray.</summary>
+    private static float RayDistance(PhysicsDirectSpaceState3D space, Vector3 from, Vector3 motion, Godot.Collections.Array<Rid> exclude)
+    {
+        exclude = exclude.Duplicate();
+        for (int i = 0; i < 6; i++)
+        {
+            var query = PhysicsRayQueryParameters3D.Create(from, from + motion, CollisionCache.WorldLayer, exclude);
+            query.HitBackFaces = true;
+            var hit = space.IntersectRay(query);
+            if (hit.Count == 0) return motion.Length();
+            if (hit["collider"].AsGodotObject() is Node n && IsObject(n))
+            {
+                exclude.Add(hit["rid"].AsRid());
+                continue;
+            }
+            return from.DistanceTo(hit["position"].AsVector3()) - ProbeRadius;
+        }
+        return motion.Length();
+    }
+
+    /// <summary>The player's own model, faded out as the camera closes in on the head so it never fills the view.</summary>
+    public Func<Node3D?>? Subject { get; set; }
+
+    private float _fade; // the Subject's current transparency
+
+    private void FadeSubject(float distance)
+    {
+        // Fully visible beyond 1.1 m from the head, gone inside 0.5 m.
+        float fade = 1f - Mathf.SmoothStep(0.5f, 1.1f, distance);
+        if (fade < 0.01f && _fade < 0.01f) return;
+        _fade = fade;
+        if (Subject?.Invoke() is not { } subject) return;
+        // Parts are rebuilt when the appearance changes, so set every frame while fading.
+        foreach (var node in subject.FindChildren("*", nameof(MeshInstance3D), owned: false))
+            if (node is MeshInstance3D mesh) mesh.Transparency = fade < 0.01f ? 0f : fade;
+    }
+
+    /// <summary>A server object's body (people, lifestones, doors): the camera passes through those.</summary>
+    private static bool IsObject(Node n)
+    {
+        for (var at = n; at is not null; at = at.GetParent())
+            if (at is ObjectMarker) return true;
+        return false;
+    }
+
+    public override void _Process(double delta)
+    {
+        _focus = _focus.Lerp(Target, 1f - Mathf.Exp(-15f * (float)delta));
+        if (_follow && !_dragging)
+        {
+            // Ease round the shorter way to behind the character.
+            float error = Mathf.Wrap(-TargetHeading - _yaw, -Mathf.Pi, Mathf.Pi);
+            _yaw += error * (1f - Mathf.Exp(-FollowRate * (float)delta));
+        }
+        var lookAt = _focus + new Vector3(0, 1.6f, 0);
+        var offset = new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Right, _pitch) * new Vector3(0, 0, _distance);
+        float reach = Clearance(lookAt, offset);
+        Position = lookAt + offset * reach;
+        LookAt(lookAt, Vector3.Up);
+        FadeSubject(_distance * reach);
+    }
+}

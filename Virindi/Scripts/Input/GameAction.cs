@@ -1,0 +1,63 @@
+namespace Virindi;
+
+/// <summary>
+/// The names of every bindable action. They are also the Godot InputMap action names, so
+/// <c>Input.IsActionPressed(GameAction.Jump)</c> works as well as <see cref="Keybinds.IsPressed"/>.
+/// </summary>
+public static class GameAction
+{
+    // Movement (held).
+    public const string MoveForward = "move_forward";
+    public const string MoveBack = "move_back";
+    public const string TurnLeft = "turn_left";
+    public const string TurnRight = "turn_right";
+    public const string StrafeLeft = "strafe_left";
+    public const string StrafeRight = "strafe_right";
+    public const string Walk = "walk";
+    public const string Jump = "jump";
+    public const string Autorun = "autorun";
+
+    // Combat and interaction.
+    public const string CombatToggle = "combat_toggle";
+    public const string Use = "use";
+    public const string TargetNearestEnemy = "target_nearest_enemy";
+    public const string TargetNextEnemy = "target_next_enemy";
+    public const string TargetPreviousEnemy = "target_previous_enemy";
+
+    /// <summary>Action bar slot <paramref name="slot"/> (1-12).</summary>
+    public static string ActionBar(int slot) => $"action_bar_{slot}";
+    /// <summary>Quick bar (item shortcut) slot <paramref name="slot"/> (1-9).</summary>
+    public static string QuickSlot(int slot) => $"quick_slot_{slot}";
+    public const string PreviousSpell = "previous_spell";
+    public const string NextSpell = "next_spell";
+    public const string PreviousSpellBar = "previous_spell_bar";
+    public const string NextSpellBar = "next_spell_bar";
+    public const string CastSelected = "cast_selected";
+    public const string FirstSpell = "first_spell";
+    public const string LastSpell = "last_spell";
+    public const string FirstSpellBar = "first_spell_bar";
+    public const string LastSpellBar = "last_spell_bar";
+
+    // Camera.
+    /// <summary>Puts the camera back behind the character and lets it follow again (retail CameraViewDefault).</summary>
+    public const string CameraReset = "camera_reset";
+
+    // Windows.
+    public const string Menu = "menu";
+    public const string OpenInventory = "open_inventory";
+    public const string OpenPaperdoll = "open_paperdoll";
+    public const string OpenSpellbook = "open_spellbook";
+    public const string OpenCharacter = "open_character";
+    public const string OpenMap = "open_map";
+    public const string OpenFriends = "open_friends";
+    public const string OpenOptions = "open_options";
+    public const string OpenQuests = "open_quests";
+
+    // Chat.
+    public const string ChatFocus = "chat_focus";
+    public const string Reply = "reply";
+
+    // System.
+    public const string Screenshot = "screenshot";
+    public const string DebugCollision = "debug_collision";
+}

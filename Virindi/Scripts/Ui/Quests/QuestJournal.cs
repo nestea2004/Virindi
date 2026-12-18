@@ -1,0 +1,132 @@
+using AcClient.Core.Messages;
+using AcClient.Core.Session;
+using AcClient.Core.World.Map;
+using AcClient.Core.World.Quests;
+using Godot;
+using FileAccess = Godot.FileAccess;
+
+namespace Virindi.Ui.Quests;
+
+/// <summary>
+/// Keeps the character's <see cref="QuestLog"/>: loads and saves it (one file per character under
+/// user://quests), records what NPCs say, and refreshes it from the server's <c>@myquests</c>
+/// a few seconds after entering the world, after an NPC talks to you, and when the window opens.
+/// Everything runs on the main thread (chat lines are posted there first).
+/// </summary>
+public partial class QuestJournal : Node
+{
+    private const double LoginDelay = 6, AfterSpeechDelay = 2.5, MinGap = 8;
+
+    private readonly GameClient _client;
+    private string? _file;
+    private double _refreshIn = -1, _saveIn = -1, _sinceRefresh = 999, _tick;
+
+    public QuestJournal(GameClient client)
+    {
+        _client = client;
+        Name = "QuestJournal";
+        Log.Changed += OnLogChanged;
+    }
+
+    public QuestLog Log { get; private set; } = new();
+
+    /// <summary>The log changed, or was replaced by the character's saved one.</summary>
+    public event Action? Changed;
+
+    /// <summary>
+    /// Reads a chat line (on the main thread). Returns true when the chat should not show it: an
+    /// answer to the journal's own refresh.
+    /// </summary>
+    public bool Offer(ChatLine line)
+    {
+        var now = DateTimeOffset.Now;
+        if (line.Type is ChatMessageType.Tell or ChatMessageType.Speech or ChatMessageType.Emote
+            && line.SenderGuid is { } from && IsNpc(from, out string? place))
+        {
+            Log.RecordSpeech(line.Sender, line.Text, place, now);
+            ScheduleRefresh(AfterSpeechDelay); // a talking NPC may have just given (or finished) a quest
+        }
+        return Log.Offer(line, now);
+    }
+
+    /// <summary>Asks the server for the quest list now (unless it was asked a moment ago).</summary>
+    public void Refresh()
+    {
+        if (_client.PlayerGuid is null || _sinceRefresh < MinGap || Log.Refreshing) return;
+        _sinceRefresh = 0;
+        _refreshIn = -1;
+        Log.BeginRefresh(DateTimeOffset.Now);
+        _client.Say(QuestLog.RefreshCommand);
+    }
+
+    /// <summary>Refreshes in <paramref name="seconds"/> (sooner if one is already due).</summary>
+    public void ScheduleRefresh(double seconds) =>
+        _refreshIn = _refreshIn < 0 ? seconds : Math.Min(_refreshIn, seconds);
+
+    public override void _Process(double delta)
+    {
+        _sinceRefresh += delta;
+        if (_file is null) TryLoad();
+        if (_refreshIn >= 0 && (_refreshIn -= delta) < 0) Refresh();
+        if (_saveIn >= 0 && (_saveIn -= delta) < 0) Save();
+        if ((_tick -= delta) <= 0)
+        {
+            _tick = 0.5;
+            Log.Tick(DateTimeOffset.Now);
+        }
+    }
+
+    public override void _ExitTree() => Save();
+
+    /// <summary>Once the character's name is known: its saved journal, then a first refresh.</summary>
+    private void TryLoad()
+    {
+        if (_client.PlayerGuid is not { } me || !_client.Objects.TryGetValue(me, out var self) || string.IsNullOrEmpty(self.Name)) return;
+        string safe = string.Concat(self.Name.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
+        _file = $"user://quests/{safe}.json";
+        string? json = null;
+        if (FileAccess.FileExists(_file))
+            using (var f = FileAccess.Open(_file, FileAccess.ModeFlags.Read)) json = f?.GetAsText();
+        Log.Changed -= OnLogChanged;
+        Log = QuestLog.FromJson(json);
+        Log.Changed += OnLogChanged;
+        Changed?.Invoke();
+        ScheduleRefresh(LoginDelay);
+    }
+
+    private void OnLogChanged()
+    {
+        _saveIn = 2;
+        Changed?.Invoke();
+    }
+
+    private void Save()
+    {
+        _saveIn = -1;
+        if (_file is null) return;
+        DirAccess.MakeDirRecursiveAbsolute("user://quests");
+        using var f = FileAccess.Open(_file, FileAccess.ModeFlags.Write);
+        f?.StoreString(Log.ToJson());
+    }
+
+    /// <summary>Whether the speaker is an NPC (not a player), and where they stand.</summary>
+    private bool IsNpc(uint guid, out string? place)
+    {
+        place = null;
+        try
+        {
+            if (guid == _client.PlayerGuid || !_client.Objects.TryGetValue(guid, out var o) || o.IsPlayer) return false;
+            place = PlaceOf(o.Position ?? (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self) ? self.Position : null));
+            return true;
+        }
+        catch (InvalidOperationException) { return false; } // the object table changed under us (network thread)
+    }
+
+    /// <summary>A town name, else map coordinates ("12.3N, 45.6E"), for where something happened.</summary>
+    public static string? PlaceOf(AcClient.Core.World.Position? position)
+    {
+        if (position is not { } p) return null;
+        var g = p.Global;
+        return Towns.Near(g.X, g.Y)?.Name ?? MapCoordinates.FromGlobal(g).ToString();
+    }
+}

@@ -1,0 +1,145 @@
+using AcClient.Core.Messages;
+using AcClient.Core.Session;
+using AcClient.Core.World;
+using AcClient.Core.World.Combat;
+using AcClient.Core.World.Map;
+using Godot;
+
+namespace Virindi.Ui.Hud;
+
+/// <summary>
+/// Development view of the HUD's combat feedback with no login (run with "-- --hud-preview"):
+/// the real <see cref="Hud"/> on an unconnected client, fed a scripted fight on a timer. You
+/// arrive in Holtburg (place banner), trade blows with a drudge (floating damage, crits,
+/// evades, a resist, spell damage), get a few errors (one repeated, so it counts up), a level-up
+/// notice, experience and a gift, drop to low health (red edge glow) and are healed (green).
+/// Two placeholder figures mark where the target and your character would stand.
+/// </summary>
+public partial class HudPreview : Node
+{
+    private static readonly Vector2 TargetAt = new(930, 420), SelfAt = new(800, 540);
+
+    private readonly Main _main;
+    private GameClient _client = null!;
+    private Hud _hud = null!;
+    private readonly List<(double At, Action Do)> _script = new();
+    private double _clock;
+
+    public HudPreview(Main main)
+    {
+        _main = main;
+        Name = "HudPreview";
+    }
+
+    public override void _Ready()
+    {
+        var backdrop = new CanvasLayer { Layer = -1 };
+        var sky = new ColorRect { Color = new Color(0.20f, 0.27f, 0.33f) };
+        sky.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        backdrop.AddChild(sky);
+        var ground = new ColorRect { Color = new Color(0.22f, 0.30f, 0.17f), AnchorTop = 0.55f, AnchorRight = 1, AnchorBottom = 1 };
+        backdrop.AddChild(ground);
+        backdrop.AddChild(Figure(TargetAt, new Vector2(46, 90), new Color(0.35f, 0.25f, 0.18f)));
+        backdrop.AddChild(Figure(SelfAt, new Vector2(56, 120), new Color(0.15f, 0.17f, 0.25f)));
+        AddChild(backdrop);
+
+        _client = new GameClient();
+        _client.Sheet.Name = "Virindi Tester";
+        _client.Sheet.Level = 87;
+        _client.Sheet.Endurance = 100;
+        _client.Sheet.VitalRanks[0] = 150; // 200 health
+        _client.Sheet.VitalCurrent[0] = 184;
+        _client.Character.Level = 87;
+        _client.Character.TotalXp = 1_000_000;
+
+        _hud = new Hud(_client);
+        AddChild(_hud);
+        _hud.CombatTextTargetAnchor = _ => TargetAt;
+        _hud.CombatTextSelfAnchor = () => SelfAt;
+        if (OS.GetCmdlineUserArgs().Contains("--jump")) // dev: a jump charging (add "--precision" for the slow fill)
+        {
+            bool precision = OS.GetCmdlineUserArgs().Contains("--precision");
+            _hud.JumpBar.Source = () => (true, precision ? 0.437f : 0.68f, precision, 0f);
+        }
+        _hud.SetTarget(new WorldObject(0x80001234) { Name = "Drudge Skulker", Type = ItemType.Creature });
+        _hud.SetTargetHealth(0.8f);
+        if (OS.GetCmdlineUserArgs().Contains("--hover")) // dev: the mouse-over card on a monster
+        {
+            var drudge = new WorldObject(0x80001234) { Name = "Drudge Skulker", Type = ItemType.Creature };
+            _hud.ShowWorldTooltip(AcClient.Core.World.Appraisal.HoverInfo.Build(drudge, null, 0.8f, fellow: false, self: false),
+                FrameReactions.HostileColour.Lightened(0.25f), new Vector2(980, 420));
+        }
+        _hud.SetCombatMode(true);
+        _hud.OnSheetChanged(_client.Sheet);
+
+        Script();
+    }
+
+    private static ColorRect Figure(Vector2 head, Vector2 size, Color colour) =>
+        new() { Color = colour, Position = head + new Vector2(-size.X / 2, 10), Size = size };
+
+    /// <summary>The fight, as (seconds, what happens).</summary>
+    private void Script()
+    {
+        At(0.2, () => _hud.SetPlayerPosition(InHoltburg()));
+        // Blows traded with the drudge every 0.4 s.
+        for (int i = 0; i < 15; i++)
+        {
+            double t = 0.4 + i * 0.4;
+            int n = i;
+            At(t, () => _hud.OnCombatNotice(n % 5 == 3
+                ? new CombatNotice(CombatNoticeKind.TheyEvaded, "Drudge Skulker")
+                : new CombatNotice(CombatNoticeKind.YouHit, "Drudge Skulker", DamageType.Slash, 0.1, (uint)(11 + n * 3 % 9), Critical: n % 4 == 2)));
+            if (n % 2 == 1)
+                At(t + 0.15, () => _hud.OnCombatNotice(n == 5
+                    ? new CombatNotice(CombatNoticeKind.YouEvaded, "Drudge Skulker")
+                    : new CombatNotice(CombatNoticeKind.YouWereHit, "Drudge Skulker", DamageType.Pierce, 0.05, (uint)(4 + n), DamageLocation.UpperArm)));
+        }
+        At(1.0, () => Say("You're too busy!"));
+        At(1.3, () => Say("You're too busy!"));
+        At(1.6, () => Say("You're too busy!"));
+        At(2.0, () => Say("Your target is out of range!"));
+        At(2.4, () => _hud.OnChat(new ChatLine(ChatMessageType.Advancement, "", "You are now level 88!")));
+        At(2.0, () => _client.Character.TotalXp += 12_480);
+        At(2.6, () => Magic("Critical hit! You scorch Drudge Skulker for 58 points with Flame Bolt VI."));
+        At(3.2, () => Magic("Drudge Skulker resists your spell"));
+        At(3.6, () => Magic("Drudge Skulker freezes you for 21 points with Frost Bolt III."));
+        At(3.0, () => Health(48));
+        At(4.0, () => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "Town Crier gives you Pyreal Mote.")));
+        At(4.4, () => _client.Character.TotalXp += 3_100);
+        At(5.6, () => Say("You don't have enough Mana to cast this spell."));
+        At(6.6, () => Health(130));
+    }
+
+    private void At(double seconds, Action action) => _script.Add((seconds, action));
+    private void Say(string text) => _hud.OnChat(new ChatLine(ChatMessageType.System, "", text));
+    private void Magic(string text) => _hud.OnChat(new ChatLine(ChatMessageType.Magic, "", text));
+
+    private void Health(uint current)
+    {
+        _client.Sheet.VitalCurrent[0] = current;
+        _hud.OnSheetChanged(_client.Sheet);
+    }
+
+    /// <summary>An outdoor position in the middle of Holtburg.</summary>
+    private static Position InHoltburg()
+    {
+        var g = Towns.All.First(t => t.Name == "Holtburg").Global;
+        int bx = (int)(g.X / 192), by = (int)(g.Y / 192);
+        float lx = g.X - bx * 192, ly = g.Y - by * 192;
+        uint cell = (uint)(bx << 24 | by << 16 | ((int)(lx / 24) * 8 + (int)(ly / 24) + 1));
+        return new Position(cell, new System.Numerics.Vector3(lx, ly, 60), System.Numerics.Quaternion.Identity);
+    }
+
+    public override void _Process(double delta)
+    {
+        _clock += delta;
+        for (int i = 0; i < _script.Count; i++)
+        {
+            if (_script[i].At > _clock) continue;
+            var action = _script[i].Do;
+            _script.RemoveAt(i--);
+            action();
+        }
+    }
+}

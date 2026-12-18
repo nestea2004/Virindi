@@ -1,0 +1,93 @@
+using AcClient.Core.Dat.Textures;
+using AcClient.Core.Tests.Textures;
+using AcClient.Core.World.Inventory;
+using Xunit.Abstractions;
+
+namespace AcClient.Core.Tests.Inventory;
+
+/// <summary>Composes item icons from real 32×32 RenderSurfaces in the retail portal dat.</summary>
+public class IconCompositorTests : IClassFixture<RetailDatFixture>
+{
+    private static readonly string PngFolder = Path.Combine(Path.GetTempPath(), "virindi-tests", "inventory");
+    private readonly RetailDatFixture _dats;
+    private readonly ITestOutputHelper _out;
+
+    public IconCompositorTests(RetailDatFixture dats, ITestOutputHelper output)
+    {
+        _dats = dats;
+        _out = output;
+    }
+
+    /// <summary>The first 32×32 icons in the dat: some with transparency (icons), some opaque (backgrounds).</summary>
+    private (List<uint> Cutouts, List<uint> Opaque) FindIcons(int wanted)
+    {
+        var cutouts = new List<uint>();
+        var opaque = new List<uint>();
+        foreach (var entry in _dats.Portal!.Entries().Where(e => e.Id >> 24 == 0x06).OrderBy(e => e.Id))
+        {
+            if (cutouts.Count >= wanted && opaque.Count >= 2) break;
+            var surface = _dats.Library!.GetRenderSurface(entry.Id);
+            if (surface is not { Width: 32, Height: 32 }) continue;
+            var image = _dats.Library.GetTexture(entry.Id);
+            if (image is null) continue;
+            (image.HasAlpha ? cutouts : opaque).Add(entry.Id);
+        }
+        return (cutouts, opaque);
+    }
+
+    [Fact]
+    public void Layers_stack_underlay_icon_overlay_and_tiles_glow_by_effect()
+    {
+        if (_dats.Library is null) { _out.WriteLine("Skipped: no portal dat."); return; }
+        var (cutouts, opaque) = FindIcons(4);
+        Assert.NotEmpty(cutouts);
+        uint icon = cutouts[0];
+        var plain = IconCompositor.Compose(_dats.Library, icon)!;
+        Assert.Equal(32, plain.Width);
+
+        // Where the icon is clear, the underlay shows through; the icon's opaque pixels stay on top.
+        uint underlay = opaque.Count > 0 ? opaque[0] : cutouts[1];
+        var under = IconCompositor.Compose(_dats.Library, icon, underlayId: underlay)!;
+        var iconImage = _dats.Library.GetTexture(icon)!;
+        var underImage = _dats.Library.GetTexture(underlay)!;
+        int clear = Enumerable.Range(0, 32 * 32).First(i => iconImage.Pixels[i * 4 + 3] == 0);
+        // A solid pixel inside the icon (not on its outline, which is recoloured).
+        bool Inside(int i) => i % 32 is > 0 and < 31 && i / 32 is > 0 and < 31
+            && new[] { -33, -32, -31, -1, 1, 31, 32, 33 }.All(o => iconImage.Pixels[(i + o) * 4 + 3] == 255);
+        int solid = Enumerable.Range(0, 32 * 32).First(i => iconImage.Pixels[i * 4 + 3] == 255 && Inside(i));
+        Assert.Equal(underImage.Pixels[clear * 4 + 3], under.Pixels[clear * 4 + 3]);
+        Assert.Equal(iconImage.Pixels.AsSpan(solid * 4, 4).ToArray(), under.Pixels.AsSpan(solid * 4, 4).ToArray());
+
+        // As a tile: a full, opaque square; a magical item's backing glows a different colour.
+        var plainTile = IconCompositor.Tile(_dats.Library, new ItemDetails { IconId = icon })!;
+        var glowTile = IconCompositor.Tile(_dats.Library, new ItemDetails { IconId = icon, UiEffects = UiEffects.Magical })!;
+        Assert.Equal(34, plainTile.Width);
+        Assert.All(plainTile.Pixels.Where((_, i) => i % 4 == 3), a => Assert.Equal(255, a));
+        Assert.False(plainTile.Pixels.SequenceEqual(glowTile.Pixels));
+        var glow = glowTile;
+
+        var overlay = IconCompositor.Compose(_dats.Library, icon, underlay, cutouts[^1], UiEffects.Fire)!;
+        Assert.Equal(32 * 32 * 4, overlay.Pixels.Length);
+
+        Save("icon_plain", plain);
+        Save("icon_underlay", under);
+        Save("icon_magical", glow);
+        Save("icon_all_layers", overlay);
+        _out.WriteLine($"icon 0x{icon:X8}, underlay 0x{underlay:X8}, overlay 0x{cutouts[^1]:X8}");
+    }
+
+    [Fact]
+    public void A_missing_icon_gives_null()
+    {
+        if (_dats.Library is null) return;
+        Assert.Null(IconCompositor.Compose(_dats.Library, 0));
+        Assert.Null(IconCompositor.Compose(_dats.Library, 0x06FFFFF0));
+    }
+
+    private static void Save(string name, RgbaImage image)
+    {
+        if (!Directory.Exists(Path.GetDirectoryName(PngFolder))) return;
+        Directory.CreateDirectory(PngFolder);
+        PngWriter.Write(Path.Combine(PngFolder, name + ".png"), image);
+    }
+}

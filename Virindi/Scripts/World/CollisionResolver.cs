@@ -1,0 +1,99 @@
+using AcClient.Core.Dat.Physics;
+using AcClient.Core.World.Movement;
+using Godot;
+using SysVector3 = System.Numerics.Vector3;
+
+namespace Virindi.World;
+
+/// <summary>
+/// Glues <see cref="PlayerMotion"/> to the world's collision: call <see cref="Begin"/> before
+/// <c>motion.Update</c> and <see cref="End"/> after it. The predicted step is swept through the
+/// landblock collision (<see cref="CollisionMover"/>), the indoor cell is worked out
+/// (<see cref="CellLocator"/>), and the result goes back into the motion, so the server is told the
+/// corrected position and cell. Until the player's landblock has collision the motion falls back
+/// to following the terrain heights.
+/// </summary>
+public sealed class CollisionResolver
+{
+    /// <summary>Frames to wait after a landblock's collision is created before trusting it (the physics space picks it up on its next step).</summary>
+    private const int SettleFrames = 2;
+
+    private readonly Terrain _terrain;
+    private readonly CollisionMover _mover;
+    private readonly CellLocator? _locator;
+    private SysVector3 _from;
+    private bool _active;
+    private float _visualOffset;
+
+    public CollisionResolver(Node parent, Terrain terrain)
+    {
+        _terrain = terrain;
+        _mover = new CollisionMover(parent);
+        if (terrain.Cells?.Library is { } cells) _locator = new CellLocator(cells);
+    }
+
+    public CollisionMover Mover => _mover;
+
+    /// <summary>When false the motion keeps its own terrain following.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>True while the last step was resolved against collision.</summary>
+    public bool Active => _active;
+
+    /// <summary>
+    /// How far the drawn player sits above (+) or below (-) the true position, metres: steps are
+    /// climbed instantly but shown over a few frames so the camera doesn't jolt.
+    /// </summary>
+    public float VisualOffset => _visualOffset;
+
+    /// <summary>Records where the step starts and makes sure collision exists around the player.</summary>
+    public void Begin(PlayerMotion motion)
+    {
+        _active = false;
+        if (!Enabled || motion.Position is not { } p || motion.IsSuspended)
+        {
+            motion.ResolvesGround = false;
+            return;
+        }
+        _terrain.EnsureCollisionAround(p.LandblockX, p.LandblockY);
+        _active = _terrain.HasCollision(p.LandblockX, p.LandblockY, SettleFrames);
+        motion.ResolvesGround = _active;
+        _from = p.Global;
+    }
+
+    /// <summary>Resolves the step <c>motion.Update</c> just predicted. Returns true when the player landed (send an AutonomousPosition).</summary>
+    public bool End(PlayerMotion motion, float dt)
+    {
+        _visualOffset *= MathF.Exp(-14f * dt);
+        if (!_active || motion.Position is not { } predicted) return false;
+
+        bool walking = motion.OnGround;
+        var result = _mover.Resolve(AcSpace.ToGodot(_from), AcSpace.ToGodot(predicted.Global), walking);
+        var resolved = FromGodot(result.Position);
+        bool onGround = result.OnGround;
+
+        uint cell = _locator is null
+            ? motion.IndoorCell
+            : _locator.Locate(predicted.Cell, resolved - new SysVector3(predicted.LandblockX * 192f, predicted.LandblockY * 192f, 0));
+
+        // Outdoors the terrain is a floor of last resort (gaps between shapes, a body not yet in the space).
+        if (cell == 0 && _terrain.HeightAt(resolved.X, resolved.Y) is { } ground && resolved.Z < ground - 0.3f)
+        {
+            resolved.Z = ground;
+            onGround = true;
+        }
+
+        if (walking && onGround)
+        {
+            // Show a sudden rise or drop (a stair, a kerb) as a quick glide instead of a jump.
+            float dz = resolved.Z - _from.Z;
+            float across = new System.Numerics.Vector2(resolved.X - _from.X, resolved.Y - _from.Y).Length();
+            float excess = MathF.Abs(dz) - across * 1.2f;
+            if (excess > 0.02f) _visualOffset = Math.Clamp(_visualOffset - MathF.Sign(dz) * excess, -1.5f, 1.5f);
+        }
+
+        return motion.ApplyResolved(resolved, onGround, cell, result.BlockedAbove);
+    }
+
+    private static SysVector3 FromGodot(Vector3 v) => AcSpace.Origin + new SysVector3(v.X, -v.Z, v.Y);
+}

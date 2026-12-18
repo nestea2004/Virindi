@@ -1,0 +1,267 @@
+using AcClient.Core.Dat;
+using AcClient.Core.Session;
+using AcClient.Core.World.Appraisal;
+using AcClient.Core.World.Character;
+using AcClient.Core.World.Inventory;
+using Godot;
+using Virindi.Ui.Hud;
+
+namespace Virindi.Ui.Inventory;
+
+/// <summary>
+/// The inventory front end: the backpack window (the Inventory key, I by default, or the pack on
+/// the bag bar), the paperdoll (Equipment key, P), a window per open ground container, dropping onto the world to drop an
+/// item, and the hover tooltips of every item slot (<see cref="ItemTooltipHost"/>). Keeps the bag bar's free-slot counts
+/// and burden meter current. Follows <see cref="PlayerInventory.Changed"/> (any thread) and redraws on the next
+/// frame. Add it once under the world screen.
+/// </summary>
+public partial class InventoryUi : Node
+{
+    private readonly InventoryContext _context;
+    private readonly BagBar? _bags;
+    private readonly Func<bool> _isTyping;
+    private readonly Dictionary<uint, GroundContainerWindow> _ground = new();
+    private Control _root = null!;
+    private WorldDropZone _worldDrop = null!;
+    private volatile bool _dirty = true;
+
+    public InventoryUi(PlayerInventory model, IInventoryActions actions, ItemIcons? icons, BagBar? bags = null, Func<bool>? isTyping = null)
+    {
+        Name = "Inventory";
+        _context = new InventoryContext(model, actions, icons);
+        _bags = bags;
+        _isTyping = isTyping ?? (() => false);
+        Backpack = new InventoryWindow(_context) { Visible = false };
+        Paperdoll = new PaperdollWindow(_context) { Visible = false };
+        Equipment = new EquipmentView(_context);
+        Vendor = new VendorWindow(_context);
+        // While a vendor is open, right-clicking an item in your packs puts it in the sell box.
+        _context.RightClick = item => Vendor.Visible && Vendor.CanSell(item.Guid) && Vendor.AddToSale(item.Guid) >= 0;
+    }
+
+    /// <summary>The vendor window (opens when the server sends a shop).</summary>
+    public VendorWindow Vendor { get; }
+
+    /// <summary>The equipment slots and character model, for the character sheet to show.</summary>
+    public EquipmentView Equipment { get; }
+
+    /// <summary>When set, the paperdoll key opens this (the character sheet) instead of the separate paperdoll window.</summary>
+    public Action? PaperdollKey { get; set; }
+
+    /// <summary>
+    /// The usual wiring: the client's inventory, actions sent to the server, icons from the dats,
+    /// and for the tooltips the client's cached appraisals (asked for quietly on hover), spell
+    /// names, and the character sheet (unmet requirements, carrying capacity).
+    /// </summary>
+    public static InventoryUi ForClient(GameClient client, DatCollection? dats, BagBar? bags = null, Func<bool>? isTyping = null)
+    {
+        var ui = new InventoryUi(client.Inventory, new ClientInventoryActions(client), dats is null ? null : new ItemIcons(dats), bags, isTyping);
+        var context = ui.Context;
+        context.Appraisal = guid => client.Appraisals.TryGetValue(guid, out var a) ? a : null;
+        context.RequestAppraisal = client.Appraise;
+        CharacterRules? rules = null;
+        if (dats is not null)
+        {
+            var spells = Virindi.Ui.Combat.SpellData.For(dats);
+            context.SpellName = id => spells.Spell(id)?.Name;
+            try { rules = CharacterRules.Load(dats.Portal); }
+            catch (Exception e) { GD.PushWarning($"Skill table not loaded, so tooltips can't check skill requirements: {e.Message}"); }
+        }
+        var stats = client.Character;
+        context.Wielder = new CharacterWielder(stats, rules is null ? null : rules.Skill);
+        // Augmentations aren't tracked yet, so this is the capacity without Might of the Seventh Mule.
+        // Side-pack slots: the character's ContainersCapacity (7, +1 with the augmentation), from
+        // the PlayerDescription and its updates, else what the player object was created with.
+        context.SidePackSlots = () =>
+        {
+            int? fromSheet; lock (stats.SyncRoot) fromSheet = stats.PackSlots;
+            return fromSheet ?? (client.PlayerGuid is { } me && client.Objects.TryGetValue(me, out var self) ? self.Details.ContainersCapacity : null);
+        };
+        // Vendors: the server's shop opens the window; buying and selling go back to it.
+        ui.Vendor.BuyAction = (vendor, items, currency) => { try { client.VendorBuy(vendor, items, currency); } catch (InvalidOperationException) { } };
+        ui.Vendor.SellAction = (vendor, items) => { try { client.VendorSell(vendor, items); } catch (InvalidOperationException) { } };
+        ui.Vendor.ClosedByPlayer += client.CloseVendor;
+        client.VendorOpened += shop => Callable.From(() =>
+        {
+            string? name = client.Objects.TryGetValue(shop.Guid, out var v) ? v.Name : null;
+            ui.Vendor.ShowShop(shop, name);
+            if (!ui.Backpack.Visible) { ui.Backpack.Open(client.Inventory.PlayerGuid); }
+        }).CallDeferred();
+        context.BurdenCapacity = () => { lock (stats.SyncRoot) return stats.Loaded ? Burden.Capacity(stats.AttributeCurrent(AttributeId.Strength)) : 0; };
+        return ui;
+    }
+
+    public InventoryWindow Backpack { get; }
+    public PaperdollWindow Paperdoll { get; }
+    public InventoryContext Context => _context;
+
+    /// <summary>Draws the tooltip of the hovered slot (made in _Ready).</summary>
+    public ItemTooltipHost Tooltips { get; private set; } = null!;
+
+    public override void _Ready()
+    {
+        // Below the HUD: catches drops that land on the open world while a drag is on.
+        var dropLayer = new CanvasLayer { Layer = 0 };
+        AddChild(dropLayer);
+        _worldDrop = new WorldDropZone(_context);
+        dropLayer.AddChild(_worldDrop);
+
+        // Above the HUD: the windows.
+        var layer = new CanvasLayer { Layer = 2 };
+        AddChild(layer);
+        _root = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(_root);
+        _root.AddChild(Backpack);
+        _root.AddChild(Paperdoll);
+        _root.AddChild(Vendor);
+
+        // Above everything: the hover tooltips.
+        Tooltips = new ItemTooltipHost(_context);
+        AddChild(Tooltips);
+
+        var view = GetViewport().GetVisibleRect().Size;
+        Backpack.Position = new Vector2(view.X - 400, view.Y - 520);
+        Paperdoll.Position = new Vector2(view.X - 790, view.Y - 600);
+        Vendor.Position = new Vector2(view.X - 820, view.Y - 620);
+
+        _context.Model.Changed += MarkDirty;
+        if (_bags is not null)
+        {
+            _bags.Icons = _context.Icons;
+            _bags.SlotCount = () => _context.SideSlotCount;
+            _bags.PackClicked += OnBagClicked;
+            _bags.ItemDropped += OnBagDrop;
+            _bags.PackMoved += (guid, slot) =>
+                _context.Drop(guid, false, new DropTarget(_context.Model.PlayerGuid, SideSlot: slot), null);
+            _bags.IsSideItem = guid => _context.Model.Get(guid) is { } o && InventoryContext.IsSideItem(o);
+            _bags.MainPackIcon = AcuiArt.MainPack();
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        _context.Model.Changed -= MarkDirty;
+        if (_bags is null) return;
+        _bags.PackClicked -= OnBagClicked;
+        _bags.ItemDropped -= OnBagDrop;
+    }
+
+    private void MarkDirty() => _dirty = true;
+
+    public void ToggleBackpack()
+    {
+        Backpack.Visible = !Backpack.Visible;
+        if (Backpack.Visible) { Backpack.Refresh(); Backpack.MoveToFront(); }
+    }
+
+    public void TogglePaperdoll()
+    {
+        if (PaperdollKey is { } open) { open(); return; }
+        Paperdoll.Visible = !Paperdoll.Visible;
+        if (Paperdoll.Visible) { Paperdoll.Refresh(); Paperdoll.MoveToFront(); }
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (_isTyping()) return;
+        if (Keybinds.Matches(e, GameAction.OpenInventory)) ToggleBackpack();
+        else if (Keybinds.Matches(e, GameAction.OpenPaperdoll)) TogglePaperdoll();
+        else return;
+        GetViewport().SetInputAsHandled();
+    }
+
+    public override void _Process(double delta)
+    {
+        // Strength changes (buffs) move the burden meter without any inventory change: poll it.
+        _sinceBurden += delta;
+        if (_sinceBurden >= 1) { _sinceBurden = 0; UpdateBurden(); }
+        if (!_dirty) return;
+        _dirty = false;
+        Refresh();
+    }
+
+    private double _sinceBurden;
+
+    private void UpdateBurden() => _bags?.SetBurden(_context.Model.TotalBurden, _context.BurdenCapacity?.Invoke() ?? 0);
+
+    /// <summary>Redraws every window from the model (normally done for you after each change).</summary>
+    public void Refresh()
+    {
+        if (Backpack.Visible) Backpack.Refresh();
+        if (Paperdoll.Visible) Paperdoll.Refresh();
+        if (Equipment.IsVisibleInTree()) Equipment.Refresh();
+        var model = _context.Model;
+        _bags?.SetPacks(model.SidePacks, model.PlayerGuid, model.FreeSlots, model.TotalFreeSlots, model.FreeSlots(model.PlayerGuid));
+        UpdateBurden();
+        SyncGroundWindows();
+    }
+
+    private void SyncGroundWindows()
+    {
+        var open = _context.Model.OpenContainers;
+        foreach (uint gone in _ground.Keys.Where(g => open.All(o => o.Guid != g)).ToList())
+        {
+            _ground[gone].QueueFree();
+            _ground.Remove(gone);
+        }
+        foreach (var container in open)
+        {
+            if (!_ground.TryGetValue(container.Guid, out var window))
+            {
+                window = new GroundContainerWindow(_context, container.Guid);
+                _root.AddChild(window);
+                window.Position = new Vector2(360 + 24 * _ground.Count, 160 + 24 * _ground.Count);
+                _ground[container.Guid] = window;
+            }
+            window.Refresh();
+        }
+    }
+
+    private void OnBagClicked(uint container)
+    {
+        // A kit or mana stone picked up: the main pack stands in for you.
+        if (container == _context.Model.PlayerGuid && _context.UseArmedOnSelf()) return;
+        if (Backpack.Visible && Backpack.OpenContainer == container) Backpack.Visible = false;
+        else { Backpack.Open(container); Backpack.MoveToFront(); }
+    }
+
+    private void OnBagDrop(uint item, uint container)
+    {
+        var target = new DropTarget(container, _context.Model.ItemsOf(container).Count);
+        if (_context.CanDrop(item, target, null)) _context.Drop(item, false, target, null);
+    }
+
+    /// <summary>
+    /// A full-window target that only listens while something is being dragged: letting go over
+    /// the world (not over a window or the HUD) drops the item at the player's feet.
+    /// </summary>
+    private partial class WorldDropZone : Control
+    {
+        private readonly InventoryContext _context;
+
+        public WorldDropZone(InventoryContext context)
+        {
+            _context = context;
+            MouseFilter = MouseFilterEnum.Ignore;
+            SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what == NotificationDragBegin)
+                MouseFilter = InventoryContext.ReadDrag(GetViewport().GuiGetDragData()) is null ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
+            else if (what == NotificationDragEnd)
+                MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        public override bool _CanDropData(Vector2 atPosition, Variant data) =>
+            InventoryContext.ReadDrag(data) is { } drag && _context.CanDrop(drag.Guid, new DropTarget(World: true), null);
+
+        public override void _DropData(Vector2 atPosition, Variant data)
+        {
+            if (InventoryContext.ReadDrag(data) is not { } drag) return;
+            if (!_context.TryGive(drag.Guid, drag.Split)) _context.Drop(drag.Guid, drag.Split, new DropTarget(World: true), null);
+        }
+    }
+}
