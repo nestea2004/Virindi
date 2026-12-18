@@ -64,6 +64,7 @@ public static class GameAction
     public const string OpenQuests = "open_quests";
     public const string OpenLifeTank = "open_lifetank";
     public const string OpenMagTools = "open_magtools";
+    public const string OpenHousing = "open_housing";
     public const string TradeWithTarget = "trade_with_target";
 
     // Chat.

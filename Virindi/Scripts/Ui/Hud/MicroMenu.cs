@@ -22,6 +22,7 @@ public partial class MicroMenu : HBoxContainer
         (GameAction.OpenQuests, "Quest log", "sym_wiki_sm", new Color(1.00f, 0.74f, 0.25f)),
         (GameAction.OpenLifeTank, "LifeTank macro", "sym_autotarget_sm", new Color(1.00f, 0.42f, 0.38f)),
         (GameAction.OpenMagTools, "Mag-Tools", "sym_shortcut_menu_xs", new Color(0.35f, 0.88f, 0.85f)),
+        (GameAction.OpenHousing, "My House", "sym_home_sm", new Color(0.92f, 0.62f, 0.42f)),
         (GameAction.OpenFriends, "Social", "sym_community_xs", new Color(0.50f, 0.90f, 0.45f)),
         (GameAction.OpenMap, "World map", "sym_world_xs", new Color(0.45f, 0.72f, 1.00f)),
         (GameAction.OpenOptions, "Options", "sym_settings_xs", new Color(0.80f, 0.80f, 0.82f)),

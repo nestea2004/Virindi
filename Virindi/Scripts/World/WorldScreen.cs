@@ -121,6 +121,9 @@ public partial class WorldScreen : Node3D
         _hud.Menu.Handlers[GameAction.OpenInventory] = inventory.ToggleBackpack;
         _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;
         _hud.Menu.Handlers[GameAction.OpenFriends] = _hud.Social.Toggle;
+        var housing = Virindi.Ui.Housing.HousingUi.ForClient(_client, () => _hud.IsTypingChat || _menu.IsOpen);
+        AddChild(housing);
+        _hud.Menu.Handlers[GameAction.OpenHousing] = housing.Toggle;
         _hud.Menu.Handlers[GameAction.OpenOptions] = () => _menu.OpenOptions();
         if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } characterLayer)
         {

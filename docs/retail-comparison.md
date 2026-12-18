@@ -10,7 +10,6 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 
 | Retail feature | Notes |
 |---|---|
-| Housing panel | House info (owner, type, purchase/rent, maintenance, paid status), the house's access lists (guests, allegiance access, storage), buying a house, abandoning it. Only chat commands so far. |
 | Books and parchments | Reading a book's pages, writing in a book or parchment, the author and title. |
 | Emote menu | Picking emotes from a menu. The gesture wheel is planned for this. Typed emotes (`*wave*`, `@emote`) work. |
 | Inscribing items | Writing an inscription on an item from its appraisal. Inscriptions are shown, not written. |
@@ -30,6 +29,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Allegiance | Patron and vassals tree, swear and break. | The officer and allegiance-name panel; see above. |
 | Fellowship | Social window page, party frames, LifeTank's Fellowship page. | Check the recruit, leave, disband and loot-sharing buttons in game. |
 | Vault and chests | Opened from the ground container window, with a quantity slider. | Check in game. |
+| Housing | My House (H): upkeep, guests and storage, open house, allegiance access, boot, hooks, recalls, abandon. House sign window: price, requirements, Buy, Pay upkeep. | Not tried in game yet. No list of houses for sale (@hslist), no booking of apartments by type, no house location shown. |
 | Spell components | Shown in packs. | Retail's components panel with buy/refill lists only exists through LifeTank. |
 
 ## Done
@@ -53,7 +53,8 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Burden readout | Not yet |
 | Floating combat text, low health warning | Yes |
 | Options: video, audio, interface, keybindings | Yes |
-| Sound effects and ambient sound | Yes |
+| Sound effects and ambient sound, spell casting sounds | Spell sounds not yet |
+| Mute while in the background | Not yet |
 | Screenshots | Yes |
 | Unlocking (lockpicks, keys) | Check |
 | Player killer status on frames | Check |
