@@ -63,7 +63,12 @@ public partial class VitalsPage : LifeTankPage
         right.AddChild(BuffsUi.NameList("Stamina potions, in order", restam.StamItems, v => restam.StamItems = v, Changed));
 
         right.AddChild(MenuKit.Heading("Item mana"));
-        right.AddChild(MenuKit.Check("Refill items that run low on mana", mana.UseManaCharge, on => { mana.UseManaCharge = on; Changed(); }));
+        var refill = MenuKit.Check("Refill worn items' mana", mana.UseManaCharge, on => { mana.UseManaCharge = on; Changed(); });
+        refill.TooltipText = "From mana charges and stones in your packs (side packs too)";
+        right.AddChild(refill);
+        var below = BuffsUi.Slider("Refill below", 0, 90, 5, mana.RefillBelowPercent, BuffsUi.Percent, v => mana.RefillBelowPercent = (int)v, Changed);
+        below.TooltipText = "Refill as soon as anything you wear drops below this much of its mana (checked every minute). 0: only when the game warns";
+        right.AddChild(below);
         right.AddChild(MenuKit.Check("Use charged mana stones", mana.UseManaStone, on => { mana.UseManaStone = on; Changed(); }));
         right.AddChild(MenuKit.Check("Use massive mana charges", mana.UseMassiveCharges, on => { mana.UseMassiveCharges = on; Changed(); }));
         right.AddChild(MenuKit.Check("Fill empty stones (destroys the item drained)", mana.RechargeManaStones, on => { mana.RechargeManaStones = on; Changed(); }));

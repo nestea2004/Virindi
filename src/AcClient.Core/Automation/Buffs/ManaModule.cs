@@ -1,6 +1,7 @@
 using AcClient.Core.Messages;
 using AcClient.Core.World;
 using AcClient.Core.World.Appraisal;
+using AcClient.Core.World.Inventory;
 
 namespace AcClient.Core.Automation.Buffs;
 
@@ -9,6 +10,12 @@ public sealed class ManaSettings
 {
     /// <summary>Refill worn items when the game says one is low on mana (chkUseManaCharge).</summary>
     public bool UseManaCharge { get; set; } = true;
+    /// <summary>
+    /// Virindi's own: refill as soon as anything worn drops below this much of its mana, checked by
+    /// appraising what you wear now and then, instead of waiting for the game's "low on mana"
+    /// warning. 0: only on the warning.
+    /// </summary>
+    public int RefillBelowPercent { get; set; } = 25;
     /// <summary>Use charged mana stones for it, the emptiest first (chkUseManaStone).</summary>
     public bool UseManaStone { get; set; } = true;
     /// <summary>Also use Massive Mana Charges (chkUseMassiveCharges).</summary>
@@ -76,6 +83,58 @@ public sealed class ManaModule : BotModule<ManaSettings>
 
     // Stones used since their last appraisal: what is known of their mana is out of date.
     private readonly Dictionary<uint, ItemAppraisal?> _stale = new();
+
+    /// <summary>How often worn items are checked, and how long a reading of one stays good.</summary>
+    public static readonly TimeSpan WornCheckEvery = TimeSpan.FromSeconds(60), WornReadingLasts = TimeSpan.FromMinutes(5);
+    private DateTime _nextWornCheck;
+    private readonly Dictionary<uint, DateTime> _wornReadAt = new();
+
+    /// <summary>
+    /// Every <see cref="WornCheckEvery"/>, appraises one worn magical item whose mana reading is
+    /// missing or old (one a check, so it stays quiet), and asks for a refill when any worn item
+    /// is below <see cref="ManaSettings.RefillBelowPercent"/>.
+    /// </summary>
+    private void CheckWornMana(BotContext ctx)
+    {
+        if (!Settings.UseManaCharge || Settings.RefillBelowPercent <= 0 || NeedManaCharge || ctx.Now < _nextWornCheck) return;
+        _nextWornCheck = ctx.Now + WornCheckEvery;
+        var host = ctx.Host;
+        var worn = Belongings.Items(host).Where(o => Belongings.IsWorn(host, o) && Magical(host, o)).ToList();
+        foreach (var item in worn)
+        {
+            var appraisal = host.BuffsAppraisal(item.Guid);
+            if (ManaOf(host, item) is not int now || appraisal?.Int(Prop.Int.ItemMaxMana) is not int max || max <= 0) continue;
+            if (now * 100 < max * Settings.RefillBelowPercent)
+            {
+                ctx.Log(this, $"{item.Name} is down to {now * 100 / max}% of its mana", BotLogLevel.Info);
+                SetLowManaCheck();
+                return;
+            }
+        }
+        // Unknown ones first (one every few seconds until all are read), then the oldest reading.
+        bool Recent(WorldObject o) => _wornReadAt.TryGetValue(o.Guid, out var at) && ctx.Now - at <= WornReadingLasts;
+        var unknown = worn.FirstOrDefault(o => ManaOf(host, o) is null && !(_wornReadAt.TryGetValue(o.Guid, out var at) && ctx.Now - at < TimeSpan.FromSeconds(30)));
+        var next = unknown ?? worn.Where(o => !Recent(o)).OrderBy(o => _wornReadAt.GetValueOrDefault(o.Guid)).FirstOrDefault();
+        if (next is null) return;
+        _wornReadAt[next.Guid] = ctx.Now;
+        host.Appraise(next.Guid);
+        if (unknown is not null) _nextWornCheck = ctx.Now + TimeSpan.FromSeconds(3);
+    }
+
+    /// <summary>Worn things that use mana: known from an appraisal, else from the magical glow.</summary>
+    private static bool Magical(IBotHost host, WorldObject o) =>
+        host.BuffsAppraisal(o.Guid)?.Int(Prop.Int.ItemMaxMana) is int max ? max > 0 : (o.Details.UiEffects & UiEffects.Magical) != 0;
+
+    /// <summary>After a refill what is known of the worn items' mana is out of date: read each again.</summary>
+    private void WornRefilled(IBotHost host)
+    {
+        foreach (var o in Belongings.Items(host).Where(o => Belongings.IsWorn(host, o)))
+        {
+            _stale[o.Guid] = host.BuffsAppraisal(o.Guid);
+            _wornReadAt.Remove(o.Guid);
+        }
+        _nextWornCheck = _now + TimeSpan.FromSeconds(5);
+    }
 
     private int? ManaOf(IBotHost host, WorldObject item)
     {
@@ -153,6 +212,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
     {
         var host = ctx.Host;
         _now = ctx.Now;
+        CheckWornMana(ctx);
         if (NeedManaCharge || Settings.RechargeManaStones) IdManaStones(ctx);
         if (NeedManaCharge)
         {
@@ -162,6 +222,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
             {
                 ctx.Log(this, "Could not find any mana charges", BotLogLevel.Warning);
                 NeedManaCharge = false;
+                _nextWornCheck = ctx.Now + TimeSpan.FromMinutes(5); // don't warn again every minute
             }
             return false;
         }
@@ -189,7 +250,7 @@ public sealed class ManaModule : BotModule<ManaSettings>
         if (_used)
         {
             // doneManaCharge
-            if (!_recharging) NeedManaCharge = false;
+            if (!_recharging) { NeedManaCharge = false; WornRefilled(host); }
             return BotStatus.Done;
         }
         if (ctx.Now >= _turnEnds)

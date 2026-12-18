@@ -238,15 +238,15 @@ public static class BuffList
         var buffs = groups.Where(b => b.Spell.IsBeneficial)
             .OrderBy(b => b.Spell.IsPermanent).ThenBy(b => b.Top.Order).ToList();
         var debuffs = groups.Where(b => !b.Spell.IsBeneficial)
-            .OrderBy(b => b.Spell.IsVitae).ThenBy(b => b.Top.Order).ToList();
+            .OrderByDescending(b => b.Spell.IsVitae).ThenBy(b => b.Top.Order).ToList(); // vitae first: the death penalty in plain sight
         return (buffs, debuffs);
     }
 
     /// <summary>
     /// The collapsed form of a buff bar section: at most <paramref name="slots"/> icons, the last
     /// of them a "+N" that stands for the rest. Item spells fold first (two or more of them fold
-    /// even when everything would fit); of the others, the ones that run out soonest stay, vitae
-    /// after timed spells. Both lists keep the original order. Folded is empty when nothing folds.
+    /// even when everything would fit); of the others, vitae always stays, then the ones that run out
+    /// soonest. Both lists keep the original order. Folded is empty when nothing folds.
     /// </summary>
     public static (IReadOnlyList<Buff> Shown, IReadOnlyList<Buff> Folded) Fold(IReadOnlyList<Buff> list, int slots)
     {
@@ -255,7 +255,7 @@ public static class BuffList
         if (list.Count <= slots && items < 2) return (list, Array.Empty<Buff>());
         var keep = Enumerable.Range(0, list.Count)
             .Where(i => !list[i].Spell.IsItemSpell)
-            .OrderBy(i => list[i].Top.Remaining).ThenBy(i => i)
+            .OrderBy(i => list[i].Spell.IsVitae ? 0 : 1).ThenBy(i => list[i].Top.Remaining).ThenBy(i => i)
             .Take(slots - 1)
             .ToHashSet();
         var shown = new List<Buff>();

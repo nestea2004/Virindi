@@ -70,6 +70,20 @@ public partial class HudPreview : Node
                 FrameReactions.HostileColour.Lightened(0.25f), new Vector2(980, 420));
         }
         _hud.SetCombatMode(true);
+        // "--player-target": another player targeted (shows the Trade button).
+        if (OS.GetCmdlineUserArgs().Contains("--player-target"))
+            _hud.SetTarget(new WorldObject(0x50000077) { Name = "Some Player", Type = ItemType.Creature });
+        // Burden: 90%, then over (the readout under the bars).
+        At(0.3, () => _hud.SetBurden(9000, 10000));
+        At(0.8, () => _hud.SetBurden(10150, 10000));
+        // "--shot file.png": save one frame after a moment and quit.
+        var shotArgs = OS.GetCmdlineUserArgs();
+        int shotAt = System.Array.IndexOf(shotArgs, "--shot");
+        if (shotAt >= 0 && shotAt + 1 < shotArgs.Length)
+        {
+            string file = shotArgs[shotAt + 1];
+            GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
         _hud.OnSheetChanged(_client.Sheet);
 
         Script();

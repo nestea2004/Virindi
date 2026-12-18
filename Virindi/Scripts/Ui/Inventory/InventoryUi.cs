@@ -241,7 +241,15 @@ public partial class InventoryUi : Node
 
     private double _sinceBurden;
 
-    private void UpdateBurden() => _bags?.SetBurden(_context.Model.TotalBurden, _context.BurdenCapacity?.Invoke() ?? 0);
+    private void UpdateBurden()
+    {
+        int burden = _context.Model.TotalBurden, capacity = _context.BurdenCapacity?.Invoke() ?? 0;
+        _bags?.SetBurden(burden, capacity);
+        BurdenChanged?.Invoke(burden, capacity);
+    }
+
+    /// <summary>Each burden reading (carried, capacity at 100%), for the HUD's readout.</summary>
+    public event Action<int, int>? BurdenChanged;
 
     /// <summary>Redraws every window from the model (normally done for you after each change).</summary>
     public void Refresh()

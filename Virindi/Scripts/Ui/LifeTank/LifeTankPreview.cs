@@ -44,6 +44,7 @@ public partial class LifeTankPreview : Control
             string file = OS.GetCmdlineUserArgs()[shot + 1];
             GetTree().CreateTimer(2.0).Timeout += () =>
             {
+                if (OS.GetCmdlineUserArgs().Contains("--fit-check")) FitCheck(window);
                 GetViewport().GetTexture().GetImage().SavePng(file);
                 GetTree().Quit();
             };
@@ -68,5 +69,33 @@ public partial class LifeTankPreview : Control
                 try { page = window.Page(i); } catch (ArgumentOutOfRangeException) { break; }
                 if (page.Name.ToString().Equals(_page.Replace(" ", ""), StringComparison.OrdinalIgnoreCase)) { window.ShowPage(i); break; }
             }
+    }
+
+    /// <summary>
+    /// "--fit-check": prints every visible control that sticks out of the window: past its right
+    /// edge anywhere, or past its bottom when not inside a scroll area (which clips and scrolls).
+    /// </summary>
+    private static void FitCheck(Control window)
+    {
+        var bounds = window.GetGlobalRect().Grow(-2);
+        int problems = 0;
+        void Walk(Node node, bool scrolled)
+        {
+            foreach (var child in node.GetChildren())
+            {
+                if (child is not Control c) { Walk(child, scrolled); continue; }
+                if (!c.IsVisibleInTree()) continue;
+                var r = c.GetGlobalRect();
+                float right = r.End.X - bounds.End.X, below = r.End.Y - bounds.End.Y;
+                if (r.Size.X > 0 && (right > 0.5f || (!scrolled && below > 0.5f)))
+                {
+                    problems++;
+                    GD.Print($"OVERFLOW {window.GetPathTo(c)} ({c.GetType().Name}) right {right:0} px, below {below:0} px");
+                }
+                Walk(c, scrolled || c is ScrollContainer);
+            }
+        }
+        Walk(window, false);
+        GD.Print(problems == 0 ? "FIT ok" : $"FIT {problems} control(s) stick out");
     }
 }

@@ -24,7 +24,17 @@ public class BuffBarFilterTests
 
         var (buffs, debuffs) = BuffList.Group(BuffList.Visible(all, showItemSpells: false));
         Assert.Single(buffs);
-        Assert.True(debuffs[^1].Spell.IsVitae); // vitae still last among debuffs
+        Assert.True(debuffs[0].Spell.IsVitae); // vitae first among debuffs
+    }
+
+    [Fact]
+    public void VitaeIsNeverFoldedAway()
+    {
+        var all = new[] { Active(4, 9, 600, good: false), Active(5, 10, 300, good: false), Active(6, 11, 60, good: false), Vitae(0.85f) };
+        var (_, debuffs) = BuffList.Group(all);
+        var (shown, folded) = BuffList.Fold(debuffs, 2);
+        Assert.Contains(shown, b => b.Spell.IsVitae);
+        Assert.DoesNotContain(folded, b => b.Spell.IsVitae);
     }
 
     [Fact]

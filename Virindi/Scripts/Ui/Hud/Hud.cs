@@ -83,6 +83,10 @@ public partial class Hud : CanvasLayer
         _player = new UnitFrame(270, Palette.Health, Palette.Stamina, Palette.Mana);
         Pin(root, _player, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin, Margin));
 
+        // The burden readout, just under the player's bars.
+        _burdenWatch = new BurdenWatch();
+        Pin(root, _burdenWatch, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 4, Margin + 82));
+
         _target = new UnitFrame(240, Palette.Health) { Visible = false };
         _tradeButton = _target.AddButton("Trade", "Ask this player to trade (you both need to be out of combat mode)", TradeWithTarget);
         Pin(root, _target, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 270 + 12, Margin));
@@ -260,6 +264,10 @@ public partial class Hud : CanvasLayer
 
     private WorldObject? _targetObject;
     private Button _tradeButton = null!;
+    private BurdenWatch _burdenWatch = null!;
+
+    /// <summary>A new burden reading (from the inventory), for the readout under the player's bars.</summary>
+    public void SetBurden(int burden, int capacity) => _burdenWatch.Set(burden, capacity);
 
     /// <summary>The social window (O): friends, fellowship, allegiance, ignored.</summary>
     public Virindi.Ui.Social.SocialWindow Social { get; private set; } = null!;

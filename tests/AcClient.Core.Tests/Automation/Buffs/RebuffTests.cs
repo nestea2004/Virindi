@@ -1,3 +1,4 @@
+using AcClient.Core.World.Inventory;
 using AcClient.Core.Automation;
 using AcClient.Core.Automation.Buffs;
 using AcClient.Core.World;
@@ -274,6 +275,51 @@ public class RebuffTests
         kit.Tick(3);
         Assert.False(mana.NeedManaCharge);
         Assert.Equal(MacroState.Idle, kit.Engine.State);
+    }
+
+    private static WorldObject Robe(BuffsTestKit kit, uint guid)
+    {
+        var robe = kit.Host.Add(new WorldObject(guid) { Name = "Robe", Type = ItemType.Clothing, WielderId = FakeBotHost.Me });
+        robe.Details.UiEffects = UiEffects.Magical;
+        return robe;
+    }
+
+    private static AcClient.Core.World.Appraisal.ItemAppraisal Mana(uint guid, int now, int max)
+    {
+        var a = Appraisal(guid, now);
+        a.Ints[AcClient.Core.World.Appraisal.Prop.Int.ItemMaxMana] = max;
+        return a;
+    }
+
+    [Fact]
+    public void A_worn_item_below_the_set_share_of_its_mana_is_refilled_before_the_game_warns()
+    {
+        var mana = new ManaModule();
+        mana.Settings.RefillBelowPercent = 25;
+        var kit = new BuffsTestKit(mana);
+        Robe(kit, 0x700);
+        kit.Host.Appraisals[0x700] = Mana(0x700, 200, 1000);
+        kit.Carry(0x600, "Mana Stone", ItemType.ManaStone);
+        kit.Host.Appraisals[0x600] = Appraisal(0x600, 5000);
+        kit.Start();
+        kit.Tick(2);
+        Assert.Contains($"UseWith 600 {FakeBotHost.Me:X}", kit.Host.Sent);
+    }
+
+    [Fact]
+    public void Worn_items_with_enough_mana_are_left_alone_and_unknown_ones_are_appraised()
+    {
+        var mana = new ManaModule();
+        var kit = new BuffsTestKit(mana);
+        Robe(kit, 0x700);
+        kit.Host.Appraisals[0x700] = Mana(0x700, 800, 1000);
+        Robe(kit, 0x701);
+        kit.Carry(0x600, "Mana Stone", ItemType.ManaStone);
+        kit.Host.Appraisals[0x600] = Appraisal(0x600, 5000);
+        kit.Start();
+        kit.Tick(2);
+        Assert.DoesNotContain(kit.Host.Sent, s => s.StartsWith("UseWith"));
+        Assert.Contains("Appraise 701", kit.Host.Sent);
     }
 
     [Fact]

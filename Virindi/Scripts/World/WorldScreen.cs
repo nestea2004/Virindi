@@ -101,6 +101,7 @@ public partial class WorldScreen : Node3D
         AddChild(CreateOverlay());
         AddChild(Virindi.Ui.Character.CharacterWindowLayer.For(_client, _main.Dats, () => _hud.IsTypingChat));
         var inventory = Virindi.Ui.Inventory.InventoryUi.ForClient(_client, _main.Dats, _hud.Bags, () => _hud.IsTypingChat || _menu.IsOpen);
+        inventory.BurdenChanged += _hud.SetBurden;
         AddChild(inventory);
         _hud.QuickBarHost?.AddChild(new Virindi.Ui.Inventory.QuickBar(inventory.Context, _client.Shortcuts,
             (index, item) => { try { _client.SetShortcut(index, item); } catch (Exception) { /* not connected */ } },
