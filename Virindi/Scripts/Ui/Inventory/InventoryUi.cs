@@ -121,9 +121,13 @@ public partial class InventoryUi : Node
         AddChild(Tooltips);
 
         var view = GetViewport().GetVisibleRect().Size;
-        Backpack.Position = new Vector2(view.X - 400, view.Y - 520);
+        // Bottom right, over the bag bar and the quick bar (Virindi's place for it).
+        Backpack.Position = new Vector2(view.X - Backpack.Size.X - 16, Math.Max(0, view.Y - Backpack.Size.Y - 110));
+        // Once the HUD has placed the bag bar: just above it, right edges lined up.
+        Callable.From(PlaceBackpack).CallDeferred();
         Paperdoll.Position = new Vector2(view.X - 790, view.Y - 600);
-        Vendor.Position = new Vector2(view.X - 820, view.Y - 620);
+        // AC++ opens it at the middle of the screen, low.
+        Vendor.Position = new Vector2(Math.Max(0, (view.X - Vendor.Size.X) / 2), Math.Max(0, view.Y - Vendor.Size.Y - 230));
 
         _context.Model.Changed += MarkDirty;
         if (_bags is not null)
@@ -137,6 +141,15 @@ public partial class InventoryUi : Node
             _bags.IsSideItem = guid => _context.Model.Get(guid) is { } o && InventoryContext.IsSideItem(o);
             _bags.MainPackIcon = AcuiArt.MainPack();
         }
+    }
+
+    /// <summary>Puts the backpack just above the bag bar, right edges lined up (when there is a bag bar).</summary>
+    public void PlaceBackpack()
+    {
+        if (_bags is null || !_bags.IsInsideTree() || !_bags.Visible) return;
+        var bags = _bags.GetGlobalRect();
+        if (bags.Size.Y <= 0) return;
+        Backpack.Position = new Vector2(Math.Max(0, bags.End.X - Backpack.Size.X), Math.Max(0, bags.Position.Y - Backpack.Size.Y - 6));
     }
 
     public override void _ExitTree()
@@ -211,7 +224,9 @@ public partial class InventoryUi : Node
             {
                 window = new GroundContainerWindow(_context, container.Guid);
                 _root.AddChild(window);
-                window.Position = new Vector2(360 + 24 * _ground.Count, 160 + 24 * _ground.Count);
+                // AC++ opens it at the middle of the screen, low; more than one step down and across.
+                var view = _root.Size;
+                window.Position = new Vector2(Math.Max(0, (view.X - window.Size.X) / 2 + 24 * _ground.Count), Math.Max(0, view.Y - window.Size.Y - 230 - 24 * _ground.Count));
                 _ground[container.Guid] = window;
             }
             window.Refresh();

@@ -23,7 +23,7 @@ public partial class ItemSlot : Control
     public const int DefaultSize = 40;
 
     private readonly InventoryContext _context;
-    private readonly Label _count;
+    private string _countText = "";
     private readonly Label _caption;
     private Texture2D? _icon;
     private bool _hover;
@@ -54,15 +54,6 @@ public partial class ItemSlot : Control
         _caption.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_caption);
 
-        _count = new Label { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, MouseFilter = MouseFilterEnum.Ignore };
-        _count.AddThemeFontSizeOverride("font_size", 12);
-        _count.AddThemeColorOverride("font_color", HudArt.Ink);
-        _count.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.95f));
-        _count.AddThemeConstantOverride("outline_size", 4);
-        _count.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _count.OffsetRight = -3;
-        _count.OffsetBottom = -1;
-        AddChild(_count);
 
         MouseEntered += () => { _hover = true; _context.Hover(this); QueueRedraw(); };
         MouseExited += () => { _hover = false; _dropHover = false; _context.Unhover(this); QueueRedraw(); };
@@ -105,11 +96,19 @@ public partial class ItemSlot : Control
         _icon = item is null ? null : _context.Icons?.For(item);
         _caption.Visible = item is null && _placeholder is null;
         int? stack = item?.Details.StackSize;
-        _count.Text = stack is > 1 ? CountText(stack.Value) : "";
+        _countText = stack is > 1 ? CountText(stack.Value) : "";
         // The rich tooltip comes from ItemTooltipHost; no plain one on top of it.
         TooltipText = "";
         QueueRedraw();
     }
+
+    /// <summary>Shown in the count's place instead of the stack size (a vendor's stock, an amount on a list); null for the stack.</summary>
+    public string? CountOverride
+    {
+        get => _countOverride;
+        set { _countOverride = value; QueueRedraw(); }
+    }
+    private string? _countOverride;
 
     /// <summary>A stack count that fits the corner of a slot: 500, 9999, 25k, 1.2m.</summary>
     public static string CountText(int n) => n switch
@@ -144,9 +143,8 @@ public partial class ItemSlot : Control
         HudArt.DrawSlot(this, rect, Kind, look);
         if (_icon is not null)
         {
-            // Whole-number scaling only (32 px icons: 1x in a 40 px slot, 2x in a 70 px one), pixel-sharp.
-            // Whole-number scaling when it fits (sharp), else resampled once to fit (the 30 px quick bar).
-            HudArt.DrawIcon(this, _icon, rect, _drag == DragHint.Source ? new Color(1, 1, 1, 0.3f) : Colors.White);
+            // AC++ fills the inside of the slot's 2 px border: 36 of a 40 slot (ACUI standards 06).
+            PackArt.DrawIcon(this, _icon, rect, _drag == DragHint.Source ? new Color(1, 1, 1, 0.3f) : Colors.White);
         }
         else if (Item is null && Placeholder is not null)
         {
@@ -159,6 +157,7 @@ public partial class ItemSlot : Control
             DrawString(ThemeDB.FallbackFont, new Vector2(Size.X / 2 - 5, Size.Y / 2 + 6), Item.Name.Length > 0 ? Item.Name[..1] : "?",
                 HorizontalAlignment.Left, -1, 16, HudArt.Gold);
         }
+        PackArt.DrawCount(this, rect, CountOverride ?? _countText);
     }
 
     /// <summary>The largest whole-number multiple of the icon's size that fits inside the slot's border, centred.</summary>
