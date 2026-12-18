@@ -1,0 +1,480 @@
+using System.Numerics;
+using AcClient.Core.Automation;
+using AcClient.Core.Automation.Combat;
+using AcClient.Core.Dat.Spells;
+using AcClient.Core.Messages;
+using AcClient.Core.World;
+using AcClient.Core.World.Combat;
+using AcClient.Core.World.Interaction;
+using AcClient.Core.World.Inventory;
+
+namespace AcClient.Core.Tests.Automation.Combat;
+
+public class CombatModuleTests
+{
+    private const uint Sword = 0x8000003E, Bow = 0x8000003F;
+    private static readonly DateTime T0 = new(2026, 1, 1);
+
+    private sealed class Rig
+    {
+        public readonly FakeBotHost Host = new();
+        public readonly CombatModule Combat = new();
+        public readonly BotEngine Engine;
+        public DateTime Now = T0;
+
+        public Rig(CombatType type = CombatType.Melee, Action<CombatSettings>? setup = null)
+        {
+            Engine = new BotEngine(Host, [Combat]);
+            Engine.Macro.CombatType = type;
+            setup?.Invoke(Combat.Settings);
+            Combat.Targets.MonstersChanged();
+            Engine.Start();
+        }
+
+        public WorldObject Monster(uint guid, string name, float x, float y, float z = 0) =>
+            Host.Add(new WorldObject(guid)
+            {
+                Name = name,
+                Type = ItemType.Creature,
+                DescriptionFlags = ObjectDescriptionFlags.Attackable,
+                Position = new Position(0xA9B40011, new Vector3(x, y, z), Quaternion.Identity),
+            });
+
+        public WorldObject Item(uint guid, string name, EquipMask valid, ItemType type, bool wielded = false, int stack = 0)
+        {
+            var o = new WorldObject(guid) { Name = name, Type = type, ContainerId = wielded ? 0 : FakeBotHost.Me, WielderId = wielded ? FakeBotHost.Me : 0 };
+            o.Details.ValidLocations = valid;
+            if (wielded) o.Details.CurrentWieldedLocation = valid;
+            if (stack > 0) { o.Details.StackSize = stack; o.Details.MaxStackSize = 250; }
+            return Host.Add(o);
+        }
+
+        public static void Wield(WorldObject o)
+        {
+            o.ContainerId = 0;
+            o.WielderId = FakeBotHost.Me;
+            o.Details.CurrentWieldedLocation = o.Details.ValidLocations;
+        }
+
+        /// <summary>Ticks the engine for <paramref name="seconds"/>, every 0.1 s.</summary>
+        public void Run(double seconds = 0.1)
+        {
+            for (double t = 0; t < seconds - 1e-9; t += 0.1)
+            {
+                Now = Now.AddSeconds(0.1);
+                Engine.Tick(Now);
+            }
+        }
+
+        public List<string> Take()
+        {
+            var sent = Host.Sent.ToList();
+            Host.Sent.Clear();
+            return sent;
+        }
+    }
+
+    private static MonsterEntry Listed(string name, int priority = 1, DamageElement element = DamageElement.Slashing, bool enabled = true) =>
+        new() { Name = name, Priority = priority, Element = element, Enabled = enabled };
+
+    // ------------------------------------------------------------------ targeting
+
+    [Fact]
+    public void Picks_the_highest_priority_monster_in_range_then_the_nearest()
+    {
+        var rig = new Rig(setup: s =>
+        {
+            s.AutoAddMonster = false;
+            s.Monsters.AddRange([Listed("Drudge Skulker"), Listed("Banderling Scout", priority: 3), Listed("Mosswart", enabled: false)]);
+        });
+        var player = rig.Host.Player;
+        rig.Monster(0x80000001, "Drudge Skulker", 14, 10);   // 4 m
+        rig.Monster(0x80000002, "Drudge Skulker", 12, 10);   // 2 m
+        rig.Monster(0x80000003, "Banderling Scout", 30, 10); // 20 m, priority 3
+        rig.Monster(0x80000004, "Banderling Scout", 80, 10); // out of range
+        rig.Monster(0x80000005, "Mosswart", 11, 10);         // disabled
+        rig.Monster(0x80000006, "Olthoi", 11, 11);           // not on the list
+
+        var best = rig.Combat.Targets.FindBestTarget(rig.Host.Objects, player, T0);
+        Assert.Equal(0x80000003u, best!.Guid);
+
+        rig.Host.Remove(0x80000003);
+        Assert.Equal(0x80000002u, rig.Combat.Targets.FindBestTarget(rig.Host.Objects, player, T0)!.Guid);
+
+        rig.Combat.Settings.AttackAny = true;
+        Assert.Equal(0x80000005u, rig.Combat.Targets.FindBestTarget(rig.Host.Objects, player, T0)!.Guid);
+    }
+
+    [Fact]
+    public void Prefers_vulned_monsters_and_skips_players_pets_dead_and_off_ground()
+    {
+        var rig = new Rig(setup: s => { s.AttackAny = true; s.AttackGroundOnly = true; });
+        var player = rig.Host.Player;
+        rig.Host.Add(new WorldObject(0x50000002) { Name = "Someone", Type = ItemType.Creature, DescriptionFlags = ObjectDescriptionFlags.Attackable, Position = player!.Position });
+        var pet = rig.Monster(0x80000001, "Pet", 11, 10); pet.Details.PetOwner = 0x50000002;
+        rig.Monster(0x80000002, "High", 11, 10, z: 5);
+        rig.Monster(0x80000003, "Near", 12, 10);
+        rig.Monster(0x80000004, "Far", 20, 10);
+
+        Assert.Equal(0x80000003u, rig.Combat.Targets.FindBestTarget(rig.Host.Objects, player, T0)!.Guid);
+        rig.Combat.Targets.Info(0x80000004).Vulns[DamageElement.Fire] = T0;
+        Assert.Equal(0x80000004u, rig.Combat.Targets.FindBestTarget(rig.Host.Objects, player, T0)!.Guid);
+        rig.Combat.Targets.Info(0x80000004).Health = 0;
+        Assert.Equal(0x80000003u, rig.Combat.Targets.FindBestTarget(rig.Host.Objects, player, T0)!.Guid);
+    }
+
+    // ------------------------------------------------------------------ melee
+
+    [Fact]
+    public void Melee_takes_the_stance_then_attacks_and_keeps_attacking_until_the_target_dies()
+    {
+        var rig = new Rig(setup: s => { s.Monsters.Add(Listed("Drudge Skulker")); s.AttackHeight = AttackHeight.High; s.AttackPower = 0.5f; });
+        rig.Monster(0x80000001, "Drudge Skulker", 12, 10);
+        rig.Monster(0x80000002, "Drudge Skulker", 15, 10);
+
+        rig.Run();
+        Assert.Equal(MacroState.Combat, rig.Engine.State);
+        Assert.Equal(["QueryHealth 80000001", "CombatMode Melee"], rig.Take());
+
+        // The server takes its time: the mode is asked again until the stance shows.
+        rig.Run(0.8);
+        Assert.Equal(["CombatMode Melee"], rig.Take());
+        rig.Host.CombatStance = Sword;
+        rig.Run(1.2);
+        Assert.Equal(["Attack 80000001 High 0.50"], rig.Take());
+
+        // Nothing more until the attack is done (or the retry time passes with no result).
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouHit, "Drudge Skulker", DamageType.Slash, 0.1, 12));
+        rig.Run(1);
+        Assert.Empty(rig.Take());
+        rig.Host.RaiseAttackDone();
+        rig.Run(0.6);
+        Assert.Equal(["Attack 80000001 High 0.50"], rig.Take());
+
+        // Killed: on to the next one.
+        rig.Host.RaiseHealth(0x80000001, 0);
+        rig.Run(0.6);
+        Assert.Equal(["QueryHealth 80000002", "Attack 80000002 High 0.50"], rig.Take());
+        Assert.Equal(0x80000002u, rig.Combat.Target!.Guid);
+
+        // It went away: nothing left, combat lets go.
+        rig.Host.Remove(0x80000002);
+        rig.Run(0.3);
+        Assert.Null(rig.Combat.Target);
+        Assert.Equal(MacroState.Idle, rig.Engine.State);
+    }
+
+    [Fact]
+    public void Melee_retries_an_attack_that_came_to_nothing_and_drops_a_target_that_never_answers()
+    {
+        var rig = new Rig(setup: s => s.AttackAny = true);
+        rig.Host.CombatStance = Sword;
+        rig.Monster(0x80000001, "Drudge", 12, 10);
+        rig.Run();
+        Assert.Contains("Attack 80000001 Medium 1.00", rig.Take());
+        rig.Run(3.1);
+        Assert.Equal(["Attack 80000001 Medium 1.00"], rig.Take());
+        rig.Run(2.5); // five seconds with no progress: let it go, then look again
+        Assert.Contains("QueryHealth 80000001", rig.Take());
+    }
+
+    [Fact]
+    public void Melee_equips_the_weapon_and_shield_before_fighting()
+    {
+        var rig = new Rig(setup: s => s.AttackAny = true);
+        var sword = rig.Item(0x60000001, "Long Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon);
+        var shield = rig.Item(0x60000002, "Kite Shield", EquipMask.Shield, ItemType.Armor);
+        rig.Combat.Settings.WeaponGuid = sword.Guid;
+        rig.Combat.Settings.ShieldGuid = shield.Guid;
+        rig.Monster(0x80000001, "Drudge", 12, 10);
+
+        rig.Run();
+        Assert.Equal(["QueryHealth 80000001", "Wield 60000001 MeleeWeapon"], rig.Take());
+        rig.Run(2.1);
+        Assert.Equal(["Wield 60000001 MeleeWeapon"], rig.Take()); // retried
+        Rig.Wield(sword);
+        rig.Run(0.8);
+        Assert.Equal(["Wield 60000002 Shield"], rig.Take());
+        Rig.Wield(shield);
+        rig.Run(0.8);
+        Assert.Equal(["CombatMode Melee"], rig.Take());
+    }
+
+    [Fact]
+    public void Auto_switch_equips_the_weapon_for_the_monsters_element()
+    {
+        var rig = new Rig(setup: s => { s.Monsters.Add(Listed("Golem", element: DamageElement.Fire)); s.AutoSwitch = true; });
+        var plain = rig.Item(0x60000001, "Long Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon, wielded: true);
+        var fire = rig.Item(0x60000002, "Flaming Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon);
+        rig.Combat.Settings.WeaponGuid = plain.Guid;
+        rig.Combat.Settings.ElementWeapons[DamageElement.Fire] = fire.Guid;
+        rig.Monster(0x80000001, "Golem", 12, 10);
+        rig.Run();
+        Assert.Contains("Wield 60000002 MeleeWeapon", rig.Take());
+    }
+
+    [Fact]
+    public void Picks_up_the_wielded_weapon_as_the_default()
+    {
+        var rig = new Rig(setup: s => s.AttackAny = true);
+        rig.Host.CombatStance = Sword;
+        rig.Item(0x60000001, "Long Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon, wielded: true);
+        rig.Monster(0x80000001, "Drudge", 12, 10);
+        rig.Run();
+        Assert.Equal(0x60000001u, rig.Combat.Settings.WeaponGuid);
+        Assert.Contains("Attack 80000001 Medium 1.00", rig.Take());
+    }
+
+    [Fact]
+    public void Switches_to_a_better_target_after_an_attack()
+    {
+        var rig = new Rig(setup: s => s.Monsters.AddRange([Listed("Drudge"), Listed("Boss", priority: 4)]));
+        rig.Host.CombatStance = Sword;
+        rig.Monster(0x80000001, "Drudge", 12, 10);
+        rig.Run();
+        rig.Take();
+        rig.Monster(0x80000002, "Boss", 20, 10);
+        rig.Host.RaiseAttackDone();
+        rig.Run(0.6);
+        Assert.Equal(0x80000002u, rig.Combat.Target!.Guid);
+        Assert.Contains("Attack 80000002 Medium 1.00", rig.Take());
+    }
+
+    [Fact]
+    public void A_heal_interrupting_combat_cancels_the_swing_and_keeps_the_target()
+    {
+        var healer = new HealProbe();
+        var host = new FakeBotHost { CombatStance = Sword };
+        var combat = new CombatModule();
+        combat.Settings.AttackAny = true;
+        var engine = new BotEngine(host, [combat, healer]);
+        engine.Start();
+        host.Add(new WorldObject(0x80000001) { Name = "Drudge", Type = ItemType.Creature, DescriptionFlags = ObjectDescriptionFlags.Attackable, Position = new Position(0xA9B40011, new Vector3(12, 10, 0), Quaternion.Identity) });
+        engine.Tick(T0);
+        Assert.Contains("Attack 80000001 Medium 1.00", host.Sent);
+        healer.Wants = true;
+        engine.Tick(T0.AddSeconds(0.2));
+        Assert.Equal(MacroState.Healing, engine.State);
+        Assert.Equal("CancelAttack", host.Sent[^1]);
+        Assert.Equal(0x80000001u, combat.Target!.Guid);
+    }
+
+    private sealed class HealProbe : BotModule
+    {
+        public bool Wants;
+        public override MacroState State => MacroState.Healing;
+        public override int Priority => 100;
+        public override bool WantsControl(BotContext ctx) => Wants;
+        public override BotStatus Tick(BotContext ctx) => BotStatus.Running;
+    }
+
+    // ------------------------------------------------------------------ archer
+
+    [Fact]
+    public void Archer_reloads_when_out_of_arrows_and_stops_when_there_are_none_left()
+    {
+        var rig = new Rig(CombatType.Archer, s => { s.AttackAny = true; s.StopOnNoArrows = true; s.MissileAccuracy = 0.8f; });
+        rig.Host.CombatStance = Bow;
+        var bow = rig.Item(0x60000001, "Longbow", EquipMask.MissileWeapon, ItemType.MissileWeapon, wielded: true);
+        var arrows = rig.Item(0x60000002, "Arrow", EquipMask.MissileAmmo, ItemType.MissileWeapon, wielded: true, stack: 1);
+        var spare = rig.Item(0x60000003, "Arrow", EquipMask.MissileAmmo, ItemType.MissileWeapon, stack: 100);
+        rig.Monster(0x80000001, "Drudge", 20, 10);
+
+        rig.Run();
+        Assert.Equal(["QueryHealth 80000001", "Attack 80000001 Medium 0.80 missile"], rig.Take());
+        Assert.Equal("Arrow", rig.Combat.Settings.Arrows);
+
+        // The last arrow flew: the stack is gone and the bow shows no ammo.
+        rig.Host.Remove(arrows.Guid);
+        rig.Host.CombatStance = CombatStances.BowNoAmmo;
+        rig.Host.RaiseAttackDone();
+        rig.Run(0.2);
+        Assert.Equal(["Wield 60000003 MissileAmmo"], rig.Take());
+        Rig.Wield(spare);
+        rig.Host.CombatStance = Bow;
+        rig.Run(0.8);
+        Assert.Equal(["Attack 80000001 Medium 0.80 missile"], rig.Take());
+        Assert.Equal(1, rig.Combat.Stats.ArrowsUsed);
+
+        // Out again, and nothing in the packs: the macro stops.
+        rig.Host.Remove(spare.Guid);
+        rig.Host.Say(new ChatLine(ChatMessageType.System, "", "You are out of ammunition!"));
+        rig.Run(1.5);
+        Assert.False(rig.Engine.Running);
+        Assert.Contains(rig.Host.Notices, n => n.Contains("out of Arrow"));
+        _ = bow;
+    }
+
+    // ------------------------------------------------------------------ caster
+
+    private static Dictionary<uint, SpellInfo> Spells(params (uint Id, string Name, MagicSchool School, uint Category, int Level)[] spells) =>
+        spells.ToDictionary(s => s.Id, s => new SpellInfo(s.Id, s.Name, "", s.School, 0, s.Category,
+            s.School == MagicSchool.War ? SpellFlags.Resistable | SpellFlags.Projectile : SpellFlags.Resistable,
+            10, (uint)(s.Level * 50), SpellType.Enchantment, 0x10, 0, s.Level, []));
+
+    private static readonly Dictionary<uint, SpellInfo> Book = Spells(
+        (1, "Imperil Other I", MagicSchool.Life, 100, 1),
+        (2, "Imperil Other II", MagicSchool.Life, 100, 2),
+        (3, "Gossamer Flesh", MagicSchool.Life, 100, 7),
+        (10, "Fire Vulnerability Other I", MagicSchool.Life, 101, 1),
+        (20, "Flame Bolt I", MagicSchool.War, 102, 1),
+        (21, "Flame Bolt II", MagicSchool.War, 102, 2),
+        (22, "Flame Arc I", MagicSchool.War, 103, 1),
+        (30, "Force Bolt I", MagicSchool.War, 104, 1),
+        (40, "Corrosion I", MagicSchool.Void, 105, 1));
+
+    private static Rig Caster(Action<CombatSettings>? setup = null, params uint[] known)
+    {
+        var rig = new Rig(CombatType.Caster, s => { s.Monsters.Add(Listed("Golem", element: DamageElement.Fire)); setup?.Invoke(s); });
+        rig.Host.CombatSpellTable = Book;
+        rig.Host.Spellbook.Reset(known.Length > 0 ? known : Book.Keys, []);
+        rig.Host.CombatStance = CombatStances.Magic;
+        rig.Item(0x60000001, "Wand", EquipMask.Held, ItemType.Caster, wielded: true);
+        rig.Monster(0x80000001, "Golem", 15, 10);
+        return rig;
+    }
+
+    [Fact]
+    public void Caster_imperils_and_vulns_then_casts_the_best_bolt_of_the_monsters_element()
+    {
+        var rig = Caster(s => { s.Imperil = true; s.Vuln = true; s.VulnLevel = 6; }, 1, 2, 3, 10, 20, 21, 30);
+        rig.Run();
+        Assert.Equal(["QueryHealth 80000001", "Cast 2 on 80000001"], rig.Take()); // Gossamer Flesh is level 7
+        Assert.True(rig.Engine.Context.Busy);
+        rig.Host.Say(new ChatLine(ChatMessageType.Magic, "", "You cast Imperil Other II on Golem, and reduce its armor."));
+        rig.Host.RaiseUseDone();
+        rig.Run(0.2);
+        Assert.Equal(["Cast 10 on 80000001"], rig.Take());
+        rig.Host.RaiseUseDone();
+        rig.Run(0.2);
+        Assert.Equal(["Cast 21 on 80000001"], rig.Take());
+        Assert.True(rig.Combat.Targets.IsVulnedTo(rig.Combat.Targets.Info(0x80000001), DamageElement.Fire, rig.Now));
+        rig.Host.Say(new ChatLine(ChatMessageType.Magic, "", "You burn Golem for 40 points with Flame Bolt II."));
+        rig.Host.RaiseUseDone();
+        rig.Run(0.2);
+        Assert.Equal(["Cast 21 on 80000001"], rig.Take());
+    }
+
+    [Fact]
+    public void Caster_retries_a_resisted_debuff_and_uses_arcs_on_far_targets()
+    {
+        var rig = Caster(s => { s.Imperil = true; s.UseArcs = true; s.ArcRange = 3; }, 1, 2, 3, 10, 20, 22, 30);
+        rig.Run();
+        Assert.Equal(["QueryHealth 80000001", "Cast 3 on 80000001"], rig.Take());
+        rig.Host.Say(new ChatLine(ChatMessageType.Magic, "", "Golem resists your spell"));
+        rig.Host.RaiseUseDone();
+        rig.Run(0.2);
+        Assert.Equal(["Cast 3 on 80000001"], rig.Take());
+        rig.Host.RaiseUseDone(); // landed (no resist)
+        rig.Run(0.2);
+        Assert.Equal(["Cast 22 on 80000001"], rig.Take()); // arc I beats bolt I at 5 m (arc range 3)
+    }
+
+    [Fact]
+    public void Caster_drops_a_target_that_is_out_of_range_or_never_hit_and_blacklists_it()
+    {
+        var rig = Caster();
+        rig.Run();
+        Assert.Contains("Cast 21 on 80000001", rig.Take());
+        for (int i = 0; i < 3; i++)
+        {
+            rig.Host.RaiseUseDone();
+            rig.Run(0.2);
+        }
+        Assert.Equal(3, rig.Take().Count);
+        rig.Host.RaiseUseDone(); // the fourth cast that never did anything
+        rig.Run(0.2);
+        Assert.True(rig.Combat.Targets.Info(0x80000001).BlacklistedUntil > rig.Now);
+        Assert.Null(rig.Combat.Target);
+
+        rig.Host.Find(0x80000001)!.Position = new Position(0xA9B40011, new Vector3(15, 10, 0), Quaternion.Identity);
+        rig.Combat.Targets.Info(0x80000001).BlacklistedUntil = default;
+        rig.Run(0.2);
+        rig.Take();
+        rig.Host.RaiseUseDone(0x0406); // "Your target is out of range!"
+        Assert.Null(rig.Combat.Target);
+    }
+
+    [Fact]
+    public void No_war_only_debuffs_and_extra_debuffs_are_cast_once()
+    {
+        var rig = Caster(s => { s.NoWar = true; s.ExtraDebuffs.Add("Corrosion"); });
+        rig.Run();
+        Assert.Equal(["QueryHealth 80000001", "Cast 40 on 80000001"], rig.Take());
+        rig.Host.RaiseUseDone();
+        rig.Run(0.5);
+        Assert.DoesNotContain(rig.Take(), s => s.StartsWith("Cast"));
+        Assert.True(rig.Combat.Targets.Info(0x80000001).WarChecked);
+    }
+
+    [Fact]
+    public void Spell_catalog_follows_families_by_category_and_classifies_war_spells()
+    {
+        var catalog = new SpellCatalog(Book);
+        bool All(uint _) => true;
+        Assert.Equal(3u, catalog.BestFamily("Imperil Other", 8, All)!.Id);
+        Assert.Equal(2u, catalog.BestFamily("Imperil Other", 6, All)!.Id);
+        Assert.Null(catalog.BestFamily("Imperil Other", 8, id => id == 99));
+        Assert.Equal(21u, catalog.BestAttack(WarShape.Bolt, DamageElement.Fire, 8, All)!.Id);
+        Assert.Equal(22u, catalog.BestAttack(WarShape.Arc, DamageElement.Fire, 8, All)!.Id);
+        Assert.Equal((WarShape.Ring, DamageElement.Fire), SpellCatalog.Classify("Cassius' Ring of Fire"));
+        Assert.Equal((WarShape.Bolt, DamageElement.Slashing), SpellCatalog.Classify("Whirling Blade VI"));
+        Assert.Equal((WarShape.Bolt, DamageElement.Bludgeoning), SpellCatalog.Classify("Incantation of Shock Wave"));
+        Assert.Null(SpellCatalog.Classify("Heal Self I"));
+    }
+
+    // ------------------------------------------------------------------ monster list
+
+    [Fact]
+    public void New_monsters_are_added_to_the_list_and_the_list_round_trips()
+    {
+        var rig = new Rig(setup: s => s.DefaultDamage = DamageElement.Cold);
+        rig.Monster(0x80000001, "Shadow Child", 50, 50);
+        var entry = Assert.Single(rig.Combat.Settings.Monsters);
+        Assert.Equal(("Shadow Child", DamageElement.Cold, 1, true), (entry.Name, entry.Element, entry.Priority, entry.Enabled));
+        rig.Monster(0x80000002, "Shadow Child", 51, 50);
+        Assert.Single(rig.Combat.Settings.Monsters);
+
+        var again = new CombatModule();
+        _ = new BotEngine(new FakeBotHost(), [again], BotProfile.FromJson(rig.Engine.Save().ToJson()));
+        Assert.Equal("Shadow Child", again.Targets.Entry("shadow child")!.Name);
+    }
+
+    [Fact]
+    public void Goes_after_a_lost_critter_that_hits_us_from_outside_the_list_and_range()
+    {
+        var rig = new Rig(setup: s => s.AutoAddMonster = false);
+        rig.Host.CombatStance = Sword;
+        rig.Monster(0x80000001, "Sniper", 50, 10);
+        rig.Run(0.6);
+        Assert.Equal(MacroState.Idle, rig.Engine.State);
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouWereHit, "Sniper", DamageType.Pierce, 0.1, 10));
+        rig.Run(0.2);
+        Assert.Equal(0x80000001u, rig.Combat.Target!.Guid);
+        Assert.True(rig.Combat.Targets.Info(0x80000001).Dangerous);
+    }
+
+    [Fact]
+    public void Damage_tracking_counts_hits_evades_and_kills()
+    {
+        var rig = new Rig(setup: s => s.TrackDamage = true);
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouHit, "Drudge", DamageType.Slash, 0.1, 10));
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouHit, "Drudge", DamageType.Slash, 0.1, 30, Critical: true));
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.TheyEvaded, "Drudge"));
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouKilled, "You killed the Drudge!"));
+        var line = Assert.Single(rig.Combat.Stats.Given);
+        Assert.Equal((2, 20, 10, 30, 1, 33), (line.Hits, line.Average, line.Min, line.Max, line.Crits, line.MissPercent));
+        Assert.Equal(1, rig.Combat.Stats.Kills);
+    }
+
+    [Fact]
+    public void Does_not_fight_in_rebuff_or_survive_mode()
+    {
+        var rig = new Rig(setup: s => s.AttackAny = true);
+        rig.Engine.Macro.Mode = MacroMode.Survive;
+        rig.Monster(0x80000001, "Drudge", 12, 10);
+        rig.Run(0.5);
+        Assert.Equal(MacroState.Idle, rig.Engine.State);
+        Assert.Empty(rig.Host.Sent);
+    }
+}

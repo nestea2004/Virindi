@@ -1,0 +1,37 @@
+using AcClient.Core.Dat.Spells;
+using AcClient.Core.World;
+
+namespace AcClient.Core.Automation;
+
+/// <summary>What the combat module needs of the game beyond the shared host.</summary>
+public partial interface IBotHost
+{
+    /// <summary>The player's current stance as a motion command (0x8000003D NonCombat, 0x80000049 Magic, 0x800000E8 BowNoAmmo, ...).</summary>
+    uint CombatStance { get; }
+
+    /// <summary>Everything the player carries or wields (packs included).</summary>
+    IReadOnlyList<WorldObject> CombatCarried { get; }
+
+    /// <summary>The spell table from the dats (names, schools, levels, families), or null when it is not available.</summary>
+    IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; }
+}
+
+public sealed partial class GameClientBotHost
+{
+    public uint CombatStance
+    {
+        get
+        {
+            try
+            {
+                return Client.PlayerGuid is { } me && Client.Motions.TryGetValue(me, out var m) ? m.Stance : Combat.CombatStances.NonCombat;
+            }
+            catch (InvalidOperationException) { return Combat.CombatStances.NonCombat; } // written on the network thread mid-read
+        }
+    }
+
+    public IReadOnlyList<WorldObject> CombatCarried => Client.Inventory.AllCarried();
+
+    /// <summary>Given by the client side once the dats are open (the LifeTank combat page does it).</summary>
+    public IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; set; }
+}
