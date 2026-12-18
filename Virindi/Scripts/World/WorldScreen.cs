@@ -1,6 +1,7 @@
 using AcClient.Core.Messages;
 using AcClient.Core.Session;
 using AcClient.Core.World;
+using AcClient.Core.World.Interaction;
 using Godot;
 using Virindi.Audio;
 using Virindi.Effects;
@@ -740,36 +741,35 @@ public partial class WorldScreen : Node3D
             or AcClient.Core.World.Interaction.InteractionKind.Portal or AcClient.Core.World.Interaction.InteractionKind.LifeStone
             or AcClient.Core.World.Interaction.InteractionKind.Switch or AcClient.Core.World.Interaction.InteractionKind.Container;
 
+    /// <summary>Monsters and corpses: picked anywhere on their body (see <see cref="ScreenPick"/>).</summary>
+    private static bool IsBodyPick(WorldObject o) =>
+        AcClient.Core.World.Interaction.Interactions.Classify(o) is AcClient.Core.World.Interaction.InteractionKind.Creature
+            or AcClient.Core.World.Interaction.InteractionKind.Corpse;
+
     private WorldObject? Pick(Vector2 screen, bool includeSelf = false)
     {
-        ObjectMarker? best = null, self = null, shapeHit = null;
-        float bestDistance = PickRadiusPixels, selfDistance = PickRadiusPixels, bestArea = float.MaxValue;
+        ObjectMarker? self = null;
+        var candidates = new List<PickCandidate>();
         foreach (var marker in _markers.Values)
         {
+            if (!marker.Visible) continue;
+            var middle = marker.GlobalPosition + new Vector3(0, marker.PickHeight / 2, 0);
+            if (_camera.IsPositionBehind(middle)) continue;
+            var at = _camera.UnprojectPosition(middle);
             if (marker.Object.Guid == _client.PlayerGuid)
             {
-                if (!includeSelf) continue;
-                var middle = marker.GlobalPosition + new Vector3(0, marker.PickHeight / 2, 0);
-                if (!_camera.IsPositionBehind(middle)) selfDistance = _camera.UnprojectPosition(middle).DistanceTo(screen);
-                if (selfDistance < PickRadiusPixels) self = marker;
+                if (includeSelf && at.DistanceTo(screen) < ScreenPick.PointRadius) self = marker;
                 continue;
             }
-            // Doors, gates and other things you use: anywhere on their drawn shape counts. The
-            // smallest shape under the cursor wins, so a person in front of a gate stays clickable.
-            if (IsWholeShapePick(marker.Object) && marker.TryScreenRect(_camera, out var rect) && rect.Grow(4).HasPoint(screen))
-            {
-                float area = Math.Max(1f, rect.Area);
-                if (area < bestArea) { bestArea = area; shapeHit = marker; }
-                continue;
-            }
-            var centre = marker.GlobalPosition + new Vector3(0, marker.PickHeight / 2, 0);
-            if (_camera.IsPositionBehind(centre)) continue;
-            float d = _camera.UnprojectPosition(centre).DistanceTo(screen);
-            if (d < bestDistance) { bestDistance = d; best = marker; }
+            var shape = IsBodyPick(marker.Object) ? PickShape.Body : IsWholeShapePick(marker.Object) ? PickShape.Outline : PickShape.Point;
+            (float, float, float, float)? box = null;
+            if (shape != PickShape.Point && marker.TryScreenRect(_camera, out var rect)) box = (rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
+            candidates.Add(new PickCandidate(marker.Object.Guid, shape, at.X, at.Y, box));
         }
-        // Someone right under the cursor (people, items) beats a large shape behind them; otherwise the shape wins.
-        if (shapeHit is not null && (best is null || bestDistance > PickRadiusPixels / 2)) return shapeHit.Object;
-        return (best ?? self)?.Object;
+        var chosen = ScreenPick.Choose(screen.X, screen.Y, candidates,
+            guid => _client.Objects.TryGetValue(guid, out var o) && AcClient.Core.World.Interaction.Interactions.Classify(o) == AcClient.Core.World.Interaction.InteractionKind.Corpse);
+        if (chosen is { } guid && _markers.TryGetValue(guid, out var picked)) return picked.Object;
+        return self?.Object;
     }
 
     private InteractionController? _interaction;
