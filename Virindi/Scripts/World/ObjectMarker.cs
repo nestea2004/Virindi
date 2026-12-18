@@ -130,7 +130,9 @@ public partial class ObjectMarker : Node3D
                 OutlineSize = 6,
                 Modulate = isSelf ? Ui.Palette.Gold : obj.IsPlayer ? new Color(0.6f, 0.8f, 1f) : obj.IsCreature ? new Color(1f, 0.85f, 0.75f) : new Color(0.85f, 0.75f, 1f),
                 Position = new Vector3(0, top + 0.4f, 0),
-                NoDepthTest = true,
+                // Walls hide a name like its body: drawn through them, monsters in the next tunnel
+                // showed as names floating in the rock. Our own stays on top.
+                NoDepthTest = isSelf,
             });
             ApplyNameSettings();
             GameSettings.Changed += OnSettingChanged;
