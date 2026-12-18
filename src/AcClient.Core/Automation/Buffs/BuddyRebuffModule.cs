@@ -1,3 +1,4 @@
+using AcClient.Core.Automation.Options;
 using AcClient.Core.World;
 using AcClient.Core.World.Combat;
 
@@ -25,11 +26,35 @@ public sealed class BuddyRebuffSettings
 /// buddy interval. A buddy's own enchantments are not visible to this client, so each buff is
 /// timed from its last successful cast.
 /// </summary>
-public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>
+public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>, IFellowRequestHandler, IMacroCommandHandler
 {
     public override MacroState State => MacroState.BuddyRebuff;
     public override int Priority => 65;
-    public override bool Enabled => Settings.EnableBuffBuddy && Settings.Buddies.Count > 0 && Settings.BuddyBuffs.Count > 0;
+    public override bool Enabled => ((Settings.EnableBuffBuddy && Settings.Buddies.Count > 0) || _asked.Count > 0) && Settings.BuddyBuffs.Count > 0;
+
+    // Fellows who asked for buffs by tell, and until when they count as buddies.
+    private readonly Dictionary<string, DateTime> _asked = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A fellow asked for buffs: the buddy buffs on them, once, as if they were a buddy.</summary>
+    public bool Accept(BotContext ctx, FellowRequest request)
+    {
+        if (request.Kind != FellowRequestKind.Buffs || Settings.BuddyBuffs.Count == 0) return false;
+        string key = Key(request.Name);
+        foreach (var k in _lastCast.Keys.Where(k => k.Buddy == key).ToList()) _lastCast.Remove(k);
+        _buddyResting.Remove(request.Name);
+        _asked[request.Name] = ctx.Now + TimeSpan.FromMinutes(5);
+        return true;
+    }
+
+    public IEnumerable<string> CommandHelp => ["buddybuff : buffs the buddies now"];
+
+    public bool TryCommand(BotContext ctx, string verb, IReadOnlyList<string> args, Action<string> reply)
+    {
+        if (!verb.Equals("buddybuff", StringComparison.OrdinalIgnoreCase)) return false;
+        ForceBuddyBuff();
+        reply("Buffing buddies...");
+        return true;
+    }
 
     private readonly Dictionary<(string Buddy, string Family), DateTime> _lastCast = new();
     private readonly Dictionary<string, DateTime> _buddyResting = new(StringComparer.OrdinalIgnoreCase);
@@ -57,11 +82,11 @@ public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>
     public IEnumerable<WorldObject> BuddiesInRange(BotContext ctx)
     {
         var host = ctx.Host;
-        var me = host.Player;
-        var names = Settings.Buddies.Select(Key).Where(n => n.Length > 0).ToHashSet();
+        foreach (var gone in _asked.Where(p => ctx.Now >= p.Value).Select(p => p.Key).ToList()) _asked.Remove(gone);
+        var names = (Settings.EnableBuffBuddy ? Settings.Buddies : []).Concat(_asked.Keys).Select(Key).Where(n => n.Length > 0).ToHashSet();
         return host.Objects.Where(o => o.IsPlayer && o.Guid != host.PlayerGuid && names.Contains(Key(o.Name))
             && !(_buddyResting.TryGetValue(o.Name, out var until) && ctx.Now < until)
-            && Belongings.Distance(me, o) <= Settings.BuddyRange);
+            && Belongings.FromMe(host, o) <= Settings.BuddyRange);
     }
 
     /// <summary>The casts due now: each buddy in range, each buff whose interval has passed.</summary>
@@ -101,7 +126,7 @@ public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>
         {
             // Out of sight or range now: leave it for the next cycle (GoBuddyRebuff's range check).
             var buddy = next.Target is { } g ? ctx.Host.Find(g) : null;
-            if (buddy is null || Belongings.Distance(ctx.Host.Player, buddy) > Settings.BuddyRange)
+            if (buddy is null || Belongings.FromMe(ctx.Host, buddy) > Settings.BuddyRange)
             {
                 queue.Remove(next);
                 continue;

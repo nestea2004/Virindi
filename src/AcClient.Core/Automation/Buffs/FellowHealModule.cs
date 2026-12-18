@@ -1,3 +1,4 @@
+using AcClient.Core.Automation.Options;
 using AcClient.Core.World.Social;
 
 namespace AcClient.Core.Automation.Buffs;
@@ -22,13 +23,29 @@ public sealed class FellowHealSettings
 /// the first living fellow in range under the threshold gets Heal Other (or Revitalize Other).
 /// Gives the turn back after ten seconds whatever happens (m_tmrFellowHeal).
 /// </summary>
-public sealed class FellowHealModule : BotModule<FellowHealSettings>
+public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowRequestHandler
 {
     public static readonly TimeSpan TurnLength = TimeSpan.FromSeconds(10);
 
     public override MacroState State => MacroState.FellowHeal;
     public override int Priority => 85;
-    public override bool Enabled => Settings.HealFellow || Settings.StamFellow;
+    public override bool Enabled => Settings.HealFellow || Settings.StamFellow || _requests.Count > 0;
+
+    /// <summary>How long a fellow's "heal" / "stam" tell is honoured.</summary>
+    public static readonly TimeSpan RequestLifetime = TimeSpan.FromSeconds(60);
+    private readonly List<(uint Guid, bool Stamina, DateTime Until)> _requests = new();
+
+    /// <summary>A fellow asked by tell for a heal or stamina: cast it once, whatever the thresholds.</summary>
+    public bool Accept(BotContext ctx, FellowRequest request)
+    {
+        if (request.Kind is not (FellowRequestKind.Heal or FellowRequestKind.Stamina)) return false;
+        bool stamina = request.Kind == FellowRequestKind.Stamina;
+        string family = stamina ? VitalSpells.RevitalizeOther : VitalSpells.HealOther;
+        if (SpellCatalog.For(ctx.Host).Best(family, ctx.Host.Spellbook, Settings.SpellsLevel, self: false) is null) return false;
+        _requests.RemoveAll(r => r.Guid == request.Guid && r.Stamina == stamina);
+        _requests.Add((request.Guid, stamina, ctx.Now + RequestLifetime));
+        return true;
+    }
 
     private DateTime _turnEnds;
     private readonly Dictionary<uint, DateTime> _resting = new();
@@ -38,6 +55,8 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>
     public override void Attach(BotContext ctx) =>
         SpellQueue.For(ctx).CastFinished += (req, result) =>
         {
+            if (req.Source == Name && result.Success && req.Target is { } done)
+                _requests.RemoveAll(r => r.Guid == done && r.Stamina == (req.Tag is true));
             // A fellow we cannot reach (out of range, gone): leave them a while.
             if (req.Source == Name && !result.Success && req.Target is { } t && result.Failure is World.Combat.CastFailure.OutOfRange or World.Combat.CastFailure.TargetMissing)
                 _resting[t] = ctx.Now + TimeSpan.FromSeconds(15);
@@ -48,7 +67,10 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>
     {
         var host = ctx.Host;
         if (host.BuffsFellowship is not { } fellowship || host.PlayerGuid is not { } me) return null;
-        var player = host.Player;
+        _requests.RemoveAll(r => ctx.Now >= r.Until);
+        foreach (var (guid, stam, _) in _requests)
+            if (fellowship.Find(guid) is { } asked && Belongings.FromMe(host, host.Find(guid)) <= Settings.AssistRange)
+                return (asked, stam);
         foreach (bool stamina in new[] { false, true })
         {
             if (stamina ? !Settings.StamFellow : !Settings.HealFellow) continue;
@@ -60,7 +82,7 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>
                 var vital = stamina ? fellow.Stamina : fellow.Health;
                 int threshold = stamina ? Settings.FellowStamThreshold : Settings.FellowHealthThreshold;
                 if (!VitalsInfo.AtOrBelow(vital, threshold)) continue;
-                if (Belongings.Distance(player, host.Find(fellow.Guid)) > Settings.AssistRange) continue;
+                if (Belongings.FromMe(host, host.Find(fellow.Guid)) > Settings.AssistRange) continue;
                 return (fellow, stamina);
             }
         }
@@ -71,7 +93,7 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>
     {
         string family = stamina ? VitalSpells.RevitalizeOther : VitalSpells.HealOther;
         var spell = SpellCatalog.For(ctx.Host).Best(family, ctx.Host.Spellbook, Settings.SpellsLevel, self: false);
-        return spell is null ? null : new SpellRequest(spell, fellow.Guid, Name, fellow.Name);
+        return spell is null ? null : new SpellRequest(spell, fellow.Guid, Name, fellow.Name) { Tag = stamina };
     }
 
     public override bool WantsControl(BotContext ctx) =>

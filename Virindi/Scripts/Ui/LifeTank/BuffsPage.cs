@@ -91,7 +91,7 @@ public partial class BuffsPage : LifeTankPage
             _buffs.Add(family, (check, null), (family, MenuKit.Ink), (spell, null), (time, null));
             _rows[family] = (spell, time);
         }
-        if (_rows.Count == 0) _buffs.Add(null, ("", null), (_spellCount == 0 ? "No spell data yet" : "No buffs known", MenuKit.Muted));
+        if (_rows.Count == 0) _buffs.Add(null, ("", null), (_spellCount == 0 ? "No spell data yet" : "None known", MenuKit.Muted));
 
         var b = _buddy.Settings;
         _buddyBuffs.Clear();
@@ -111,7 +111,7 @@ public partial class BuffsPage : LifeTankPage
             var best = catalog.Best(family, Host.Spellbook, b.BuddySpellsLevel, self: false);
             _buddyBuffs.Add(family, (check, null), (family, MenuKit.Ink), (best?.Name ?? "not known", best is null ? MenuKit.Disabled : MenuKit.Muted));
         }
-        if (others.Count == 0) _buddyBuffs.Add(null, ("", null), ("No buffs for others known", MenuKit.Muted));
+        if (others.Count == 0) _buddyBuffs.Add(null, ("", null), ("None known", MenuKit.Muted));
     }
 
     public override void Refresh()

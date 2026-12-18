@@ -32,9 +32,13 @@ internal static class BuffsUi
             if (width > 0) scroll.CustomMinimumSize = new Vector2(width, 0);
             else scroll.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             row.AddChild(scroll);
+            // Keep the values clear of the scroll bar.
+            var margin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            margin.AddThemeConstantOverride("margin_right", 14);
+            scroll.AddChild(margin);
             var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             box.AddThemeConstantOverride("separation", 6);
-            scroll.AddChild(box);
+            margin.AddChild(box);
             return box;
         }
         return (Column(leftWidth), Column(0));

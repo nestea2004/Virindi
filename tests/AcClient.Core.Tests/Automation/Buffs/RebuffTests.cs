@@ -274,6 +274,66 @@ public class RebuffTests
         Assert.Equal($"UseWith 600 {FakeBotHost.Me:X}", kit.Host.Sent.Last());
     }
 
+    [Fact]
+    public void The_rebuff_timer_counts_down_to_the_first_buff_due()
+    {
+        var (kit, rebuff) = Make("Strength Self", "Armor Self");
+        rebuff.Settings.RebuffSecondsLeft = 180;
+        kit.Buff(Str8, 3600);
+        kit.Buff(Armor6, 1000);
+        var next = rebuff.NextRebuffIn!.Value;
+        Assert.InRange(next.TotalSeconds, 815, 820);
+        kit.Buff(Armor6, 100);
+        Assert.Equal(TimeSpan.Zero, rebuff.NextRebuffIn);
+    }
+
+    [Fact]
+    public void Lt_rebuff_forces_a_rebuff()
+    {
+        var (kit, rebuff) = Make("Strength Self");
+        kit.Buff(Str8, 3600);
+        var lines = new List<string>();
+        Assert.True(rebuff.TryCommand(kit.Engine.Context, "rebuff", [], lines.Add));
+        Assert.True(rebuff.Forcing);
+        Assert.False(rebuff.TryCommand(kit.Engine.Context, "salvage", [], lines.Add));
+    }
+
+    [Fact]
+    public void A_fellow_asking_for_a_heal_gets_one_above_the_threshold()
+    {
+        var fellow = new FellowHealModule();
+        var kit = new BuffsTestKit(fellow);
+        var me = kit.Host.Player!;
+        kit.Host.Add(new WorldObject(0x50000002) { Name = "Ally", Type = ItemType.Creature, Position = me.Position });
+        kit.Host.Fellowship = new Fellowship("Hunters", FakeBotHost.Me, true, true, false, false,
+            [new Fellow(0x50000002, "Ally", 100, new Vital(90, 100), new Vital(100, 100), new Vital(100, 100), true)]);
+        kit.Start();
+        kit.Tick(2);
+        Assert.Empty(kit.Host.Sent);
+        Assert.True(fellow.Accept(kit.Engine.Context, new AcClient.Core.Automation.Options.FellowRequest(AcClient.Core.Automation.Options.FellowRequestKind.Heal, "Ally", 0x50000002, kit.Now)));
+        kit.Tick();
+        Assert.Equal($"Cast {HealOther6} on 50000002", kit.Host.Sent.Single());
+        kit.Host.RaiseUseDone(0);
+        kit.Tick(4);
+        Assert.Single(kit.Casts());
+    }
+
+    [Fact]
+    public void A_fellow_asking_for_buffs_gets_the_buddy_buffs()
+    {
+        var buddy = new BuddyRebuffModule();
+        var kit = new BuffsTestKit(buddy);
+        buddy.Settings.BuddyBuffs = ["Strength Other"];
+        var me = kit.Host.Player!;
+        kit.Host.Add(new WorldObject(0x50000002) { Name = "Ally", Type = ItemType.Creature, Position = me.Position });
+        kit.Start();
+        kit.Tick(2);
+        Assert.Empty(kit.Host.Sent);
+        Assert.True(buddy.Accept(kit.Engine.Context, new AcClient.Core.Automation.Options.FellowRequest(AcClient.Core.Automation.Options.FellowRequestKind.Buffs, "Ally", 0x50000002, kit.Now)));
+        kit.Tick();
+        Assert.Equal($"Cast {StrOther6} on 50000002", kit.Host.Sent.Single());
+    }
+
     private static AcClient.Core.World.Appraisal.ItemAppraisal Appraisal(uint guid, int mana)
     {
         var a = new AcClient.Core.World.Appraisal.ItemAppraisal { Guid = guid, Success = true };

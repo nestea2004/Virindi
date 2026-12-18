@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AcClient.Core.Dat.Spells;
+using AcClient.Core.Automation.Options;
 using AcClient.Core.Messages;
 using AcClient.Core.World.Combat;
 
@@ -49,7 +50,7 @@ public sealed record BuffStatus(string Family, SpellInfo? Spell, double? Remaini
 /// registry. Buffs on items (weapon and armour spells) are timed from their last cast instead.
 /// In Rebuff mode the macro stops once every buff is up.
 /// </summary>
-public sealed class RebuffModule : BotModule<RebuffSettings>
+public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMacroCommandHandler
 {
     /// <summary>Cast first, in this order, when <see cref="RebuffSettings.MasteriesFirst"/> (LifeTank's PreBuffCheck).</summary>
     public static readonly string[] Masteries =
@@ -81,8 +82,50 @@ public sealed class RebuffModule : BotModule<RebuffSettings>
     /// <summary>When the macro was last started (the rebuff-on-start window is measured from it).</summary>
     public DateTime StartedAt => _startedAt;
 
+    private BotContext? _ctx;
+
+    /// <summary>Time until the first buff of the list comes due (zero when one is due); null with nothing to keep up.</summary>
+    public TimeSpan? NextRebuffIn
+    {
+        get
+        {
+            if (_ctx is not { } ctx || !Settings.EnableBuffing || Settings.Buffs.Count == 0) return null;
+            double? soonest = null;
+            foreach (var s in Status(ctx))
+            {
+                if (s.Spell is null) continue;
+                double wait = s.Due ? 0 : s.Remaining is { } r && !double.IsInfinity(r) ? Math.Max(0, r - Settings.RebuffSecondsLeft) : double.PositiveInfinity;
+                if (soonest is null || wait < soonest) soonest = wait;
+            }
+            return soonest is { } w && !double.IsInfinity(w) ? TimeSpan.FromSeconds(w) : null;
+        }
+    }
+
+    public IEnumerable<string> CommandHelp => ["rebuff : casts every buff of the list now", "buffstatus : lists the buffs and their time left"];
+
+    public bool TryCommand(BotContext ctx, string verb, IReadOnlyList<string> args, Action<string> reply)
+    {
+        switch (verb.ToLowerInvariant())
+        {
+            case "rebuff":
+            case "forcerebuff":
+                ForceRebuff();
+                reply("Forcing rebuff...");
+                return true;
+            case "buffstatus":
+            case "buffs":
+                var list = Status(ctx);
+                if (list.Count == 0) reply("No buffs in the list");
+                foreach (var s in list)
+                    reply($"{s.Family}: {s.Spell?.Name ?? s.Note}" + (s.Spell is null ? "" : s.Remaining is { } r ? (double.IsInfinity(r) ? " (item)" : $" {MacroFormat.Time(TimeSpan.FromSeconds(r))} left") : " missing") + (s.Due ? ", due" : ""));
+                return true;
+        }
+        return false;
+    }
+
     public override void Attach(BotContext ctx)
     {
+        _ctx = ctx;
         var queue = SpellQueue.For(ctx);
         queue.CastFinished += (req, result) => { if (req.Source == Name) OnCastFinished(ctx, req, result); };
         ctx.Host.Chat += line => OnChat(ctx, line);

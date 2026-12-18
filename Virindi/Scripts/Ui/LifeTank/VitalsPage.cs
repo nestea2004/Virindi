@@ -17,7 +17,6 @@ public partial class VitalsPage : LifeTankPage
     private Label _vitals = null!;
 
     private static readonly string[] ManaActions = ["Stamina to mana", "Health to mana", "Drain health, then health to mana", "Drain stamina", "Drain mana"];
-    private static readonly string[] StamActions = ["Revitalize", "Revitalize", "Revitalize", "Drain stamina", "Revitalize"];
 
     protected override void Build(Control content)
     {
@@ -69,7 +68,6 @@ public partial class VitalsPage : LifeTankPage
         right.AddChild(MenuKit.Check("Use massive mana charges", mana.UseMassiveCharges, on => { mana.UseMassiveCharges = on; Changed(); }));
         right.AddChild(MenuKit.Check("Fill empty stones (destroys the item drained)", mana.RechargeManaStones, on => { mana.RechargeManaStones = on; Changed(); }));
         right.AddChild(BuffsUi.NameList("Items to drain", mana.ManaDrainItems, v => mana.ManaDrainItems = v, Changed, "item names, comma separated"));
-        _ = StamActions;
         Refresh();
     }
 

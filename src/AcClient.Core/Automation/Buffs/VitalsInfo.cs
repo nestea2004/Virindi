@@ -77,6 +77,13 @@ public static class Belongings
         return null;
     }
 
+    /// <summary>Metres from the player (where the client predicts it is) to <paramref name="o"/>, or infinity when unknown.</summary>
+    public static double FromMe(IBotHost host, WorldObject? o)
+    {
+        if ((host.NavPosition ?? host.Player?.Position) is not { } me || o?.Position is not { } p) return double.PositiveInfinity;
+        return (me.Global - p.Global).Length();
+    }
+
     /// <summary>Metres between two objects, or infinity when either has no position (in a pack, out of sight).</summary>
     public static double Distance(WorldObject? a, WorldObject? b)
     {

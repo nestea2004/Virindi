@@ -220,7 +220,7 @@ public sealed class RestamModule : BotModule<RestamSettings>
         var me = host.Player;
         return host.Objects
             .Where(o => o.IsCreature && !o.IsPlayer && o.Guid != me?.Guid && (o.DescriptionFlags & World.Interaction.ObjectDescriptionFlags.Attackable) != 0)
-            .Select(o => (o, d: Belongings.Distance(me, o)))
+            .Select(o => (o, d: Belongings.FromMe(host, o)))
             .Where(p => p.d <= Settings.DrainRange)
             .OrderBy(p => p.d)
             .Select(p => p.o)
