@@ -47,11 +47,27 @@ public sealed partial class AutoConfirmModule : MagToolsFeature<AutoConfirmSetti
         if (_ctx is { } ctx) _expectUntil = ctx.Now + window;
     }
 
+    private ConfirmationRequest? _unanswered;
+
+    /// <summary>"/mt click yes|no|ok": answers the last confirmation left for the player.</summary>
+    public bool Click(BotContext ctx, string answer)
+    {
+        if (_unanswered is not { } request) return false;
+        _unanswered = null;
+        bool yes = answer is "yes" or "ok" or "y";
+        ctx.Host.MagAnswerConfirmation(request, yes);
+        LastAnswer = $"{(yes ? "Yes" : "No")} (/mt click): \"{request.Text}\"";
+        ctx.Log(this, LastAnswer, BotLogLevel.Action);
+        return true;
+    }
+
     public override void Attach(BotContext ctx)
     {
         _ctx = ctx;
+        if (ctx.Host is GameClientBotHost real) real.MagClickHandler = answer => Click(ctx, answer);
         ctx.Host.MagConfirmationRequested += request =>
         {
+            _unanswered = request;
             if (ctx.Now < _expectUntil)
             {
                 _expectUntil = DateTime.MinValue;
@@ -67,6 +83,7 @@ public sealed partial class AutoConfirmModule : MagToolsFeature<AutoConfirmSetti
 
     private void Answer(BotContext ctx, ConfirmationRequest request, string why)
     {
+        if (ReferenceEquals(_unanswered, request)) _unanswered = null;
         ctx.Host.MagAnswerConfirmation(request, true);
         LastAnswer = $"Yes ({why}): \"{request.Text}\"";
         ctx.Log(this, LastAnswer, BotLogLevel.Action);

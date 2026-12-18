@@ -44,6 +44,9 @@ public sealed class InventoryPackerModule : MagToolsFeature<InventoryPackerSetti
     public override void Attach(BotContext ctx)
     {
         _ctx = ctx;
+        MagToolsOptions.For(ctx).AddCommand("autopack", "pack items by <character>.AutoPack.utl (or Default.AutoPack.utl)",
+            (c, args, reply) => reply(Start(c, stackOnly: args.Count > 0 && args[0].Equals("stack", StringComparison.OrdinalIgnoreCase))
+                ? "Autopack started." : "Autopack can't start (no profile, or already packing)."));
         ctx.Host.Chat += line =>
         {
             if (line.Type is ChatMessageType.Speech or ChatMessageType.Emote) return;
