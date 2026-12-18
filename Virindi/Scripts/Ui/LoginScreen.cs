@@ -39,6 +39,10 @@ public partial class LoginScreen : Control
         var subtitle = Screen.Caption("An Asheron's Call client");
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         stack.AddChild(subtitle);
+        var version = Screen.Caption(VersionInfo.Name);
+        version.HorizontalAlignment = HorizontalAlignment.Center;
+        version.AddThemeColorOverride("font_color", Virindi.Ui.Hud.HudArt.Gold);
+        stack.AddChild(version);
         stack.AddChild(AcuiArt.Rule());
 
         var s = _main.Settings;

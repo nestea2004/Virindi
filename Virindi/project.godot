@@ -8,6 +8,7 @@ config/icon="res://Assets/icon/virindi.png"
 config/windows_native_icon="res://Assets/icon/virindi.ico"
 
 config/name="Virindi"
+config/version="0.1"
 run/main_scene="res://Main.tscn"
 run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
