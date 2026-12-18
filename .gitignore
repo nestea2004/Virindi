@@ -16,3 +16,6 @@ TestResults/
 # Local screenshots (they show the game's own art)
 /server-selection-preview.png
 /spellbar-icons-preview.png
+
+# Claude Code agent worktrees
+/.claude/
