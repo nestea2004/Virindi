@@ -80,7 +80,7 @@ public static class CreatureSheet
         a.String(Ids.LongDesc) is { Length: > 0 } l ? l : a.String(Ids.ShortDesc) is { Length: > 0 } s ? s : null;
 
     /// <summary>
-    /// The chat line. Player: "+Tycel, Level 87 Sho, Allegiance: The Silver Thorn, Patron: Knight Kessa,
+    /// The chat line. Player: "+Aerin, Level 87 Sho, Allegiance: The Silver Thorn, Patron: Knight Kessa,
     /// Fellowship: Crypt Runners". NPC: "Ulgrim, Level 15 Human, Health 150/150".
     /// </summary>
     public static string Summary(ItemAppraisal a, string name, bool player)

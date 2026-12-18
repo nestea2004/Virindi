@@ -32,7 +32,7 @@ public partial class SocialPreview : Control
 
         var player = new UnitFrame(270, Palette.Health, Palette.Stamina, Palette.Mana) { Position = new Vector2(16, 16) };
         AddChild(player);
-        player.SetUnitName("Tycel");
+        player.SetUnitName("Aerin");
         player.SetBadge("42");
         player.SetBar(0, new AcClient.Core.World.Vital(180, 200));
         player.SetBar(1, new AcClient.Core.World.Vital(250, 300));
@@ -57,7 +57,7 @@ public partial class SocialPreview : Control
         friends.ShowIgnored(["Spammer Steve", "Gold Seller"]);
         if (_page.Equals("NoFellowship", StringComparison.OrdinalIgnoreCase)) Callable.From(() => friends.ShowFellowship(null)).CallDeferred();
         var monarch = new AcClient.Core.World.Social.AllegianceMember(0x50000010, "Aerlinthe", 180, 9, 2, 1, 200, 220, true, 0, 0);
-        var self = new AcClient.Core.World.Social.AllegianceMember(Me, "Tycel", 42, 3, 1, 1, 80, 90, true, 0, 0);
+        var self = new AcClient.Core.World.Social.AllegianceMember(Me, "Aerin", 42, 3, 1, 1, 80, 90, true, 0, 0);
         friends.ShowAllegiance(new AcClient.Core.World.Social.Allegiance("Order of the Golden Drudge", 3, 412, 6,
             monarch, monarch, self,
             [new(Bob, "Bob the Bold", 38, 2, 1, 1, 40, 30, true, 0, 0), new(0x50000020, "Quiet Quinn", 22, 1, 2, 3, 10, 5, false, 0, 0)]));
@@ -108,7 +108,7 @@ public partial class SocialPreview : Control
         Event(ChatMessages.FellowshipFullUpdateEvent, w =>
         {
             w.Write((ushort)3).Write((ushort)16);
-            Fellow(w, Me, "Tycel", 42, 180, 200, 250, 300, 90, 160);
+            Fellow(w, Me, "Aerin", 42, 180, 200, 250, 300, 90, 160);
             Fellow(w, Bob, "Bob the Bold", 38, 60, 190, 210, 260, 40, 120);
             Fellow(w, Sue, "Sue", 51, 230, 230, 120, 330, 300, 310);
             w.WriteString16L("Drudge Hunters");

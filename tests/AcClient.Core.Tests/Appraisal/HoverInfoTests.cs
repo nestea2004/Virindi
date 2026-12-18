@@ -33,7 +33,7 @@ public class HoverInfoTests
     [Fact]
     public void YourselfHasNoClickHint()
     {
-        var me = new WorldObject(0x50000001) { Name = "+Tycel", Type = ItemType.Creature };
+        var me = new WorldObject(0x50000001) { Name = "+Aerin", Type = ItemType.Creature };
         var lines = HoverInfo.Build(me, null, null, fellow: false, self: true);
         Assert.DoesNotContain(lines, l => l.Tone == HoverTone.Hint);
         Assert.Contains(lines, l => l.Text == "You");

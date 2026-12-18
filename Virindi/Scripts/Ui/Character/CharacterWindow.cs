@@ -199,7 +199,7 @@ public partial class CharacterWindow : PanelContainer
         // Title bar: the name centred, close on the right; drag by it.
         var title = new HBoxContainer { MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.Move, CustomMinimumSize = new Vector2(0, AcuiWindowBox.TitleBarHeight - 2) };
         title.GuiInput += OnTitleInput;
-        // The title picker, then the name: "[Champion of Dereth ▾]  +Tycel".
+        // The title picker, then the name: "[Champion of Dereth ▾]  +Aerin".
         var centre = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
         centre.AddThemeConstantOverride("separation", 10);
         _titles = new OptionButton { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 28), SizeFlagsVertical = SizeFlags.ShrinkCenter, TooltipText = "Your titles: pick the one shown with your name.", FitToLongestItem = false, ClipText = true };

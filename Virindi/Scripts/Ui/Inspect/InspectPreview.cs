@@ -64,7 +64,7 @@ public partial class InspectPreview : Control
         if (OS.GetCmdlineUserArgs().Contains("--people"))
         {
             // "--people": a player and an NPC, as ACE appraises them.
-            var tycel = BuildCreature(0x50000002,
+            var aerin = BuildCreature(0x50000002,
                 new (uint, int)[] { (CreatureSheet.Ids.Level, 275), (CreatureSheet.Ids.HeritageGroup, 1), (CreatureSheet.Ids.Gender, 1),
                     (CreatureSheet.Ids.AllegianceRank, 8), (CreatureSheet.Ids.CharacterTitleId, 34), (CreatureSheet.Ids.NumCharacterTitles, 41),
                     (CreatureSheet.Ids.PlayerKillerStatus, 2), (CreatureSheet.Ids.Age, 1_904_400), (Prop.Int.NumDeaths, 37) },
@@ -77,11 +77,11 @@ public partial class InspectPreview : Control
                 new CreatureProfile(300, 300, null), success: false);
             var p1 = new CreatureInspectWindow { Position = new Vector2(40, 20) };
             layer.AddChild(p1);
-            p1.Show(tycel, "+Tycel", true, id => _main.Dats?.Titles?.Name(id) ?? $"Title {id}");
+            p1.Show(aerin, "+Aerin", true, id => _main.Dats?.Titles?.Name(id) ?? $"Title {id}");
             var p2 = new CreatureInspectWindow { Position = new Vector2(460, 20) };
             layer.AddChild(p2);
             p2.Show(ulgrim, "Ulgrim the Unpleasant", false);
-            hud.OnChat(new ChatLine(ChatMessageType.System, "", CreatureSheet.Summary(tycel, "+Tycel", true), Item: tycel.Guid, ItemName: "+Tycel"));
+            hud.OnChat(new ChatLine(ChatMessageType.System, "", CreatureSheet.Summary(aerin, "+Aerin", true), Item: aerin.Guid, ItemName: "+Aerin"));
             hud.OnChat(new ChatLine(ChatMessageType.System, "", CreatureSheet.Summary(ulgrim, "Ulgrim the Unpleasant", false), Item: ulgrim.Guid, ItemName: "Ulgrim the Unpleasant"));
             return;
         }

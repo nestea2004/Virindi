@@ -27,8 +27,8 @@ public class CreatureSheetTests
             new (uint, int)[] { (CreatureSheet.Ids.Level, 275), (CreatureSheet.Ids.HeritageGroup, 1), (CreatureSheet.Ids.Gender, 1), (CreatureSheet.Ids.AllegianceRank, 8) },
             new (uint, string)[] { (CreatureSheet.Ids.AllegianceName, "The Silver Thorn"), (CreatureSheet.Ids.MonarchsTitle, "High King Aldren"),
                 (CreatureSheet.Ids.PatronsTitle, "Knight Kessa"), (CreatureSheet.Ids.Fellowship, "Crypt Runners") });
-        Assert.Equal("+Tycel, Level 275 Male Aluvian, Allegiance: The Silver Thorn, Monarch: High King Aldren, Patron: Knight Kessa, Fellowship: Crypt Runners",
-            CreatureSheet.Summary(a, "+Tycel", player: true));
+        Assert.Equal("+Aerin, Level 275 Male Aluvian, Allegiance: The Silver Thorn, Monarch: High King Aldren, Patron: Knight Kessa, Fellowship: Crypt Runners",
+            CreatureSheet.Summary(a, "+Aerin", player: true));
         Assert.Equal(new uint[] { 100, 101, 102, 103, 104, 105, 106, 107, 108, 109 }, a.Creature!.Attributes);
     }
 
@@ -45,11 +45,11 @@ public class CreatureSheetTests
     {
         var monarch = Build(new (uint, int)[] { (CreatureSheet.Ids.AllegianceFollowers, 211), (CreatureSheet.Ids.AllegianceRank, 9) },
             new (uint, string)[] { (CreatureSheet.Ids.AllegianceName, "The Silver Thorn") });
-        var rows = CreatureSheet.Allegiance(monarch, "+Tycel");
-        Assert.Contains(("Monarch", "+Tycel"), rows);
+        var rows = CreatureSheet.Allegiance(monarch, "+Aerin");
+        Assert.Contains(("Monarch", "+Aerin"), rows);
         Assert.Contains(("Allegiance", "The Silver Thorn"), rows);
-        var unnamed = Build(new (uint, int)[] { (CreatureSheet.Ids.AllegianceFollowers, 5) }, new (uint, string)[] { (CreatureSheet.Ids.AllegianceName, "+Tycel") });
-        Assert.DoesNotContain(CreatureSheet.Allegiance(unnamed, "+Tycel"), r => r.Label == "Allegiance");
+        var unnamed = Build(new (uint, int)[] { (CreatureSheet.Ids.AllegianceFollowers, 5) }, new (uint, string)[] { (CreatureSheet.Ids.AllegianceName, "+Aerin") });
+        Assert.DoesNotContain(CreatureSheet.Allegiance(unnamed, "+Aerin"), r => r.Label == "Allegiance");
         Assert.Contains(("Followers", "211"), rows);
 
         var npc = Build(new (uint, int)[] { (CreatureSheet.Ids.Level, 50) }, new (uint, string)[] { (CreatureSheet.Ids.LongDesc, "A dwarf.") }, attributes: false);
