@@ -325,8 +325,9 @@ The protocol and game rules were checked against the
 - **ACUI interface art** by [gvbz](https://github.com/gvbz/ACUI), MIT licensed and used with the
   owner's permission (`Virindi/Assets/acui/LICENSE.txt`).
 - **Quattrocento** font, SIL Open Font License 1.1 (`Virindi/Assets/acui/fonts/OFL.txt`).
-- **Game pictures** in `Virindi/Assets/acui/game/` are taken from Asheron's Call's own files and
-  are not covered by the MIT licence.
+- **Game pictures** in `Virindi/Assets/acui/game/`, and the Virindi Inquisitor's Mask app icon in
+  `Virindi/Assets/icon/` (icon 0x0600226A, cleaned up and enlarged), are taken from Asheron's
+  Call's own files and are not covered by the MIT licence.
 - **LifeTank** is a C# port of [LifeTankX](https://github.com/nestea2004/LifeTankX).
 - **Mag-Tools** features follow [Mag-Tools by Mag-nus](https://github.com/Mag-nus/Mag-Plugins)
   (LGPL 2.1). Virindi's versions are written anew against its own model; no Mag-Tools code is
