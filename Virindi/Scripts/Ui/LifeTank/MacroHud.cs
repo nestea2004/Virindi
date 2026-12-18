@@ -55,7 +55,8 @@ public partial class MacroHud : PanelContainer
         column.AddChild(grid);
     }
 
-    private static readonly string[] Rows = { "Elapsed", "Kills", "Xp earned", "Xp/hour", "Last 5 min", "Level", "Next level in", "Next rebuff" };
+    private static readonly string[] Rows = { "Elapsed", "Kills", "Xp earned", "Xp/hour", "Last 5 min", "Level", "Next level in", "Next rebuff",
+        "Corpses looted", "Til salvage", "Tapers/hour", "Arrows/hour" };
 
     private OptionsSettings? Settings => _driver.Engine.TryModule<OptionsModule>()?.Settings;
 
@@ -133,6 +134,19 @@ public partial class MacroHud : PanelContainer
         Refresh();
     }
 
+    /// <summary>The loot rows (LifeTank's HUD "Items til Salvage", tapers and arrows per hour).</summary>
+    private static string LootLines(BotEngine engine)
+    {
+        var loot = engine.TryModule<AcClient.Core.Automation.Loot.LootModule>();
+        var salvage = engine.TryModule<AcClient.Core.Automation.Loot.SalvageModule>();
+        var supplies = engine.TryModule<AcClient.Core.Automation.Loot.SupplyCounterModule>();
+        return string.Join('\n',
+            loot is null ? "?" : $"{loot.CorpsesLooted} ({loot.ItemsLooted} items)",
+            loot is null || salvage is null ? "?" : salvage.Settings.EnableSalvage ? $"{loot.ItemsSinceSalvage}/{salvage.Settings.SalvagerFrequency}" : "Off",
+            supplies is null ? "?" : $"{supplies.TapersHour:0} ({supplies.TapersCount})",
+            supplies is null ? "?" : $"{supplies.ArrowsHour:0} ({supplies.ArrowsCount})");
+    }
+
     private void Refresh()
     {
         var engine = _driver.Engine;
@@ -151,6 +165,7 @@ public partial class MacroHud : PanelContainer
             MacroFormat.Xp(stats.FiveMinXpPerHour),
             stats.Level > 0 ? stats.Level.ToString() : "?",
             stats.TimeUntilLevel is { } t ? MacroFormat.Time(t) : "Unknown",
-            rebuff is { } r ? MacroFormat.Time(r) : "Unknown");
+            rebuff is { } r ? MacroFormat.Time(r) : "Unknown",
+            LootLines(engine));
     }
 }
