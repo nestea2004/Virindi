@@ -9,7 +9,7 @@ namespace AcClient.Core.Tests.Effects;
 /// <summary>The real portal dat and every emitter, script and script-table id in it; empty when not installed.</summary>
 public sealed class EffectDatFixture : IDisposable
 {
-    public const string PortalPath = @"C:\Games\AC-Dev\client_portal.dat";
+    public static readonly string PortalPath = TestDats.File("client_portal.dat");
 
     public EffectDatFixture()
     {

@@ -7,10 +7,10 @@ public sealed class Settings
 {
     private const string FilePath = "user://settings.cfg";
 
-    public string Host { get; set; } = "tethana.tycel.me";
+    public string Host { get; set; } = ""; // the player's own server, typed or picked from the server list
     public int Port { get; set; } = 9000;
     public string Account { get; set; } = "";
-    public string AcFolder { get; set; } = @"C:\Games\AC-Dev";
+    public string AcFolder { get; set; } = @"C:\Turbine\Asheron's Call"; // the usual install folder
     /// <summary>The chosen server's name from the server list (display only), or "" for a typed address.</summary>
     public string ServerName { get; set; } = "";
     /// <summary>Favourite servers, as <see cref="AcClient.Core.Servers.ServerFavorites.Save"/> writes them.</summary>

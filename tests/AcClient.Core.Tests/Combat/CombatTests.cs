@@ -296,7 +296,7 @@ public class PlayerDescriptionSpellTests
 /// <summary>The spell table from the real portal dat (skipped when the dats are absent).</summary>
 public class SpellTableTests
 {
-    private const string Portal = @"C:\Games\AC-Dev\client_portal.dat";
+    private static readonly string Portal = TestDats.File("client_portal.dat");
     private readonly ITestOutputHelper _out;
 
     public SpellTableTests(ITestOutputHelper output) => _out = output;

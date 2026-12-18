@@ -7,7 +7,7 @@ namespace AcClient.Core.Tests.Scenery;
 /// <summary>Opens the retail dats (read-only) once for the scenery tests, if they exist.</summary>
 public sealed class SceneryDatFixture : IDisposable
 {
-    public const string Folder = @"C:\Games\AC-Dev";
+    public static readonly string Folder = TestDats.Folder;
 
     public SceneryDatFixture()
     {

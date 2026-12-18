@@ -6,7 +6,7 @@ namespace AcClient.Core.Tests.Sky;
 /// <summary>The Region's calendar and sky from the retail portal dat (read-only), when installed.</summary>
 public sealed class RegionSkyFixture : IDisposable
 {
-    public const string PortalPath = @"C:\Games\AC-Dev\client_portal.dat";
+    public static readonly string PortalPath = TestDats.File("client_portal.dat");
     private readonly DatDatabase? _portal;
 
     public RegionSkyFixture()

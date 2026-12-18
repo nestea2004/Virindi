@@ -56,6 +56,7 @@ public partial class LoginScreen : Control
         pick.AddChild(browse);
 
         _host = Screen.Field(stack, "Server", s.Host);
+        _host.PlaceholderText = "your.server.address (or Browse servers)";
         _port = Screen.Field(stack, "Port", s.Port.ToString());
         _account = Screen.Field(stack, "Account", s.Account);
         _password = Screen.Field(stack, "Password", "", secret: true);
@@ -114,6 +115,7 @@ public partial class LoginScreen : Control
 
     private async void Connect()
     {
+        if (_host.Text.Trim() == "") { Show("Enter a server address, or pick one with Browse servers.", error: true); return; }
         if (!int.TryParse(_port.Text, out int port)) { Show("The port must be a number.", error: true); return; }
         if (_account.Text.Trim() == "" || _password.Text == "") { Show("Enter your account and password.", error: true); return; }
 

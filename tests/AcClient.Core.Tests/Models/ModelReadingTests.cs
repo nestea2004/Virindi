@@ -8,7 +8,7 @@ namespace AcClient.Core.Tests.Models;
 /// <summary>Shared handle on the real portal dat; null when it isn't installed.</summary>
 public sealed class PortalDatFixture : IDisposable
 {
-    public const string PortalPath = @"C:\Games\AC-Dev\client_portal.dat";
+    public static readonly string PortalPath = TestDats.File("client_portal.dat");
 
     public PortalDatFixture()
     {

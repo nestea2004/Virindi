@@ -4,7 +4,7 @@ namespace AcClient.Core.Tests.World;
 
 public class LandblockInfoTests
 {
-    private const string AcFolder = @"C:\Games\AC-Dev";
+    private static readonly string AcFolder = TestDats.Folder;
 
     [Fact]
     public void Holtburg_has_buildings_and_objects_that_resolve_to_models()

@@ -54,7 +54,7 @@ public class ServerListTests
         var list = ServerList.Parse(Sample);
         var f = new ServerFavorites();
         Assert.True(f.Toggle(list[1]));
-        Assert.True(f.AddCustom("My box", "tethana.example.net", 9000, "PvE"));
+        Assert.True(f.AddCustom("My box", "my-server.example.net", 9000, "PvE"));
         Assert.False(f.AddCustom("Broken", "has space", 9000));
         Assert.True(f.IsFavorite(list[1]));
         Assert.False(f.IsFavorite(list[0]));

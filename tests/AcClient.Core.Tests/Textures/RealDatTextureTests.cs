@@ -8,7 +8,7 @@ namespace AcClient.Core.Tests.Textures;
 /// <summary>Opens the retail dats (read-only) once for the texture tests, if they exist.</summary>
 public sealed class RetailDatFixture : IDisposable
 {
-    public const string Folder = @"C:\Games\AC-Dev";
+    public static readonly string Folder = TestDats.Folder;
     public static readonly string PngFolder = Path.Combine(Path.GetTempPath(), "virindi-tests", "textures");
 
     public RetailDatFixture()

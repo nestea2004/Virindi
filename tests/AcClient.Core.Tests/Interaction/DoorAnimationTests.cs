@@ -15,7 +15,7 @@ namespace AcClient.Core.Tests.Interaction;
 /// </summary>
 public class DoorAnimationTests(ITestOutputHelper output)
 {
-    private const string PortalPath = @"C:\Games\AC-Dev\client_portal.dat";
+    private static readonly string PortalPath = TestDats.File("client_portal.dat");
     private const uint DoorSetup = 0x020000CE, DoorTable = 0x09000024;
 
     private static readonly MotionState Open = new() { ForwardCommand = Interactions.DoorOpenMotion };

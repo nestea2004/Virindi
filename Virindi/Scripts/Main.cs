@@ -125,7 +125,7 @@ public partial class Main : Node
             var names = rest.Length > 1 ? rest[1..] : ["Ardent Shield", "Mira of Yaraq"];
             var entries = names.Select((n, i) => new AcClient.Core.Messages.CharacterEntry(0x50000001u + (uint)i, n, 0)).ToList();
             entries.Add(new(0x50000100, "Oldmule", 5400)); // one pending deletion
-            Swap(new CharacterSelectScreen(this, new AcClient.Core.Messages.CharacterList(entries, 11, account, true), new AcClient.Core.Messages.ServerName("Tethana", 14, 500)));
+            Swap(new CharacterSelectScreen(this, new AcClient.Core.Messages.CharacterList(entries, 11, account, true), new AcClient.Core.Messages.ServerName("My Server", 14, 500)));
             return;
         }
         int lifeTank = Array.IndexOf(args, "--lifetank-preview"); // e.g. "--lifetank-preview Loot"

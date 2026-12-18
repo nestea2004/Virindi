@@ -9,7 +9,7 @@ namespace AcClient.Core.Tests.Character;
 /// <summary>Opens the retail portal dat (read-only) once, if it exists.</summary>
 public sealed class CharacterDatFixture : IDisposable
 {
-    public const string Folder = @"C:\Games\AC-Dev";
+    public static readonly string Folder = TestDats.Folder;
 
     public CharacterDatFixture()
     {

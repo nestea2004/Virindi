@@ -1,64 +1,292 @@
-# AcGodot
+# Virindi
 
-A clean, readable Asheron's Call client for ACE servers, heading for a Godot front end.
+**Virindi is a new Asheron's Call client for ACE servers, built from scratch in C# on Godot 4.**
 
-## Layout
+It plays the game you know: the same world, drawn from your own `.dat` files, on any
+[ACEmulator](https://github.com/ACEmulator/ACE) server. The interface is new. It is laid out
+like a modern MMO, with unit frames, action bars, a minimap, rebindable keys and hover cards,
+and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. It also has a full macro,
+**LifeTank**, rebuilt in C# and running inside the client.
 
-| Project | What it is |
+![Holtburg, drawn from the retail dat files](docs/images/holtburg.jpg)
+
+> Virindi is a work in progress made by players, for players. It is not affiliated with or
+> endorsed by Turbine, Warner Bros. or the ACEmulator project. You need your own copy of the
+> game's dat files.
+
+---
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [LifeTank](#lifetank)
+- [Getting started](#getting-started)
+- [Controls](#controls)
+- [Project layout](#project-layout)
+- [Development](#development)
+- [Protocol notes](#protocol-notes)
+- [Credits and licences](#credits-and-licences)
+
+---
+
+## Screenshots
+
+These are taken from the client's offline previews, which draw the real windows from the dat
+files using sample characters and items.
+
+| Character sheet | Skills |
 | --- | --- |
-| `src/AcClient.Core` | Engine-free library: networking, protocol, game state. No Godot references, so it can be unit-tested and reused. |
-| `src/AcClient.Cli` | Console client: log in, pick a character, enter the world, chat. Milestone 1. |
-| `tests/AcClient.Core.Tests` | Unit tests plus a loopback test that runs a full login against a fake ACE server. |
+| ![Character sheet](docs/images/character-sheet.jpg) | ![Skills](docs/images/skills.jpg) |
 
-Inside the core:
+**Examining items:** armour levels, ratings, spells, mana and requirements, each laid out in its own place.
 
-- `Crypto/` — `Hash32` (packet checksum) and `Isaac` (checksum key stream).
-- `Net/` — wire format: `PacketHeader`, `Packet`, `Fragment`, reader/writer, and `NetSession`, the reliable-UDP session (handshake, sequencing, acks, retransmits, fragment reassembly).
-- `Messages/` — opcodes, `GameMessage`, parsers for server messages, builders for client messages.
-- `Session/GameClient` — the game-level flow and the events a UI subscribes to.
+![Item examine windows](docs/images/examine.jpg)
 
-## Running
+**Inventory:** the paperdoll, backpack, side packs, ground containers and a quick bar.
+
+![Inventory](docs/images/inventory.jpg)
+
+**LifeTank**, the built-in macro:
+
+| Buffs | Navigation |
+| --- | --- |
+| ![LifeTank buffs](docs/images/lifetank-buffs.jpg) | ![LifeTank navigation](docs/images/lifetank-nav.jpg) |
+| **Combat** | **Loot** |
+| ![LifeTank combat](docs/images/lifetank-combat.jpg) | ![LifeTank loot](docs/images/lifetank-loot.jpg) |
+
+---
+
+## Features
+
+### The world
+- **Landscape:** terrain with AC's own per-cell triangle split, terrain textures and blending,
+  roads, water, and procedural scenery (trees, bushes, rocks) placed exactly as the retail client
+  places it.
+- **Buildings and dungeons:** buildings, their interiors and dungeons (EnvCells), and fixed
+  objects, with collision against all of them.
+- **Sky:** the sky, sun and clouds follow Dereth's own calendar and time of day.
+- **Characters and creatures:** their real models, clothing and palette swaps, and animation
+  from their motion tables: idle, walk, run, turn, jump, combat stances, attacks, casting and
+  emotes.
+- **Held items:** weapons, bows, wands and shields are drawn in the hand, both in the world and
+  in the character window.
+- **Effects and sound:** particle effects, sounds and ambient audio from the dats, plus portal space.
+
+### Playing
+- **Logging in:** a server browser fed from a public server list, or any address you type. Then
+  character select, character creation (heritage, appearance, attributes, skills, starting town)
+  and deletion.
+- **Movement:** client-side prediction and collision, kept in step with the server.
+- **Combat:**
+  - Melee, missile and magic stances, chosen from what you wield.
+  - A power bar, attack height, targeting, and floating combat text.
+- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards.
+- **Inventory:** paperdoll, packs, dragging and stacking, vendors, ground containers, giving
+  items, and using kits and stones on targets.
+- **Social:**
+  - Chat tabs and channels, tells and emotes.
+  - Friends and squelch lists, and fellowships with a party frame.
+  - Allegiance, with online indicators for your monarch, patron and vassals.
+- **Information:**
+  - Item, creature and player examine windows, and a world map with towns.
+  - A rotating minimap with the LifeTank route drawn on it, and a quest log and tracker.
+
+### The interface
+- **Layout:** a modern MMO HUD (unit frames, target frame, buff bar, XP bar, micro menu, bag bar)
+  with windows you can drag where you like and an interface scale setting.
+- **Art:** drawn with ACUI's art, following the AC++ layout guides.
+- **Keys:** every key can be rebound in Options, including chords such as Shift+Tab.
+- **Accessibility:** large readable text, colour-coded vitals, hover help on almost everything,
+  and alerts for low health.
+
+---
+
+## LifeTank
+
+LifeTank is a port of the [LifeTankX](https://github.com/nestea2004/LifeTankX) macro, rewritten
+in C# against Virindi's own game model instead of Decal. Open it with **K** or the micro menu.
+
+It is built from **modules** that a small engine runs by priority, with one module in control
+at a time:
+
+| Module | What it does |
+| --- | --- |
+| **Combat** | Picks targets by your monster list. Switches to the right weapon, bow or wand. Fights in melee, with a bow (reloading from your pack) or with war or void magic: debuffs first, then bolts, arcs or rings. |
+| **Buffs and vitals** | Keeps your buffs up at the best level you know. Buffs your buddies and heals your fellows. Heals, restores stamina and mana by spell, kit or potion, and uses mana stones. |
+| **Loot and salvage** | Opens your kills' corpses and keeps what your filters, name lists and spell rules allow. Salvages what it looted and fletches arrows. Tracks rares and counts supplies. |
+| **Navigation** | Records routes as you walk and plays them once, in a loop or back and forth. Handles portal and recall waypoints, gets unstuck, stays near a spot, and follows a player. |
+| **Fellowship and options** | Chat commands (`/lt`), auto-fellowship with a waiting list, fellows' heal and buff requests, auto-replies to tells, stop conditions, and a draggable HUD with XP per hour. |
+
+- **Profiles:** settings are saved per character, and named profiles can be copied between
+  characters.
+- **Commands:** type `/lt help` in chat for the command list, for example `/lt start`,
+  `/lt stop`, `/lt pause` or `/lt rebuff`.
+- **You stay in control:** your movement keys always take over from the macro at once. Anything
+  that sends messages or logs you out is off until you turn it on.
+
+Left out of the port on purpose: the licence check and updater, anti-detection code, IRC remote
+control, Decal memory hooks, and uploads to outside websites.
+
+---
+
+## Getting started
+
+### What you need
+- **Windows 10 or 11.** Other platforms Godot supports may work, but are untested.
+- **[Godot 4.7 .NET](https://godotengine.org/download)**, the edition with C# support.
+- **[.NET 10 SDK](https://dotnet.microsoft.com/download).**
+- **The Asheron's Call dat files** (`client_portal.dat`, `client_cell_1.dat`,
+  `client_highres.dat`, `client_local_English.dat`) from an end-of-retail install.
+- **An ACE server** to play on, either your own or one from the server list.
+
+### Run it
 
 ```powershell
-dotnet run --project src/AcClient.Cli -- --host tethana.tycel.me --verbose
+git clone https://github.com/nestea2004/Virindi.git
+cd Virindi
+& '<path to>\Godot_v4.7.2-stable_mono_win64.exe' --path .\Virindi
 ```
 
-Options: `--port` (default 9000), `--account`, `--character`, `--verbose` (packet-level log).
-The password is always read from a hidden prompt, never from the command line.
+Godot builds the C# on first launch. On the login screen:
 
-In world: type to talk, `/t Name, message` to send a tell, `@command` goes to the server, `/quit` to leave.
+1. Pick a server with **Browse servers…**, or type your server's address and port (9000 is
+   ACE's default).
+2. Enter your account and password. The password is never saved; the client remembers only the
+   server, account and dat folder.
+3. Point **Asheron's Call folder** at the folder that holds your `.dat` files.
+
+### The console client
+
+`src/AcClient.Cli` is a small text client, useful for testing a server or the protocol. It
+logs in, picks a character, enters the world and chats:
+
+```powershell
+dotnet run --project src/AcClient.Cli -- --host your.server.address --verbose
+```
+
+Its options are `--port` (default 9000), `--account`, `--character` and `--verbose` (a
+packet-level log). It always asks for the password at a hidden prompt, never on the command line.
+
+---
+
+## Controls
+
+These are the defaults; all of them can be changed in **Options → Keybindings** (F10).
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| W / S, ↑ / ↓ | Run forward / back | ` | Combat mode |
+| A / D, ← / → | Turn | Tab / Shift+Tab | Next / previous enemy |
+| Q / E | Sidestep | Backspace | Nearest enemy |
+| Shift (hold) | Walk | R | Use the selection |
+| Space | Jump (hold to charge) | 1 – 0, -, = | Action bar |
+| Num Lock | Autorun | Ins / PgUp, Del / PgDn | Spell bar and spell |
+| Both mouse buttons | Run forward | End | Cast the selected spell |
+| Right-drag, wheel | Look around, zoom | Enter | Chat (`/t name, message` for tells) |
+| I | Inventory | Ctrl+R | Reply to the last tell |
+| P | Paperdoll | C | Character sheet |
+| B | Spellbook | M | Map |
+| O | Friends and social | L | Quest log |
+| K | LifeTank | Esc | Menu |
+| F12 | Screenshot | F3 | Show collision shapes |
+
+---
+
+## Project layout
+
+```
+Virindi/                 the Godot project (C#)
+  Scripts/World/         terrain, cells, models, animation, collision, the player and camera
+  Scripts/Ui/            login, character select and creation, HUD, windows, LifeTank pages
+  Scripts/Automation/    LifeTank's bridge to the client (driver, steering)
+  Scripts/Audio, Effects sound and particle effects
+  Assets/acui/           ACUI art and fonts (see their own licences)
+src/AcClient.Core/       the engine-free core: no Godot references, so it can be unit tested
+  Net/, Crypto/          AC's reliable-UDP session, checksums, ISAAC
+  Messages/              opcodes, message parsers and builders
+  Session/GameClient     the game-level flow and the events the UI listens to
+  Dat/                   dat file reading: models, cells, landscape, motion, spells, sounds, ...
+  World/                 the game model: objects, inventory, combat, spells, social, quests
+  Automation/            LifeTank: the engine and its modules
+src/AcClient.Cli/        the console client
+tests/AcClient.Core.Tests/  the unit tests, including loopback tests against a fake ACE server
+```
+
+The split matters. Everything about the protocol, the dats and the game's rules lives in
+`AcClient.Core`, which knows nothing about Godot. The Godot project only draws and handles input.
+That keeps most of the client testable without a window, a server or a GPU.
+
+---
+
+## Development
+
+### Build and test
+
+```powershell
+cd Virindi; dotnet build            # the Godot project
+dotnet test tests/AcClient.Core.Tests
+```
+
+Tests that read the dat files look for them in the folder named by the `VIRINDI_AC_FOLDER`
+environment variable, or else in a usual install folder. When no dats are found, those tests
+pass without checking anything, so the suite still runs without the game installed.
+
+### Offline previews
+
+Most windows have a preview that runs without a server, which is handy for working on the
+interface. Pass the flag after `--`:
+
+```powershell
+& '<godot>' --path .\Virindi -- --character-preview
+```
+
+| Flag | Shows |
+| --- | --- |
+| `--hud-preview`, `--frames-preview` | The HUD and unit frames |
+| `--character-preview [--page Skills]` | The character sheet |
+| `--inventory-preview` | Paperdoll, packs and quick bar |
+| `--inspect-preview` | Item, creature and player examine windows |
+| `--combat-preview` | Spell bars, cast bar and power bar |
+| `--social-preview`, `--quests-preview` | Community windows and the quest log |
+| `--options-preview` | Options and keybindings |
+| `--lifetank-preview [Page] [--reload]` | The LifeTank window |
+| `--login-preview`, `--servers-preview`, `--charselect-preview`, `--chargen-preview` | The screens before the world |
+| `--landscape A9B4`, `--dungeon 0002` | A landblock or a dungeon |
+| `--model 02000001 [--mtable 09000001 --motion 44000007]` | A model with an animation |
+| `--effects`, `--portal-preview`, `--collision` | Particle effects, portal space and collision |
+
+They also render to images for checking a change, using Godot's movie writer:
+`--write-movie out.png --fixed-fps 10 --quit-after 15`.
+
+---
 
 ## Protocol notes
 
-- Login goes to the base port (9000); the ConnectResponse must go to base port + 1 (9001). Everything else goes to 9000.
-- Packets carrying messages use encrypted checksums (`header hash + (payload hash XOR next ISAAC key)`); acks and NAKs use plain ones and reuse the current sequence number.
-- The DAT check is answered with an empty iteration list, which ACE treats as "up to date".
-- The server keeps a new arrival in portal space until the client sends the `LoginComplete` game action.
+- Login goes to the base port (9000), and the ConnectResponse must go to base port + 1. Everything
+  else goes to the base port.
+- Packets that carry messages use encrypted checksums (header hash + (payload hash XOR the next
+  ISAAC key)). Acks and NAKs use plain checksums and reuse the current sequence number.
+- The DAT check is answered with an empty iteration list, which ACE takes as "up to date".
+- A new arrival stays in portal space until the client sends the `LoginComplete` game action.
+- Wielded items come as a CreateObject whose Parent flag gives the holder and location. ParentEvent
+  (0xF749) and PickupEvent (0xF74A) move them between hand and pack, and the Setup's holding
+  locations say which part of the body holds them.
 
-Protocol details were checked against the ACEmulator source (github.com/ACEmulator/ACE); no ACE code is included.
+The protocol and game rules were checked against the
+[ACEmulator source](https://github.com/ACEmulator/ACE). No ACE code is included.
 
-## Virindi (the Godot client)
+---
 
-Run it (builds the C# automatically):
+## Credits and licences
 
-    & '<path to>\Godot_v4.7.2-stable_mono_win64.exe' --path .\Virindi
-
-| Control | Action |
-|---|---|
-| W/S or Up/Down | Run forward / back (hold Shift to walk) |
-| A/D or Left/Right | Turn |
-| Q/E | Sidestep |
-| Space | Jump |
-| Both mouse buttons | Run forward |
-| Right-drag / scroll | Look around / zoom |
-| Left-click | Target (creatures show health) |
-| Enter | Chat (`/t name, message` for tells) |
-| ` | Combat mode (shows the action bar) |
-| Esc | Menu |
-
-Development views (after `--`, no login needed): `--model 02000001 [--mtable 09000001 --motion 44000007]`,
-`--landscape A9B4`, `--dungeon 0002`.
-
-What is drawn from the dats: textured terrain (AC's per-cell triangle split), buildings and fixed
-objects, building interiors and dungeons (EnvCells), procedural scenery (trees, bushes, rocks),
-and objects with their real models, clothing/palette swaps and idle/walk/run animation.
+- **ACUI interface art** by [gvbz](https://github.com/gvbz/ACUI), MIT licensed and used with the
+  owner's permission (`Virindi/Assets/acui/LICENSE.txt`).
+- **Quattrocento** font, SIL Open Font License 1.1 (`Virindi/Assets/acui/fonts/OFL.txt`).
+- **Game pictures** in `Virindi/Assets/acui/game/` are taken from Asheron's Call's own files and
+  are not covered by the MIT licence.
+- **LifeTank** is a C# port of [LifeTankX](https://github.com/nestea2004/LifeTankX).
+- **[ACEmulator](https://github.com/ACEmulator/ACE)**, whose work makes playing Asheron's Call
+  possible today.
+- **Asheron's Call** belongs to its rights holders (Turbine, now Warner Bros. Games). Virindi
+  includes none of the game's dat files: you bring your own.

@@ -145,7 +145,7 @@ public class MapRendererTests
 /// <summary>Against the real dats (skipped when they are not installed).</summary>
 public class WorldMapDatTests(ITestOutputHelper output)
 {
-    private const string AcFolder = @"C:\Games\AC-Dev";
+    private static readonly string AcFolder = TestDats.Folder;
 
     [Fact]
     public void Generates_the_world_map_and_writes_a_preview()

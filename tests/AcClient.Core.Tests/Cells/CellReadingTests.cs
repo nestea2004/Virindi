@@ -7,7 +7,7 @@ namespace AcClient.Core.Tests.Cells;
 /// <summary>Shared handle on the real dats; null when they aren't installed.</summary>
 public sealed class CellDatFixture : IDisposable
 {
-    public const string AcFolder = @"C:\Games\AC-Dev";
+    public static readonly string AcFolder = TestDats.Folder;
 
     public CellDatFixture()
     {

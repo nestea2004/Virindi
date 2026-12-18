@@ -8,7 +8,7 @@ namespace AcClient.Core.Tests.Sound;
 /// <summary>Opens the retail portal dat (read-only) once for the sound tests, if it exists.</summary>
 public sealed class SoundDatFixture : IDisposable
 {
-    public const string Folder = @"C:\Games\AC-Dev";
+    public static readonly string Folder = TestDats.Folder;
     public static readonly string OutFolder = Path.Combine(Path.GetTempPath(), "virindi-tests", "sound");
 
     public SoundDatFixture()

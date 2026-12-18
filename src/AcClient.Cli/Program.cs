@@ -3,7 +3,7 @@ using AcClient.Core.Messages;
 using AcClient.Core.Session;
 
 // acclient-cli: logs into an ACE server, enters the world and relays chat.
-//   acclient-cli --host tethana.tycel.me [--port 9000] [--account NAME] [--character NAME] [--verbose]
+//   acclient-cli --host your.server.address [--port 9000] [--account NAME] [--character NAME] [--verbose]
 // The password is always read from a hidden prompt, never from the command line.
 
 var options = CliOptions.Parse(args);
