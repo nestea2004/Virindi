@@ -4,9 +4,12 @@ using Godot;
 namespace Virindi.Ui.Hud;
 
 /// <summary>
-/// The small WoW-style card that follows the mouse over things in the world: the name in its
-/// reaction or quality colour, then a few short lines (level, kind, allegiance, health, value)
-/// and a grey hint for what clicking does. Never takes the mouse. Main thread only.
+/// The small card that follows the mouse over things in the world, in AC++'s titled tooltip form
+/// (layouts/windows/tooltip, standards tooltip.md): the tooltip piece, 9 at the sides and 3 above
+/// and below inside its frame; the name bold 13 on a 19 line (gold; Virindi keeps the reaction or
+/// quality colour it is given when that is not plain text), then lines in 13 on 19 lines (level,
+/// kind, allegiance, health, value), a hairline, and the muted hint for what clicking does.
+/// Wraps by words within 320. Never takes the mouse. Main thread only.
 /// </summary>
 public partial class WorldTooltip : PanelContainer
 {
@@ -18,8 +21,8 @@ public partial class WorldTooltip : PanelContainer
     {
         MouseFilter = MouseFilterEnum.Ignore;
         Visible = false;
-        AddThemeStyleboxOverride("panel", AcuiArt.TooltipCard());
-        _lines.AddThemeConstantOverride("separation", 1);
+        AddThemeStyleboxOverride("panel", HoverCard.TooltipBox());
+        _lines.AddThemeConstantOverride("separation", 0);
         _lines.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_lines);
     }
@@ -32,7 +35,12 @@ public partial class WorldTooltip : PanelContainer
         {
             _shown = lines;
             foreach (var child in _lines.GetChildren()) child.QueueFree();
-            foreach (var line in lines) _lines.AddChild(Label(line, nameColour));
+            for (int i = 0; i < lines.Count; i++)
+            {
+                // The hint is its own group, under a hairline.
+                if (i > 0 && lines[i].Tone == HoverTone.Hint && lines[i - 1].Tone != HoverTone.Hint) _lines.AddChild(HoverCard.TooltipHairline());
+                _lines.AddChild(Label(lines[i], nameColour));
+            }
             ResetSize();
         }
         Visible = true;
@@ -50,19 +58,22 @@ public partial class WorldTooltip : PanelContainer
         Position = new Vector2(Mathf.Max(4, at.X), Mathf.Max(4, at.Y));
     }
 
+    private const float MaxText = 320 - 2 * 11;
+
     private static Label Label(HoverLine line, Color nameColour)
     {
-        var label = new Label { Text = line.Text, MouseFilter = MouseFilterEnum.Ignore };
-        label.AddThemeFontSizeOverride("font_size", line.Tone == HoverTone.Name ? 15 : line.Tone == HoverTone.Hint ? 11 : 12);
-        label.AddThemeColorOverride("font_color", line.Tone switch
+        bool title = line.Tone == HoverTone.Name;
+        var colour = line.Tone switch
         {
-            HoverTone.Name => nameColour,
-            HoverTone.Good => new Color(0.45f, 0.90f, 0.42f),
-            HoverTone.Bad => new Color(1f, 0.36f, 0.30f),
-            HoverTone.Dim => Palette.TextDim,
-            HoverTone.Hint => new Color(0.55f, 0.55f, 0.55f),
-            _ => Palette.Text,
-        });
+            HoverTone.Name => nameColour == default || nameColour.IsEqualApprox(Palette.Text) || nameColour.IsEqualApprox(Colors.White) ? HoverCard.Gold : nameColour,
+            HoverTone.Good => HoverCard.Green,
+            HoverTone.Bad => HoverCard.Red,
+            HoverTone.Dim or HoverTone.Hint => HoverCard.Muted,
+            _ => HoverCard.Ink,
+        };
+        var label = HoverCard.TooltipText(line.Text, colour, title);
+        if (Palette.Serif.GetStringSize(line.Text, HorizontalAlignment.Left, -1, 13).X > MaxText)
+            label = HoverCard.TooltipText(line.Text, colour, title, wrap: MaxText);
         return label;
     }
 }

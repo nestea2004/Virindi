@@ -67,8 +67,46 @@ public partial class CharacterPreview : Node
         if (OS.GetCmdlineUserArgs().Contains("--book-filter")) { book.SetSchool(AcClient.Core.Dat.Spells.MagicSchool.Creature); book.SetLevel(1); }
         _layer.Window.AttachSpellbook(book);
         var args = OS.GetCmdlineUserArgs();
+        if (args.Contains("--cards")) ShowCards(spells);
         int page = Array.IndexOf(args, "--page");
         if (page >= 0 && page + 1 < args.Length && Enum.TryParse<CharacterWindow.Page>(args[page + 1], true, out var p)) _layer.Window.ShowPage(p);
+    }
+
+    /// <summary>
+    /// "--cards": the hover cards alone over the backdrop, as the layouts' test data shows them, for
+    /// comparing with layouts/windows/hover_card and tooltip: an unseen item at (20, 20), a spell
+    /// at (20, 140), the same spell held at (400, 140), the titled tooltip at (20, 440).
+    /// </summary>
+    private void ShowCards(Virindi.Ui.Combat.SpellData spells)
+    {
+        _layer.Window.Visible = false;
+        var layer = new CanvasLayer { Layer = 30 };
+        AddChild(layer);
+        var root = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(root);
+
+        var item = new Virindi.Ui.Inventory.ItemTooltipView { Position = new Vector2(20, 20) };
+        root.AddChild(item);
+        item.Show(new AcClient.Core.World.Appraisal.ItemTooltip("Item Name", AcClient.Core.World.Appraisal.ItemQuality.Common,
+            new List<AcClient.Core.World.Appraisal.TooltipLine> { new("Item"), new("Value ?", "Burden ?", AcClient.Core.World.Appraisal.TooltipStyle.Dim) }, true));
+
+        var spell = spells.Table?.Spells.Values.FirstOrDefault(s => s.Name == "Incantation of Deception Mastery Self")
+            ?? spells.Table?.Spells.Values.FirstOrDefault(s => s.Level == 8);
+        if (spell is not null)
+        {
+            var card = Virindi.Ui.Combat.SpellTooltip.Build(spell, spells.Icon(spell.Id));
+            card.Position = new Vector2(20, 140);
+            root.AddChild(card);
+            var held = Virindi.Ui.Combat.SpellTooltip.Build(spell, spells.Icon(spell.Id), held: true);
+            held.Position = new Vector2(400, 140);
+            root.AddChild(held);
+        }
+
+        var tip = new PanelContainer { Position = new Vector2(20, 440), MouseFilter = Control.MouseFilterEnum.Ignore };
+        tip.AddThemeStyleboxOverride("panel", HoverCard.TooltipBox());
+        tip.AddChild(HoverCard.TooltipText("Main Pack Window"));
+        root.AddChild(tip);
     }
 
     public override void _Process(double delta)
