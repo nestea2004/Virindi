@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using AcClient.Core.Automation.VTank.Loot;
 using AcClient.Core.World;
 using AcClient.Core.World.Appraisal;
 using AcClient.Core.World.Interaction;
@@ -46,6 +47,12 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
     private readonly List<(uint Guid, string Reason)> _toLoot = new();
     private readonly HashSet<uint> _skipped = new();
     private readonly List<string> _recent = new();
+    private readonly HashSet<uint> _profileSalvage = new();
+
+    private VTankLootProfile? _profile;
+    private VTankLootEvaluator? _evaluator;
+    private string _profilePath = "";
+    private DateTime _profileStamp;
 
     private BotContext _ctx = null!;
     private Step _step = Step.Search;
@@ -292,7 +299,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         {
             if (_decided.ContainsKey(obj.Guid) || _skipped.Contains(obj.Guid) || _toLoot.Any(t => t.Guid == obj.Guid)) continue;
             var appraisal = ctx.Host.LootAppraisal(obj.Guid);
-            if (appraisal is null && mustAppraise && LootRules.WorthAppraising(obj))
+            if (appraisal is null && WantsAppraisal(ctx, obj, mustAppraise))
             {
                 if (_appraising.TryGetValue(obj.Guid, out var pending))
                 {
@@ -333,9 +340,88 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
     {
         _appraising.Remove(obj.Guid);
         var item = new LootItem(obj, appraisal, ctx.Host.LootSpellName);
-        string? reason = LootRules.WhyPickUp(item, Settings, name => CarriedCount(ctx, name), ctx.Host.Spellbook.Knows);
+        string? reason = WhyPickUp(ctx, item);
         _decided[obj.Guid] = reason;
         if (reason is not null) _toLoot.Add((obj.Guid, reason));
+    }
+
+    /// <summary>Why to pick an item up (null: leave it): the VTank profile when one is in use, else the filters.</summary>
+    private string? WhyPickUp(BotContext ctx, LootItem item)
+    {
+        if (Evaluator(ctx) is not { } vt)
+            return LootRules.WhyPickUp(item, Settings, name => CarriedCount(ctx, name), ctx.Host.Spellbook.Knows);
+        if (!LootRules.CanPickUp(item.Object)) return null;
+        if (item.IsRare) return "rare";
+        var decision = vt.Decide(item, final: true);
+        if (!decision.Loot) return null;
+        if (decision.Action == VTankLootAction.Salvage) _profileSalvage.Add(item.Guid);
+        else _profileSalvage.Remove(item.Guid);
+        return "VTank " + decision.Reason;
+    }
+
+    /// <summary>Whether to appraise an item before deciding: the profile has a rule that needs it, or (no profile) the filters do.</summary>
+    private bool WantsAppraisal(BotContext ctx, WorldObject obj, bool mustAppraise)
+    {
+        if (Evaluator(ctx) is { } vt)
+            return LootRules.CanPickUp(obj) && vt.Decide(new LootItem(obj, null, ctx.Host.LootSpellName)).NeedsAppraisal;
+        return mustAppraise && LootRules.WorthAppraising(obj);
+    }
+
+    // ------------------------------------------------------------------ VTank profile
+
+    /// <summary>Why the profile isn't in use, when <see cref="LootSettings.UseVTankProfile"/> is on but it couldn't be read.</summary>
+    public string? ProfileError { get; private set; }
+
+    /// <summary>The VTank profile in use: <see cref="LootSettings.VTankProfilePath"/>, read again when the file changes. Null when off or unreadable.</summary>
+    public VTankLootProfile? Profile
+    {
+        get
+        {
+            if (!Settings.UseVTankProfile || string.IsNullOrWhiteSpace(Settings.VTankProfilePath)) return null;
+            string path = Settings.VTankProfilePath;
+            DateTime stamp;
+            try { stamp = File.GetLastWriteTimeUtc(path); }
+            catch { stamp = default; }
+            if (_profile is not null && path == _profilePath && stamp == _profileStamp) return _profile;
+            if (path == _profilePath && stamp == _profileStamp && ProfileError is not null) return null;
+            LoadProfile(path);
+            return _profile;
+        }
+    }
+
+    /// <summary>Reads a profile (the Loot page's Load button); the error is in <see cref="ProfileError"/> when it can't be.</summary>
+    public VTankLootProfile? LoadProfile(string path)
+    {
+        _profilePath = path;
+        try { _profileStamp = File.GetLastWriteTimeUtc(path); }
+        catch { _profileStamp = default; }
+        try
+        {
+            _profile = VTankLootProfile.Load(path);
+            _evaluator = new VTankLootEvaluator(_profile);
+            ProfileError = null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException or NotSupportedException)
+        {
+            _profile = null;
+            _evaluator = null;
+            ProfileError = e.Message;
+        }
+        _decided.Clear();
+        return _profile;
+    }
+
+    /// <summary>Whether the profile wanted this looted item salvaged (the salvager takes it).</summary>
+    public bool ProfileSalvages(uint guid) => _profileSalvage.Contains(guid);
+
+    private VTankLootEvaluator? Evaluator(BotContext ctx)
+    {
+        if (Profile is null || _evaluator is not { } vt) return null;
+        vt.Character = ctx.Host.VTankLootCharacter;
+        vt.CarriedMatching = rule => ctx.Host.LootCarried()
+            .Where(o => vt.Match(rule, new LootItem(o, ctx.Host.LootAppraisal(o.Guid), ctx.Host.LootSpellName)) == VTankMatch.Yes)
+            .Sum(o => Math.Max(1, o.Details.StackSize ?? 1));
+        return vt;
     }
 
     private void BeginPickup(BotContext ctx, uint item, string reason)
@@ -440,7 +526,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
             if (!_decided.TryGetValue(o.Guid, out var reason))
             {
                 var appraisal = ctx.Host.LootAppraisal(o.Guid);
-                if (appraisal is null && Settings.MustAppraise && LootRules.WorthAppraising(o))
+                if (appraisal is null && WantsAppraisal(ctx, o, Settings.MustAppraise))
                 {
                     if (!_appraising.ContainsKey(o.Guid) && ctx.Now >= _nextAppraise)
                     {
@@ -450,8 +536,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
                     }
                     continue;
                 }
-                var item = new LootItem(o, appraisal, ctx.Host.LootSpellName);
-                reason = LootRules.WhyPickUp(item, Settings, name => CarriedCount(ctx, name), ctx.Host.Spellbook.Knows);
+                reason = WhyPickUp(ctx, new LootItem(o, appraisal, ctx.Host.LootSpellName));
                 _decided[o.Guid] = reason;
             }
             if (reason is null) continue;
