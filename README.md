@@ -21,6 +21,8 @@ and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. It also h
 - [Screenshots](#screenshots)
 - [Features](#features)
 - [LifeTank](#lifetank)
+- [VirindiTank files](#virinditank-files)
+- [Mag-Tools](#mag-tools)
 - [Getting started](#getting-started)
 - [Controls](#controls)
 - [Project layout](#project-layout)
@@ -130,6 +132,44 @@ control, Decal memory hooks, and uploads to outside websites.
 
 ---
 
+## VirindiTank files
+
+LifeTank reads the files you already have from VirindiTank, read-only, from the folder you pick
+(by default `C:\Turbine\Plugins-Dev\VirindiTank`):
+
+| File | Where | What it does |
+| --- | --- | --- |
+| **Routes** (`.nav`) | Nav page, "VTank routes" | Circular, linear, once and follow routes, with every waypoint kind: points, portals, recalls, pauses, chat lines, NPC talk, vendors, jumps and checkpoints. |
+| **Metas** (`.met`) | Meta page | States and rules run as VTank runs them: all its conditions and actions, call/return, watchdogs, embedded routes and VTank options. |
+| **Expressions** | in metas, `/ub mexec` | VTank's expression language with UtilityBelt's functions: variables (`$` memory, `@` per character, `&` per server), lists, dictionaries, world objects, actions, fellowship, quests, stopwatches and the game calendar. |
+| **Loot profiles** (`.utl`) | Loot page | VTClassic's rules, checked in order, decide what is kept, salvaged or sold; its salvage-combine ranges feed the salvager. |
+
+Typed `/vt` and `/ub` lines (for example `/vt opt set EnableNav true`, `/ub mexec setvar[x,1]`)
+work in chat and from metas and routes. A few UtilityBelt functions that need things Virindi
+doesn't have yet (views, network clients, kill-task progress) answer 0.
+
+---
+
+## Mag-Tools
+
+Mag-Tools' trackers and tools are built into the client, written against Virindi's model after
+[Mag-Tools by Mag-nus](https://github.com/Mag-nus/Mag-Plugins). Open them with **J** or the
+micro menu.
+
+| Tab | What it does |
+| --- | --- |
+| **Combat** | Damage given and taken per monster, by element and by weapon or magic, with evades, resists, crits, kills and damage per second; this session or lifetime. |
+| **Mana** | Each worn item's mana, burn rate and time left, with a warning before one runs out, and a small on-screen panel. |
+| **Inventory**, **Corpses**, **Players** | Supplies used per hour and time until out, profit per hour, your corpses with their coordinates, and the players you have seen. An identified item prints Mag-Tools' one-line summary in chat. |
+| **Chat** | A chat log per character per day with search (and import of Mag-Tools' logs), spam filters, and a frame-rate cap. |
+| **Tools** | Mana recharging, buying and selling by a vendor's profile, trades, auto pack, a looter for what you open yourself, item search and tinkering helpers. |
+| **Macros** | Commands at login and on a timer, log out on death, yes to crafts above a chance, idle chores and one-touch heal. |
+
+The `/mt` commands work in chat, metas and routes: `/mt help` lists them (use, give, equip,
+cast, face, jump, fellow, vendor, opt and more).
+
+---
+
 ## Getting started
 
 ### What you need
@@ -188,7 +228,8 @@ These are the defaults; all of them can be changed in **Options → Keybindings*
 | P | Paperdoll | C | Character sheet |
 | B | Spellbook | M | Map |
 | O | Friends and social | L | Quest log |
-| K | LifeTank | Esc | Menu |
+| K | LifeTank | J | Mag-Tools |
+| Esc | Menu | | |
 | F12 | Screenshot | F3 | Show collision shapes |
 
 ---
@@ -251,6 +292,7 @@ interface. Pass the flag after `--`:
 | `--social-preview`, `--quests-preview` | Community windows and the quest log |
 | `--options-preview` | Options and keybindings |
 | `--lifetank-preview [Page] [--reload]` | The LifeTank window |
+| `--magtools-preview [Page]` | The Mag-Tools window |
 | `--login-preview`, `--servers-preview`, `--charselect-preview`, `--chargen-preview` | The screens before the world |
 | `--landscape A9B4`, `--dungeon 0002` | A landblock or a dungeon |
 | `--model 02000001 [--mtable 09000001 --motion 44000007]` | A model with an animation |
@@ -286,6 +328,12 @@ The protocol and game rules were checked against the
 - **Game pictures** in `Virindi/Assets/acui/game/` are taken from Asheron's Call's own files and
   are not covered by the MIT licence.
 - **LifeTank** is a C# port of [LifeTankX](https://github.com/nestea2004/LifeTankX).
+- **Mag-Tools** features follow [Mag-Tools by Mag-nus](https://github.com/Mag-nus/Mag-Plugins)
+  (LGPL 2.1). Virindi's versions are written anew against its own model; no Mag-Tools code is
+  included.
+- **VirindiTank**, **VTClassic** and **UtilityBelt** file formats and the meta expression
+  language are read so your existing routes, metas and loot profiles keep working; none of their
+  code is included.
 - **[ACEmulator](https://github.com/ACEmulator/ACE)**, whose work makes playing Asheron's Call
   possible today.
 - **Asheron's Call** belongs to its rights holders (Turbine, now Warner Bros. Games). Virindi
