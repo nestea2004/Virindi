@@ -28,6 +28,9 @@ public sealed class ChatCommands
     /// <summary>"/friends" with no name: show the friends window.</summary>
     public event Action? FriendsWindowRequested;
 
+    /// <summary>"/lt ...": the LifeTank macro's commands (null when the macro isn't running in this client).</summary>
+    public Action<string>? LifeTankCommand { get; set; }
+
     /// <summary>Who "/r" replies to: the sender of the last tell.</summary>
     public string? ReplyTarget { get; set; }
 
@@ -132,6 +135,10 @@ public sealed class ChatCommands
             case ChatCommandKind.Logout:
                 if (LogoutRequested is null) Say("You can't log out from here.");
                 else LogoutRequested();
+                break;
+            case ChatCommandKind.LifeTank:
+                if (LifeTankCommand is null) Say("LifeTank is not available here.");
+                else LifeTankCommand(c.Text);
                 break;
             default: Say(c.Text); break; // help, usage, unknown
         }

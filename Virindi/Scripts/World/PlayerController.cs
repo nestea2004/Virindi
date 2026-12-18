@@ -19,6 +19,8 @@ namespace Virindi.World;
 /// Server-ordered MoveTo / TurnTo (using NPCs, doors, lifestones) steer the player through
 /// <see cref="AutoMove"/> until done (reporting only positions meanwhile, since a MoveToState
 /// cancels ACE's MoveTo chain); any movement key takes control back.
+/// The macro (LifeTank) steers through <see cref="MacroSteering"/>: its keys are used like the
+/// player's own, but only while the player presses none (and for a moment after letting go).
 /// </summary>
 public partial class PlayerController : Node
 {
@@ -39,6 +41,9 @@ public partial class PlayerController : Node
     private bool _jumpHeld, _debugShown;
     private double _debugRefresh;
     private (ushort Teleport, ushort Force) _lastForced;
+    private double _macroHeldOff;
+    /// <summary>Seconds after the player's last movement key before the macro steers again.</summary>
+    private const double MacroOverrideGrace = 1.0;
 
     public PlayerController(GameClient client, Terrain terrain, Func<bool> inputBlocked)
     {
@@ -57,6 +62,12 @@ public partial class PlayerController : Node
 
     /// <summary>The engine-free prediction, for tuning (run rate, jump skill).</summary>
     public PlayerMotion Motion => _motion;
+
+    /// <summary>The macro's steering, when LifeTank drives the character (null otherwise).</summary>
+    public Virindi.Automation.PlayerSteering? MacroSteering { get; set; }
+
+    /// <summary>The player is pressing movement keys, or just let go: the macro's steering waits.</summary>
+    public bool MacroOverridden => _macroHeldOff > 0;
 
     /// <summary>The collision resolver (null before the node is ready).</summary>
     public CollisionResolver? Collision => _collision;
@@ -169,7 +180,9 @@ public partial class PlayerController : Node
         steered = false;
         if (blocked) CancelJumpCharge();
         var keys = blocked ? MovementInput.None : ReadInput(delta);
-        if (_autoMove is null) return keys;
+        bool own = !keys.IsIdle || keys.Jump || JumpCharging;
+        _macroHeldOff = own ? MacroOverrideGrace : Math.Max(0, _macroHeldOff - delta);
+        if (_autoMove is null) return own || _macroHeldOff > 0 ? keys : MacroKeys(delta) ?? keys;
         if (keys.Forward != 0 || keys.Strafe != 0 || keys.Turn != 0 || keys.Jump || (_autoMoveLeft -= delta) <= 0 || _motion.Position is not { } p)
         {
             _autoMove = null;
@@ -179,6 +192,15 @@ public partial class PlayerController : Node
         var steer = _autoMove.Next(p.Global, _motion.Heading);
         if (steer is null) _autoMove = null;
         return steer ?? MovementInput.None;
+    }
+
+    /// <summary>The macro's keys for this frame, or null when it isn't steering.</summary>
+    private MovementInput? MacroKeys(double delta)
+    {
+        if (MacroSteering is not { } macro || _motion.Position is null) return null;
+        var keys = macro.Keys(_motion.Heading, (float)delta, out float jump);
+        if (keys is { Jump: true }) { _motion.JumpExtent = jump; LastJump = jump; }
+        return keys;
     }
 
     public override void _Process(double delta)
