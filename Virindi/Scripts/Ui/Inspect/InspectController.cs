@@ -60,6 +60,14 @@ public partial class InspectController : Node
     }
 
     /// <summary>Appraises an item: its one-line summary to your chat, and the inspect window.</summary>
+    /// <summary>Closes the item and creature inspect windows (Esc); false if neither was open.</summary>
+    public bool CloseWindows()
+    {
+        bool any = _window.Visible || _creatureWindow.Visible;
+        _window.Visible = _creatureWindow.Visible = false;
+        return any;
+    }
+
     public void Inspect(uint guid)
     {
         if (_client.Appraisals.TryGetValue(guid, out var known)) ShowWindow(known);

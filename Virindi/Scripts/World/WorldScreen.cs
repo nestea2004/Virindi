@@ -132,7 +132,7 @@ public partial class WorldScreen : Node3D
             characterLayer.Window.Burden = () => lastBurden;
             inventory.BurdenChanged += (carried, capacity) => { lastBurden = (carried, capacity); characterLayer.Window.InfoChanged(); };
         }
-        var inspect = new Virindi.Ui.Inspect.InspectController(_client, _hud, _main.Dats, inventory.Context.Icons);
+        var inspect = _inspect = new Virindi.Ui.Inspect.InspectController(_client, _hud, _main.Dats, inventory.Context.Icons);
         AddChild(inspect);
         // The character sheet holds the equipment, the skills and the spellbook as tabs (C, P, B).
         if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } sheet)
@@ -659,6 +659,12 @@ public partial class WorldScreen : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        // Esc closes open inspection windows before it opens the game menu.
+        if (Keybinds.Matches(e, GameAction.Menu) && _inspect?.CloseWindows() == true)
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click && !Input.IsMouseButtonPressed(MouseButton.Right))
         {
             var target = Pick(click.Position);
@@ -701,6 +707,8 @@ public partial class WorldScreen : Node3D
 
     /// <summary>A person or creature was right-clicked in the world.</summary>
     private event Action<uint>? InspectRequested;
+
+    private Virindi.Ui.Inspect.InspectController? _inspect;
 
     private readonly AcClient.Core.World.Combat.TabTargeting _tabTargeting = new();
 
