@@ -1,0 +1,653 @@
+using System.Text.RegularExpressions;
+using AcClient.Core.Dat.Spells;
+using AcClient.Core.Messages;
+using AcClient.Core.World;
+using AcClient.Core.World.Combat;
+using AcClient.Core.World.Inventory;
+
+namespace AcClient.Core.Automation.Combat;
+
+/// <summary>
+/// Fighting (LifeTank's clsMacroCombat with the combat parts of clsMacro, clsMacroEquip and
+/// clsMacroChangeCM): picks the best monster in range, equips the weapon, bow or wand and takes
+/// the matching stance, then attacks — melee and missile with the set height and power, casters
+/// with yield, imperil, vuln and other debuffs before war or void spells. Results come from the
+/// host's events (AttackDone, UseDone, combat notices, health, removals and chat).
+/// </summary>
+public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IMacroCommandHandler
+{
+    /// <summary>Seconds without progress before the fight is dropped (SECURE_TIMER).</summary>
+    public static readonly TimeSpan SecureTime = TimeSpan.FromSeconds(5);
+    /// <summary>How long to wait for a cast's UseDone.</summary>
+    public static readonly TimeSpan CastTimeout = TimeSpan.FromSeconds(8);
+    /// <summary>Melee/missile: re-send the attack if nothing came of it after this long.</summary>
+    public static readonly TimeSpan AttackRetry = TimeSpan.FromSeconds(3);
+
+    private const uint ErrTooTired = 0x003E, ErrAlreadyAttacking = 0x042A, ErrBusy = 0x001D;
+    private const uint ErrNoComponents = 0x0400, ErrNoMana = 0x0401, ErrFizzle = 0x0402, ErrTargetMissing = 0x0403,
+        ErrOutOfRange = 0x0406, ErrUnprepared = 0x040A;
+
+    private enum Phase { NextThink, Attacking }
+
+    /// <summary>What a cast was for (eActionType).</summary>
+    public enum CastKind { War, Vuln, Imperil, Yield, Debuff }
+
+    private sealed record PendingCast(SpellInfo Spell, CastKind Kind, uint Target, DamageElement Element, string? Family, DateTime SentAt)
+    {
+        public bool Resolved { get; set; }
+    }
+
+    private BotContext? _ctx;
+    private Phase _phase = Phase.NextThink;
+    private DateTime _secureUntil, _attackCheckAt, _nextAttackAt, _dangerUntil, _nextScan, _arrowRetryAt;
+    private bool _scanFound, _attackPushed;
+    private PendingCast? _cast;
+    private string? _lostCritter;
+    private string _lastAmmoName = "";
+    private readonly HashSet<string> _warned = new();
+    private IReadOnlyDictionary<uint, SpellInfo>? _catalogTable;
+    private SpellCatalog? _catalog;
+
+    public CombatModule()
+    {
+        Targets = new Targeting
+        {
+            Settings = () => Settings,
+            CombatType = () => _ctx?.Macro.CombatType ?? CombatType.Melee,
+            PlayerPosition = () => _ctx?.Host.NavPosition,
+        };
+    }
+
+    public override string Name => "Combat";
+    public override MacroState State => MacroState.Combat;
+    public override int Priority => 40;
+    public override bool Enabled => Settings.Enabled;
+
+    public Targeting Targets { get; }
+    public DamageStats Stats { get; } = new();
+
+    /// <summary>The monster being fought, if any.</summary>
+    public WorldObject? Target { get; private set; }
+    public string LastTargetName { get; private set; } = "";
+    /// <summary>The archer ran out of ammunition and has none to reload (a fletcher can look at this).</summary>
+    public bool NeedArrows { get; private set; }
+
+    /// <summary>A line for the page: what combat is doing.</summary>
+    public string Status =>
+        Equipping is { } e ? "Equipping " + e.Name
+        : _modeWanted is { } m ? "Changing to " + m + " mode"
+        : Target is { } t ? (_cast is { } c ? $"Casting {c.Spell.Name} on {t.Name}" : $"{(_phase == Phase.Attacking ? "Attacking" : "Engaging")} {t.Name}")
+        : NeedArrows ? "Out of arrows" : "No target";
+
+    public override void LoadSettings(BotProfile profile)
+    {
+        base.LoadSettings(profile);
+        Targets.MonstersChanged();
+    }
+
+    /// <summary>The spell lookup over the host's spell table (null without dats).</summary>
+    public SpellCatalog? Catalog(BotContext ctx)
+    {
+        var table = ctx.Host.CombatSpellTable;
+        if (!ReferenceEquals(table, _catalogTable))
+        {
+            _catalogTable = table;
+            _catalog = table is null ? null : new SpellCatalog(table);
+        }
+        return _catalog;
+    }
+
+    // ------------------------------------------------------------------ engine
+
+    public override void Attach(BotContext ctx)
+    {
+        _ctx = ctx;
+        var host = ctx.Host;
+        host.HealthUpdated += (guid, health) => OnHealth(guid, health);
+        host.ObjectRemoved += OnRemoved;
+        host.ObjectAdded += OnAdded;
+        host.CombatNotice += OnNotice;
+        host.AttackDone += OnAttackDone;
+        host.UseDone += OnUseDone;
+        host.Chat += OnChat;
+    }
+
+    public override bool WantsControl(BotContext ctx)
+    {
+        if (ctx.Macro.Mode != MacroMode.Normal || ctx.Host.Player is null) return false;
+        if (NeedArrows && ctx.Macro.CombatType == CombatType.Archer && ctx.Now >= _arrowRetryAt) return true;
+        if (Target is { } t && CurrentTargetValid(ctx, t)) return true;
+        if (_lostCritter is not null && Settings.FindLostCritters) return true;
+        if (ctx.Now >= _nextScan)
+        {
+            _nextScan = ctx.Now + TimeSpan.FromSeconds(0.5);
+            _scanFound = Targets.AnyTarget(ctx.Host.Objects, ctx.Host.Player, ctx.Now);
+        }
+        return _scanFound;
+    }
+
+    public override void Begin(BotContext ctx)
+    {
+        _phase = Phase.NextThink;
+        _attackPushed = false;
+        if (Target is not null) _secureUntil = ctx.Now + SecureTime;
+    }
+
+    public override BotStatus Tick(BotContext ctx)
+    {
+        if (ctx.Macro.Mode != MacroMode.Normal) { StopCombat(ctx, "not hunting"); return BotStatus.Done; }
+        if (ctx.Host.Player is null) return BotStatus.Done;
+
+        // Sub-states first: a weapon swap or stance change in progress.
+        if (Equipping is not null) { RunEquip(ctx); return BotStatus.Running; }
+        if (_modeWanted is not null) { RunModeChange(ctx); return BotStatus.Running; }
+
+        bool archer = ctx.Macro.CombatType == CombatType.Archer;
+        if (NeedArrows && archer && ctx.Now >= _arrowRetryAt)
+        {
+            if (ctx.Busy) return BotStatus.Running;
+            return ReloadArrows(ctx) ? BotStatus.Running : BotStatus.Done;
+        }
+
+        if (Target is null && !GoCombat(ctx)) return BotStatus.Done;
+
+        // A melee fight must not drag us away from the sticky point (CheckStickyRange).
+        if (ctx.Macro.CombatType == CombatType.Melee && ctx.TryModule<Nav.StickNavModule>() is { } sticky && sticky.OutOfRange(ctx, (float)Settings.MeleeRadius))
+        {
+            StopCombat(ctx, "sticky range exceeded");
+            return BotStatus.Done;
+        }
+
+        if (ctx.Now > _secureUntil)
+        {
+            StopCombat(ctx, "no progress");
+            return BotStatus.Done;
+        }
+
+        if (ctx.Busy) return BotStatus.Running;
+        if (!ValidState(ctx)) return BotStatus.Running;
+
+        RunState(ctx);
+        return Target is not null || GoCombat(ctx) ? BotStatus.Running : BotStatus.Done;
+    }
+
+    public override void End(BotContext ctx, bool interrupted)
+    {
+        if (interrupted && _attackPushed && Targets.IsMelee) ctx.Host.CancelAttack();
+        _attackPushed = false;
+        _phase = Phase.NextThink;
+        if (_cast is not null) { _cast = null; ctx.Release(); }
+        Equipping = null;
+        _modeWanted = null;
+    }
+
+    public override void Background(BotContext ctx)
+    {
+        // Remember the ammunition in use, to reload with the same.
+        if (ctx.Macro.CombatType == CombatType.Archer && WieldedAmmo(ctx) is { } ammo) _lastAmmoName = ammo.Name;
+    }
+
+    // ------------------------------------------------------------------ target
+
+    /// <summary>EngageCombat: fight <paramref name="target"/> from now on.</summary>
+    public void Engage(BotContext ctx, WorldObject target, string why = "")
+    {
+        LastTargetName = Target?.Name ?? target.Name;
+        Target = target;
+        _secureUntil = ctx.Now + SecureTime;
+        _phase = Phase.NextThink;
+        _attackPushed = false;
+        _scanFound = true;
+        Targets.Info(target.Guid);
+        ctx.Host.QueryHealth(target.Guid); // so its health (and death) is reported to us
+        ctx.Log(this, why.Length > 0 ? $"{why}: attacking {target.Name}" : $"Attacking {target.Name}", BotLogLevel.Action);
+    }
+
+    /// <summary>StopCombat: let the target go (the next tick looks for another).</summary>
+    public void StopCombat(BotContext ctx, string why = "")
+    {
+        if (Target is { } t) LastTargetName = t.Name;
+        Target = null;
+        _phase = Phase.NextThink;
+        _attackPushed = false;
+        if (_cast is not null) { _cast = null; ctx.Release(); }
+        _nextScan = default;
+    }
+
+    /// <summary>GoCombat: find the best target (or a lost critter) and engage it.</summary>
+    private bool GoCombat(BotContext ctx)
+    {
+        var objects = ctx.Host.Objects;
+        var player = ctx.Host.Player;
+        var target = Targets.FindBestTarget(objects, player, ctx.Now);
+        if (target is null && Settings.Vuln && Targets.IsCaster)
+            target = Targets.FindNonDebuffedTarget(objects, player, ctx.Now, Settings.VulnRange);
+        if (target is null && _lostCritter is { } name && Settings.FindLostCritters)
+        {
+            target = FindLostCritter(objects, player, name, ctx.Now);
+            _lostCritter = null;
+            if (target is not null) Targets.Info(target.Guid).Dangerous = true;
+        }
+        if (target is null) { _scanFound = false; return false; }
+        Engage(ctx, target);
+        return true;
+    }
+
+    /// <summary>
+    /// FindLostCritter: something is hitting us but no target was found (out of the list, out of
+    /// the search range): go after the nearest monster of that name.
+    /// </summary>
+    private WorldObject? FindLostCritter(IEnumerable<WorldObject> objects, WorldObject? player, string name, DateTime now) =>
+        objects.Where(o => o.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && Targets.IsValidTarget(o, player?.Guid, now, ignoreBlacklist: true))
+            .OrderBy(o => Targets.DistanceTo(player, o))
+            .FirstOrDefault(o => Targets.DistanceTo(player, o) <= 60);
+
+    private bool CurrentTargetValid(BotContext ctx, WorldObject target) =>
+        ctx.Host.Find(target.Guid) is { } live && Targets.IsValidTarget(live, ctx.Host.PlayerGuid, ctx.Now, ignoreBlacklist: Targets.Known(target.Guid)?.Dangerous == true);
+
+    // ------------------------------------------------------------------ combat state (clsMacroCombat.RunState)
+
+    private void RunState(BotContext ctx)
+    {
+        if (Target is not { } target) return;
+        if (!CurrentTargetValid(ctx, target)) { StopCombat(ctx, "invalid target"); return; }
+
+        if (Targets.IsMelee)
+        {
+            if (_phase == Phase.NextThink || (_attackPushed && ctx.Now >= _attackCheckAt)) FireAttack(ctx, target);
+        }
+        else if (_cast is null)
+        {
+            // Caster: next spell once the last cast is answered ("pounding the spell").
+            FireMageAttack(ctx, target);
+        }
+    }
+
+    /// <summary>FireAttackKey: one melee or missile attack on the target.</summary>
+    private void FireAttack(BotContext ctx, WorldObject target)
+    {
+        if (ctx.Now < _nextAttackAt) return;
+        bool archer = ctx.Macro.CombatType == CombatType.Archer;
+        if (!Targets.CanBeReached(target, ctx.Host.Player)) return; // the secure timer drops it if it stays away
+        if (archer && OutOfAmmo(ctx)) { OnOutOfArrow(ctx); return; }
+
+        float power = archer ? Settings.MissileAccuracy : Settings.AttackPower;
+        ctx.Host.Attack(target.Guid, Settings.AttackHeight, Math.Clamp(power, 0f, 1f), archer);
+        _attackCheckAt = ctx.Now + AttackRetry;
+        _nextAttackAt = ctx.Now + TimeSpan.FromSeconds(0.5);
+        _attackPushed = true;
+        _phase = Phase.Attacking;
+        if (archer) Targets.Info(target.Guid).Misses++;
+    }
+
+    /// <summary>
+    /// FireMageAttack: yield, imperil, vuln and any extra debuffs first (as set and as the monster
+    /// list allows), then — unless "no war" — a war or void spell of the right element and shape.
+    /// </summary>
+    private void FireMageAttack(BotContext ctx, WorldObject target)
+    {
+        var s = Settings;
+        var catalog = Catalog(ctx);
+        if (catalog is null) { WarnOnce(ctx, "nospells", "No spell table: the caster cannot choose spells.");  return; }
+        var info = Targets.Info(target.Guid);
+        var player = ctx.Host.Player;
+        var now = ctx.Now;
+        double longRange = Math.Max(s.VulnRange, s.MageRadius);
+        DamageElement element = s.ForceDefaultDmg ? s.DefaultDamage : Targets.Element(target);
+        bool Knows(uint id) => ctx.Host.Spellbook.Knows(id);
+
+        // Debuffs.
+        (SpellInfo Spell, CastKind Kind, string? Family)? debuff = null;
+        if (s.Yield && !Targets.Active(info.YieldedAt, now) && info.YieldTriesLeft > 0 && Targets.CanYield(target))
+            debuff = Family(ctx, catalog, "Magic Yield Other", CastKind.Yield, s.VulnLevel);
+        if (debuff is null && s.Imperil && Targets.CanImperil(target) && !Targets.Active(info.ImperiledAt, now))
+            debuff = Family(ctx, catalog, "Imperil Other", CastKind.Imperil, s.VulnLevel);
+        if (debuff is null && s.Vuln && Targets.CanVuln(target) && Targets.CountVulns(info, now) == 0)
+        {
+            debuff = Family(ctx, catalog, DamageElements.VulnFamily(element), CastKind.Vuln, s.VulnLevel);
+            if (debuff is null) WarnOnce(ctx, "vuln" + element, $"Could not find a valid {element} vuln spell for {target.Name}.");
+        }
+        if (debuff is null)
+            foreach (string family in s.ExtraDebuffs.Where(f => f.Trim().Length > 0))
+                if (!Targets.Active(info.Debuffs.TryGetValue(family.Trim(), out var at) ? at : null, now)
+                    && Family(ctx, catalog, family.Trim(), CastKind.Debuff, s.VulnLevel) is { } d)
+                {
+                    debuff = d;
+                    break;
+                }
+
+        if (debuff is { } db)
+        {
+            if (!Targets.CanBeReached(target, player, longRange)) { StopCombat(ctx, "out of debuff range"); return; }
+            Cast(ctx, db.Spell, db.Kind, target, element, db.Family);
+            return;
+        }
+
+        // All debuffed: debuff the others first, or leave it if we never shoot.
+        if (s.DebuffFirst && Targets.FindNonDebuffedTarget(ctx.Host.Objects, player, now, longRange) is { } other && other.Guid != target.Guid)
+        {
+            Engage(ctx, other, "Debuffing first");
+            return;
+        }
+        if (s.NoWar)
+        {
+            info.WarChecked = true;
+            StopCombat(ctx, "no war");
+            return;
+        }
+
+        if (!Targets.CanBeReached(target, player, s.MageRadius, out double distance)) { StopCombat(ctx, "out of range"); return; }
+
+        // If it is vulned to some other element than its own, hit it with that.
+        if (!s.ForceDefaultDmg && Targets.CountVulns(info, now) > 0 && !Targets.IsVulnedTo(info, element, now))
+            foreach (var e in DamageElements.Physical)
+                if (Targets.IsVulnedTo(info, e, now) && catalog.BestAttack(WarShape.Bolt, e, s.WarLevel, Knows) is not null)
+                {
+                    element = e;
+                    break;
+                }
+
+        var spell = ChooseAttack(ctx, catalog, target, element, distance)
+                    ?? ChooseAttack(ctx, catalog, target, s.DefaultDamage, distance);
+        if (spell is null)
+        {
+            WarnOnce(ctx, "nowar" + element, $"No {s.School} attack spell known for {element} (level {s.WarLevel} or under).");
+            ctx.Wait(TimeSpan.FromSeconds(5));
+            return;
+        }
+        Cast(ctx, spell, CastKind.War, target, element, null);
+    }
+
+    private (SpellInfo, CastKind, string?)? Family(BotContext ctx, SpellCatalog catalog, string family, CastKind kind, int level)
+    {
+        var spell = catalog.BestFamily(family, level, ctx.Host.Spellbook.Knows);
+        if (spell is null) WarnOnce(ctx, "family" + family, $"You know no {family} spell (level {level} or under).");
+        return spell is null ? null : (spell, kind, family);
+    }
+
+    /// <summary>SetupWarSpellForDamage: a bolt, or an arc (far targets), streak or ring (when surrounded) if set and known.</summary>
+    private SpellInfo? ChooseAttack(BotContext ctx, SpellCatalog catalog, WorldObject target, DamageElement element, double distance)
+    {
+        var s = Settings;
+        var school = s.School == AttackSchool.Void ? MagicSchool.Void : MagicSchool.War;
+        if (school == MagicSchool.Void) element = DamageElement.Nether;
+        bool Knows(uint id) => ctx.Host.Spellbook.Knows(id);
+        SpellInfo? Best(WarShape shape) => catalog.BestAttack(shape, element, s.WarLevel, Knows, school);
+
+        var spell = Best(WarShape.Bolt);
+        if (s.UseStreaks && Best(WarShape.Streak) is { } streak && (spell is null || streak.Level >= spell.Level)) spell = streak;
+        if (s.UseArcs && Best(WarShape.Arc) is { } arc)
+            if (spell is null || (distance >= s.ArcRange && arc.Level >= spell.Level) || arc.Level > spell.Level) spell = arc;
+        if (s.UseRings && Best(WarShape.Ring) is { } ring && Targets.RingWorthIt(ctx.Host.Objects, ctx.Host.Player)) spell = ring;
+        return spell;
+    }
+
+    private void Cast(BotContext ctx, SpellInfo spell, CastKind kind, WorldObject target, DamageElement element, string? family)
+    {
+        ctx.Host.Cast(spell.Id, spell.IsUntargeted ? null : target.Guid);
+        _cast = new PendingCast(spell, kind, target.Guid, element, family, ctx.Now);
+        ctx.Wait(CastTimeout);
+        _secureUntil = ctx.Now + CastTimeout + SecureTime;
+        _phase = Phase.Attacking;
+        Targets.Info(target.Guid).Misses++;
+        if (kind != CastKind.War) ctx.Log(this, $"{spell.Name} on {target.Name}");
+    }
+
+    /// <summary>
+    /// OnLastAttackComplete: an attack or cast finished. Count arrows, blacklist a target that is
+    /// never reached, switch to a dangerous or better target, or go on with this one.
+    /// </summary>
+    private void OnLastAttackComplete(BotContext ctx)
+    {
+        _attackPushed = false;
+        _secureUntil = ctx.Now + SecureTime;
+        bool archer = ctx.Macro.CombatType == CombatType.Archer;
+        if (archer) Stats.ArrowsUsed++;
+        if (Target is not { } target) return;
+
+        bool blacklisting = archer ? Settings.EnableArcherBlacklist : Targets.IsCaster && Settings.EnableBlacklist;
+        if (blacklisting && Targets.Info(target.Guid) is var info && Targets.CheckBlacklist(info, ctx.Now))
+        {
+            ctx.Log(this, $"Blacklisted: {target.Name}" + (info.BlacklistCount > Targeting.BlacklistMaxCount ? " for 10 minutes" : ""), BotLogLevel.Warning);
+            StopCombat(ctx, "blacklisted");
+            return;
+        }
+
+        if (EngagingDangerousTarget(ctx, target) || EngagingBetterTarget(ctx, target)) return;
+        _phase = Phase.NextThink;
+    }
+
+    private bool EngagingDangerousTarget(BotContext ctx, WorldObject target)
+    {
+        if (!Settings.DangerZone || ctx.Now >= _dangerUntil || ctx.Host.Player is not { } player) return false;
+        if (Targets.DistanceTo(player, target) <= Settings.DangerZoneRadius) return false;
+        if (Targets.FindBestTarget(ctx.Host.Objects, player, ctx.Now, Settings.DangerZoneRadius) is not { } close || close.Guid == target.Guid) return false;
+        Engage(ctx, close, "Danger zone");
+        return true;
+    }
+
+    private bool EngagingBetterTarget(BotContext ctx, WorldObject target)
+    {
+        if (!Settings.SwitchIfBetterTarget) return false;
+        if (Targets.BetterTarget(ctx.Host.Objects, ctx.Host.Player, target, ctx.Now) is not { } better) return false;
+        Engage(ctx, better, $"Better target available, switching from {target.Name}");
+        return true;
+    }
+
+    private void WarnOnce(BotContext ctx, string key, string text)
+    {
+        if (_warned.Add(key)) ctx.Log(this, text, BotLogLevel.Warning);
+    }
+
+    // ------------------------------------------------------------------ "/lt" commands
+
+    public IEnumerable<string> CommandHelp =>
+    [
+        "dot : damage statistics (dot on / off / reset)",
+        "target : what combat is doing",
+    ];
+
+    public bool TryCommand(BotContext ctx, string verb, IReadOnlyList<string> args, Action<string> reply)
+    {
+        switch (verb.ToLowerInvariant())
+        {
+            case "dot":
+                string arg = args.Count > 0 ? args[0].ToLowerInvariant() : "";
+                if (arg is "on" or "off") { Settings.TrackDamage = arg == "on"; reply("Damage tracking " + arg); return true; }
+                if (arg == "reset") { Stats.Reset(); reply("Damage statistics reset"); return true; }
+                if (!Settings.TrackDamage) reply("Damage tracking is off (/lt dot on)");
+                reply($"Kills {Stats.Kills}, arrows {Stats.ArrowsUsed}");
+                foreach (var l in Stats.Given.OrderByDescending(l => l.Hits).Take(5))
+                    reply($"To {l.Name}: {l.Hits} hits {l.Min}/{l.Average}/{l.Max}, {l.Crits} crits, {l.MissPercent}% missed");
+                foreach (var l in Stats.Taken.OrderByDescending(l => l.Hits).Take(5))
+                    reply($"From {l.Name}: {l.Hits} hits {l.Min}/{l.Average}/{l.Max}, {l.MissPercent}% evaded");
+                return true;
+            case "target":
+                reply(Status);
+                return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ events
+
+    private void OnHealth(uint guid, float health)
+    {
+        if (Targets.Known(guid) is not { } info) return;
+        info.Health = health;
+        if (health <= 0 && Target?.Guid == guid && _ctx is { } ctx) StopCombat(ctx, "dead");
+    }
+
+    private void OnRemoved(uint guid)
+    {
+        if (Target?.Guid == guid && _ctx is { } ctx) StopCombat(ctx, "gone");
+        Targets.Forget(guid);
+    }
+
+    /// <summary>InitMonster: a new monster not on the list is added to it, if set to.</summary>
+    private void OnAdded(WorldObject o)
+    {
+        if (!Settings.AutoAddMonster || _ctx is not { } ctx || o.Name.Length == 0) return;
+        if (!Targeting.IsMonster(o, ctx.Host.PlayerGuid) || Targets.Entry(o.Name) is not null) return;
+        Settings.Monsters.Add(new MonsterEntry { Name = o.Name, Element = Settings.DefaultDamage });
+        Targets.MonstersChanged();
+        MonsterListChanged?.Invoke();
+        ctx.Log(this, $"New monster detected: {o.Name}, added to the monster list.");
+    }
+
+    /// <summary>The monster list changed by itself (a monster was auto-added).</summary>
+    public event Action? MonsterListChanged;
+
+    private void OnNotice(CombatNotice n)
+    {
+        if (_ctx is not { } ctx) return;
+        bool track = Settings.TrackDamage;
+        bool onTarget = Target is { } t && t.Name.Equals(n.Name, StringComparison.OrdinalIgnoreCase);
+        switch (n.Kind)
+        {
+            case CombatNoticeKind.YouHit:
+                if (track) Stats.Gave(n.Name, (int)n.Damage, n.Critical);
+                if (onTarget) Reached(ctx);
+                break;
+            case CombatNoticeKind.TheyEvaded:
+                if (track) Stats.TheyEvaded(n.Name);
+                if (onTarget) Reached(ctx);
+                break;
+            case CombatNoticeKind.YouWereHit:
+                if (track) Stats.Took(n.Name, (int)n.Damage, n.Critical);
+                if (Settings.DangerZone) _dangerUntil = ctx.Now + TimeSpan.FromSeconds(3);
+                if (Target is null) _lostCritter = n.Name;
+                break;
+            case CombatNoticeKind.YouEvaded:
+                if (track) Stats.YouEvaded(n.Name);
+                if (Target is null) _lostCritter = n.Name;
+                break;
+            case CombatNoticeKind.YouKilled:
+                Stats.Kills++;
+                _lostCritter = null;
+                if (Target is { } dead && n.Name.Contains(dead.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    Targets.Info(dead.Guid).Health = 0;
+                    StopCombat(ctx, "killed");
+                }
+                break;
+            case CombatNoticeKind.YouDied:
+                StopCombat(ctx, "died");
+                _lostCritter = null;
+                break;
+        }
+    }
+
+    /// <summary>Our attack reached the target: it is not unreachable, and the fight is going on.</summary>
+    private void Reached(BotContext ctx)
+    {
+        if (Target is not { } t) return;
+        Targets.Info(t.Guid).Misses = 0;
+        _secureUntil = ctx.Now + SecureTime;
+        _attackCheckAt = ctx.Now + AttackRetry;
+    }
+
+    /// <summary>OnMeleeAttackComplete: AttackDone for a melee or missile attack.</summary>
+    private void OnAttackDone(uint error)
+    {
+        if (_ctx is not { } ctx || !Targets.IsMelee) return;
+        if (error == ErrAlreadyAttacking) { _attackPushed = false; return; } // the server is still swinging
+        if (error == ErrTooTired) { ctx.Log(this, "Too fatigued to attack", BotLogLevel.Warning); StopCombat(ctx, "tired"); return; }
+        if (error == ErrBusy) { _attackPushed = false; _phase = Phase.NextThink; return; }
+        if (ctx.Engine.Current != this) { _attackPushed = false; return; }
+        OnLastAttackComplete(ctx);
+    }
+
+    /// <summary>UseDone: the cast we sent is over (0) or failed (a WeenieError).</summary>
+    private void OnUseDone(uint error)
+    {
+        if (_ctx is not { } ctx || _cast is not { } cast) return;
+        _cast = null;
+        ctx.Release();
+        _phase = Phase.NextThink;
+        _secureUntil = ctx.Now + SecureTime;
+        switch (error)
+        {
+            case 0:
+                if (!cast.Resolved && cast.Kind != CastKind.War) Landed(ctx, cast); // no resist came: it took
+                OnLastAttackComplete(ctx);
+                break;
+            case ErrOutOfRange:
+            case ErrTargetMissing:
+                StopCombat(ctx, "cast failed");
+                break;
+            case ErrNoComponents:
+                ctx.Log(this, $"Missing components for {cast.Spell.Name}", BotLogLevel.Warning);
+                ctx.Wait(TimeSpan.FromSeconds(5));
+                break;
+            case ErrNoMana:
+                ctx.Wait(TimeSpan.FromSeconds(2));
+                break;
+            case ErrUnprepared:
+                _assumeModeUntil = default;
+                ctx.Wait(TimeSpan.FromSeconds(0.5));
+                break;
+            case ErrBusy:
+                ctx.Wait(TimeSpan.FromSeconds(0.5));
+                break;
+            case ErrFizzle:
+            default:
+                break;
+        }
+    }
+
+    /// <summary>MageVulnLanded / MageImperilLanded / MageYieldLanded.</summary>
+    private void Landed(BotContext ctx, PendingCast cast)
+    {
+        cast.Resolved = true;
+        var info = Targets.Info(cast.Target);
+        info.Misses = 0;
+        switch (cast.Kind)
+        {
+            case CastKind.Vuln: info.Vulns[cast.Element] = ctx.Now; break;
+            case CastKind.Imperil: info.ImperiledAt = ctx.Now; break;
+            case CastKind.Yield: info.YieldedAt = ctx.Now; break;
+            case CastKind.Debuff when cast.Family is { } f: info.Debuffs[f.Trim()] = ctx.Now; break;
+        }
+    }
+
+    [GeneratedRegex(@"^(?:Critical hit!\s*)?You \w+ (?<name>.+?) for (?<damage>\d+) points? with (?<spell>.+?)\.?$", RegexOptions.IgnoreCase)]
+    private static partial Regex SpellDamage();
+
+    private static bool IsGameText(ChatMessageType type) => type is ChatMessageType.System or ChatMessageType.Magic or ChatMessageType.Spellcasting
+        or ChatMessageType.Combat or ChatMessageType.CombatSelf or ChatMessageType.CombatEnemy or ChatMessageType.Broadcast;
+
+    private void OnChat(ChatLine line)
+    {
+        if (_ctx is not { } ctx || !IsGameText(line.Type) || line.Sender.Length > 0) return;
+        string text = line.Text.Trim();
+
+        if (text.Contains("out of ammunition", StringComparison.OrdinalIgnoreCase) || text.Contains("out of ammo", StringComparison.OrdinalIgnoreCase))
+        {
+            OnOutOfArrow(ctx);
+            return;
+        }
+
+        if (SpellDamage().Match(text) is { Success: true } m)
+        {
+            // Our spell did damage: the target can be reached.
+            string name = m.Groups["name"].Value;
+            if (Settings.TrackDamage) Stats.Gave(name, int.Parse(m.Groups["damage"].Value), text.StartsWith("Critical", StringComparison.OrdinalIgnoreCase));
+            if (Target is { } t && t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) Reached(ctx);
+            return;
+        }
+
+        if (_cast is not { } cast) return;
+        if (text.Contains("resists your spell", StringComparison.OrdinalIgnoreCase))
+        {
+            // MageSpellGotResisted
+            cast.Resolved = true;
+            var info = Targets.Info(cast.Target);
+            info.Misses = 0;
+            if (cast.Kind == CastKind.Yield) info.YieldTriesLeft--;
+            if (Settings.TrackDamage && ctx.Host.Find(cast.Target) is { } o) Stats.TheyEvaded(o.Name);
+            return;
+        }
+        if (text.StartsWith("You cast " + cast.Spell.Name, StringComparison.OrdinalIgnoreCase)) Landed(ctx, cast);
+    }
+}

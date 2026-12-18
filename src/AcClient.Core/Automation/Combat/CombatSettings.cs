@@ -1,0 +1,147 @@
+using AcClient.Core.World.Combat;
+
+namespace AcClient.Core.Automation.Combat;
+
+/// <summary>Damage elements as LifeTank listed them (eDamageType), plus nether for void magic.</summary>
+public enum DamageElement { Slashing, Piercing, Bludgeoning, Fire, Cold, Acid, Lightning, Nether }
+
+/// <summary>Which school the caster attacks with.</summary>
+public enum AttackSchool { War, Void }
+
+public static class DamageElements
+{
+    /// <summary>The seven physical/elemental types a monster can be vulnerable to (the monster list cycles these).</summary>
+    public static readonly DamageElement[] Physical =
+        [DamageElement.Slashing, DamageElement.Piercing, DamageElement.Bludgeoning, DamageElement.Fire, DamageElement.Cold, DamageElement.Acid, DamageElement.Lightning];
+
+    public static DamageElement? FromDamageType(DamageType type) => type switch
+    {
+        _ when (type & DamageType.Slash) != 0 => DamageElement.Slashing,
+        _ when (type & DamageType.Pierce) != 0 => DamageElement.Piercing,
+        _ when (type & DamageType.Bludgeon) != 0 => DamageElement.Bludgeoning,
+        _ when (type & DamageType.Fire) != 0 => DamageElement.Fire,
+        _ when (type & DamageType.Cold) != 0 => DamageElement.Cold,
+        _ when (type & DamageType.Acid) != 0 => DamageElement.Acid,
+        _ when (type & DamageType.Electric) != 0 => DamageElement.Lightning,
+        _ when (type & DamageType.Nether) != 0 => DamageElement.Nether,
+        _ => null,
+    };
+
+    /// <summary>The life magic vulnerability family for an element ("Fire Vulnerability Other").</summary>
+    public static string VulnFamily(DamageElement e) => e switch
+    {
+        DamageElement.Slashing => "Blade Vulnerability Other",
+        DamageElement.Piercing => "Piercing Vulnerability Other",
+        DamageElement.Bludgeoning => "Bludgeoning Vulnerability Other",
+        DamageElement.Fire => "Fire Vulnerability Other",
+        DamageElement.Cold => "Cold Vulnerability Other",
+        DamageElement.Acid => "Acid Vulnerability Other",
+        DamageElement.Lightning => "Lightning Vulnerability Other",
+        _ => "Nether Vulnerability Other",
+    };
+}
+
+/// <summary>One line of the monster list (LifeTank's clsMonsterEntry / dbMonsters).</summary>
+public sealed class MonsterEntry
+{
+    public string Name { get; set; } = "";
+    /// <summary>The element the monster is weakest to: picks the war spell, vuln and weapon.</summary>
+    public DamageElement Element { get; set; } = DamageElement.Slashing;
+    public bool Vuln { get; set; } = true;
+    public bool Yield { get; set; } = true;
+    public bool Imperil { get; set; } = true;
+    /// <summary>1 (lowest) to 4; monsters not on the list have priority 0.</summary>
+    public int Priority { get; set; } = 1;
+    /// <summary>Attack it at all.</summary>
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Combat settings (LifeTank's Macro tab combat controls and the Monsters tab), saved per character.</summary>
+public sealed class CombatSettings
+{
+    public bool Enabled { get; set; } = true;
+
+    // ---- targeting (chkAttackAny, chkAttackGroundOnly, chkSwitchIfBetterTarget, chkAttackVulnedOnly, chkDangerZone)
+    /// <summary>Attack monsters that are not on the monster list (or disabled there).</summary>
+    public bool AttackAny { get; set; }
+    /// <summary>Skip targets more than a metre above or below.</summary>
+    public bool AttackGroundOnly { get; set; }
+    public bool SwitchIfBetterTarget { get; set; } = true;
+    /// <summary>Prefer monsters that are already vulned (imperiled, for melee).</summary>
+    public bool AttackVulnedFirst { get; set; } = true;
+    /// <summary>When something hits you, switch to targets within <see cref="DangerZoneRadius"/>.</summary>
+    public bool DangerZone { get; set; } = true;
+    public double DangerZoneRadius { get; set; } = 5;
+    /// <summary>When something hits you and no target is found, go after it anyway (FindLostCritter).</summary>
+    public bool FindLostCritters { get; set; } = true;
+
+    // ---- ranges, metres (txtMeleeRadius, txtArcherRadius, txtMageRadius, txtVulnRange)
+    public double MeleeRadius { get; set; } = 30;
+    public double ArcherRadius { get; set; } = 30;
+    public double MageRadius { get; set; } = 30;
+    public double VulnRange { get; set; } = 30;
+
+    // ---- melee / missile (chAttackHeight)
+    public AttackHeight AttackHeight { get; set; } = AttackHeight.Medium;
+    /// <summary>Power (melee) 0..1.</summary>
+    public float AttackPower { get; set; } = 1f;
+    /// <summary>Accuracy (missile) 0..1.</summary>
+    public float MissileAccuracy { get; set; } = 1f;
+
+    // ---- caster (chkVuln, chkImperil, chkYield, chkDebuffFirst, chkNoWar, chkUseArcs, chkUseRings, ...)
+    public AttackSchool School { get; set; } = AttackSchool.War;
+    public bool Vuln { get; set; }
+    public bool Imperil { get; set; }
+    public bool Yield { get; set; }
+    /// <summary>Debuff every monster in range before shooting any.</summary>
+    public bool DebuffFirst { get; set; }
+    /// <summary>Only debuff; never cast war/void.</summary>
+    public bool NoWar { get; set; }
+    public bool UseArcs { get; set; }
+    /// <summary>Use an arc when the target is at least this far.</summary>
+    public double ArcRange { get; set; } = 5;
+    public bool UseRings { get; set; }
+    /// <summary>Use a ring when more than <see cref="RingNum"/> monsters are within this range.</summary>
+    public double RingRange { get; set; } = 5;
+    public int RingNum { get; set; } = 4;
+    public bool UseStreaks { get; set; }
+    /// <summary>Always use <see cref="DefaultDamage"/>, whatever the monster is weak to.</summary>
+    public bool ForceDefaultDmg { get; set; }
+    public DamageElement DefaultDamage { get; set; } = DamageElement.Piercing;
+    /// <summary>Highest war/void spell level to cast (chWarLevel).</summary>
+    public int WarLevel { get; set; } = 8;
+    /// <summary>Highest debuff level to cast (chVulnLevel).</summary>
+    public int VulnLevel { get; set; } = 8;
+    /// <summary>
+    /// Further debuffs or damage-over-time spells cast once on each target before attacking, by
+    /// family name ("Corrosion", "Destructive Curse", "Clumsiness Other").
+    /// </summary>
+    public List<string> ExtraDebuffs { get; set; } = new();
+    /// <summary>Seconds before a debuff on a monster is considered worn off and cast again.</summary>
+    public double DebuffSeconds { get; set; } = 120;
+
+    // ---- blacklisting (chkEnableBlacklist, chkEnableArcherBlacklist)
+    public bool EnableBlacklist { get; set; } = true;
+    public bool EnableArcherBlacklist { get; set; }
+
+    // ---- equipment (ID_WEAPON, ID_SHIELD, ID_BOW, ID_WAND, ID_ARROWS, chkAutoSwitch, WeapX)
+    public uint WeaponGuid { get; set; }
+    public uint ShieldGuid { get; set; }
+    public uint BowGuid { get; set; }
+    public uint WandGuid { get; set; }
+    /// <summary>Name of the arrows (bolts, darts) to reload with.</summary>
+    public string Arrows { get; set; } = "";
+    /// <summary>Equip the weapon/wand (and arrows) set for the target's element.</summary>
+    public bool AutoSwitch { get; set; }
+    public Dictionary<DamageElement, uint> ElementWeapons { get; set; } = new();
+    public Dictionary<DamageElement, string> ElementArrows { get; set; } = new();
+    /// <summary>Stop the macro when out of arrows with none left to reload (chkLogoutOnArrows; the macro stops instead of logging out).</summary>
+    public bool StopOnNoArrows { get; set; }
+
+    // ---- damage tracking (chkEnableDOT)
+    public bool TrackDamage { get; set; }
+
+    // ---- monster list (Monsters tab)
+    public bool AutoAddMonster { get; set; } = true;
+    public List<MonsterEntry> Monsters { get; set; } = new();
+}
