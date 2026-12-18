@@ -20,7 +20,7 @@ internal sealed class BuffsTestKit
     public const uint Str1 = 2, Str6 = 1328, Str7 = 2087, Str8 = 4325, StrOther1 = 1, StrOther6 = 1327;
     public const uint Armor6 = 1500, HealSelf1 = 6, HealSelf6 = 1155, HealSelf7 = 2072, HealOther6 = 1160;
     public const uint Revit3 = 3001, Revit7 = 3007, S2M3 = 3101, S2M7 = 3107, H2M7 = 3207, S2H3 = 3301;
-    public const uint Bd6 = 1610, CreatureMastery6 = 560, RevitOther6 = 3406, DrainMana6 = 3506;
+    public const uint Impen6 = 1486, Bd6 = 1610, CreatureMastery6 = 560, RevitOther6 = 3406, DrainMana6 = 3506;
 
     public static Dictionary<uint, SpellInfo> Spells()
     {
@@ -34,6 +34,7 @@ internal sealed class BuffsTestKit
             Spell(StrOther6, "Strength Other VI", MagicSchool.Creature, 1, 6, SpellFlags.Beneficial, Creature, power: 250),
             Spell(Armor6, "Armor Self VI", MagicSchool.Life, 20, 6, SelfBuff, Creature, power: 250),
             Spell(CreatureMastery6, "Creature Enchantment Mastery Self VI", MagicSchool.Creature, 30, 6, SelfBuff, Creature, power: 250),
+            Spell(Impen6, "Impenetrability VI", MagicSchool.Item, 160, 6, SpellFlags.Beneficial, 0x6, power: 250),
             Spell(Bd6, "Blood Drinker Self VI", MagicSchool.Item, 40, 6, SelfBuff, Weapon, power: 250),
             Spell(HealSelf1, "Heal Self I", MagicSchool.Life, 50, 1, SelfBuff, Creature, SpellType.Boost),
             Spell(HealSelf6, "Heal Self VI", MagicSchool.Life, 50, 6, SelfBuff, Creature, SpellType.Boost),

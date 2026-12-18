@@ -192,7 +192,8 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     {
         var host = ctx.Host;
         var catalog = SpellCatalog.For(host);
-        var family = catalog.Family(familyName, host.Spellbook, self: true);
+        var family = catalog.Family(familyName, host.Spellbook, self: true)
+            ?? (catalog.Family(familyName, host.Spellbook, self: false) is { OnWornItems: true } items ? items : null);
         if (family is null) return new BuffStatus(familyName, null, null, false, catalog.IsEmpty ? "no spell data" : "unknown spell");
         var spell = family.Best(host.Spellbook, Settings.BuffsSpellsLevel);
         if (spell is null) return new BuffStatus(familyName, null, null, false, $"no level {Settings.BuffsSpellsLevel} or lower known");
@@ -340,10 +341,13 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
 
     // ------------------------------------------------------------------ the lists the page offers
 
-    /// <summary>Buff families the character can cast on itself: beneficial creature, life and item enchantments.</summary>
+    /// <summary>
+    /// Buff families the character can cast on itself: beneficial creature, life and item
+    /// enchantments, including the item spells for worn armour and weapons (banes, Impenetrability).
+    /// </summary>
     public static IEnumerable<SpellFamily> SelfBuffFamilies(IBotHost host) =>
         SpellCatalog.For(host).Families
-            .Where(f => f.Self && !f.Fellow && f.Beneficial && f.IsEnchantment && f.School is MagicSchool.Creature or MagicSchool.Life or MagicSchool.Item && f.Knows(host.Spellbook))
+            .Where(f => (f.Self || f.OnWornItems) && !f.Fellow && f.Beneficial && f.IsEnchantment && f.School is MagicSchool.Creature or MagicSchool.Life or MagicSchool.Item && f.Knows(host.Spellbook))
             .OrderBy(f => f.School).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Buff families the character can cast on others (for buddies).</summary>

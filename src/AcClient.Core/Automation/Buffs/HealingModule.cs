@@ -60,8 +60,8 @@ public sealed class HealingModule : BotModule<HealingSettings>
     /// <summary>All three ways are turned off (HealingDisabled).</summary>
     public bool HealingDisabled => !(Settings.UseHealSpell || Settings.UseHealingKits || Settings.UseEmergItem);
 
-    public bool NeedHealing(IBotHost host) => VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(host.Sheet.Health, Settings.MinHealthThreshold);
-    public bool Critical(IBotHost host) => VitalsInfo.AtOrBelow(host.Sheet.Health, Settings.CriticalHealthThreshold);
+    public bool NeedHealing(IBotHost host) => VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(VitalsInfo.Health(host), Settings.MinHealthThreshold);
+    public bool Critical(IBotHost host) => VitalsInfo.AtOrBelow(VitalsInfo.Health(host), Settings.CriticalHealthThreshold);
 
     public override void Attach(BotContext ctx)
     {
@@ -203,7 +203,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
         var host = ctx.Host;
         var catalog = SpellCatalog.For(host);
 
-        if (host.Sheet.Mana.Current <= VitalSpells.LowManaPoints)
+        if (VitalsInfo.Mana(host).Current <= VitalSpells.LowManaPoints)
         {
             // Not enough mana for a heal: turn stamina into mana first, quickly.
             if (Cast(ctx, queue, catalog, VitalSpells.StaminaToMana, Settings.EmergencySpellsLevel)) return BotStatus.Running;
@@ -211,7 +211,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
         }
         if (Critical(host))
         {
-            if (host.Sheet.Stamina.Current <= VitalSpells.LowStaminaPoints)
+            if (VitalsInfo.Stamina(host).Current <= VitalSpells.LowStaminaPoints)
             {
                 if (Settings.UseEmergItem && _haveEmergItems && Belongings.FindFromList(host, Settings.EmergItems) is not null)
                 {

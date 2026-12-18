@@ -33,6 +33,14 @@ public sealed class SpellFamily
     public List<SpellInfo> Members { get; } = new();
 
     public bool Beneficial => Members.Any(m => m.IsBeneficial);
+
+    /// <summary>
+    /// An item spell aimed at items rather than at a creature (banes and Impenetrability on armour,
+    /// Blood Drinker and the like on weapons). Cast on oneself, the server puts it on what is worn
+    /// or wielded, so the buff list offers these alongside the self spells.
+    /// </summary>
+    public bool OnWornItems => !Self && !Fellow && School == MagicSchool.Item && Members.Count > 0
+        && Members.All(m => m.TargetMask != 0 && (m.TargetMask & SpellInfo.CreatureTarget) == 0);
     public bool IsEnchantment => Members.Any(m => m.Type is SpellType.Enchantment or SpellType.FellowEnchantment);
     public int HighestLevel => Members.Count == 0 ? 0 : Members.Max(m => m.Level);
 

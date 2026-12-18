@@ -1,5 +1,6 @@
 using AcClient.Core.Messages;
 using AcClient.Core.World;
+using AcClient.Core.World.Combat;
 
 namespace AcClient.Core.Automation.Buffs;
 
@@ -24,9 +25,27 @@ public static class Stances
 /// </summary>
 public static class VitalsInfo
 {
-    public static Vital Health(IBotHost host) => host.Sheet.Health;
-    public static Vital Stamina(IBotHost host) => host.Sheet.Stamina;
-    public static Vital Mana(IBotHost host) => host.Sheet.Mana;
+    public static Vital Health(IBotHost host) => Buffed(host)[0];
+    public static Vital Stamina(IBotHost host) => Buffed(host)[1];
+    public static Vital Mana(IBotHost host) => Buffed(host)[2];
+
+    [ThreadStatic] private static (IBotHost Host, int Version, uint H, uint S, uint M, uint E, uint Self, Vital[] Vitals)? _cache;
+
+    /// <summary>
+    /// The vitals with maximums as buffed (attribute and vital spells, vitae), as the retail panel
+    /// shows them; thresholds are percentages of these, not of the unbuffed maximums.
+    /// </summary>
+    public static Vital[] Buffed(IBotHost host)
+    {
+        var sheet = host.Sheet;
+        int version = host.Enchantments.Version;
+        if (_cache is { } c && ReferenceEquals(c.Host, host) && c.Version == version && c.H == sheet.VitalCurrent[0] && c.S == sheet.VitalCurrent[1]
+            && c.M == sheet.VitalCurrent[2] && c.E == sheet.Endurance && c.Self == sheet.Self)
+            return c.Vitals;
+        var vitals = BuffedVitals.Of(sheet, host.Enchantments);
+        _cache = (host, version, sheet.VitalCurrent[0], sheet.VitalCurrent[1], sheet.VitalCurrent[2], sheet.Endurance, sheet.Self, vitals);
+        return vitals;
+    }
 
     /// <summary>Current as a percentage (0..100) of the maximum; 100 when the maximum is unknown.</summary>
     public static double Percent(Vital v) => v.Max == 0 ? 100 : Math.Min(100, v.Current * 100.0 / v.Max);

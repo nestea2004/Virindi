@@ -124,7 +124,8 @@ public partial class BuffsPage : LifeTankPage
         {
             if (!listed.Contains(family, StringComparer.OrdinalIgnoreCase))
             {
-                var spell = SpellCatalog.For(Host).Best(family, Host.Spellbook, _rebuff.Settings.BuffsSpellsLevel, self: true);
+                var spell = SpellCatalog.For(Host).Best(family, Host.Spellbook, _rebuff.Settings.BuffsSpellsLevel, self: true)
+                    ?? (SpellCatalog.For(Host).Family(family, Host.Spellbook, self: false) is { OnWornItems: true } items ? items.Best(Host.Spellbook, _rebuff.Settings.BuffsSpellsLevel) : null);
                 row.Spell.Text = spell?.Name ?? "";
                 row.Time.Text = "";
                 continue;

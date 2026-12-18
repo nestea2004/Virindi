@@ -75,7 +75,7 @@ public sealed record SpellInfo(
     int Level,
     IReadOnlyList<uint> Formula)
 {
-    private const uint CreatureTarget = 0x10;
+    public const uint CreatureTarget = 0x10;
 
     /// <summary>
     /// True for spells cast without a target (recalls, portal summons, rings), sent as

@@ -72,14 +72,26 @@ public sealed class RestamModule : BotModule<RestamSettings>
     private int _failures;
     private DateTime _pausedUntil;
 
+    /// <summary>
+    /// After a regeneration spell lands, how long to wait for the server's new vital values before
+    /// judging again; without it the old values make the same spell look needed a second time.
+    /// </summary>
+    public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(1.5);
+    private DateTime _settleUntil;
+
     public override void Attach(BotContext ctx) =>
-        SpellQueue.For(ctx).CastFinished += (req, result) => { if (req.Source == Name) _failures = result.Success ? 0 : _failures + 1; };
+        SpellQueue.For(ctx).CastFinished += (req, result) =>
+        {
+            if (req.Source != Name) return;
+            _failures = result.Success ? 0 : _failures + 1;
+            if (result.Success) _settleUntil = ctx.Now + SettleTime;
+        };
 
     public bool NeedStamina(IBotHost host, double? threshold = null) =>
-        VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(host.Sheet.Stamina, threshold ?? Settings.MinStamThreshold);
+        VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(VitalsInfo.Stamina(host), threshold ?? Settings.MinStamThreshold);
 
     public bool NeedMana(IBotHost host) =>
-        Settings.RegenMana && VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(host.Sheet.Mana, Settings.MinManaThreshold);
+        Settings.RegenMana && VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(VitalsInfo.Mana(host), Settings.MinManaThreshold);
 
     /// <summary>LifeTank's CanUseStamItem.</summary>
     public bool CanUseStamItem(IBotHost host) => Settings.UseStamPotion && Belongings.FindFromList(host, Settings.StamItems) is not null;
@@ -89,7 +101,7 @@ public sealed class RestamModule : BotModule<RestamSettings>
     public override bool WantsControl(BotContext ctx)
     {
         var host = ctx.Host;
-        if (ctx.Now < _pausedUntil) return false;
+        if (ctx.Now < _pausedUntil || ctx.Now < _settleUntil) return false;
         if (NeedStamina(host) && (CanUseStamItem(host) || (Settings.UseStamSpell && ChooseRegenSpell(ctx, peek: true) is not null))) return true;
         return NeedMana(host) && ChooseRegenSpell(ctx, peek: true) is not null;
     }
@@ -110,7 +122,7 @@ public sealed class RestamModule : BotModule<RestamSettings>
     {
         var host = ctx.Host;
         var queue = SpellQueue.For(ctx);
-        if (queue.Awaiting || ctx.Busy)
+        if (queue.Awaiting || ctx.Busy || ctx.Now < _settleUntil)
         {
             _lastProgress = ctx.Now;
             return BotStatus.Running;
@@ -173,8 +185,8 @@ public sealed class RestamModule : BotModule<RestamSettings>
         int level = Settings.MacroSpellsLevel;
         int emergency = ctx.TryModule<HealingModule>()?.Settings.EmergencySpellsLevel ?? 3;
         int healLevel = ctx.TryModule<HealingModule>()?.Settings.HealSpellsLevel ?? level;
-        var mana = host.Sheet.Mana;
-        var stam = host.Sheet.Stamina;
+        var mana = VitalsInfo.Mana(host);
+        var stam = VitalsInfo.Stamina(host);
         bool lowStam = NeedStamina(host);
 
         SpellRequest? Self(string family, int lvl) => catalog.Best(family, book, lvl, self: true) is { } s ? new SpellRequest(s, me, Name) : null;
