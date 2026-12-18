@@ -464,6 +464,12 @@ public partial class ChatFrame : VBoxContainer
         menu.Position = new Vector2I((int)at.X, (int)(at.Y - menu.Size.Y - 2));
     }
 
+    /// <summary>Expands the window unless it already is (Mag-Tools' "maximize chat on login").</summary>
+    public void ExpandOnce()
+    {
+        if (_expandedBy <= 0 && IsInsideTree()) Expand();
+    }
+
     /// <summary>Expand: the window grows upwards by half the screen's height; again restores it.</summary>
     private void Expand()
     {
