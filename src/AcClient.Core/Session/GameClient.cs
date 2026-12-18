@@ -266,7 +266,17 @@ public sealed class GameClient : IAsyncDisposable
     }
 
     /// <summary>Asks the server to change stance; it picks the matching animation for what you wield.</summary>
-    public void SetCombatMode(CombatMode mode) => Net.Send(ClientMessages.ChangeCombatMode(NextAction(), mode));
+    public void SetCombatMode(CombatMode mode)
+    {
+        Net.Send(ClientMessages.ChangeCombatMode(NextAction(), mode));
+        CombatModeSent?.Invoke(mode);
+    }
+
+    /// <summary>
+    /// A stance change was asked of the server, by the player or by LifeTank: the combat UI
+    /// follows it either way. Raised on the caller's thread.
+    /// </summary>
+    public event Action<CombatMode>? CombatModeSent;
 
     public void Say(string text) => Net.Send(ClientMessages.Talk(NextAction(), text));
 

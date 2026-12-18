@@ -129,6 +129,7 @@ public partial class CombatController : Node
         _client.SpellbookChanged += OnSpellbookChanged;
         _client.AttackCommenced += OnAttackCommenced;
         _client.AttackDone += OnAttackDone;
+        _client.CombatModeSent += OnCombatModeSent;
         _client.UseDone += OnUseDone;
         _client.Chat += OnChat;
         RefreshSpells();
@@ -139,6 +140,7 @@ public partial class CombatController : Node
         _client.SpellbookChanged -= OnSpellbookChanged;
         _client.AttackCommenced -= OnAttackCommenced;
         _client.AttackDone -= OnAttackDone;
+        _client.CombatModeSent -= OnCombatModeSent;
         _client.UseDone -= OnUseDone;
         _client.Chat -= OnChat;
     }
@@ -164,11 +166,28 @@ public partial class CombatController : Node
     /// </summary>
     public void ToggleCombat() => SetCombat(!InCombat);
 
+    private bool _settingCombat;
+
+    /// <summary>Someone else (LifeTank) changed the stance: show it as if the key had been pressed.</summary>
+    private void OnCombatModeSent(CombatMode mode) => _mainThread.Enqueue(() =>
+    {
+        if (_settingCombat || (mode == Mode && InCombat == (mode != CombatMode.NonCombat))) return;
+        Apply(mode != CombatMode.NonCombat, mode);
+    });
+
     public void SetCombat(bool inCombat, CombatMode? mode = null)
     {
+        var wanted = inCombat ? mode ?? ChooseStance() : CombatMode.NonCombat;
+        _settingCombat = true;
+        try { Send(() => _client.SetCombatMode(wanted)); }
+        finally { _settingCombat = false; }
+        Apply(inCombat, wanted);
+    }
+
+    private void Apply(bool inCombat, CombatMode mode)
+    {
         InCombat = inCombat;
-        Mode = inCombat ? mode ?? ChooseStance() : CombatMode.NonCombat;
-        Send(() => _client.SetCombatMode(Mode));
+        Mode = mode;
         if (!inCombat) EndCharge(send: false);
         _hud.SetCombatMode(inCombat);
         ShowSpellBars();
