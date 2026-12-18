@@ -225,6 +225,8 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         var family = catalog.Family(familyName, host.Spellbook, self: true)
             ?? (catalog.Family(familyName, host.Spellbook, self: false) is { OnWornItems: true } items ? items : null);
         if (family is null) return new BuffStatus(familyName, null, null, false, catalog.IsEmpty ? "no spell data" : "unknown spell");
+        // Revitalize, heals and other instant spells never stay on: as "buffs" they would always be missing and cast forever.
+        if (!family.IsEnchantment) return new BuffStatus(familyName, null, null, false, "instant spell, not a buff");
         var spell = family.Best(host.Spellbook, Settings.BuffsSpellsLevel);
         if (spell is null) return new BuffStatus(familyName, null, null, false, $"no level {Settings.BuffsSpellsLevel} or lower known");
 

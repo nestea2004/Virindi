@@ -132,4 +132,21 @@ public class FightingAndLoreTests
         kit.Tick(2);
         Assert.Equal(new[] { Armor6 }, kit.Casts());
     }
+
+    [Fact]
+    public void An_instant_spell_in_the_buff_list_is_never_cast_as_a_buff()
+    {
+        // Revitalize never stays on: as a buff it would always look missing and be cast forever.
+        var rebuff = new RebuffModule();
+        var kit = new BuffsTestKit(rebuff);
+        rebuff.Settings.Buffs = ["Revitalize Self", "Armor Self"];
+        rebuff.Settings.RebuffOnStart = false;
+        kit.Buff(Armor6, 1800);
+        kit.Start();
+        kit.Tick(3);
+        Assert.Empty(kit.Casts());
+        var revit = rebuff.StatusOf(kit.Engine.Context, "Revitalize Self");
+        Assert.False(revit.Due);
+        Assert.Equal("instant spell, not a buff", revit.Note);
+    }
 }
