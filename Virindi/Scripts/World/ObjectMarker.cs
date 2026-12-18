@@ -355,6 +355,8 @@ public partial class ObjectMarker : Node3D
         Position = AcSpace.ToGodot(p);
         if (_faceHeading is null) Rotation = new Vector3(0, -p.Heading, 0);
         _sinceSync = 0;
+        _floorGap = null;
+        _measureGap = true;
         if (Object.Velocity != default) SetProcess(true);
     }
 
@@ -439,12 +441,14 @@ public partial class ObjectMarker : Node3D
                 float step = Math.Abs(_moveVelocity.Y) * dt;
                 float room = gap - _chaseStop - ChaseAllowance;
                 if (room > 0) GlobalPosition += to / Math.Max(gap, 1e-3f) * Math.Min(step, room);
+                FollowFloor();
                 goto animate;
             }
             var ac = new System.Numerics.Vector3(MathF.Sin(h), MathF.Cos(h), 0) * _moveVelocity.Y
                    + new System.Numerics.Vector3(MathF.Cos(h), -MathF.Sin(h), 0) * _moveVelocity.X;
             Position += new Vector3(ac.X, 0, -ac.Y) * dt;
             Rotation = new Vector3(0, Rotation.Y - _turnRate * dt, 0);
+            FollowFloor();
         }
         animate:
         if (_sequencer is null) return;
@@ -474,6 +478,42 @@ public partial class ObjectMarker : Node3D
         }
         ApplyPose(_sequencer.Pose);
         if (_sequencer.IsStill && Object.Velocity == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
+    }
+
+    // ------------------------------------------------------------------ floor
+
+    /// <summary>How far above the floor the server last put this creature (0 walking, more flying); null when no floor was found.</summary>
+    private float? _floorGap;
+    private bool _measureGap;
+    /// <summary>A floor further than this from where the creature would be is another storey, not this slope.</summary>
+    private const float FloorReach = 1.5f;
+
+    /// <summary>
+    /// Between server updates, keeps a creature running over a slope, ramp or stairs at its
+    /// height above the floor, instead of at the height of its last update (where it sank into a
+    /// rising floor, or hung over a falling one). Flying creatures keep their gap above it.
+    /// </summary>
+    private void FollowFloor()
+    {
+        if (!Object.IsCreature) return;
+        if (_measureGap)
+        {
+            _measureGap = false;
+            _floorGap = FloorBelow(GlobalPosition) is { } at ? GlobalPosition.Y - at : null;
+            return;
+        }
+        if (_floorGap is not { } gap || FloorBelow(GlobalPosition) is not { } floor) return;
+        float y = floor + gap;
+        if (Math.Abs(y - GlobalPosition.Y) <= FloorReach) GlobalPosition = new Vector3(GlobalPosition.X, y, GlobalPosition.Z);
+    }
+
+    /// <summary>The world's floor (cells, terrain, solid scenery) under <paramref name="at"/>, looking from a little above it.</summary>
+    private float? FloorBelow(Vector3 at)
+    {
+        if (GetWorld3D()?.DirectSpaceState is not { } space) return null;
+        var query = PhysicsRayQueryParameters3D.Create(at + Vector3.Up * 1.2f, at + Vector3.Down * 3f, CollisionCache.WorldLayer);
+        var hit = space.IntersectRay(query);
+        return hit.Count > 0 ? hit["position"].AsVector3().Y : null;
     }
 
     // ------------------------------------------------------------------ parts
