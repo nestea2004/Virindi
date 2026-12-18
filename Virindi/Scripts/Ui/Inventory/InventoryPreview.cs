@@ -106,6 +106,7 @@ public partial class InventoryPreview : Node
                 ui.Vendor.Position = new Vector2(40, 40);
                 // "buy": an item picked; "list": a few on the Buying list; "sell": the main pack on the Selling list.
                 if (page == "buy") ui.Vendor.SelectSlot(1);
+                if (page == "buy" && Arg("--qty") is { } q && int.TryParse(q, out int qty)) ui.Vendor.SetQuantity(qty);
                 if (page == "list") { ui.Vendor.AddToList(0, 3); ui.Vendor.AddToList(2, 1); ui.Vendor.AddToList(5, 2); ui.Vendor.ShowPage(1); ui.Vendor.SelectSlot(1); }
                 if (page == "sell") ui.Vendor.AddToSale(Player);
                 // "offer": two backpack items on the Selling list, to see them marked in the pack.

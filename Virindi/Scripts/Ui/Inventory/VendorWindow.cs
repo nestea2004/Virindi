@@ -11,7 +11,8 @@ namespace Virindi.Ui.Inventory;
 /// shop (ApproachVendor).
 /// <list type="bullet">
 /// <item>Items: the stock in the category picked from the drop-down. Click an item to see its
-/// price; Buy buys one (Shift: five), Add to List puts one (Shift: five) on the Buying list; a
+/// price; set how many with the slider or the box under the drop-down (vaults: how many to take
+/// out); Buy buys that many, Add to List puts that many on the Buying list; a
 /// double click buys one.</item>
 /// <item>Buying: the list, each slot showing its amount. Buy buys the selected line, Buy All the
 /// list; Clear Item and Clear List take lines off.</item>
@@ -42,6 +43,10 @@ public partial class VendorWindow : FramelessWindow
     private List<WorldObject> _shown = new();
     private Page _page;
     private uint _selected;
+    private readonly SpinBox _quantity;
+    private readonly HSlider _quantitySlider;
+    private uint _quantityFor;
+    private bool _syncing;
 
     public VendorWindow(InventoryContext context)
     {
@@ -69,6 +74,17 @@ public partial class VendorWindow : FramelessWindow
         _category.Size = new Vector2(190, 32);
         _category.ItemSelected += _ => { _selected = 0; ShowSlots(); };
         _itemsPage.AddChild(_category);
+        // How many: a box to type in and a slider beside it (the retail client's quantity control).
+        _quantity = new SpinBox { MinValue = 1, MaxValue = 1, Step = 1, Rounded = true, Value = 1, TooltipText = "How many to buy (or take out)" };
+        _quantity.Position = new Vector2(18, 92);
+        _quantity.Size = new Vector2(84, 30);
+        _quantity.ValueChanged += v => QuantityChanged(v, fromSlider: false);
+        _itemsPage.AddChild(_quantity);
+        _quantitySlider = new HSlider { MinValue = 1, MaxValue = 1, Step = 1, Rounded = true, Value = 1, FocusMode = FocusModeEnum.None, TooltipText = "Drag for how many" };
+        _quantitySlider.Position = new Vector2(110, 96);
+        _quantitySlider.Size = new Vector2(98, 22);
+        _quantitySlider.ValueChanged += v => QuantityChanged(v, fromSlider: true);
+        _itemsPage.AddChild(_quantitySlider);
         _itemName = PackArt.Text("", PackArt.Bold, 15, PackArt.Highlight);
         _itemName.HorizontalAlignment = HorizontalAlignment.Center;
         _itemName.Position = new Vector2(222, 51);
@@ -229,12 +245,16 @@ public partial class VendorWindow : FramelessWindow
         {
             var item = _shown.FirstOrDefault(o => o.Guid == _selected);
             _itemName.Text = item?.Name ?? "";
+            ShowQuantity(item);
+            int n = Quantity();
+            long cost = item is null ? 0 : shop.BuyCost(item, n);
+            string what = n == 1 ? "This item costs" : $"{Num(n)} cost";
             if (item is null) _price.Text = "";
             else if (OtherCurrency)
-                _price.Text = $"This item costs {Num(shop.BuyCost(item, 1))} {CurrencyName}. You have {Num(money)} {CurrencyName}.";
-            else _price.Text = $"costs {Num(shop.BuyCost(item, 1))}p (you have {Num(money)}p)";
+                _price.Text = $"{what} {Num(cost)} {CurrencyName}. You have {Num(money)} {CurrencyName}.";
+            else _price.Text = $"{(n == 1 ? "costs" : $"{Num(n)} cost")} {Num(cost)}p (you have {Num(money)}p)";
             _price.Text = Align(_price.Text, "center");
-            _buy.Disabled = item is null || shop.BuyCost(item, 1) > money;
+            _buy.Disabled = item is null || cost > money;
             _addToList.Disabled = item is null;
             return;
         }
@@ -269,14 +289,39 @@ public partial class VendorWindow : FramelessWindow
 
     // ---- actions ----
 
-    private static int Amount() => Input.IsKeyPressed(Key.Shift) ? 5 : 1;
+    /// <summary>How many the quantity box says.</summary>
+    private int Quantity() => Math.Max(1, (int)Math.Round(_quantity.Value));
+
+    /// <summary>Sets the quantity range for the selected item: back to one when another item is picked.</summary>
+    private void ShowQuantity(WorldObject? item)
+    {
+        int max = item is null || Entry(item.Guid) is not { } entry ? 1
+            : VendorQuantity.Max(entry.Stock, item.Name, item.Details.MaxStackSize);
+        bool fresh = _quantityFor != (item?.Guid ?? 0);
+        _quantityFor = item?.Guid ?? 0;
+        _syncing = true;
+        _quantity.MaxValue = _quantitySlider.MaxValue = max;
+        double value = fresh ? 1 : Math.Clamp(_quantity.Value, 1, max);
+        _quantity.Value = _quantitySlider.Value = value;
+        _quantity.Editable = _quantitySlider.Editable = item is not null && max > 1;
+        _syncing = false;
+    }
+
+    private void QuantityChanged(double value, bool fromSlider)
+    {
+        if (_syncing) return;
+        _syncing = true;
+        if (fromSlider) _quantity.Value = value; else _quantitySlider.Value = value;
+        _syncing = false;
+        ShowText();
+    }
 
     private VendorItem? Entry(uint guid) => Shop?.Items.FirstOrDefault(i => i.Item.Guid == guid);
 
     private void BuySelected()
     {
         if (Shop is not { } shop || Entry(_selected) is not { } entry) return;
-        int amount = entry.Stock < 0 ? Amount() : Math.Min(entry.Stock, Amount());
+        int amount = entry.Stock < 0 ? Quantity() : Math.Min(entry.Stock, Quantity());
         if (amount > 0) BuyAction?.Invoke(shop.Guid, [((uint)amount, entry.Item.Guid)], shop.CurrencyWcid);
     }
 
@@ -285,7 +330,7 @@ public partial class VendorWindow : FramelessWindow
         if (Entry(_selected) is not { } entry) return;
         int have = _cart.GetValueOrDefault(entry.Item.Guid);
         int max = entry.Stock < 0 ? 1000 : entry.Stock;
-        _cart[entry.Item.Guid] = Math.Clamp(have + Amount(), 1, Math.Max(1, max));
+        _cart[entry.Item.Guid] = Math.Clamp(have + Quantity(), 1, Math.Max(1, max));
         ShowText();
     }
 
@@ -365,6 +410,9 @@ public partial class VendorWindow : FramelessWindow
             case Page.Selling: ClearItem(); break;
         }
     }
+
+    /// <summary>Sets how many, as typing in the box would (previews).</summary>
+    public void SetQuantity(int amount) => _quantity.Value = amount;
 
     /// <summary>Selects the <paramref name="index"/>th slot of the row, as a click would (previews).</summary>
     public void SelectSlot(int index)
