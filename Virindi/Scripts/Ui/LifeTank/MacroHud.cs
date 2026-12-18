@@ -81,6 +81,7 @@ public partial class MacroHud : PanelContainer
         chat.LifeTankCommand = commands.Run;
         driver.Host.NavChatInput = chat.TryHandle; // route chat waypoints run like typed lines
         driver.Host.MetaChatInput = chat.TryHandle; // and so do a meta's chat lines
+        driver.Host.ExprCommandHandler = chat.TryHandle; // and chatbox[...] in meta expressions
         return hud;
     }
 

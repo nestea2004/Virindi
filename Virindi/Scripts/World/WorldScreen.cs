@@ -77,6 +77,14 @@ public partial class WorldScreen : Node3D
         AddChild(_hud);
         _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
         AddChild(_combat);
+        // What meta expressions read and do beyond the network model: the selection, quests, skills.
+        var host = _lifeTank.Host;
+        host.ExprSelection = () => _targetGuid;
+        host.ExprSelector = guid => SetTarget(host.Find(guid));
+        host.ExprQuests = _quests.Log;
+        _quests.Changed += () => host.ExprQuests = _quests.Log;
+        try { if (_main.Dats?.Portal is { } portal) host.ExprSkills = AcClient.Core.World.Character.SkillTable.Load(portal)?.Skills; }
+        catch (Exception e) { GD.PushWarning($"Skill table not loaded for meta expressions: {e.Message}"); }
         Interaction();
         AddChild(CreateOverlay());
         AddChild(Virindi.Ui.Character.CharacterWindowLayer.For(_client, _main.Dats, () => _hud.IsTypingChat));

@@ -80,7 +80,7 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     public double SecondsInState => _ctx is null ? 0 : (_ctx.Now - _stateSince).TotalSeconds;
 
     /// <summary>The expression engine (found by reflection if not set).</summary>
-    public IMetaExpressions? Expressions { get; set; } = FindExpressions();
+    public IMetaExpressions? Expressions { get; set; } = new MetaExpressionBridge();
 
     /// <summary>"/lt ..." lines from a meta go here (set by <see cref="MacroCommands"/>).</summary>
     public Action<string>? LifeTankCommand { get; set; }
@@ -227,6 +227,7 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
         if (teleporting && !_wasTeleporting) _portalEntered = true;
         if (!teleporting && _wasTeleporting) _portalExited = true;
         _wasTeleporting = teleporting;
+        (Expressions as MetaExpressionBridge)?.Tick();
 
         if (Meta is null || !Settings.Enabled || ctx.Now < _nextPass) return;
         _nextPass = ctx.Now + TimeSpan.FromSeconds(Math.Clamp(Settings.TickSeconds, 0.02, 5));
