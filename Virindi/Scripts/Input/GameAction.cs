@@ -53,6 +53,7 @@ public static class GameAction
     public const string OpenOptions = "open_options";
     public const string OpenQuests = "open_quests";
     public const string OpenLifeTank = "open_lifetank";
+    public const string OpenMagTools = "open_magtools";
 
     // Chat.
     public const string ChatFocus = "chat_focus";

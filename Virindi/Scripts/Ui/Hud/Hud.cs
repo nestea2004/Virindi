@@ -46,6 +46,7 @@ public partial class Hud : CanvasLayer
 
     /// <summary>The LifeTank window (K), when the macro is running in this client.</summary>
     public Virindi.Ui.LifeTank.LifeTankWindow? LifeTankWindow { get; private set; }
+    public Virindi.Ui.MagTools.MagToolsWindow? MagToolsWindow { get; private set; }
 
     /// <summary>The quest log window (L).</summary>
     public Virindi.Ui.Quests.QuestLogWindow Quests { get; private set; } = null!;
@@ -143,6 +144,9 @@ public partial class Hud : CanvasLayer
             Virindi.Ui.LifeTank.MacroHud.Attach(root, LifeTank, LifeTankWindow, _chat.Commands, OnChat, () => LogoutRequested?.Invoke(), () => _xpRules);
             Pin(root, LifeTankWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
             Menu.Handlers[GameAction.OpenLifeTank] = LifeTankWindow.Toggle;
+            MagToolsWindow = new Virindi.Ui.MagTools.MagToolsWindow(LifeTank);
+            Pin(root, MagToolsWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
+            Menu.Handlers[GameAction.OpenMagTools] = MagToolsWindow.Toggle;
         }
 
         _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false }; // M toggles it

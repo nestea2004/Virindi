@@ -52,10 +52,11 @@ public sealed class ChatCommands
     {
         // VirindiTank and UtilityBelt lines ("/vt opt set ...", "/ub mexec ...") go to LifeTank's meta runner.
         string first = input.TrimStart().Split(' ', 2)[0].ToLowerInvariant();
-        if (first is "/vt" or "/vtank" or "/ub" or "/utilitybelt" && LifeTankCommand is { } lifeTank)
+        // and Mag-Tools lines ("/mt use ...") to its commands (a LifeTank command handler for "mt").
+        if (first is "/vt" or "/vtank" or "/ub" or "/utilitybelt" or "/mt" or "/magtools" && LifeTankCommand is { } lifeTank)
         {
             string rest = input.TrimStart()[first.Length..].Trim();
-            lifeTank((first.StartsWith("/v") ? "vt " : "ub ") + rest);
+            lifeTank((first.StartsWith("/v") ? "vt " : first.StartsWith("/u") ? "ub " : "mt ") + rest);
             return true;
         }
         if (ChatCommand.Parse(input) is not { } command) return false;

@@ -91,6 +91,7 @@ public static class Keybinds
         Add(GameAction.OpenFriends, "Friends", Windows, ActionKind.Pressed, Key.O);
         Add(GameAction.OpenQuests, "Quest log", Windows, ActionKind.Pressed, Key.L);
         Add(GameAction.OpenLifeTank, "LifeTank macro", Windows, ActionKind.Pressed, Key.K);
+        Add(GameAction.OpenMagTools, "Mag-Tools", Windows, ActionKind.Pressed, Key.J);
         Add(GameAction.OpenOptions, "Options", Windows, ActionKind.Pressed, Key.F10);
 
         Add(GameAction.ChatFocus, "Open chat", Chat, ActionKind.Pressed, Key.Enter, Key.KpEnter);
