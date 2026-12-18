@@ -19,3 +19,6 @@ TestResults/
 
 # Claude Code agent worktrees
 /.claude/
+
+# Exported builds
+/build/

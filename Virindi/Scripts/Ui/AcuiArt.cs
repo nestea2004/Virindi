@@ -31,15 +31,34 @@ public static class AcuiArt
     {
         string path = Root + (name.Contains('/') ? name : "100/" + name) + ".png";
         // Callers probe optional looks (a button's "_disabled"); a missing piece is not an error.
-        if (!Godot.FileAccess.FileExists(path)) return null;
+        if (!Has(path)) return null;
         try
         {
-            var image = Image.LoadFromFile(ProjectSettings.GlobalizePath(path));
+            var image = LoadPng(path);
             if (image is not null && !image.IsEmpty()) return image;
         }
         catch (Exception ex) { GD.PushWarning($"ACUI art {name} unreadable: {ex.Message}"); }
         return null;
     }
+
+    /// <summary>
+    /// Reads a PNG from the project (res://) through Godot's file system, which works both from
+    /// the project folder and from an exported build's pack (where res:// has no disk path).
+    /// </summary>
+    public static Image? LoadPng(string path)
+    {
+        // The raw file (the project folder); an exported build has only Godot's imported copy.
+        var bytes = Godot.FileAccess.FileExists(path) ? Godot.FileAccess.GetFileAsBytes(path) : [];
+        if (bytes.Length > 0)
+        {
+            var image = new Image();
+            if (image.LoadPngFromBuffer(bytes) == Error.Ok) return image;
+        }
+        return ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path)?.GetImage() : null;
+    }
+
+    /// <summary>True if the project has <paramref name="path"/>, as a raw file or as an imported resource (an exported build).</summary>
+    public static bool Has(string path) => Godot.FileAccess.FileExists(path) || ResourceLoader.Exists(path);
 
     // ------------------------------------------------------------------ manifest
 

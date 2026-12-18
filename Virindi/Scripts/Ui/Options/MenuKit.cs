@@ -237,9 +237,9 @@ public static class MenuKit
         if (Tabs.TryGetValue(key, out var cached)) return cached;
         StyleBoxTexture? box = null;
         string path = AcuiArt.Root + "100/" + piece + ".png";
-        if (Godot.FileAccess.FileExists(path) && AcuiArt.Info(piece) is { } p)
+        if (AcuiArt.Has(path) && AcuiArt.Info(piece) is { } p)
         {
-            var image = Image.LoadFromFile(ProjectSettings.GlobalizePath(path));
+            var image = AcuiArt.LoadPng(path) ?? Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
             image.Convert(Image.Format.Rgba8);
             for (int py = 0; py < image.GetHeight(); py++)
             for (int px = 0; px < image.GetWidth(); px++)

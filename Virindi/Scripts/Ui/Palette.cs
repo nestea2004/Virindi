@@ -82,8 +82,14 @@ public static class Palette
 
     private static Font LoadFont(string file)
     {
+        string path = AcuiArt.Root + "fonts/" + file;
         var font = new FontFile();
-        if (font.LoadDynamicFont(AcuiArt.Root + "fonts/" + file) != Error.Ok) return ThemeDB.FallbackFont;
+        // The raw font (the project folder), else Godot's imported copy (an exported build).
+        if (!Godot.FileAccess.FileExists(path) || font.LoadDynamicFont(path) != Error.Ok)
+        {
+            if (!ResourceLoader.Exists(path) || ResourceLoader.Load<FontFile>(path) is not { } imported) return ThemeDB.FallbackFont;
+            font = (FontFile)imported.Duplicate();
+        }
         font.Antialiasing = TextServer.FontAntialiasing.Gray;
         font.Hinting = TextServer.Hinting.Light;
         return font;
