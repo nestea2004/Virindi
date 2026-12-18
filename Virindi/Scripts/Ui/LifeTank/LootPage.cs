@@ -83,6 +83,12 @@ public partial class LootPage : LifeTankPage
         left.AddChild(LootKit.Indented(Check("Value / burden ratio", S.BurdenRatio, v => S.BurdenRatio = v)));
         left.AddChild(LootKit.Indented(LootKit.Number("At least", S.MinBurdenRatio, 0, 10000, v => { S.MinBurdenRatio = v; Changed(); }, 126)));
         left.AddChild(Check("Scrolls of spells I don't know", S.UnknownScrolls, v => S.UnknownScrolls = v));
+        if (Engine.TryModule<AcClient.Core.Automation.Buffs.ScrollModule>() is { } scrolls)
+        {
+            var learn = Check("Read them to learn the spells (between fights)", scrolls.Settings.LearnScrolls, v => scrolls.Settings.LearnScrolls = v);
+            learn.TooltipText = "Reads carried scrolls of spells you don't know yet. One that can't teach you (too little skill) is left alone.";
+            left.AddChild(LootKit.Indented(learn));
+        }
         left.AddChild(Check("Armor filters", S.LootArmors, v => S.LootArmors = v));
         left.AddChild(Check("Weapon filters", S.LootWeapons, v => S.LootWeapons = v));
         left.AddChild(Check("Wand filters", S.LootWands, v => S.LootWands = v));

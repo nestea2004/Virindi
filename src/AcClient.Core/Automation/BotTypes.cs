@@ -20,6 +20,7 @@ public enum MacroState
     FellowCommand,
     Loot,
     Salvage,
+    LearnScrolls,
 }
 
 /// <summary>How the macro runs (LifeTank's eMacroModes): normal hunting, buffing only, or only staying alive.</summary>
