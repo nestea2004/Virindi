@@ -543,7 +543,7 @@ public partial class ObjectMarker : Node3D
 
     /// <summary>
     /// People and creatures: an upright cylinder from the Setup's radius and height (a human is
-    /// about 0.5 m by 1.8 m), so you bump into them as in the retail client. It moves with the
+    /// about 0.5 m by 1.8 m), so you bump into them as in the retail client (they block, never push). It moves with the
     /// marker; mounts and huge creatures use their own setup sizes.
     /// </summary>
     private void BuildBodyCylinder()
@@ -553,15 +553,12 @@ public partial class ObjectMarker : Node3D
         if (_alwaysSolid) radius = Math.Max(radius, 0.7f); // a lifestone's base is wider than a person
         float height = _setup is { Height: > 0.2f and < 60f } ? _setup.Height : 1.8f;
         // Setup sizes are already in the object's units; the body node carries the scale.
-        _collision = new StaticBody3D { Name = "Collision", CollisionLayer = 1, CollisionMask = 0 };
+        // Creatures and players are moved by the server, so they go on the obstacle layer: they stop
+        // the player but never push them (CollisionCache.ObstacleLayer). A lifestone never moves and
+        // stays part of the world.
+        _collision = CollisionCache.NewObstacleBody(Math.Min(radius, 0.45f * height), height, out var shape);
+        if (_alwaysSolid) _collision.CollisionLayer = CollisionCache.WorldLayer;
         _body.AddChild(_collision);
-        var shape = new CollisionShape3D
-        {
-            Name = "Body",
-            Shape = new CylinderShape3D { Radius = Math.Min(radius, 0.45f * height), Height = height },
-            Position = new Vector3(0, height / 2, 0),
-        };
-        _collision.AddChild(shape);
         _shapes = [shape];
         UpdateCollisionEnabled();
     }

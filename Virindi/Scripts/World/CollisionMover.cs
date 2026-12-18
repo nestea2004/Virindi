@@ -1,4 +1,6 @@
+using AcClient.Core.World.Movement;
 using Godot;
+using SysVector2 = System.Numerics.Vector2;
 
 namespace Virindi.World;
 
@@ -11,6 +13,9 @@ public readonly record struct ResolvedMove(Vector3 Position, bool OnGround, bool
 /// on the highest walkable surface below within <see cref="StepDown"/> while walking, and airborne
 /// moves land on walkable floors. Works in Godot space with the position at the feet; the caller
 /// decides the intended move (see PlayerMotion) and feeds the result back.
+/// Creatures and other players (<see cref="CollisionCache.ObstacleLayer"/>) are not on the body's
+/// mask, so the engine never pushes the capsule out of them: they only shorten or deflect the
+/// player's own horizontal move (<see cref="BodyObstacles"/>) before it is swept through the world.
 /// </summary>
 public sealed class CollisionMover
 {
@@ -60,8 +65,52 @@ public sealed class CollisionMover
     /// </summary>
     public ResolvedMove Resolve(Vector3 from, Vector3 to, bool grounded)
     {
-        var motion = to - from;
+        var motion = ClipToBodies(from, to - from);
         return grounded ? Walk(from, motion with { Y = 0 }) : Fly(from, motion);
+    }
+
+    /// <summary>Layers of the bodies that block but never push (creatures, other players); 0 ignores them.</summary>
+    public uint ObstacleMask { get; set; } = CollisionCache.ObstacleLayer;
+
+    /// <summary>The horizontal part of <paramref name="motion"/> the creatures and players around allow.</summary>
+    private Vector3 ClipToBodies(Vector3 from, Vector3 motion)
+    {
+        var flat = new SysVector2(motion.X, motion.Z);
+        if (ObstacleMask == 0 || flat.LengthSquared() < 1e-12f) return motion;
+        var bodies = BodiesNear(from, flat.Length() + Radius + 0.1f);
+        if (bodies.Count == 0) return motion;
+        var allowed = BodyObstacles.Clip(new SysVector2(from.X, from.Z), flat, Radius, from.Y, Height, bodies);
+        return new Vector3(allowed.X, motion.Y, allowed.Y);
+    }
+
+    private readonly List<BodyObstacle> _bodies = new();
+    private PhysicsShapeQueryParameters3D? _query;
+    private BoxShape3D? _queryBox;
+
+    /// <summary>The body cylinders on <see cref="ObstacleMask"/> within <paramref name="reach"/> of the feet (horizontal x/z, vertical y).</summary>
+    public IReadOnlyList<BodyObstacle> BodiesNear(Vector3 feet, float reach)
+    {
+        _bodies.Clear();
+        if (!_body.IsInsideTree()) return _bodies;
+        _queryBox ??= new BoxShape3D();
+        _queryBox.Size = new Vector3(reach * 2, Height + 1f, reach * 2);
+        _query ??= new PhysicsShapeQueryParameters3D { CollideWithAreas = false, CollideWithBodies = true };
+        _query.Shape = _queryBox;
+        _query.CollisionMask = ObstacleMask;
+        _query.Transform = new Transform3D(Basis.Identity, feet + new Vector3(0, Height / 2, 0));
+        var hits = _body.GetWorld3D().DirectSpaceState.IntersectShape(_query, 32);
+        foreach (var hit in hits)
+        {
+            if (hit["collider"].AsGodotObject() is not CollisionObject3D owner) continue;
+            uint shapeOwner = owner.ShapeFindOwner(hit["shape"].AsInt32());
+            if (owner.ShapeOwnerGetOwner(shapeOwner) is not CollisionShape3D { Shape: CylinderShape3D cylinder, Disabled: false } node) continue;
+            var xf = node.GlobalTransform;
+            var scale = xf.Basis.Scale;
+            float radius = cylinder.Radius * MathF.Max(scale.X, scale.Z);
+            float half = cylinder.Height * scale.Y / 2;
+            _bodies.Add(new BodyObstacle(new SysVector2(xf.Origin.X, xf.Origin.Z), radius, xf.Origin.Y - half, xf.Origin.Y + half));
+        }
+        return _bodies;
     }
 
     /// <summary>True when there is walkable ground within <paramref name="depth"/> below the feet.</summary>

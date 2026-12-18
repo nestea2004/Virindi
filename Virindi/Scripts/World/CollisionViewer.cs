@@ -13,6 +13,10 @@ public readonly record struct Waypoint(System.Numerics.Vector2 At, float? Z = nu
 /// Development aid, no login needed: a capsule "player" with the real prediction and collision
 /// walks a scripted path of landblock-local AC x,y waypoints (e.g. into a Holtburg building and up its
 /// stairs), with collision shapes drawn; it walks, or runs with --run. Prints position, cell and ground contact twice a second.
+/// "--crowd" surrounds the player with four creature-sized body cylinders that keep walking into
+/// them; the print adds "drift", how far the player was moved while not moving themselves (should
+/// stay 0: bodies block, never push). "--crowd-legacy" puts the bodies back on the player's
+/// collision mask, as before, to show the old shove.
 /// </summary>
 public partial class CollisionViewer : Node3D
 {
@@ -27,6 +31,11 @@ public partial class CollisionViewer : Node3D
     private Label _label = null!;
     private readonly bool _run = OS.GetCmdlineUserArgs().Contains("--run"); // walk unless "--run"
     private readonly bool _orbit = OS.GetCmdlineUserArgs().Contains("--orbit");
+    private readonly bool _crowdLegacy = OS.GetCmdlineUserArgs().Contains("--crowd-legacy");
+    private readonly bool _crowd = OS.GetCmdlineUserArgs().Any(a => a is "--crowd" or "--crowd-legacy");
+    private readonly List<(Node3D Body, Vector3 Side)> _crowdBodies = new();
+    private Vector3? _idleFrom;
+    private float _drift;
     private int _next = 1;
     private double _sincePrint, _time;
 
@@ -98,6 +107,7 @@ public partial class CollisionViewer : Node3D
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.4f, 0.2f) },
         };
         AddChild(_avatar);
+        if (_crowd) MakeCrowd(AcSpace.ToGodot(_motion.Position!.Value.Global));
         // "--orbit": the game's third-person camera (with its collision) instead of the fixed close one.
         _camera = _orbit ? new OrbitCamera() : new Camera3D { Far = 2000, Fov = 70 };
         AddChild(_camera);
@@ -114,10 +124,13 @@ public partial class CollisionViewer : Node3D
         _time += delta;
         if (_time > 1.0) CollisionDebugView.Show(_terrain); // once the bodies exist
 
+        if (_motion.Position is { } before) MoveCrowd(AcSpace.ToGodot(before.Global), dt);
+        var input = Autopilot();
         _collision.Begin(_motion);
-        _motion.Update(Autopilot(), dt);
+        _motion.Update(input, dt);
         _collision.End(_motion, dt);
         if (_motion.Position is not { } p) return;
+        if (_crowd) MeasureDrift(AcSpace.ToGodot(p.Global), input.IsIdle && _motion.OnGround);
 
         var feet = AcSpace.ToGodot(p.Global) + new Vector3(0, _collision.VisualOffset, 0);
         _avatar.Position = feet + new Vector3(0, _collision.Mover.Height / 2, 0);
@@ -128,9 +141,52 @@ public partial class CollisionViewer : Node3D
         else _camera.LookAtFromPosition(feet + back * 2.6f + new Vector3(0, 2.1f, 0), feet + new Vector3(0, 1.0f, 0) - back * 2f, Vector3.Up);
 
         string text = $"cell 0x{p.Cell:X8}  {p.Local.X:0.0} {p.Local.Y:0.0} z {p.Local.Z:0.00}  {(_motion.OnGround ? "ground" : "air")}  wp {_next}/{_path.Count}" +
+                      (_crowd ? $"  drift {_drift:0.000} m" : "") +
                       (_orbit ? $"  cam {_camera.GlobalPosition.DistanceTo(feet + new Vector3(0, 1.6f, 0)):0.00} m" : "");
         _label.Text = text;
         if ((_sincePrint += delta) >= 0.5) { _sincePrint = 0; GD.Print($"t {_time:0.0} {text}"); }
+    }
+
+    /// <summary>Four 0.5 m by 1.8 m bodies (a human-sized creature) two metres off the player on each side.</summary>
+    private void MakeCrowd(Vector3 feet)
+    {
+        if (_crowdLegacy)
+        {
+            _collision.Mover.Body.CollisionMask |= CollisionCache.ObstacleLayer;
+            _collision.Mover.ObstacleMask = 0;
+        }
+        foreach (var side in new[] { Vector3.Right, Vector3.Left, Vector3.Forward, Vector3.Back })
+        {
+            var holder = new Node3D { Name = "Creature", Position = feet + side * 2 };
+            holder.AddChild(CollisionCache.NewObstacleBody(0.5f, 1.8f, out _));
+            holder.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 1.8f },
+                Position = new Vector3(0, 0.9f, 0),
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.8f, 0.3f) },
+            });
+            AddChild(holder);
+            _crowdBodies.Add((holder, side));
+        }
+    }
+
+    /// <summary>Each body walks (3 m/s) to a spot 0.2 m off the player's centre: deep inside the player's capsule.</summary>
+    private void MoveCrowd(Vector3 feet, float dt)
+    {
+        foreach (var (body, side) in _crowdBodies)
+        {
+            var target = feet + side * 0.2f;
+            var to = target - body.Position;
+            body.Position += to.Length() <= 3 * dt ? to : to.Normalized() * 3 * dt;
+        }
+    }
+
+    private void MeasureDrift(Vector3 feet, bool idle)
+    {
+        if (!idle) { _idleFrom = null; return; }
+        _idleFrom ??= feet;
+        var d = feet - _idleFrom.Value;
+        _drift = MathF.Max(_drift, new Vector2(d.X, d.Z).Length());
     }
 
     /// <summary>Turns toward the next waypoint and runs when roughly facing it.</summary>

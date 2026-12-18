@@ -16,6 +16,14 @@ public sealed class CollisionCache
     /// <summary>The physics layer world geometry (and anything the player bumps into) lives on.</summary>
     public const uint WorldLayer = 1;
 
+    /// <summary>
+    /// The layer of bodies the server moves (creatures, other players). Kept off <see cref="WorldLayer"/>:
+    /// the physics engine pushes the player's capsule out of anything on its mask that overlaps it, and a
+    /// creature walking into the player then shoved them through walls and off ledges. The mover treats
+    /// these as obstacles that only stop the player's own move (<see cref="AcClient.Core.World.Movement.BodyObstacles"/>).
+    /// </summary>
+    public const uint ObstacleLayer = 2;
+
     private readonly CollisionLibrary _library;
     private readonly Dictionary<uint, (Shape3D Shape, Transform3D Offset)[]> _objects = new();
     private readonly Dictionary<CellStruct, Shape3D?> _cells = new(ReferenceEqualityComparer.Instance);
@@ -29,6 +37,23 @@ public sealed class CollisionCache
 
     /// <summary>A new static body on the world layer, for <see cref="AddObject"/> and <see cref="AddCell"/> to fill.</summary>
     public static StaticBody3D NewBody(string name) => new() { Name = name, CollisionLayer = WorldLayer, CollisionMask = 0 };
+
+    /// <summary>
+    /// A body cylinder on <see cref="ObstacleLayer"/>: <paramref name="height"/> tall, standing on the
+    /// body's origin (a creature's feet). The shape is named "Body"; <see cref="CollisionMover"/> reads it back.
+    /// </summary>
+    public static StaticBody3D NewObstacleBody(float radius, float height, out CollisionShape3D shape)
+    {
+        var body = new StaticBody3D { Name = "Collision", CollisionLayer = ObstacleLayer, CollisionMask = 0 };
+        shape = new CollisionShape3D
+        {
+            Name = "Body",
+            Shape = new CylinderShape3D { Radius = radius, Height = height },
+            Position = new Vector3(0, height / 2, 0),
+        };
+        body.AddChild(shape);
+        return body;
+    }
 
     /// <summary>
     /// Adds a model's collision shapes to <paramref name="body"/> at <paramref name="placement"/>
