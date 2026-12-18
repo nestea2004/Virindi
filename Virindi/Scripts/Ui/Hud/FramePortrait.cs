@@ -23,6 +23,7 @@ public partial class FramePortrait : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         _badge = new Label { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
+        _badge.AddThemeFontOverride("font", Palette.SerifBold); // the face of AC++'s vitals and target window
         _badge.AddThemeFontSizeOverride("font_size", 18);
         _badge.AddThemeColorOverride("font_color", HudArt.Gold);
         _badge.AddThemeColorOverride("font_outline_color", Colors.Black);
@@ -31,6 +32,7 @@ public partial class FramePortrait : Control
         AddChild(_badge);
 
         _level = new Label { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+        _level.AddThemeFontOverride("font", Palette.SerifBold);
         _level.AddThemeFontSizeOverride("font_size", 11);
         _level.AddThemeColorOverride("font_color", HudArt.Gold);
         _level.AddThemeConstantOverride("outline_size", 3);
