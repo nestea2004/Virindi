@@ -71,7 +71,11 @@ public partial class PortalSpace : Control
         if (_leaving < 0)
         {
             bool timeUp = _shown >= MaximumWait;
-            if (timeUp || (_arrived && _shown >= MinimumSeconds && _ready())) _leaving = 0;
+            if (timeUp || (_arrived && _shown >= MinimumSeconds && _ready()))
+            {
+                _leaving = 0;
+                GD.Print($"Portal space: {_shown:F1} s{(timeUp ? _arrived ? " (destination not ready, gave up waiting)" : " (no arrival, gave up waiting)" : "")}");
+            }
             // Speed up as the destination comes in, like being pulled out of the tunnel.
             _material.SetShaderParameter("speed", _arrived ? 1.8f : 1f);
             return;

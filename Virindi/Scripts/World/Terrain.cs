@@ -33,6 +33,20 @@ public partial class Terrain : Node3D
     // somewhere (logging in, a portal) never freezes the screen.
     private readonly List<(int X, int Y)> _pending = new();
     private const double BuildBudgetMs = 5;
+    private const double HurryBudgetMs = 40; // while the portal tunnel hides the world
+
+    /// <summary>
+    /// The world is hidden (portal space): build much more per frame, so the destination is ready
+    /// sooner. A frame then takes longer, but only the tunnel is on screen.
+    /// </summary>
+    public bool Hurry { get; set; }
+
+    /// <summary>
+    /// A dungeon landblock: interior cells only, no outdoor ground. Nothing around it can be seen
+    /// from inside, so only it is loaded, not the 5x5 area outdoors needs.
+    /// </summary>
+    public bool IsDungeon(int x, int y) =>
+        _dats.GetLandblockInfo(x, y) is { NumCells: > 0 } && _dats.GetLandblock(x, y) is { } block && IsFlatAtSeaLevel(block);
     // Blocks whose dat data, models and textures a background task has already read and decoded,
     // so building them here is only the Godot side. Bumping the generation abandons a stale task.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), bool> _warm = new();
@@ -167,8 +181,10 @@ public partial class Terrain : Node3D
         _centre = (x, y);
 
         _pending.Clear();
-        for (int dx = -Radius; dx <= Radius; dx++)
-        for (int dy = -Radius; dy <= Radius; dy++)
+        int radius = IsDungeon(x, y) ? 0 : Radius;
+        _radius = radius;
+        for (int dx = -radius; dx <= radius; dx++)
+        for (int dy = -radius; dy <= radius; dy++)
         {
             int bx = x + dx, by = y + dy;
             if (bx is < 0 or > 254 || by is < 0 or > 254 || _blocks.ContainsKey((bx, by)) || _buildingKey == (bx, by)) continue;
@@ -178,7 +194,7 @@ public partial class Terrain : Node3D
         int Distance((int X, int Y) k) => Math.Max(Math.Abs(k.X - x), Math.Abs(k.Y - y)) * 100 + Math.Abs(k.X - x) + Math.Abs(k.Y - y);
         StartWarming(_pending.ToArray());
 
-        foreach (var key in _blocks.Keys.Where(k => Math.Abs(k.Item1 - x) > Radius + 1 || Math.Abs(k.Item2 - y) > Radius + 1).ToList())
+        foreach (var key in _blocks.Keys.Where(k => Math.Abs(k.Item1 - x) > radius + 1 || Math.Abs(k.Item2 - y) > radius + 1).ToList())
         {
             _blocks[key].QueueFree();
             _blocks.Remove(key);
@@ -190,13 +206,15 @@ public partial class Terrain : Node3D
 
     public override void _Process(double delta)
     {
-        if (_building is null && (_pending.Count == 0 || _warming)) return; // wait for the background pass: no lock contention
+        // Build a block once the background pass has read it (nearest first), not after it has read them all.
+        if (_building is null && (_pending.Count == 0 || (_warming && !_warm.ContainsKey(_pending[0])))) return;
+        double budget = Hurry ? HurryBudgetMs : BuildBudgetMs;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (clock.Elapsed.TotalMilliseconds < BuildBudgetMs)
+        while (clock.Elapsed.TotalMilliseconds < budget)
         {
             if (_building is null)
             {
-                if (_pending.Count == 0) break;
+                if (_pending.Count == 0 || (_warming && !_warm.ContainsKey(_pending[0]))) break;
                 _buildingKey = _pending[0];
                 _pending.RemoveAt(0);
                 if (_blocks.ContainsKey(_buildingKey.Value)) { _buildingKey = null; continue; }
@@ -290,7 +308,9 @@ public partial class Terrain : Node3D
     }
 
     private bool NearCentre(int bx, int by) =>
-        _centre is not { } c || (Math.Abs(bx - c.X) <= Radius + 1 && Math.Abs(by - c.Y) <= Radius + 1);
+        _centre is not { } c || (Math.Abs(bx - c.X) <= _radius + 1 && Math.Abs(by - c.Y) <= _radius + 1);
+
+    private int _radius = Radius;
 
     /// <summary>Re-places every block after the world origin moves.</summary>
     public void Reposition()

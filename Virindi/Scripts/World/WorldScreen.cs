@@ -534,6 +534,7 @@ public partial class WorldScreen : Node3D
 
     public override void _Process(double delta)
     {
+        _terrain.Hurry = _portal.IsActive;
         if ((_detailsIn -= delta) <= 0) { _detailsIn = 30; RememberDetails(); }
         _minimapTimer -= delta;
         if (_minimapTimer <= 0)
