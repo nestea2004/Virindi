@@ -68,6 +68,10 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     private readonly Dictionary<string, DateTime> _itemCastAt = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _itemExpired = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _forced = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The player asked for this rebuff (ForceRebuff): it goes ahead even among monsters.</summary>
+    private bool _forcedByPlayer;
+    private DateTime _fightCheckedAt;
+    private bool _fighting;
     private readonly Dictionary<string, DateTime> _skipUntil = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _failures = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _startedAt = DateTime.MinValue;
@@ -150,6 +154,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     private void OnMacroStart(BotContext ctx)
     {
         _startedAt = ctx.Now;
+        _forcedByPlayer = false;
         _skipUntil.Clear();
         _failures.Clear();
         _pausedUntil = DateTime.MinValue;
@@ -169,6 +174,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     {
         _forced.Clear();
         _forced.UnionWith(Settings.Buffs);
+        _forcedByPlayer = true;
         _pausedUntil = DateTime.MinValue;
     }
 
@@ -186,7 +192,31 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     /// <summary>Every buff of the list with its spell, its time left and whether it is due now.</summary>
     public IReadOnlyList<BuffStatus> Status(BotContext ctx) => Ordered().Select(f => StatusOf(ctx, f)).ToList();
 
-    public IEnumerable<BuffStatus> Due(BotContext ctx) => Status(ctx).Where(s => s.Due);
+    public IEnumerable<BuffStatus> Due(BotContext ctx)
+    {
+        bool fighting = Fighting(ctx);
+        return Status(ctx).Where(s => s.Due && (!fighting || Urgent(s)));
+    }
+
+    /// <summary>
+    /// Whether monsters are in reach and combat would fight them. Then only buffs that are gone
+    /// are cast; renewing ones that are running out, and the start-of-hunt rebuff, wait until the
+    /// area is clear, so the macro does not stand casting while it is beaten on. A rebuff the
+    /// player asked for goes ahead anyway.
+    /// </summary>
+    public bool Fighting(BotContext ctx)
+    {
+        if (_forcedByPlayer || ctx.Macro.Mode != MacroMode.Normal) return false;
+        if (ctx.Now - _fightCheckedAt < TimeSpan.FromSeconds(0.5) && ctx.Now >= _fightCheckedAt) return _fighting;
+        _fightCheckedAt = ctx.Now;
+        _fighting = ctx.TryModule<Combat.CombatModule>() is { Enabled: true } combat && ctx.Host.Player is { } me
+            && combat.Targets.AnyTarget(ctx.Host.Objects, me, ctx.Now);
+        return _fighting;
+    }
+
+    /// <summary>A buff worth stopping a fight for: one that is not on at all (an item buff only when its expiry was seen).</summary>
+    private bool Urgent(BuffStatus s) =>
+        s.Spell is { } spell && (spell.School == MagicSchool.Item ? _itemExpired.Contains(s.Family) : s.Remaining is null);
 
     public BuffStatus StatusOf(BotContext ctx, string familyName)
     {
@@ -277,7 +307,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         {
             // Still needed? (Someone else may have cast it, or it was upgraded meanwhile.)
             var status = StatusOf(ctx, (string)next.Tag!);
-            if (!status.Due || status.Spell is null) { queue.Remove(next); continue; }
+            if (!status.Due || status.Spell is null || (Fighting(ctx) && !Urgent(status))) { queue.Remove(next); continue; }
             if (status.Spell.Id != next.Spell.Id) { queue.Remove(next); queue.Enqueue(next with { Spell = status.Spell }); continue; }
             if (queue.TryCast(next)) ctx.Log(this, $"Casting {next.Spell.Name} ({Progress + 1}/{Math.Max(ToCast, Progress + 1)})", BotLogLevel.Action);
             return BotStatus.Running;
@@ -289,7 +319,8 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
             ToCast = Math.Max(ToCast, Progress + queue.Count(Name));
             return BotStatus.Running;
         }
-        _forced.Clear();
+        // Among monsters the forced buffs that had to wait stay forced, for when the area is clear.
+        if (!Fighting(ctx)) { _forced.Clear(); _forcedByPlayer = false; }
         return BotStatus.Done;
     }
 
@@ -300,6 +331,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         {
             _failures.Remove(family);
             _forced.Remove(family);
+            if (_forced.Count == 0) _forcedByPlayer = false;
             if (req.Spell.School == MagicSchool.Item)
             {
                 _itemCastAt[family] = ctx.Now;

@@ -67,7 +67,7 @@ public sealed class SpellFamily
 public sealed class SpellCatalog
 {
     private static readonly ConditionalWeakTable<object, SpellCatalog> Cache = new();
-    private static readonly Regex Numeral = new(@"\s+(I|II|III|IV|V|VI|VII|VIII)$", RegexOptions.Compiled);
+    private static readonly Regex Numeral = new(@"\s+(I|II|III|IV|V|VI|VII|VIII|IX)$", RegexOptions.Compiled);
     private const string Incantation = "Incantation of ";
 
     private readonly List<SpellFamily> _families = new();
@@ -151,10 +151,31 @@ public sealed class SpellCatalog
             foreach (var s in lore)
             {
                 if (numbered.Count == 1 && g.Key.Category != 0) Join(numbered.Values.First(), s);
+                else if (g.Key.Category != 0 && SameEffect(numbered.Values, s) is { } family) Join(family, s);
                 else Join(Add(new SpellFamily(s.Name, g.Key.Category, g.Key.Self, g.Key.Fellow, g.Key.School)), s);
             }
         }
     }
+
+    /// <summary>
+    /// For a lore-named spell ("Meditative Trance") in a category with several numbered families
+    /// (Stamina to Mana Self and Stamina to Health Self): the one family whose spells describe the
+    /// same effect, numbers aside ("Drains one-half of the caster's Stamina and gives 175% of that
+    /// to his/her Mana"); null when none or more than one does.
+    /// </summary>
+    private static SpellFamily? SameEffect(IEnumerable<SpellFamily> families, SpellInfo spell)
+    {
+        string effect = Effect(spell.Description);
+        if (effect.Length == 0) return null;
+        var matches = families.Where(f => f.Members.Any(m => Effect(m.Description) == effect)).Take(2).ToList();
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    private static readonly Regex Numbers = new(@"[0-9][0-9.,%\-]*", RegexOptions.Compiled);
+    private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
+
+    private static string Effect(string description) =>
+        Spaces.Replace(Numbers.Replace(description.Trim().ToLowerInvariant(), "#"), " ");
 
     private SpellFamily Add(SpellFamily family)
     {

@@ -1,0 +1,135 @@
+using System.Numerics;
+using AcClient.Core.Automation;
+using AcClient.Core.Automation.Buffs;
+using AcClient.Core.Automation.Combat;
+using SpellCatalog = AcClient.Core.Automation.Buffs.SpellCatalog;
+using AcClient.Core.Dat.Spells;
+using AcClient.Core.World;
+using AcClient.Core.World.Interaction;
+using Xunit;
+using static AcClient.Core.Tests.Automation.Buffs.BuffsTestKit;
+
+namespace AcClient.Core.Tests.Automation.Buffs;
+
+/// <summary>Rebuffing among monsters, and level VII spells with lore names in shared categories.</summary>
+public class FightingAndLoreTests
+{
+    private static SpellInfo Described(uint id, string name, uint category, int level, string description) =>
+        new(id, name, description, MagicSchool.Life, 0, category, SpellFlags.SelfTargeted | SpellFlags.Beneficial, 10, 0,
+            SpellType.Transfer, SpellInfo.CreatureTarget, 0, level, Array.Empty<uint>());
+
+    [Fact]
+    public void A_lore_name_joins_the_family_with_the_same_effect_when_a_category_has_several()
+    {
+        // As in the game's data: Stamina to Mana and Stamina to Health share category 89.
+        var catalog = new SpellCatalog(
+        [
+            Described(1681, "Stamina to Mana Self VI", 89, 6, "Drains one-half of the caster's Stamina and gives 150% of that to his/her Mana."),
+            Described(1661, "Stamina to Health Self VI", 89, 6, "Drains one-half of the caster's Stamina and gives 150% of that to his/her Health."),
+            Described(2345, "Meditative Trance", 89, 7, "Drains one-half of the caster's Stamina and gives 175% of that to his/her Mana."),
+            Described(2346, "Rushed Recovery", 89, 7, "Drains one-half of the caster's Stamina and gives 175% of that to his/her Health."),
+            Described(9001, "Stamina to Mana Self IX", 89, 8, "Drains one-half of the caster's Stamina and gives 200% of that to his/her Mana."),
+        ]);
+        var toMana = catalog.Family("Stamina to Mana Self", null, self: true)!;
+        Assert.Equal(new uint[] { 1681, 2345, 9001 }, toMana.Members.Select(m => m.Id).Order());
+        Assert.Equal(new uint[] { 1661, 2346 }, catalog.Family("Stamina to Health Self", null, self: true)!.Members.Select(m => m.Id).Order());
+        Assert.Null(catalog.Family("Meditative Trance"));
+    }
+
+    [Fact]
+    public void A_lore_name_that_matches_two_families_stays_apart()
+    {
+        var catalog = new SpellCatalog(
+        [
+            Described(1, "Flame Bolt VI", 121, 6, "Shoots a bolt of flame at the target."),
+            Described(2, "Flame Arc VI", 121, 6, "Shoots a bolt of flame at the target."),
+            Described(3, "Ilservian's Flame", 121, 7, "Shoots a bolt of flame at the target."),
+        ]);
+        Assert.NotNull(catalog.Family("Ilservian's Flame"));
+    }
+
+    private static (BuffsTestKit Kit, RebuffModule Rebuff, CombatModule Combat) Rig(params string[] buffs)
+    {
+        var rebuff = new RebuffModule();
+        var combat = new CombatModule();
+        var kit = new BuffsTestKit(rebuff, combat);
+        rebuff.Settings.Buffs = buffs.ToList();
+        rebuff.Settings.RebuffOnStart = false;
+        kit.Engine.Macro.CombatType = CombatType.Melee;
+        combat.Targets.MonstersChanged();
+        return (kit, rebuff, combat);
+    }
+
+    private static void Monster(BuffsTestKit kit, uint guid = 0x80000001) =>
+        kit.Host.Add(new WorldObject(guid)
+        {
+            Name = "Drudge Skulker",
+            Type = ItemType.Creature,
+            DescriptionFlags = ObjectDescriptionFlags.Attackable,
+            Position = new Position(0xA9B40011, new Vector3(14, 10, 0), Quaternion.Identity),
+        });
+
+    [Fact]
+    public void Among_monsters_a_buff_running_out_waits_and_the_fight_goes_on()
+    {
+        var (kit, rebuff, _) = Rig("Strength Self", "Armor Self");
+        kit.Buff(Str8, 1800);
+        kit.Buff(Armor6, 60); // running out, but still on
+        Monster(kit);
+        kit.Start();
+        kit.Tick(3);
+        Assert.Empty(kit.Casts());
+        Assert.NotEqual(MacroState.Rebuff, kit.Engine.State);
+        Assert.Empty(rebuff.Due(kit.Engine.Context));
+
+        // The area is clear: now it is renewed.
+        kit.Host.Remove(0x80000001);
+        kit.Advance(TimeSpan.FromSeconds(1));
+        kit.Tick(3);
+        Assert.Contains(Armor6, kit.Casts());
+    }
+
+    [Fact]
+    public void Among_monsters_a_buff_that_is_gone_is_still_cast()
+    {
+        var (kit, _, _) = Rig("Strength Self");
+        Monster(kit);
+        kit.Start();
+        kit.Tick();
+        Assert.Equal(MacroState.Rebuff, kit.Engine.State);
+        Assert.Equal(new[] { Str8 }, kit.Casts());
+    }
+
+    [Fact]
+    public void The_start_of_hunt_rebuff_waits_for_a_clear_area()
+    {
+        var (kit, rebuff, _) = Rig("Armor Self");
+        rebuff.Settings.RebuffOnStart = true;
+        rebuff.Settings.RebuffOnStartMinutes = 15;
+        kit.Buff(Armor6, 600); // ten minutes left: on start it would be renewed
+        Monster(kit);
+        kit.Start();
+        kit.Tick(3);
+        Assert.Empty(kit.Casts());
+
+        kit.Host.Remove(0x80000001);
+        kit.Advance(TimeSpan.FromSeconds(1));
+        kit.Tick(3);
+        Assert.Equal(new[] { Armor6 }, kit.Casts());
+    }
+
+    [Fact]
+    public void A_rebuff_the_player_asks_for_goes_ahead_among_monsters()
+    {
+        var (kit, rebuff, _) = Rig("Armor Self");
+        kit.Buff(Armor6, 600);
+        Monster(kit);
+        kit.Start();
+        kit.Tick();
+        Assert.Empty(kit.Casts());
+        rebuff.ForceRebuff();
+        kit.Advance(TimeSpan.FromSeconds(1));
+        kit.Tick(2);
+        Assert.Equal(new[] { Armor6 }, kit.Casts());
+    }
+}

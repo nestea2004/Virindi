@@ -824,7 +824,12 @@ public partial class WorldScreen : Node3D
     /// <summary>The character PhysicsScriptTable: every enchantment, heal and spell-landing effect.</summary>
     private const uint CharacterScriptTable = 0x34000004;
 
-    private void OnTeleportStarted() => _main.Post(() => _portal.Enter(DestinationReady));
+    private void OnTeleportStarted() => _main.Post(() =>
+    {
+        // The lifestone recall (or a portal's) animation is cut off by the teleport: its glow must not come along.
+        if (_client.PlayerGuid is { } me && _markers.TryGetValue(me, out var marker)) marker.Effects?.EndAnimationEffects();
+        _portal.Enter(DestinationReady);
+    });
 
     private CanvasLayer CreateOverlay()
     {

@@ -14,7 +14,7 @@ public partial class EffectPlayer : Node3D
 {
     private readonly EffectResources _resources;
     private readonly ScriptRunner _runner;
-    private readonly List<(Emitter Emitter, int Part)> _emitters = new();
+    private readonly List<(Emitter Emitter, int Part, bool FromAnimation)> _emitters = new();
 
     /// <param name="resources">Shared effect data.</param>
     /// <param name="partTransform">
@@ -51,7 +51,24 @@ public partial class EffectPlayer : Node3D
     public void StopAll()
     {
         _runner.Clear();
-        foreach (var (e, _) in _emitters) e.Stop();
+        foreach (var (e, _, _) in _emitters) e.Stop();
+    }
+
+    /// <summary>
+    /// Ends the particles the object's animations started (a gesture's sparks, the lifestone
+    /// recall's glow), at once. A teleport cuts the animation off before the frame whose hook
+    /// would end them, so without this they would hang on at the destination. Script and item
+    /// effects are kept.
+    /// </summary>
+    public void EndAnimationEffects()
+    {
+        for (int i = _emitters.Count - 1; i >= 0; i--)
+        {
+            var (e, _, fromAnimation) = _emitters[i];
+            if (!fromAnimation) continue;
+            e.QueueFree();
+            _emitters.RemoveAt(i);
+        }
     }
 
     public override void _Process(double delta)
@@ -59,7 +76,7 @@ public partial class EffectPlayer : Node3D
         _runner.Update(delta, Fire);
         for (int i = _emitters.Count - 1; i >= 0; i--)
         {
-            var (emitter, part) = _emitters[i];
+            var (emitter, part, _) = _emitters[i];
             emitter.Transform = Place(part);
             emitter.Step(delta);
             if (emitter.IsFinished)
@@ -101,7 +118,7 @@ public partial class EffectPlayer : Node3D
                 int part = c.PartIndex; // 0xFFFFFFFF (-1) = the object itself
                 emitter.Transform = Place(part);
                 AddChild(emitter);
-                _emitters.Add((emitter, part));
+                _emitters.Add((emitter, part, names == AnimationNames));
                 emitter.Step(0); // the initial particles appear this frame
                 break;
             }
@@ -114,7 +131,7 @@ public partial class EffectPlayer : Node3D
 
     private void Remove(uint emitterId, bool destroy)
     {
-        foreach (var (e, _) in _emitters)
+        foreach (var (e, _, _) in _emitters)
         {
             if (e.EmitterId != emitterId) continue;
             if (destroy) e.Destroy(); else e.Stop();
