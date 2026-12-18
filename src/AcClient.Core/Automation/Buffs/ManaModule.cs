@@ -1,0 +1,196 @@
+using AcClient.Core.Messages;
+using AcClient.Core.World;
+using AcClient.Core.World.Appraisal;
+
+namespace AcClient.Core.Automation.Buffs;
+
+/// <summary>Mana stone and mana charge settings (LifeTank's chkUseManaCharge, chkUseManaStone, chkUseMassiveCharges, chkRechargeManaStones).</summary>
+public sealed class ManaSettings
+{
+    /// <summary>Refill worn items when the game says one is low on mana (chkUseManaCharge).</summary>
+    public bool UseManaCharge { get; set; } = true;
+    /// <summary>Use charged mana stones for it, the emptiest first (chkUseManaStone).</summary>
+    public bool UseManaStone { get; set; } = true;
+    /// <summary>Also use Massive Mana Charges (chkUseMassiveCharges).</summary>
+    public bool UseMassiveCharges { get; set; }
+    /// <summary>Fill empty mana stones by draining the items listed below (chkRechargeManaStones). The drained item is destroyed.</summary>
+    public bool RechargeManaStones { get; set; }
+    /// <summary>Carried items that may be drained into empty stones, by name (LifeTank took them from its loot rules).</summary>
+    public List<string> ManaDrainItems { get; set; } = new();
+}
+
+/// <summary>
+/// Mana charges and mana stones (LifeTank's clsMacro.setLowManaCheck / goManaCharge /
+/// UseManaCharge / doneManaCharge, goManaStoneRecharge / RechargeManaStone and
+/// Vitals.findManaCharge). When a worn item is "low on mana" it uses a charged mana stone or a
+/// mana charge on the character, which refills what it wears. With nothing else to do it can fill
+/// empty stones from items set aside for draining.
+/// </summary>
+public sealed class ManaModule : BotModule<ManaSettings>
+{
+    /// <summary>LifeTank had no state of its own for this (ST_MANACHARGE); it is a kind of restoring.</summary>
+    public override MacroState State => MacroState.Restam;
+    public override int Priority => 80;
+    public override bool Enabled => Settings.UseManaCharge || Settings.RechargeManaStones;
+
+    /// <summary>Allow 8 seconds for a mana charge (m_tmrManaChargeTimer).</summary>
+    public static readonly TimeSpan ChargeTimeout = TimeSpan.FromSeconds(8);
+
+    private readonly HashSet<uint> _offered = new();
+    private readonly Dictionary<uint, DateTime> _appraisedAt = new();
+    private DateTime _nextAppraise;
+    private DateTime _turnEnds;
+    private bool _used;
+    private bool _recharging;
+
+    /// <summary>A worn item said it is low on (or out of) mana and nothing has refilled it yet.</summary>
+    public bool NeedManaCharge { get; private set; }
+
+    public override void Attach(BotContext ctx)
+    {
+        ctx.Host.Chat += line =>
+        {
+            if (line.Type is not (ChatMessageType.Magic or ChatMessageType.Spellcasting or ChatMessageType.System)) return;
+            string t = line.Text;
+            if (t.Contains("low on mana", StringComparison.OrdinalIgnoreCase) || t.Contains("out of mana", StringComparison.OrdinalIgnoreCase))
+                SetLowManaCheck();
+        };
+        SpellQueue.For(ctx).UseFinished += (_, result) => { if (ctx.Engine.Current == this) _used = true; };
+    }
+
+    /// <summary>setLowManaCheck.</summary>
+    public void SetLowManaCheck()
+    {
+        if (Settings.UseManaCharge) NeedManaCharge = true;
+    }
+
+    /// <summary>Lets another module (looting) offer an item to be drained into an empty stone.</summary>
+    public void OfferDrainItem(uint guid) => _offered.Add(guid);
+
+    public override void Background(BotContext ctx) => SpellQueue.For(ctx).Update();
+
+    // Stones used since their last appraisal: what is known of their mana is out of date.
+    private readonly Dictionary<uint, ItemAppraisal?> _stale = new();
+
+    private int? ManaOf(IBotHost host, WorldObject item)
+    {
+        var appraisal = host.BuffsAppraisal(item.Guid);
+        if (_stale.TryGetValue(item.Guid, out var old))
+        {
+            if (ReferenceEquals(old, appraisal)) return null;
+            _stale.Remove(item.Guid);
+        }
+        return appraisal?.Int(Prop.Int.ItemCurMana);
+    }
+
+    private void MarkUsed(IBotHost host, uint stone)
+    {
+        _stale[stone] = host.BuffsAppraisal(stone);
+        _appraisedAt.Remove(stone);
+    }
+
+    private static bool IsStone(WorldObject o) => (o.Type & ItemType.ManaStone) != 0 && o.Name.Contains("Stone", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Appraises carried mana stones whose mana is not known yet, one a second (idManaStones).</summary>
+    private void IdManaStones(BotContext ctx)
+    {
+        if (ctx.Now < _nextAppraise) return;
+        var host = ctx.Host;
+        var unknown = Belongings.Items(host).FirstOrDefault(o => IsStone(o) && ManaOf(host, o) is null
+            && (!_appraisedAt.TryGetValue(o.Guid, out var at) || ctx.Now - at > TimeSpan.FromSeconds(30)));
+        if (unknown is null) return;
+        _appraisedAt[unknown.Guid] = ctx.Now;
+        _nextAppraise = ctx.Now + TimeSpan.FromSeconds(1);
+        host.Appraise(unknown.Guid);
+    }
+
+    /// <summary>findManaCharge: the emptiest charged stone, else a mana charge (no massive ones unless allowed).</summary>
+    public WorldObject? FindManaCharge(IBotHost host)
+    {
+        var items = Belongings.Items(host).Where(o => !Belongings.IsWorn(host, o)).ToList();
+        if (Settings.UseManaStone)
+        {
+            var stone = items.Where(o => IsStone(o) && ManaOf(host, o) is > 1).OrderBy(o => ManaOf(host, o)).FirstOrDefault();
+            if (stone is not null) return stone;
+        }
+        return items.FirstOrDefault(o => o.Name.EndsWith("Mana Charge", StringComparison.OrdinalIgnoreCase)
+            && (Settings.UseMassiveCharges || !o.Name.Contains("Massive", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>getEmptyManaStone: a carried stone known to hold no mana.</summary>
+    public WorldObject? FindEmptyStone(IBotHost host) =>
+        Belongings.Items(host).FirstOrDefault(o => !Belongings.IsWorn(host, o) && IsStone(o) && ManaOf(host, o) == 0);
+
+    /// <summary>getHighManaItem: an item offered or named for draining, carried and not worn.</summary>
+    public WorldObject? FindDrainItem(IBotHost host)
+    {
+        _offered.RemoveWhere(g => host.Find(g) is not { } o || !Belongings.IsMine(host, o));
+        var offered = _offered.Select(host.Find).FirstOrDefault(o => o is not null && !Belongings.IsWorn(host, o));
+        if (offered is not null) return offered;
+        if (Settings.ManaDrainItems.Count == 0) return null;
+        var item = Belongings.FindFromList(host, Settings.ManaDrainItems);
+        return item is not null && !IsStone(item) ? item : null;
+    }
+
+    public override bool WantsControl(BotContext ctx)
+    {
+        var host = ctx.Host;
+        if (NeedManaCharge || Settings.RechargeManaStones) IdManaStones(ctx);
+        if (NeedManaCharge)
+        {
+            if (FindManaCharge(host) is not null) return true;
+            // Nothing to refill with (yet: stones may still be being appraised).
+            if (!Belongings.Items(host).Any(o => IsStone(o) && ManaOf(host, o) is null))
+            {
+                ctx.Log(this, "Could not find any mana charges", BotLogLevel.Warning);
+                NeedManaCharge = false;
+            }
+            return false;
+        }
+        return Settings.RechargeManaStones && ctx.Engine.Current is null && FindEmptyStone(host) is not null && FindDrainItem(host) is not null;
+    }
+
+    public override void Begin(BotContext ctx)
+    {
+        _turnEnds = ctx.Now + ChargeTimeout;
+        _used = false;
+        _recharging = !NeedManaCharge;
+    }
+
+    public override BotStatus Tick(BotContext ctx)
+    {
+        var host = ctx.Host;
+        var queue = SpellQueue.For(ctx);
+        if (queue.Awaiting || ctx.Busy) return BotStatus.Running;
+        if (_used)
+        {
+            // doneManaCharge
+            if (!_recharging) NeedManaCharge = false;
+            return BotStatus.Done;
+        }
+        if (ctx.Now >= _turnEnds)
+        {
+            ctx.Log(this, "Mana charge timed out", BotLogLevel.Warning);
+            NeedManaCharge = false;
+            return BotStatus.Failed;
+        }
+        if (!_recharging)
+        {
+            if (FindManaCharge(host) is not { } charge) { NeedManaCharge = false; return BotStatus.Done; }
+            if (queue.TryUse(charge.Guid, onSelf: true))
+            {
+                if (IsStone(charge)) MarkUsed(host, charge.Guid);
+                ctx.Log(this, "Using " + charge.Name, BotLogLevel.Action);
+            }
+            return BotStatus.Running;
+        }
+        if (FindEmptyStone(host) is not { } stone || FindDrainItem(host) is not { } item) return BotStatus.Done;
+        if (queue.TryUse(stone.Guid, target: item.Guid))
+        {
+            _offered.Remove(item.Guid);
+            MarkUsed(host, stone.Guid);
+            ctx.Log(this, $"Draining {item.Name} into {stone.Name}", BotLogLevel.Action);
+        }
+        return BotStatus.Running;
+    }
+}
