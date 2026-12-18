@@ -10,30 +10,60 @@ namespace Virindi.Ui.Social;
 /// </summary>
 public static class ChatStyle
 {
-    public static readonly Color Fellowship = Palette.ChatChannel.Lerp(new Color(0.45f, 1f, 0.45f), 0.7f);
-    public static readonly Color Allegiance = Palette.ChatChannel.Lerp(new Color(0.75f, 0.6f, 1f), 0.6f);
-    public static readonly Color Trade = Palette.ChatChannel.Lerp(Palette.Gold, 0.65f);
-    public static readonly Color Lfg = Palette.ChatChannel.Lerp(new Color(0.5f, 1f, 0.85f), 0.5f);
-    public static readonly Color Roleplay = Palette.ChatChannel.Lerp(Palette.ChatTell, 0.35f);
-    public static readonly Color Emote = Palette.ChatSpeech.Lerp(Palette.TextDim, 0.35f);
-    public static readonly Color Magic = Palette.ChatChannel.Lerp(Palette.Mana, 0.4f).Lightened(0.15f);
-    public static readonly Color Timestamp = Palette.TextDim;
+    // The game's chat colours, as AC++ draws its chat lines (ACUI layouts/windows/chat).
+    public static readonly Color Speech = Color.FromHtml("#FFFFFF");
+    public static readonly Color Tell = Color.FromHtml("#FFFF3E");
+    public static readonly Color OutgoingTell = Color.FromHtml("#D2D263");
+    public static readonly Color Emote = Color.FromHtml("#D2D2C7");
+    public static readonly Color Fellowship = Color.FromHtml("#FFFF3E");
+    public static readonly Color Allegiance = Color.FromHtml("#ED921E");
+    public static readonly Color Room = Color.FromHtml("#B4DCEF");
+    public static readonly Color Trade = Room;
+    public static readonly Color Lfg = Room;
+    public static readonly Color Roleplay = Room;
+    public static readonly Color Advancement = Color.FromHtml("#3EDCDC");
+    public static readonly Color Magic = Color.FromHtml("#3EBEFF");
+    public static readonly Color CombatSelf = Color.FromHtml("#F47571");
+    public static readonly Color CombatEnemy = Color.FromHtml("#FF3E3E");
+    public static readonly Color System = Color.FromHtml("#7FFF7E");
+    public static readonly Color Broadcast = Color.FromHtml("#FF7EFF");
+    public static readonly Color Error = Color.FromHtml("#FF3E3E");
+    public static readonly Color Timestamp = Color.FromHtml("#A8A49A");
 
+    /// <summary>A category's colour (the filter editor's labels).</summary>
     public static Color Of(ChatCategory category) => category switch
     {
-        ChatCategory.Speech => Palette.ChatSpeech,
+        ChatCategory.Speech => Speech,
         ChatCategory.Emote => Emote,
-        ChatCategory.Tell => Palette.ChatTell,
+        ChatCategory.Tell => Tell,
         ChatCategory.Fellowship => Fellowship,
         ChatCategory.Allegiance => Allegiance,
-        ChatCategory.General or ChatCategory.Society => Palette.ChatChannel,
-        ChatCategory.Trade => Trade,
-        ChatCategory.Lfg => Lfg,
-        ChatCategory.Roleplay => Roleplay,
-        ChatCategory.Combat => Palette.ChatCombat,
+        ChatCategory.General or ChatCategory.Society or ChatCategory.Trade or ChatCategory.Lfg or ChatCategory.Roleplay => Room,
+        ChatCategory.Combat => CombatSelf,
         ChatCategory.Magic => Magic,
-        _ => Palette.ChatSystem,
+        _ => System,
     };
+
+    /// <summary>A line's colour: by its message type where the game has one of its own, else its category's.</summary>
+    public static Color Of(ChatLine line, ChatCategory category)
+    {
+        if (line.Channel is not null && line.Channel != "Tell") return Of(category);
+        return line.Type switch
+        {
+            ChatMessageType.OutgoingTell => OutgoingTell,
+            ChatMessageType.Tell or ChatMessageType.AdminTell => Tell,
+            ChatMessageType.Advancement => Advancement,
+            ChatMessageType.Magic or ChatMessageType.Spellcasting => Magic,
+            ChatMessageType.CombatSelf or ChatMessageType.Combat => CombatSelf,
+            ChatMessageType.CombatEnemy => CombatEnemy,
+            ChatMessageType.Salvaging or ChatMessageType.Craft or ChatMessageType.System => System,
+            ChatMessageType.WorldBroadcast or ChatMessageType.Broadcast when line.Sender == "" => Broadcast,
+            ChatMessageType.Abuse or ChatMessageType.Help => Error,
+            ChatMessageType.Allegiance => Allegiance,
+            ChatMessageType.Fellowship => Fellowship,
+            _ => Of(category),
+        };
+    }
 
     /// <summary>
     /// Splits a line into the text before the sender's name, the name (clickable; "" for none) and

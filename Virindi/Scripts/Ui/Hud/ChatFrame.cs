@@ -46,6 +46,9 @@ public partial class ChatFrame : VBoxContainer
     private readonly PanelContainer _panel;
     private readonly RichTextLabel _log;
     private readonly LineEdit _input;
+    private readonly Button _destinationBox;
+    private int _destination;
+    private float _expandedBy;
     private readonly Button _timeButton;
     private TabDef _active = null!;
     private int _shown;
@@ -82,39 +85,95 @@ public partial class ChatFrame : VBoxContainer
         _tabBar.AddChild(_timeButton);
         _tabBar.AddChild(new Grip(Grip.Kind.Resize, ResizeBy) { TooltipText = "Drag to resize the chat" });
 
+        // AC++'s chat window (ACUI layouts/windows/chat): the thin border round a ground of #0B0A09,
+        // the lines 4 in from the sides and 2 from the top in the chat font on 21-pixel lines, the
+        // chain scrollbar at the right, Minimize and Expand at the lines' top right, and the input
+        // row (32 high, 2 from the frame, 2 between its parts): the Chat box, the input, Send.
         _panel = new PanelContainer();
-        // ACUI's chat window: a plain ground with the thin border, no stone.
-        _panel.AddThemeStyleboxOverride("panel", Palette.ThinBox(PanelGround, margin: 6));
+        _panel.AddThemeStyleboxOverride("panel", new ChatBox());
         AddChild(_panel);
 
         var stack = new VBoxContainer();
-        stack.AddThemeConstantOverride("separation", 4);
+        stack.AddThemeConstantOverride("separation", 2);
         _panel.AddChild(stack);
 
+        var lines = new Control { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Pass };
+        stack.AddChild(lines);
         _log = new RichTextLabel
         {
             ScrollFollowing = true,
             SelectionEnabled = true,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
             FocusMode = FocusModeEnum.None,
             MetaUnderlined = false,
         };
-        _log.AddThemeFontSizeOverride("normal_font_size", 14);
+        _log.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var font = ThemeDB.FallbackFont;
+        _log.AddThemeFontOverride("normal_font", font);
+        _log.AddThemeFontSizeOverride("normal_font_size", ChatFontSize);
+        _log.AddThemeConstantOverride("line_separation", Math.Max(0, LineHeight - (int)Math.Ceiling(font.GetHeight(ChatFontSize))));
         _log.AddThemeColorOverride("font_outline_color", Colors.Black);
-        _log.AddThemeConstantOverride("outline_size", 3);
+        _log.AddThemeConstantOverride("outline_size", 2);
+        _log.AddThemeStyleboxOverride("normal", new StyleBoxEmpty { ContentMarginLeft = 4, ContentMarginTop = 2, ContentMarginRight = 2 });
         _log.MetaClicked += meta =>
         {
             string m = meta.AsString();
             if (m.StartsWith(ItemMeta) && uint.TryParse(m[ItemMeta.Length..], out uint item)) ItemClicked?.Invoke(item);
             else StartTell(m);
         };
-        stack.AddChild(_log);
+        lines.AddChild(_log);
         AcuiArt.ChainScrollBar(_log.GetVScrollBar());
 
-        _input = new LineEdit { PlaceholderText = "Press Enter to chat, /help for commands", CustomMinimumSize = new Vector2(0, 30) };
+        // Expand at the lines' top right, 2 in; Minimize 4 to its left.
+        var expand = new AcuiButton("winbtn_expand") { TooltipText = "Expand" };
+        expand.AnchorLeft = expand.AnchorRight = 1;
+        expand.OffsetLeft = -2 - 24 - 14;
+        expand.OffsetTop = 2;
+        expand.Pressed += Expand;
+        lines.AddChild(expand);
+        var minimize = new AcuiButton("winbtn_minimize") { TooltipText = "Minimize (Enter brings it back)" };
+        minimize.AnchorLeft = minimize.AnchorRight = 1;
+        minimize.OffsetLeft = expand.OffsetLeft - 4 - 24;
+        minimize.OffsetTop = 2;
+        minimize.Pressed += () => SetMinimized(true);
+        lines.AddChild(minimize);
+
+        var inputRow = new MarginContainer();
+        foreach (var side in new[] { "margin_left", "margin_right", "margin_bottom" })
+            inputRow.AddThemeConstantOverride(side, 2);
+        stack.AddChild(inputRow);
+        var input = new HBoxContainer();
+        input.AddThemeConstantOverride("separation", 2);
+        inputRow.AddChild(input);
+        _destinationBox = new Button { FocusMode = FocusModeEnum.None, TooltipText = "Where your chat goes", CustomMinimumSize = new Vector2(0, 32) };
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
+            _destinationBox.AddThemeStyleboxOverride(state, AcuiArt.Nine("input", 10, 6, 24, 6));
+        _destinationBox.AddThemeFontOverride("font", Palette.Serif);
+        _destinationBox.AddThemeFontSizeOverride("font_size", 15);
+        foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+            _destinationBox.AddThemeColorOverride(c, Palette.Ink);
+        _destinationBox.AddThemeConstantOverride("outline_size", 0);
+        _destinationBox.AddThemeColorOverride("font_shadow_color", Colors.Black);
+        _destinationBox.AddThemeConstantOverride("shadow_offset_y", 1);
+        _destinationBox.Draw += DrawDestinationArrow;
+        _destinationBox.Pressed += ShowDestinations;
+        input.AddChild(_destinationBox);
+        _input = new LineEdit { PlaceholderText = "Press Enter to chat, /help for commands", CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _input.AddThemeStyleboxOverride("normal", AcuiArt.Nine("input", 10, 6, 10, 6));
+        _input.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         _input.TextSubmitted += Submit;
         _input.GuiInput += InputKey;
-        stack.AddChild(_input);
+        input.AddChild(_input);
+        var send = new Button { Text = "Send", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 32) };
+        send.AddThemeFontOverride("font", Palette.Serif);
+        send.AddThemeFontSizeOverride("font_size", 15);
+        foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
+            send.AddThemeColorOverride(c, Palette.Ink);
+        send.AddThemeConstantOverride("outline_size", 0);
+        send.AddThemeColorOverride("font_shadow_color", Colors.Black);
+        send.AddThemeConstantOverride("shadow_offset_y", 1);
+        send.Pressed += () => Submit(_input.Text);
+        input.AddChild(send);
+        SetDestination(0);
 
         LoadConfig();
         ApplySize();
@@ -181,6 +240,7 @@ public partial class ChatFrame : VBoxContainer
 
     private void OpenInput(string text)
     {
+        SetMinimized(false);
         _input.GrabFocus();
         _input.Edit();
         if (text != "")
@@ -221,6 +281,7 @@ public partial class ChatFrame : VBoxContainer
 
     private void Select(TabDef tab)
     {
+        if (_panel is not null) SetMinimized(false);
         _active = tab;
         tab.Button.ButtonPressed = true;
         tab.Button.Modulate = Colors.White;
@@ -300,7 +361,7 @@ public partial class ChatFrame : VBoxContainer
             _log.AddText($"[{entry.Time:HH:mm}] ");
             _log.Pop();
         }
-        _log.PushColor(ChatStyle.Of(entry.Category));
+        _log.PushColor(ChatStyle.Of(entry.Line, entry.Category));
         if (entry.Line is { Item: { } item, ItemName: { Length: > 0 } itemName } && entry.Line.Text.StartsWith(itemName))
         {
             // An item summary: the name is a link that opens the item's inspect window.
@@ -346,11 +407,90 @@ public partial class ChatFrame : VBoxContainer
         text = text.Trim();
         if (text == "") return;
 
+        if (!text.StartsWith('/') && !text.StartsWith('@') && Destinations[_destination].Prefix is { Length: > 0 } prefix)
+            text = prefix + " " + text;
         _sent.Remove(text);
         _sent.Add(text);
         if (_sent.Count > SentLimit) _sent.RemoveAt(0);
         if (text.StartsWith('/') && Command?.Invoke(text) == true) return; // world commands (/use, /usekey)
         Commands.TryHandle(text);
+    }
+
+    // ------------------------------------------------------------------ destination, expand, minimize
+
+    /// <summary>The Chat box's destinations: AC++'s short names and the command each line is sent with.</summary>
+    private static readonly (string Short, string Name, string Prefix)[] Destinations =
+    [
+        ("Chat", "Say", ""), ("Fell", "Fellowship", "/f"), ("Alg", "Allegiance", "/a"), ("Pat", "Patron", "/p"),
+        ("Vas", "Vassals", "/v"), ("Mon", "Monarch", "/m"), ("Cov", "Co-Vassals", "/c"), ("Gen", "General", "/general"),
+        ("Trade", "Trade", "/trade"), ("LFG", "Looking for Group", "/lfg"), ("RP", "Roleplay", "/roleplay"),
+        ("Soc", "Society", "/society"), ("Olth", "Olthoi", "/olthoi"), ("Tell", "Reply to Last Tell", "/r"),
+    ];
+
+    private void SetDestination(int index)
+    {
+        _destination = index;
+        var (shortName, name, _) = Destinations[index];
+        _destinationBox.Text = shortName;
+        _destinationBox.TooltipText = $"Chat goes to: {name}. Click to change.";
+        float width = Palette.Serif.GetStringSize(shortName, HorizontalAlignment.Left, -1, 15).X;
+        _destinationBox.CustomMinimumSize = new Vector2(MathF.Ceiling(width) + 10 + 24, 32);
+    }
+
+    /// <summary>The Chat box's gold arrow pointing right (#E0C77E), 6 wide and 11 high.</summary>
+    private void DrawDestinationArrow()
+    {
+        var box = _destinationBox;
+        float x = box.Size.X - 16, y = MathF.Round(box.Size.Y / 2) - 5;
+        var gold = Color.FromHtml("#E0C77E");
+        for (int i = 0; i < 6; i++) box.DrawRect(new Rect2(x + i, y + i, 1, 11 - 2 * i), gold);
+    }
+
+    private void ShowDestinations()
+    {
+        var menu = new PopupMenu();
+        menu.AddThemeFontOverride("font", Palette.Serif);
+        menu.AddThemeFontSizeOverride("font_size", 15);
+        for (int i = 0; i < Destinations.Length; i++)
+        {
+            menu.AddRadioCheckItem(Destinations[i].Name, i);
+            menu.SetItemChecked(i, i == _destination);
+        }
+        menu.IdPressed += id => SetDestination((int)id);
+        menu.PopupHide += () => menu.QueueFree();
+        AddChild(menu);
+        var at = _destinationBox.GetScreenPosition();
+        menu.Popup(new Rect2I((int)at.X, (int)(at.Y - 8), 0, 0));
+        menu.Position = new Vector2I((int)at.X, (int)(at.Y - menu.Size.Y - 2));
+    }
+
+    /// <summary>Expand: the window grows upwards by half the screen's height; again restores it.</summary>
+    private void Expand()
+    {
+        float bottom = Position.Y + Size.Y;
+        if (_expandedBy > 0)
+        {
+            _size.Y -= _expandedBy;
+            _expandedBy = 0;
+        }
+        else
+        {
+            var view = GetViewportRect().Size;
+            _expandedBy = Mathf.Max(0, Mathf.Min(view.Y / 2, bottom - 40 - _size.Y));
+            _size.Y += _expandedBy;
+        }
+        ApplySize();
+        Position = new Vector2(Position.X, bottom - Size.Y);
+    }
+
+    /// <summary>Minimize hides the lines and input; the tabs, Enter or a tell bring them back.</summary>
+    private void SetMinimized(bool minimized)
+    {
+        if (_panel.Visible != minimized) return;
+        float bottom = Position.Y + Size.Y;
+        _panel.Visible = !minimized;
+        ResetSize();
+        if (IsInsideTree()) Position = new Vector2(Position.X, bottom - Size.Y);
     }
 
     /// <summary>Gets first look at lines starting with "/"; returns true when it handled one (it is then not sent).</summary>
@@ -478,8 +618,39 @@ public partial class ChatFrame : VBoxContainer
         config.Save(ConfigPath);
     }
 
-    /// <summary>The chat's own ground: dark and see-through, so the world shows behind the text.</summary>
-    private static readonly Color PanelGround = new(0.03f, 0.025f, 0.02f, 0.72f);
+    /// <summary>The chat font's size and line height (AC++ draws the game's font on 21-pixel lines).</summary>
+    private const int ChatFontSize = 16, LineHeight = 21;
+
+    /// <summary>
+    /// AC++'s chat ground (#0B0A09) inside the thin border. Kept a little see-through, Virindi's
+    /// Inactive Opacity, so the world shows behind the text.
+    /// </summary>
+    private sealed partial class ChatBox : StyleBox
+    {
+        private static readonly Color Ground = Color.FromHtml("#0B0A09") with { A = 0.82f };
+
+        public ChatBox()
+        {
+            ContentMarginLeft = ContentMarginRight = ContentMarginTop = ContentMarginBottom = 2;
+        }
+
+        public override void _Draw(Rid canvasItem, Rect2 rect)
+        {
+            RenderingServer.CanvasItemAddRect(canvasItem, rect.Grow(-2), Ground);
+            var dark = new Color(0, 0, 0, 0.85f);
+            var line = Palette.ThinLine;
+            float x = rect.Position.X, y = rect.Position.Y, w = rect.Size.X, h = rect.Size.Y;
+            void R(float rx, float ry, float rw, float rh, Color c) => RenderingServer.CanvasItemAddRect(canvasItem, new Rect2(rx, ry, rw, rh), c);
+            R(x + 2, y, w - 4, 1, dark); R(x + 2, y + h - 1, w - 4, 1, dark); R(x, y + 2, 1, h - 4, dark); R(x + w - 1, y + 2, 1, h - 4, dark);
+            R(x + 2, y + 1, w - 4, 1, line); R(x + 2, y + h - 2, w - 4, 1, line); R(x + 1, y + 2, 1, h - 4, line); R(x + w - 2, y + 2, 1, h - 4, line);
+            foreach (var (cx, cy, dx, dy) in new[] { (x, y, 1f, 1f), (x + w - 1, y, -1f, 1f), (x, y + h - 1, 1f, -1f), (x + w - 1, y + h - 1, -1f, -1f) })
+            {
+                R(cx + dx, cy, 1, 1, new Color(0, 0, 0, 0.78f));
+                R(cx, cy + dy, 1, 1, new Color(0, 0, 0, 0.78f));
+                R(cx + dx, cy + dy, 1, 1, line with { A = 0.79f });
+            }
+        }
+    }
 
     private static Button SmallButton(string text, string tooltip)
     {

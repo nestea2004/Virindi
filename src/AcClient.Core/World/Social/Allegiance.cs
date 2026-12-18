@@ -18,6 +18,9 @@ public sealed record Allegiance(
 {
     public const uint UpdateEvent = 0x0020;
 
+    /// <summary>AllegianceLoginNotification (0x027A): uint player guid, uint 1 logged in / 0 logged out.</summary>
+    public const uint LoginNotificationEvent = 0x027A;
+
     public static Allegiance None { get; } = new("", 0, 0, 0, null, null, null, Array.Empty<AllegianceMember>());
 
     public bool IsMember => Monarch is not null;
@@ -29,6 +32,49 @@ public sealed record Allegiance(
     /// name is set, so a name equal to the monarch's does not count.
     /// </summary>
     public bool HasName => Name != "" && !string.Equals(Name, Monarch?.Name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every member the update describes, once each: monarch, patron, the player, then the vassals.
+    /// ACE's update covers only these, not the whole tree, so "online" counts are of these.
+    /// </summary>
+    public IReadOnlyList<AllegianceMember> Known
+    {
+        get
+        {
+            var list = new List<AllegianceMember>();
+            foreach (var m in new[] { Monarch, Patron, Self }.Concat(Vassals))
+                if (m is not null && list.All(k => k.Guid != m.Guid)) list.Add(m);
+            return list;
+        }
+    }
+
+    /// <summary>How many of <see cref="Known"/> are logged in (the player counts when they are in the list).</summary>
+    public int OnlineCount => Known.Count(m => m.Online);
+
+    /// <summary>
+    /// The allegiance with <paramref name="guid"/>'s online state set (a login notification), or
+    /// this one when nobody it knows has that guid.
+    /// </summary>
+    public Allegiance WithOnline(uint guid, bool online)
+    {
+        AllegianceMember? Set(AllegianceMember? m) => m is not null && m.Guid == guid ? m with { Online = online } : m;
+        if (Known.All(m => m.Guid != guid)) return this;
+        return this with
+        {
+            Monarch = Set(Monarch), Patron = Set(Patron), Self = Set(Self),
+            Vassals = Vassals.Select(v => Set(v)!).ToList(),
+        };
+    }
+
+    /// <summary>The member with <paramref name="guid"/> and how they stand to the player ("monarch", "patron", "vassal"), or null.</summary>
+    public (AllegianceMember Member, string Role)? Find(uint guid)
+    {
+        if (Patron is { } p && p.Guid == guid) return (p, Monarch?.Guid == guid ? "patron and monarch" : "patron");
+        if (Monarch is { } m && m.Guid == guid) return (m, "monarch");
+        if (Vassals.FirstOrDefault(v => v.Guid == guid) is { } v) return (v, "vassal");
+        if (Self is { } s && s.Guid == guid) return (s, "self");
+        return null;
+    }
 
     /// <summary>
     /// Reads the event body. ACE writes the monarch on its own, then (parent guid, member) records:

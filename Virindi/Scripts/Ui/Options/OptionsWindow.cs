@@ -3,111 +3,150 @@ using Godot;
 namespace Virindi.Ui.Options;
 
 /// <summary>
-/// The options window: Video, Audio, Interface and Keybindings tabs. Every change applies at
-/// once through <see cref="GameSettings.Current"/> (or <see cref="Keybinds"/>); closing the
-/// window writes settings.cfg. "Defaults" restores the visible tab only.
+/// The options window, as AC++'s Settings section of the main menu window (ACUI
+/// layouts/windows/settings): pages Video, Audio, Interface and Keybinds under the section row.
+/// Each page is one scroll box (840 by 538) over two columns of option groups, headings with the
+/// marker and line, slider rows 47, drop-down rows 32 and check rows 21, 10 apart and 20 between
+/// groups, and Defaults at the bottom right (it asks first, then resets only that page). Every
+/// change applies at once through <see cref="GameSettings.Current"/> (or <see cref="Keybinds"/>);
+/// closing the window writes settings.cfg.
 /// </summary>
-public partial class OptionsWindow : PanelContainer
+public partial class OptionsWindow : MenuWindow
 {
     public enum Page { Video, Audio, Interface, Keybindings }
 
     private static readonly string[] Groups = { "video", "audio", "interface" };
+    private static readonly string[] Titles = { "Video", "Audio", "Interface", "Keybinds" };
 
-    private readonly TabContainer _tabs = new();
     private KeybindingsTab _keys = null!;
 
-    /// <summary>Raised after <see cref="Close"/> (settings already saved).</summary>
-    public event Action? Closed;
-
-    public OptionsWindow()
+    public OptionsWindow() : base("Settings", "Close (Esc)")
     {
         Name = "Options";
-        Theme = OptionsTheme.Create();
-        CustomMinimumSize = new Vector2(780, 580);
-        AddThemeStyleboxOverride("panel", AcuiArt.Window(side: 16, bottom: 16));
-        MouseFilter = MouseFilterEnum.Stop;
-
-        var stack = new VBoxContainer();
-        stack.AddThemeConstantOverride("separation", 10);
-        AddChild(stack);
-        var title = Palette.TitleRow("Options", out _);
-        title.MouseFilter = MouseFilterEnum.Ignore;
-        var closeButton = AcuiArt.CloseButton("Close (Esc)");
-        closeButton.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        closeButton.Pressed += Close;
-        title.AddChild(closeButton);
-        stack.AddChild(title);
-
-        _tabs.SizeFlagsVertical = SizeFlags.ExpandFill;
-        stack.AddChild(_tabs);
-        for (int i = 0; i < 3; i++) _tabs.AddChild(BuildPage((Page)i));
-        _keys = new KeybindingsTab { Name = "Keybindings" };
-        _tabs.AddChild(_keys);
-
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 10);
-        stack.AddChild(buttons);
-        var defaults = new Button { Text = "Defaults", TooltipText = "Restore this tab's defaults", CustomMinimumSize = new Vector2(120, 34) };
-        defaults.Pressed += ResetCurrentTab;
-        buttons.AddChild(defaults);
-        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var close = new Button { Text = "Close", CustomMinimumSize = new Vector2(120, 34) };
-        close.Pressed += Close;
-        buttons.AddChild(close);
+        for (int i = 0; i < 3; i++) Fill((Page)i, AddPage(Titles[i]));
+        var keys = AddPage(Titles[3]);
+        _keys = new KeybindingsTab();
+        _keys.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        _keys.OffsetLeft = _keys.OffsetTop = Padding;
+        _keys.OffsetRight = _keys.OffsetBottom = -Padding;
+        keys.AddChild(_keys);
+        _keys.DefaultsPressed += () => AskDefaults(Page.Keybindings);
     }
 
     /// <summary>True while the Keybindings tab waits for a key (Escape then cancels it, not the window).</summary>
     public bool IsCapturingKey => _keys.IsCapturing;
 
-    public void ShowPage(Page page) => _tabs.CurrentTab = (int)page;
+    public void ShowPage(Page page) => ShowPage((int)page);
 
-    public void Close()
+    public override void Close()
     {
         _keys.CancelCapture();
         GameSettings.Current.Save();
-        Visible = false;
-        Closed?.Invoke();
+        base.Close();
     }
 
-    private void ResetCurrentTab()
+    private void AskDefaults(Page page) =>
+        QuestionWindow.Ask(this, "", "Set every option on this page to its default?", ("Defaults", () => ResetPage(page)), ("Cancel", null));
+
+    private void ResetPage(Page page)
     {
-        int index = _tabs.CurrentTab;
-        if (index == (int)Page.Keybindings)
+        if (page == Page.Keybindings)
         {
+            _keys.CancelCapture();
             Keybinds.ResetToDefaults();
             return;
         }
-        GameSettings.Current.ResetToDefaults(Groups[index]);
-        var old = _tabs.GetChild(index);
-        var fresh = BuildPage((Page)index);
-        _tabs.RemoveChild(old);
-        old.QueueFree();
-        _tabs.AddChild(fresh);
-        _tabs.MoveChild(fresh, index);
-        _tabs.CurrentTab = index;
+        GameSettings.Current.ResetToDefaults(Groups[(int)page]);
+        var holder = Page((int)page);
+        foreach (var child in holder.GetChildren()) { holder.RemoveChild(child); child.QueueFree(); }
+        Fill(page, holder);
     }
 
     // ------------------------------------------------------------------ pages
 
-    private Control BuildPage(Page page)
+    /// <summary>A page: the scroll box with its two columns, and Defaults on the bottom line.</summary>
+    private void Fill(Page page, Control holder)
     {
-        var scroll = new ScrollContainer { Name = page.ToString(), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        var grid = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        grid.AddThemeConstantOverride("h_separation", 24);
-        grid.AddThemeConstantOverride("v_separation", 10);
-        scroll.AddChild(grid);
+        var content = Content(holder);
+        var (box, scroll) = MenuKit.ScrollBox();
+        box.Position = Vector2.Zero;
+        box.Size = new Vector2(840, 538);
+        content.AddChild(box);
+        var sheet = new Sheet();
+        scroll.AddChild(sheet);
         var s = GameSettings.Current;
         switch (page)
         {
-            case Page.Video: BuildVideo(grid, s); break;
-            case Page.Audio: BuildAudio(grid, s); break;
-            case Page.Interface: BuildInterface(grid, s); break;
+            case Page.Video: BuildVideo(sheet, s); break;
+            case Page.Audio: BuildAudio(sheet, s); break;
+            case Page.Interface: BuildInterface(sheet, s); break;
         }
-        return scroll;
+        var defaults = MenuKit.Button("Defaults", () => AskDefaults(page));
+        defaults.TooltipText = "Restore this page's defaults";
+        defaults.Position = new Vector2(840 - 96, 582 - 32);
+        content.AddChild(defaults);
     }
 
-    private static void BuildVideo(GridContainer grid, GameSettings s)
+    /// <summary>
+    /// The two columns inside a page's scroll box: the left 378 wide from 10, the right from
+    /// 412 to the scrollbar. Headings span the column, rows sit 12 in from its sides.
+    /// </summary>
+    private sealed partial class Sheet : Control
     {
+        public readonly VBoxContainer Left = Column(), Right = Column();
+        private VBoxContainer _into;
+
+        public Sheet()
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            AddChild(Left);
+            AddChild(Right);
+            _into = Left;
+            Left.Position = new Vector2(10, 12);
+            Left.Size = new Vector2(378, 0);
+            Right.Position = new Vector2(412, 12);
+            Right.Size = new Vector2(404, 0);
+            Left.MinimumSizeChanged += Fit;
+            Right.MinimumSizeChanged += Fit;
+        }
+
+        private static VBoxContainer Column()
+        {
+            var column = new VBoxContainer();
+            column.AddThemeConstantOverride("separation", 10);
+            return column;
+        }
+
+        private void Fit()
+        {
+            Left.Size = new Vector2(378, 0);
+            Right.Size = new Vector2(404, 0);
+            CustomMinimumSize = new Vector2(0, 12 + MathF.Max(Left.GetCombinedMinimumSize().Y, Right.GetCombinedMinimumSize().Y) + 12);
+        }
+
+        /// <summary>Starts a group in the left or right column (20 below the last one).</summary>
+        public void Group(string title, bool right = false)
+        {
+            _into = right ? Right : Left;
+            if (_into.GetChildCount() > 0) _into.AddChild(new Control()); // 10 + 10: the gap between groups
+            _into.AddChild(MenuKit.Heading(title));
+        }
+
+        /// <summary>Adds a row 12 in from the column's sides.</summary>
+        public T Row<T>(T row) where T : Control
+        {
+            var margin = new MarginContainer();
+            margin.AddThemeConstantOverride("margin_left", 12);
+            margin.AddThemeConstantOverride("margin_right", 12);
+            margin.AddChild(row);
+            _into.AddChild(margin);
+            return row;
+        }
+    }
+
+    private static void BuildVideo(Sheet grid, GameSettings s)
+    {
+        grid.Group("Display Options");
         OptionButton? resolution = null;
         Choice(grid, "Window mode", new[] { "Windowed", "Borderless fullscreen", "Fullscreen" }, (int)s.WindowMode, i =>
         {
@@ -126,10 +165,12 @@ public partial class OptionsWindow : PanelContainer
         int fpsIndex = Array.IndexOf(limits, s.MaxFps);
         Choice(grid, "Frame rate limit", limits.Select(f => f == 0 ? "Unlimited" : $"{f} fps").ToArray(), fpsIndex < 0 ? 0 : fpsIndex,
             i => s.MaxFps = limits[i]);
+        grid.Group("Graphics Options", right: true);
         Slider(grid, "Render scale", 50, 100, 5, s.RenderScale * 100, v => $"{v:0}%", v => s.RenderScale = (float)v / 100f);
         Choice(grid, "Anti-aliasing (MSAA)", new[] { "Off", "2x", "4x", "8x" }, (int)s.Msaa, i => s.Msaa = (MsaaSetting)i);
         Check(grid, "Smooth edges (FXAA)", s.Fxaa, v => s.Fxaa = v);
         Choice(grid, "Shadows", new[] { "Off", "Low", "Medium", "High" }, (int)s.Shadows, i => s.Shadows = (ShadowSetting)i);
+        grid.Group("Camera Options", right: true);
         Slider(grid, "View distance", 1, 6, 1, s.ViewDistance, v =>
         {
             int n = (int)v * 2 + 1;
@@ -138,30 +179,33 @@ public partial class OptionsWindow : PanelContainer
         Slider(grid, "Field of view", 45, 100, 1, s.Fov, v => $"{v:0}°", v => s.Fov = (float)v);
     }
 
-    private static void BuildAudio(GridContainer grid, GameSettings s)
+    private static void BuildAudio(Sheet grid, GameSettings s)
     {
+        grid.Group("Sound Options");
         static string Percent(double v) => v <= 0 ? "Muted" : $"{v:0}%";
         Slider(grid, "Master volume", 0, 100, 1, s.MasterVolume * 100, Percent, v => s.MasterVolume = (float)v / 100f);
         Slider(grid, "Music", 0, 100, 1, s.MusicVolume * 100, Percent, v => s.MusicVolume = (float)v / 100f);
         Slider(grid, "Effects", 0, 100, 1, s.EffectsVolume * 100, Percent, v => s.EffectsVolume = (float)v / 100f);
+        grid.Group("World and Interface Sounds", right: true);
         Slider(grid, "Ambient", 0, 100, 1, s.AmbientVolume * 100, Percent, v => s.AmbientVolume = (float)v / 100f);
         Slider(grid, "Interface sounds", 0, 100, 1, s.UiVolume * 100, Percent, v => s.UiVolume = (float)v / 100f);
     }
 
-    private static void BuildInterface(GridContainer grid, GameSettings s)
+    private static void BuildInterface(Sheet grid, GameSettings s)
     {
+        grid.Group("User Interface Options");
         // The UI scale resizes this window too, so it applies when the slider is let go.
         Slider(grid, "Interface scale", 75, 150, 5, s.UiScale * 100, v => $"{v:0}%", v => s.UiScale = (float)v / 100f, onRelease: true);
         Check(grid, "Chat timestamps", s.ChatTimestamps, v => s.ChatTimestamps = v);
         Check(grid, "Show names over heads", s.ShowNames, v => s.ShowNames = v);
         Check(grid, "Show NPC and creature names", s.ShowNpcNames, v => s.ShowNpcNames = v);
+        grid.Group("Camera and Mouse Options");
         Slider(grid, "Mouse-look sensitivity", 0.1, 3, 0.05, s.MouseSensitivity, v => $"{v:0.00}x", v => s.MouseSensitivity = (float)v);
         Check(grid, "Invert mouse Y", s.InvertY, v => s.InvertY = v);
         Slider(grid, "Camera distance", 3, 60, 1, s.CameraDistance, v => $"{v:0} m", v => s.CameraDistance = (float)v);
 
         // Unit frames and the buff bar (top-left and top-right of the HUD).
-        grid.AddChild(OptionsTheme.Heading("Unit frames and buffs"));
-        grid.AddChild(new Control());
+        grid.Group("Unit Frame and Buff Options", right: true);
         var barText = Choice(grid, "Health, stamina and mana text", new[] { "Value (812 / 1000)", "Percent (81%)", "Both", "None" }, (int)s.BarText,
             i => s.BarText = (BarTextSetting)i);
         barText.TooltipText = "What the player and target frames print on their bars. A target's health is only ever known as a percentage.";
@@ -201,50 +245,22 @@ public partial class OptionsWindow : PanelContainer
 
     // ------------------------------------------------------------------ rows
 
-    private static Label RowLabel(GridContainer grid, string text)
+    private static OptionButton Choice(Sheet sheet, string label, string[] items, int selected, Action<int> changed)
     {
-        var label = new Label { Text = text, CustomMinimumSize = new Vector2(230, 0), VerticalAlignment = VerticalAlignment.Center };
-        grid.AddChild(label);
-        return label;
+        float width = items.Max(i => Palette.Serif.GetStringSize(i, HorizontalAlignment.Left, -1, MenuKit.BodySize).X) + 56;
+        var row = sheet.Row(new MenuChoice(label, items, selected, MathF.Max(80, MathF.Ceiling(width))));
+        row.Drop.ItemSelected += i => changed((int)i);
+        return row.Drop;
     }
 
-    private static OptionButton Choice(GridContainer grid, string label, string[] items, int selected, Action<int> changed)
-    {
-        RowLabel(grid, label);
-        var button = new OptionButton { CustomMinimumSize = new Vector2(300, 32), SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        foreach (var item in items) button.AddItem(item);
-        button.Selected = Math.Clamp(selected, 0, items.Length - 1);
-        button.ItemSelected += i => changed((int)i);
-        grid.AddChild(button);
-        return button;
-    }
+    private static CheckBox Check(Sheet sheet, string label, bool value, Action<bool> changed) =>
+        sheet.Row(MenuKit.Check(label, value, changed));
 
-    private static CheckBox Check(GridContainer grid, string label, bool value, Action<bool> changed)
-    {
-        RowLabel(grid, label);
-        var box = new CheckBox { ButtonPressed = value, Text = value ? "On" : "Off" };
-        box.Toggled += on =>
-        {
-            box.Text = on ? "On" : "Off";
-            changed(on);
-        };
-        grid.AddChild(box);
-        return box;
-    }
-
-    private static HSlider Slider(GridContainer grid, string label, double min, double max, double step, double value,
+    private static MenuSlider Slider(Sheet sheet, string label, double min, double max, double step, double value,
         Func<double, string> format, Action<double> changed, bool onRelease = false)
     {
-        RowLabel(grid, label);
-        var row = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 12);
-        var slider = new HSlider
-        {
-            MinValue = min, MaxValue = max, Step = step, Value = value,
-            CustomMinimumSize = new Vector2(300, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter,
-        };
-        var readout = new Label { Text = format(slider.Value), CustomMinimumSize = new Vector2(150, 0) };
-        readout.AddThemeColorOverride("font_color", Palette.TextDim);
+        var row = sheet.Row(new MenuSlider(label, min, max, step, value, format));
+        var slider = row.Slider;
         bool dragging = false;
         slider.DragStarted += () => dragging = true;
         slider.DragEnded += moved =>
@@ -254,12 +270,8 @@ public partial class OptionsWindow : PanelContainer
         };
         slider.ValueChanged += v =>
         {
-            readout.Text = format(v);
             if (!onRelease || !dragging) changed(v);
         };
-        row.AddChild(slider);
-        row.AddChild(readout);
-        grid.AddChild(row);
-        return slider;
+        return row;
     }
 }

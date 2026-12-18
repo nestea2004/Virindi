@@ -3,96 +3,152 @@ using Godot;
 namespace Virindi.Ui.Options;
 
 /// <summary>
-/// Every action from <see cref="Keybinds"/> with its two bindings. Click a binding and press a
-/// key (with Ctrl/Shift/Alt if wanted), or a middle/side mouse button; Escape cancels and
+/// The Keybinds page, as AC++ lays it out (ACUI layouts/windows/settings/keybinds): the group list
+/// at the left (190 wide, rows of 32), the key table from 24 right of it (head 29, rows 30;
+/// Command, Key 1, Key 2), each key a low red cell 24 high 4 in from its column, a status line 12
+/// under the table where AC++ names the key file, and Defaults at the bottom right. Click a key and
+/// press a key (with Ctrl/Shift/Alt if wanted), or a middle/side mouse button; Escape cancels and
 /// right-click clears. A key already used elsewhere moves here and the status line says from where.
 /// </summary>
-public partial class KeybindingsTab : VBoxContainer
+public partial class KeybindingsTab : Control
 {
+    private const float ListWidth = 190, ListRow = 32, TableX = ListWidth + 24, TableHeight = 494, HeadRow = 29, KeyRow = 30, KeyColumn = 117.06f;
+
     private readonly Dictionary<(string Action, int Slot), Button> _buttons = new();
-    private readonly Label _status = new();
+    private readonly Label _status;
     private readonly ScrollContainer _scroll;
+    private readonly VBoxContainer _rows;
+    private readonly List<(string Category, Button Row)> _groups = new();
     private (string Action, int Slot)? _capturing;
     private Key _pendingModifier;
+    private string _group = "";
+
+    /// <summary>Defaults was pressed (the window asks, then resets the keys).</summary>
+    public event Action? DefaultsPressed;
 
     public bool IsCapturing => _capturing is not null;
 
     public KeybindingsTab()
     {
-        AddThemeConstantOverride("separation", 8);
+        MouseFilter = MouseFilterEnum.Pass;
+        var categories = Keybinds.Actions.Select(a => a.Category).Distinct().ToList();
 
-        var top = new HBoxContainer();
-        top.AddChild(new Label
+        var list = MenuKit.ListBox();
+        list.Position = Vector2.Zero;
+        list.Size = new Vector2(ListWidth, categories.Count * ListRow);
+        AddChild(list);
+        var groupStack = new VBoxContainer();
+        groupStack.AddThemeConstantOverride("separation", 0);
+        list.AddChild(groupStack);
+        foreach (var category in categories)
         {
-            Text = "Click a binding and press a key. Right-click clears it, Esc cancels.",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-        });
-        var reset = new Button { Text = "Reset all keys", CustomMinimumSize = new Vector2(140, 30) };
-        reset.Pressed += () =>
-        {
-            CancelCapture();
-            Keybinds.ResetToDefaults();
-            _status.Text = "All keys restored to their defaults.";
-        };
-        top.AddChild(reset);
-        AddChild(top);
-
-        _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        list.AddThemeConstantOverride("separation", 4);
-        _scroll.AddChild(list);
-        AddChild(_scroll);
-
-        string? category = null;
-        foreach (var info in Keybinds.Actions)
-        {
-            if (info.Category != category)
-            {
-                category = info.Category;
-                if (list.GetChildCount() > 0) list.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
-                list.AddChild(OptionsTheme.Heading(category));
-            }
-            list.AddChild(Row(info));
+            var row = new Button { Text = category, ToggleMode = true, FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, ListRow) };
+            row.AddThemeStyleboxOverride("normal", AcuiArt.Row("ready", 8, 4));
+            row.AddThemeStyleboxOverride("hover", AcuiArt.Row("hover", 8, 4));
+            row.AddThemeStyleboxOverride("pressed", AcuiArt.Row("selected", 8, 4));
+            row.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Row("selected", 8, 4));
+            row.AddThemeColorOverride("font_pressed_color", MenuKit.Gold);
+            row.AddThemeColorOverride("font_hover_pressed_color", MenuKit.Gold);
+            MenuKit.Shadow(row);
+            row.Pressed += () => ShowGroup(category);
+            groupStack.AddChild(row);
+            _groups.Add((category, row));
         }
 
-        _status.AddThemeColorOverride("font_color", Palette.TextDim);
-        _status.AddThemeFontSizeOverride("font_size", 13);
-        _status.CustomMinimumSize = new Vector2(0, 20);
+        var table = MenuKit.ListBox();
+        table.Position = new Vector2(TableX, 0);
+        table.Size = new Vector2(840 - TableX, TableHeight);
+        AddChild(table);
+        var stack = new VBoxContainer();
+        stack.AddThemeConstantOverride("separation", 0);
+        table.AddChild(stack);
+        stack.AddChild(new Head { CustomMinimumSize = new Vector2(0, HeadRow) });
+        _scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        stack.AddChild(_scroll);
+        _rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _rows.AddThemeConstantOverride("separation", 0);
+        _scroll.AddChild(_rows);
+
+        _status = MenuKit.Text("Click a key and press a key. Right-click clears it, Escape cancels.", MenuKit.Muted);
+        _status.HorizontalAlignment = HorizontalAlignment.Center;
+        _status.Position = new Vector2(TableX, TableHeight + 12);
+        _status.Size = new Vector2(840 - TableX, 32);
         AddChild(_status);
-        Refresh();
+
+        var defaults = MenuKit.Button("Defaults", () => { CancelCapture(); DefaultsPressed?.Invoke(); });
+        defaults.TooltipText = "Restore every key to its default";
+        defaults.Position = new Vector2(840 - 96, 582 - 32);
+        AddChild(defaults);
+
+        ShowGroup(categories.FirstOrDefault() ?? "");
     }
 
     public override void _EnterTree() => Keybinds.Changed += Refresh;
     public override void _ExitTree() => Keybinds.Changed -= Refresh;
 
-    private HBoxContainer Row(ActionInfo info)
+    /// <summary>Shows one group's commands in the table.</summary>
+    private void ShowGroup(string category)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
-        row.AddChild(new Label { Text = info.Label, SizeFlagsHorizontal = SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center });
+        CancelCapture();
+        _group = category;
+        foreach (var (name, row) in _groups) row.SetPressedNoSignal(name == category);
+        _buttons.Clear();
+        foreach (var child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
+        foreach (var info in Keybinds.Actions.Where(a => a.Category == category)) _rows.AddChild(Row(info));
+        _scroll.ScrollVertical = 0;
+        Refresh();
+    }
+
+    /// <summary>The table's head: Command, Key 1, Key 2 in the head's gold, a thin line under it.</summary>
+    private sealed partial class Head : Control
+    {
+        public override void _Draw()
+        {
+            var font = Palette.SerifBold;
+            float baseline = (28 - font.GetHeight(MenuKit.BodySize)) / 2 + font.GetAscent(MenuKit.BodySize);
+            float keys = Size.X - 14 - Keybinds.Slots * KeyColumn;
+            DrawString(font, new Vector2(8, baseline), "Command", HorizontalAlignment.Left, -1, MenuKit.BodySize, MenuKit.TableHead);
+            for (int slot = 0; slot < Keybinds.Slots; slot++)
+                DrawString(font, new Vector2(keys + slot * KeyColumn + 8, baseline), $"Key {slot + 1}", HorizontalAlignment.Left, -1, MenuKit.BodySize, MenuKit.TableHead);
+            DrawRect(new Rect2(0, 28, Size.X - 14, 1), MenuKit.Line);
+        }
+    }
+
+    private Control Row(ActionInfo info)
+    {
+        var row = new Control { CustomMinimumSize = new Vector2(0, KeyRow), SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Pass };
+        var label = MenuKit.Text(info.Label);
+        label.Position = new Vector2(8, 0);
+        label.Size = new Vector2(300, KeyRow);
+        row.AddChild(label);
         for (int slot = 0; slot < Keybinds.Slots; slot++)
         {
             int s = slot;
             var button = new Button
             {
-                CustomMinimumSize = new Vector2(180, 28),
                 Disabled = info.Fixed,
                 TooltipText = info.Fixed ? "This key is fixed" : "",
                 ClipText = true,
-                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                FocusMode = FocusModeEnum.None,
             };
-            // ACUI's key cells: the low red button (2 px frame).
-            button.AddThemeStyleboxOverride("normal", AcuiArt.Nine("button_red_low", 10, 3, 10, 3));
-            button.AddThemeStyleboxOverride("hover", AcuiArt.Nine("button_red_low_hover", 10, 3, 10, 3));
-            button.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("button_red_low_pressed", 10, 4, 10, 2));
-            button.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("button_red_low_pressed", 10, 4, 10, 2));
-            button.AddThemeStyleboxOverride("disabled", AcuiArt.Nine("button_grey_disabled", 10, 3, 10, 3));
+            // The key cell: the low red button, 24 high, 4 in from its column's sides.
+            button.AddThemeStyleboxOverride("normal", AcuiArt.Nine("button_red_low", 6, 2, 6, 2));
+            button.AddThemeStyleboxOverride("hover", AcuiArt.Nine("button_red_low_hover", 6, 2, 6, 2));
+            button.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("button_red_low_pressed", 6, 3, 6, 1));
+            button.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("button_red_low_pressed", 6, 3, 6, 1));
+            button.AddThemeStyleboxOverride("disabled", AcuiArt.Nine("button_grey_disabled", 6, 2, 6, 2));
+            button.AddThemeFontSizeOverride("font_size", 13);
+            button.AnchorLeft = button.AnchorRight = 1;
+            button.OffsetLeft = -14 - (Keybinds.Slots - s) * KeyColumn + 4; // the scrollbar's 14 kept clear
+            button.OffsetRight = button.OffsetLeft + KeyColumn - 8;
+            button.OffsetTop = 3;
+            button.OffsetBottom = 27;
             button.GuiInput += e =>
             {
                 if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } && !info.Fixed && _capturing is null)
                 {
                     Keybinds.Clear(info.Id, s);
-                    _status.Text = $"{info.Label}: {(s == 0 ? "primary" : "secondary")} key cleared.";
+                    _status.Text = $"{info.Label}: {(s == 0 ? "Key 1" : "Key 2")} cleared.";
                     button.AcceptEvent();
                 }
             };
@@ -117,13 +173,13 @@ public partial class KeybindingsTab : VBoxContainer
         {
             var chord = Keybinds.Get(action, slot);
             bool capturing = _capturing == (action, slot);
-            button.Text = capturing ? "Press a key..." : chord.IsNone ? "-" : chord.Display();
-            var colour = capturing ? Palette.Text
-                : chord.IsNone ? Palette.TextDim
-                : counts.GetValueOrDefault(chord) > 1 ? OptionsTheme.Conflict
-                : Palette.Gold;
-            button.AddThemeColorOverride("font_color", colour);
-            button.AddThemeColorOverride("font_hover_color", colour);
+            button.Text = capturing ? "Press a Key" : chord.IsNone ? "" : chord.Display();
+            // Capturing shows the cell's held look; a chord used twice shows red.
+            button.SetPressedNoSignal(capturing);
+            button.ToggleMode = capturing;
+            var colour = counts.GetValueOrDefault(chord) > 1 && !capturing ? OptionsTheme.Conflict : MenuKit.Ink;
+            foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
+                button.AddThemeColorOverride(c, colour);
         }
     }
 
@@ -140,7 +196,7 @@ public partial class KeybindingsTab : VBoxContainer
     {
         if (_capturing is null) return;
         _capturing = null;
-        _status.Text = "";
+        _status.Text = "Click a key and press a key. Right-click clears it, Escape cancels.";
         Refresh();
     }
 

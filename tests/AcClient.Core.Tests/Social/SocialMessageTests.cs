@@ -480,6 +480,43 @@ public class AllegianceAndTitleTests
     }
 
     [Fact]
+    public void Logged_in_bit_counts_members_online()
+    {
+        var social = new SocialState { PlayerGuid = Me };
+        social.TryHandle(Update(), out _);
+        var a = social.Allegiance;
+        Assert.Equal(5, a.Known.Count);
+        Assert.Equal(3, a.OnlineCount); // monarch, me, Bram
+        Assert.True(a.Vassals[0].Online);
+        Assert.False(a.Vassals[1].Online);
+    }
+
+    [Fact]
+    public void Login_notification_flips_a_member_and_says_who()
+    {
+        var social = new SocialState { PlayerGuid = Me };
+        social.TryHandle(Update(), out _);
+        int changes = 0;
+        social.AllegianceChanged += _ => changes++;
+
+        Assert.True(social.TryHandle(Event(Allegiance.LoginNotificationEvent, w => w.Write(VassalB).Write(1u)), out var line));
+        Assert.True(social.Allegiance.Vassals.Single(v => v.Guid == VassalB).Online);
+        Assert.Equal(4, social.Allegiance.OnlineCount);
+        Assert.Equal("Your vassal Ilsa has logged on.", line!.Text);
+
+        social.TryHandle(Event(Allegiance.LoginNotificationEvent, w => w.Write(Monarch).Write(0u)), out line);
+        Assert.False(social.Allegiance.Monarch!.Online);
+        Assert.Equal("Your monarch Aldren Vale has logged off.", line!.Text);
+
+        // Someone further down the tree: not in the update, nothing to change or say.
+        var before = social.Allegiance;
+        Assert.True(social.TryHandle(Event(Allegiance.LoginNotificationEvent, w => w.Write(0x50000099u).Write(1u)), out line));
+        Assert.Same(before, social.Allegiance);
+        Assert.Null(line);
+        Assert.Equal(3, changes);
+    }
+
+    [Fact]
     public void Titles_list_then_update_adds_and_shows()
     {
         var social = new SocialState { PlayerGuid = Me };
