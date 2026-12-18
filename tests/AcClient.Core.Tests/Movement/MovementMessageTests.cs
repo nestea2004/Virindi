@@ -227,7 +227,7 @@ public class MovementMessageTests
         Assert.Equal(MovementType.MoveToObject, u.Type);
         Assert.Equal(MotionCommands.RunForward, u.State.ForwardCommand);
         Assert.Equal(1.8f, u.State.ForwardSpeed);
-        Assert.Equal(new MotionTarget(0x50000001, 0xA9B40017, new Vector3(10, 20, 30), 1.25f, 1.8f), u.Target);
+        Assert.Equal(new MotionTarget(0x50000001, 0xA9B40017, new Vector3(10, 20, 30), 1.25f, 1.8f, 0.6f), u.Target); // stops 0.6 m off
     }
 
     [Fact]

@@ -254,8 +254,26 @@ public partial class ObjectMarker : Node3D
     /// swing open as it appears); later ones play their transition, e.g. a door swinging, and
     /// held poses stay put. Ignored for objects without a motion table.
     /// </summary>
+    private Func<Vector3?>? _chase;
+    /// <summary>The server measures a MoveTo's distance between the bodies' edges: about this much between their centres.</summary>
+    private const float ChaseAllowance = 0.9f;
+    private float _chaseStop;
+
+    /// <summary>
+    /// The server sent this object running at another (a monster at the player): between updates it
+    /// is carried toward where that one is now and stops at <paramref name="stopDistance"/>, rather
+    /// than straight on along its heading, which ran monsters through the player until the next
+    /// update put them back. A new motion ends it.
+    /// </summary>
+    public void Chase(Func<Vector3?> target, float stopDistance)
+    {
+        _chase = target;
+        _chaseStop = stopDistance;
+    }
+
     public void SetMotion(MotionState state)
     {
+        _chase = null;
         if (_sequencer is null) return;
         _sequencer.SetMotion(state, immediate: !_hasMotion);
         _hasMotion = true;
@@ -412,11 +430,23 @@ public partial class ObjectMarker : Node3D
         {
             _sinceSync += delta;
             float dt = (float)delta, h = -Rotation.Y; // AC heading, clockwise from north
+            if (_chase?.Invoke() is { } goal)
+            {
+                var to = new Vector3(goal.X - GlobalPosition.X, 0, goal.Z - GlobalPosition.Z);
+                float gap = to.Length();
+                // Within reach (a little allowance for the two bodies): stand and face it.
+                if (gap > 1e-3f) Rotation = new Vector3(0, Mathf.Atan2(-to.X, -to.Z), 0);
+                float step = Math.Abs(_moveVelocity.Y) * dt;
+                float room = gap - _chaseStop - ChaseAllowance;
+                if (room > 0) GlobalPosition += to / Math.Max(gap, 1e-3f) * Math.Min(step, room);
+                goto animate;
+            }
             var ac = new System.Numerics.Vector3(MathF.Sin(h), MathF.Cos(h), 0) * _moveVelocity.Y
                    + new System.Numerics.Vector3(MathF.Cos(h), -MathF.Sin(h), 0) * _moveVelocity.X;
             Position += new Vector3(ac.X, 0, -ac.Y) * dt;
             Rotation = new Vector3(0, Rotation.Y - _turnRate * dt, 0);
         }
+        animate:
         if (_sequencer is null) return;
 
         // Distant objects animate less often: the motion is too small to see and it saves the CPU.

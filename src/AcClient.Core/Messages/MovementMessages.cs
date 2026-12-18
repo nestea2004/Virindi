@@ -117,7 +117,8 @@ public readonly record struct RawMotionState
 public readonly record struct RawMotionAction(uint Motion, ushort Stamp, float Speed = 1f);
 
 /// <summary>Where a MoveTo/TurnTo motion is headed: an object, a spot, or a heading.</summary>
-public readonly record struct MotionTarget(uint TargetGuid, uint Cell, Vector3 Origin, float Heading, float RunRate);
+/// <summary>Where a move or turn goes. <paramref name="StopDistance"/>: a MoveTo stops this far from its target.</summary>
+public readonly record struct MotionTarget(uint TargetGuid, uint Cell, Vector3 Origin, float Heading, float RunRate, float StopDistance = 0);
 
 /// <summary>A parsed UpdateMotion (0xF74C), or the motion carried in an ObjectCreate.</summary>
 public sealed record MotionUpdate(
@@ -281,11 +282,12 @@ public static class MovementMessages
                 uint cell = r.ReadUInt32();
                 var origin = ReadVector3(ref r);
                 r.ReadUInt32();                 // movement parameter flags
-                r.Skip(5 * 4);                  // distance to object, min distance, fail distance, speed, walk/run threshold
+                float distance = r.ReadSingle(); // distance to object: where the move stops
+                r.Skip(4 * 4);                  // min distance, fail distance, speed, walk/run threshold
                 float heading = r.ReadSingle(); // desired heading
                 float runRate = r.ReadSingle();
                 var state = new MotionState { Stance = stance, ForwardCommand = MotionCommands.RunForward, ForwardSpeed = runRate };
-                return (type, state, new MotionTarget(target, cell, origin, heading, runRate));
+                return (type, state, new MotionTarget(target, cell, origin, heading, runRate, distance));
             }
             case MovementType.TurnToObject:
             case MovementType.TurnToHeading:

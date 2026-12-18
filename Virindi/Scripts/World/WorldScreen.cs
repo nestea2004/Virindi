@@ -253,6 +253,11 @@ public partial class WorldScreen : Node3D
             _ => null,
         };
         if (heading is { } h) marker.FaceHeading(h);
+        if (type == MovementType.MoveToObject && target.TargetGuid != 0)
+        {
+            uint chased = target.TargetGuid;
+            marker.Chase(() => _markers.TryGetValue(chased, out var t) && GodotObject.IsInstanceValid(t) ? t.GlobalPosition : null, target.StopDistance);
+        }
     });
 
     private float? HeadingFromTo(WorldObject from, uint toGuid)
