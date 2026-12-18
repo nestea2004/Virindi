@@ -139,6 +139,8 @@ public partial class Hud : CanvasLayer
         if (LifeTank is not null)
         {
             LifeTankWindow = new Virindi.Ui.LifeTank.LifeTankWindow(LifeTank);
+            // The macro HUD panel, "/lt" in chat, and the safety log-out through the usual /logout path.
+            Virindi.Ui.LifeTank.MacroHud.Attach(root, LifeTank, LifeTankWindow, _chat.Commands, OnChat, () => LogoutRequested?.Invoke(), () => _xpRules);
             Pin(root, LifeTankWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
             Menu.Handlers[GameAction.OpenLifeTank] = LifeTankWindow.Toggle;
         }

@@ -29,6 +29,8 @@ public enum ChatCommandKind
     /// <summary>"/logout" (also /camp, /charsel): log the character out to character select.</summary>
     Logout,
     Help,
+    /// <summary>"/lt ..." (also /lifetank): a LifeTank macro command; <see cref="ChatCommand.Text"/> is everything after the verb.</summary>
+    LifeTank,
     /// <summary>A known command used wrongly: <see cref="ChatCommand.Text"/> is the usage line.</summary>
     Usage,
     /// <summary>An unknown /command.</summary>
@@ -42,7 +44,7 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
     public const string HelpText =
         "Chat: /say, /e (/me), /tell name, msg, /r msg, /f fellowship, /a allegiance, /p patron, /v vassals, /m monarch, /c co-vassals, "
         + "/general /trade /lfg /roleplay /society /olthoi, /friends [add|remove name], /squelch name, /unsquelch name, "
-        + "/fs create|quit|disband|invite|dismiss, /timestamps, /clear, /logout (to character select). @commands go to the server.";
+        + "/fs create|quit|disband|invite|dismiss, /timestamps, /clear, /logout (to character select), /lt (the LifeTank macro: /lt help). @commands go to the server.";
 
     private static readonly Dictionary<string, GroupChannel> Groups = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -117,6 +119,7 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
             case "logout" or "logoff" or "camp" or "charsel": return new ChatCommand(ChatCommandKind.Logout);
             case "timestamps" or "ts": return new ChatCommand(ChatCommandKind.Timestamps);
             case "help" or "?": return new ChatCommand(ChatCommandKind.Help, HelpText);
+            case "lt" or "lifetank": return new ChatCommand(ChatCommandKind.LifeTank, rest);
             default: return new ChatCommand(ChatCommandKind.Unknown, $"Unknown command /{verb}. Type /help for the list.");
         }
     }
