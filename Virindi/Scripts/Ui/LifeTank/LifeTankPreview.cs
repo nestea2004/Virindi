@@ -5,7 +5,8 @@ namespace Virindi.Ui.LifeTank;
 
 /// <summary>
 /// Development aid (<c>--lifetank-preview [page title]</c>): the LifeTank window on an offline
-/// client, opened at the named page (e.g. "--lifetank-preview Loot"), with a few log lines.
+/// client, opened at the named page (e.g. "--lifetank-preview Loot"), with a few log lines;
+/// "--reload" also loads a profile (as at login) and refreshes every page after the rebuild.
 /// </summary>
 public partial class LifeTankPreview : Control
 {
@@ -33,6 +34,19 @@ public partial class LifeTankPreview : Control
 
         var window = new LifeTankWindow(driver) { Visible = true, Position = new Vector2(40, 40) };
         AddChild(window);
+        if (OS.GetCmdlineUserArgs().Contains("--reload"))
+        {
+            // As at login: a profile loads and the pages rebuild; then every page refreshes.
+            driver.Engine.Load(driver.Engine.Save());
+            for (int i = 0; ; i++)
+            {
+                Control shown;
+                try { shown = window.Page(i); } catch (ArgumentOutOfRangeException) { break; }
+                window.ShowPage(i);
+                if (shown is LifeTankPage page) page.Refresh();
+            }
+            GD.Print("LifeTank reload: every page refreshed after a rebuild.");
+        }
         if (_page is not null)
             for (int i = 0; ; i++)
             {

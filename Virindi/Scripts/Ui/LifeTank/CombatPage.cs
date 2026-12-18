@@ -25,6 +25,7 @@ public partial class CombatPage : LifeTankPage
 
     protected override void Build(Control content)
     {
+        _items.Clear(); // a rebuild (profile loaded) makes new labels; the old ones are freed
         _combat = Engine.Module<CombatModule>();
 
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };

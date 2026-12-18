@@ -27,6 +27,7 @@ public partial class LogPage : LifeTankPage
 
     protected override void Build(Control content)
     {
+        _shownLog = _shownMessages = -1; // a rebuild starts with empty views
         var column = new VBoxContainer();
         column.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         column.AddThemeConstantOverride("separation", 8);
