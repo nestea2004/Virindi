@@ -113,6 +113,8 @@ public sealed class SpellQueue
         if (Awaiting || _ctx.Busy || Settling) return false;
         var host = _ctx.Host;
         if (host.PlayerGuid is not { } me) return false;
+        // A fighter or archer puts the wand in hand first; combat takes the weapon back up when it fights.
+        if (_ctx.TryModule<Combat.CombatModule>() is { } combat && !combat.ReadyToCast(_ctx)) return false;
         if (!EnsureMagicStance()) return false;
 
         uint? target = request.Spell.IsUntargeted ? null : request.Target ?? me;

@@ -238,4 +238,27 @@ public class FightingAndLoreTests
         kit.Tick(8);
         Assert.Equal(new[] { Bd6 }, kit.Casts());
     }
+
+    [Fact]
+    public void An_archer_takes_up_the_wand_to_buff_and_remembers_the_bow()
+    {
+        var (kit, rebuff, combat) = Rig("Armor Self");
+        kit.Engine.Macro.CombatType = CombatType.Archer;
+        var bow = kit.Host.Add(new WorldObject(0x5001) { Name = "Bow", Type = ItemType.MissileWeapon, WielderId = FakeBotHost.Me });
+        bow.Details.CurrentWieldedLocation = AcClient.Core.World.Inventory.EquipMask.MissileWeapon;
+        var wand = kit.Carry(0x5002, "Wand", ItemType.Caster);
+        rebuff.Settings.RebuffOnStart = true;
+        kit.Start();
+        kit.Tick(2);
+        Assert.Contains(kit.Host.Sent, s => s.StartsWith($"Wield {wand.Guid:X}"));
+        Assert.Empty(kit.Casts()); // not before the wand is in hand
+        Assert.Equal(bow.Guid, combat.Settings.BowGuid);
+        // The server puts the wand in hand: now the buff goes.
+        bow.WielderId = 0;
+        bow.ContainerId = FakeBotHost.Me;
+        wand.ContainerId = 0;
+        wand.WielderId = FakeBotHost.Me;
+        kit.Tick(12);
+        Assert.Single(kit.Casts());
+    }
 }

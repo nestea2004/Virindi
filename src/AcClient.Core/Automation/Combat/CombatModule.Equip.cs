@@ -140,6 +140,34 @@ public sealed partial class CombatModule
         return false;
     }
 
+    // ------------------------------------------------------------------ casting between fights
+
+    /// <summary>
+    /// The wand to buff with: the one set on the Combat page, else the first caster carried.
+    /// Null when there is none (the spells are then cast with whatever is in hand).
+    /// </summary>
+    public WorldObject? CastingWand(BotContext ctx) =>
+        Owned(ctx, Settings.WandGuid) is { } set && (set.Type & ItemType.Caster) != 0 ? set
+        : ctx.Host.CombatCarried.Where(o => (o.Type & ItemType.Caster) != 0).OrderBy(o => o.Guid).FirstOrDefault();
+
+    /// <summary>
+    /// For another module about to cast (rebuff, restam, healing): a fighter or archer puts the
+    /// wand in hand first, and combat puts the weapon back when it next fights. True when ready;
+    /// false while the swap is under way (call again next tick).
+    /// </summary>
+    public bool ReadyToCast(BotContext ctx)
+    {
+        if (Equipping is not null) { RunEquip(ctx); return false; }
+        if (ctx.Macro.CombatType == CombatType.Caster) return true;
+        if (CastingWand(ctx) is not { } wand || IsWielded(ctx, wand) || !CanTry(ctx, wand)) return true;
+        // Remember the weapon in hand first, so combat can take it back up after the buffs.
+        var s = Settings;
+        if (ctx.Macro.CombatType == CombatType.Archer) Default(ctx, s.BowGuid, EquipMask.MissileWeapon, "bow", g => s.BowGuid = g);
+        else Default(ctx, s.WeaponGuid, EquipMask.MeleeWeapon | EquipMask.TwoHanded, "weapon", g => s.WeaponGuid = g);
+        RequestEquip(ctx, wand);
+        return false;
+    }
+
     // ------------------------------------------------------------------ equip (clsMacroEquip)
 
     public void RequestEquip(BotContext ctx, WorldObject item)
