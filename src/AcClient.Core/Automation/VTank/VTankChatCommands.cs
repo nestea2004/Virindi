@@ -45,6 +45,12 @@ public static class VTankChatCommands
         var words = Words(text);
         if (words.Length < 2) return false;
         string plugin = words[0].ToLowerInvariant(), verb = words[1].ToLowerInvariant();
+        // Every "/mt" line is a Mag-Tools command, done by the built-in Mag-Tools commands.
+        if (plugin is "/mt" or "/magtools" && ctx.TryModule<MagTools.Commands.MagCommandsModule>() is { } mag)
+        {
+            mag.Run(ctx, string.Join(' ', words.Skip(1)), log);
+            return true;
+        }
         if ((plugin is "/ub" or "/mt") && verb is "use" or "usei" or "usel")
         {
             string rest = string.Join(' ', words.Skip(2));
@@ -89,38 +95,15 @@ public static class VTankChatCommands
         log("Using " + a.Name);
     }
 
-    /// <summary>An object by name (exact, else starting with it, ignoring case): carried first, then the nearest in the world.</summary>
-    public static WorldObject? Find(IBotHost host, string name, bool inventory, bool ground)
-    {
-        if (name.Length == 0) return null;
-        var me = host.NavPosition;
-        WorldObject? best = null;
-        int bestScore = int.MaxValue;
-        float bestDistance = float.MaxValue;
-        foreach (var o in host.Objects)
-        {
-            if (o.Guid == host.PlayerGuid) continue;
-            int match = o.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ? 0
-                : o.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase) ? 1 : -1;
-            if (match < 0) continue;
-            int score;
-            float distance = 0;
-            if (o.IsInWorld)
-            {
-                if (!ground) continue;
-                distance = me is { } p && o.Position is { } op ? NavGeometry.Distance2D(p, op) : UseRange;
-                if (distance > UseRange) continue;
-                score = 2 + match;
-            }
-            else
-            {
-                if (!inventory) continue;
-                score = match;
-            }
-            if (score < bestScore || (score == bestScore && distance < bestDistance)) { best = o; bestScore = score; bestDistance = distance; }
-        }
-        return best;
-    }
+    /// <summary>
+    /// An object by name (exact, else starting with it, else containing it, ignoring case): carried
+    /// first, then the nearest in the world within <see cref="UseRange"/>. The lookup Mag-Tools'
+    /// commands use (<see cref="MagTools.Commands.MagFinder"/>).
+    /// </summary>
+    public static WorldObject? Find(IBotHost host, string name, bool inventory, bool ground) =>
+        MagTools.Commands.MagFinder.Find(host, name,
+            (inventory ? MagTools.Commands.MagSearch.Inventory : 0) | (ground ? MagTools.Commands.MagSearch.Landscape : 0),
+            partial: true, maxDistance: UseRange);
 
     private static bool IsVt(string word) => word.Equals("/vt", StringComparison.OrdinalIgnoreCase) || word.Equals("/vtank", StringComparison.OrdinalIgnoreCase);
 
