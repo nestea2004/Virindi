@@ -22,3 +22,6 @@ TestResults/
 
 # Exported builds
 /build/
+
+# Zipped builds to share
+/dist/
