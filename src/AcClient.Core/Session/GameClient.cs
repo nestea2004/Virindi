@@ -940,7 +940,7 @@ public sealed class GameClient : IAsyncDisposable
                 // An error the server words itself ("You fail to affect X because ..."): code, then the text.
                 uint code = r.ReadUInt32();
                 string text = r.ReadString16L();
-                Chat?.Invoke(new ChatLine(ChatMessageType.System, "", text != "" ? text : DescribeWeenieError(code)));
+                Chat?.Invoke(new ChatLine(ChatMessageType.System, "", World.Interaction.WeenieErrors.Describe(code, text) ?? (text != "" ? text : DescribeWeenieError(code))));
                 break;
             }
             case GameEventType.AttackDone:

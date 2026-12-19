@@ -65,6 +65,8 @@ public sealed class HouseState
     public event Action? Changed;
     /// <summary>Raised when a house sign is used (show its window).</summary>
     public event Action<HouseProfile>? ProfileShown;
+    /// <summary>Raised when the server describes the character's own house: only now may its guest list be asked for.</summary>
+    public event Action? DataArrived;
     /// <summary>Raised when the house changed hands or its upkeep changed: ask again (<see cref="HouseMessages.Query"/>).</summary>
     public event Action? Stale;
 
@@ -82,6 +84,7 @@ public sealed class HouseState
                 Data = ReadData(ref r);
                 HasNoHouse = false;
                 Changed?.Invoke();
+                DataArrived?.Invoke();
                 return true;
             case StatusEvent:
                 // ACE sends this when there is no house to describe (no house, or just evicted).

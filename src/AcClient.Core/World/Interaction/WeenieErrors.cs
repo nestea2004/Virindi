@@ -5,10 +5,32 @@ public static class WeenieErrors
 {
     public const uint None = 0x0000;
 
-    /// <summary>The message for a code, or null for <see cref="None"/>; unknown codes show their number.</summary>
     /// <summary>"_ can't be dropped": the item is attuned to its owner.</summary>
     public const uint AttunedItem = 0x0426;
 
+    /// <summary>Codes that are news rather than something going wrong.</summary>
+    public static readonly IReadOnlyList<uint> Notices = [0x051D, 0x0512, 0x0513];
+
+    /// <summary>
+    /// The message for a code that comes with a word to fill in (WeenieErrorWithString), or null
+    /// for codes whose text is shown as it came.
+    /// </summary>
+    public static string? Describe(uint code, string word) => code switch
+    {
+        0x0488 => $"You must be above level {word} to purchase this dwelling.",
+        0x0489 => $"You must be at or below level {word} to purchase this dwelling.",
+        0x048B => $"You must be above allegiance rank {word} to purchase this dwelling.",
+        0x048C => $"You must be at or below allegiance rank {word} to purchase this dwelling.",
+        0x04E8 => $"The {word} cannot be used while on a hook, and only the owner may open the hook.",
+        0x04E9 => $"The {word} cannot be used while on a hook. Show your hooks to make the hook openable.",
+        0x04EA => $"The {word} can only be used while on a hook.",
+        0x0510 => $"You can't hook any more {word} on your house.",
+        0x0514 => $"You now have the maximum number of {word} hooked.",
+        0x0515 => $"You may hook more {word} again.",
+        _ => null,
+    };
+
+    /// <summary>The message for a code, or null for <see cref="None"/>; unknown codes show their number.</summary>
     public static string? Describe(uint code) => code switch
     {
         None => null,
@@ -34,6 +56,17 @@ public static class WeenieErrors
         0x042A => "You are already attacking.",
         0x042C => "You don't have a target.",
         0x0450 => "You can't do that while trading.",
+        0x045E or 0x045F => "You do not own a house!",
+        0x0460 => "You already own a house.",
+        0x0461 => "The house could not be bought.",
+        0x0462 => "The upkeep could not be paid.",
+        0x0469 => "You have used all the hooks you are allowed to use for this house.",
+        0x046B => "You don't own the house this hook belongs to.",
+        0x047E => "You aren't in an allegiance.",
+        0x047F => "You must own a house to use this command.",
+        0x0480 or 0x0481 => "Your monarch does not own a mansion or a villa!",
+        0x0482 => "Your monarch has closed the mansion to the Allegiance.",
+        0x048A => "You must be a monarch to purchase this dwelling.",
         0x0498 => "You have moved too far!",
         0x04AF => "The lock is already unlocked.",
         0x04B0 => "You can't lock or unlock that!",
@@ -41,6 +74,16 @@ public static class WeenieErrors
         0x04B2 => "The key doesn't fit this lock.",
         0x04B3 => "The lock has been used too recently.",
         0x04B4 => "You aren't trained in lockpicking!",
+        0x04C4 => "You must be a guest in this house to use that portal.",
+        0x04E3 => "That item is of the wrong type to be placed on this hook.",
+        0x04E7 => "You can't swear allegiance while you own a monarch-only house.",
+        0x0512 => "You are now using the maximum number of hooks.",
+        0x0513 => "You are no longer using the maximum number of hooks.",
+        0x0516 => "You are not permitted to use that hook.",
+        0x0532 => "You must wait 30 days after buying a house before any character on this account may buy another (apartments excepted).",
+        0x054E => "The hook holds nothing usable, and only the house's owner can open it.",
+        0x054F => "The hook holds nothing usable. Show your hooks to make the hook openable.",
+        0x0564 => "Only the character who owns the house may use this command.",
         0x051D => "Turbine Chat is enabled.",
         0x058D => "You cannot use that item.",
         _ => $"(error 0x{code:X4})",

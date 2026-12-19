@@ -37,6 +37,12 @@ public partial class HousingUi : Node
         Sign = new HouseSignWindow(this);
         State.Changed += () => { House.Refresh(); Sign.Refresh(); };
         State.ProfileShown += _ => Sign.ShowSign();
+        State.DataArrived += () =>
+        {
+            if (!_wantGuests) return;
+            _wantGuests = false;
+            Send?.Invoke(HouseMessages.GuestList);
+        };
         State.Stale += () => Callable.From(Ask).CallDeferred();
     }
 
@@ -72,11 +78,16 @@ public partial class HousingUi : Node
         Ask();
     }
 
-    /// <summary>Asks for the house and its guest list.</summary>
+    private bool _wantGuests;
+
+    /// <summary>
+    /// Asks for the house, then its guest list once the server says there is a house (without
+    /// one ACE answers the guest list with "You must own a house to use this command").
+    /// </summary>
     public void Ask()
     {
+        _wantGuests = true;
         Send?.Invoke(HouseMessages.Query);
-        Send?.Invoke(HouseMessages.GuestList);
     }
 
     internal void Do(Func<uint, GameMessage> action) => Send?.Invoke(action);

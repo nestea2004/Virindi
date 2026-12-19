@@ -47,13 +47,17 @@ public class HouseStateTests
         Payments(w, (2, 2, 7299, "Key", "Keys"), (10_000, 4_000, 273, "Pyreal", "Pyreals"));
         w.Write(0x01234567u).Write(1f).Write(2f).Write(3f); // the position, unread
         var s = new HouseState();
+        int arrived = 0;
+        s.DataArrived += () => arrived++;
         Assert.True(Apply(s, HouseState.DataEvent, w));
+        Assert.Equal(1, arrived);
         Assert.Equal(HouseType.Villa, s.Data!.Type);
         Assert.False(s.Data.UpkeepPaid);
         Assert.Equal(6_000, s.Data.Rent[1].Remaining);
         Assert.True(Apply(s, HouseState.StatusEvent, new PacketWriter().Write(2u)));
         Assert.Null(s.Data);
         Assert.True(s.HasNoHouse);
+        Assert.Equal(1, arrived); // no house: nothing to ask guests about
     }
 
     [Fact]

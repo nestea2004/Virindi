@@ -175,6 +175,9 @@ public class InteractionMessageTests
         Assert.Equal("The key doesn't fit this lock.", WeenieErrors.Describe(0x04B2));
         Assert.Equal("You're too busy!", WeenieErrors.Describe(0x001D));
         Assert.Equal("(error 0x1234)", WeenieErrors.Describe(0x1234));
+        Assert.Equal("You must own a house to use this command.", WeenieErrors.Describe(0x047F));
+        Assert.Equal("You must be above level 20 to purchase this dwelling.", WeenieErrors.Describe(0x0488, "20"));
+        Assert.Null(WeenieErrors.Describe(0x0054, "shown as it came"));
     }
 
     /// <summary>

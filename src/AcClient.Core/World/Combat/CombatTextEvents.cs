@@ -130,7 +130,8 @@ public static class Alerts
         for (uint code = 1; code < 0x1000; code++)
             if (Interaction.WeenieErrors.Describe(code) is { } text && !text.StartsWith("(error", StringComparison.Ordinal))
                 set.Add(text);
-        set.Remove("Turbine Chat is enabled.");
+        foreach (uint notice in Interaction.WeenieErrors.Notices)
+            set.Remove(Interaction.WeenieErrors.Describe(notice)!);
         return set;
     }
 
