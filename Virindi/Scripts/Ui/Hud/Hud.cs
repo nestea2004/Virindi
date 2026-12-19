@@ -51,6 +51,9 @@ public partial class Hud : CanvasLayer
         return mapLeft;
     }
 
+    /// <summary>A mark on the radar was clicked: target it.</summary>
+    public event Action<uint>? RadarPicked;
+
     /// <summary>Your portrait was left-clicked: make yourself the target.</summary>
     public event Action? SelectSelfRequested;
 
@@ -113,6 +116,7 @@ public partial class Hud : CanvasLayer
         Pin(root, _target, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 270 + 12, Margin));
 
         _minimap = new Minimap();
+        _minimap.Picked += guid => RadarPicked?.Invoke(guid);
         Pin(root, _minimap, 1, 0, Control.GrowDirection.Begin, Control.GrowDirection.End, new Vector2(-Margin, Margin));
 
         // Buffs and debuffs, WoW-style, filling leftwards from just left of the minimap.
@@ -298,6 +302,7 @@ public partial class Hud : CanvasLayer
     /// <summary>Shows the target's name with a placeholder health bar (AC only reports health on request), or hides the frame.</summary>
     public void SetTarget(WorldObject? target)
     {
+        _minimap.Target = target?.Guid;
         _targetObject = target;
         _target.Visible = target is not null;
         if (target is null) return;

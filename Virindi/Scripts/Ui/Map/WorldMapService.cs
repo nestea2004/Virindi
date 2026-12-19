@@ -37,7 +37,23 @@ public static class WorldMapService
     public static Texture2D? LocalTexture { get; private set; }
     public static (int X, int Y) LocalCentre { get; private set; } = (-1, -1);
 
-    /// <summary>Raised on the main thread when either image changes.</summary>
+    /// <summary>The floor plan of the indoor cells in the landblock last asked for, once ready.</summary>
+    public static FloorPlan? Plan { get; private set; }
+    private static Task<FloorPlan>? _planTask;
+    private static (int X, int Y) _planWanted = (-1, -1);
+    private static AcClient.Core.Dat.Cells.CellLibrary? _cells;
+
+    /// <summary>Makes sure <see cref="Plan"/> is landblock (x, y)'s, working it out if not. Main thread.</summary>
+    public static void RequestPlan(DatCollection dats, int blockX, int blockY)
+    {
+        if (_planWanted == (blockX, blockY) || _planTask is not null) return; // one at a time; asked again as you move
+        _planWanted = (blockX, blockY);
+        Plan = null;
+        var cells = _cells ??= new AcClient.Core.Dat.Cells.CellLibrary(dats);
+        _planTask = Task.Run(() => FloorPlan.Load(cells, blockX, blockY));
+    }
+
+    /// <summary>Raised on the main thread when either image or the floor plan changes.</summary>
     public static event Action? Changed;
 
     /// <summary>The dats of the running client, found from any node under <see cref="Main"/>.</summary>
@@ -108,6 +124,12 @@ public static class WorldMapService
     /// <summary>Picks up finished images. Call from the main thread each frame.</summary>
     public static void Poll()
     {
+        if (_planTask is { IsCompleted: true } plan)
+        {
+            _planTask = null;
+            if (plan.IsCompletedSuccessfully) { Plan = plan.Result; Changed?.Invoke(); }
+            else GD.PushWarning($"Floor plan failed: {plan.Exception?.GetBaseException().Message}");
+        }
         if (_worldTask is { IsCompleted: true } world)
         {
             _worldTask = null;
@@ -139,6 +161,7 @@ public static class WorldMapService
     public static void WaitForPending()
     {
         try { _worldTask?.Wait(); } catch (AggregateException) { }
+        try { _planTask?.Wait(); } catch (AggregateException) { }
         try { _localTask?.Wait(); } catch (AggregateException) { }
         Poll();
     }

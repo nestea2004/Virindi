@@ -18,6 +18,7 @@ public partial class MapPreview : Control
     private readonly List<Minimap> _minimaps = new();
     private WorldMapWindow _window = null!;
     private int _frame;
+    private AcPosition? _at;
 
     /// <summary><paramref name="dats"/>: the game files when <paramref name="main"/> has not opened them (the options preview's "map" page).</summary>
     public MapPreview(Main main, AcClient.Core.Dat.DatCollection? dats = null)
@@ -47,6 +48,18 @@ public partial class MapPreview : Control
         if (!minimaps.Visible) _window.Position = new Vector2(360, 100);
         AddChild(_window);
 
+        var args0 = OS.GetCmdlineUserArgs();
+        int dungeon = Array.IndexOf(args0, "--map-dungeon"); // e.g. "--map-dungeon 00070110": stand in that cell
+        if (dungeon >= 0 && (_dats ?? _main.Dats) is { } dats)
+        {
+            uint cell = Convert.ToUInt32(args0[dungeon + 1], 16);
+            var frame = AcClient.Core.Dat.Cells.EnvCell.Parse(dats.Cell.Read(cell)!).Frame;
+            _at = new AcPosition(cell, frame.Origin, System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, -MathF.PI / 4));
+            foreach (var m in _minimaps) m.SetPlayerPosition(_at.Value);
+            _minimaps[0].RangeMetres = 45;
+            _minimaps[1].RangeMetres = 25;
+            _minimaps[2].RangeMetres = 120;
+        }
         var player = Holtburg();
         foreach (var m in _minimaps) m.SetPlayerPosition(player);
         _window.SetPlayerPosition(player);
@@ -72,8 +85,9 @@ public partial class MapPreview : Control
     }
 
     /// <summary>Holtburg's crossroads, facing north-east.</summary>
-    private static AcPosition Holtburg()
+    private AcPosition Holtburg()
     {
+        if (_at is { } inside) return inside;
         var g = AcClient.Core.World.Map.MapCoordinates.Parse("42.1N, 33.6E").Global;
         int bx = (int)(g.X / 192), by = (int)(g.Y / 192);
         var rotation = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, -MathF.PI / 4);

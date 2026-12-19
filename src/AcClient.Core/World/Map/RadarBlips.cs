@@ -16,6 +16,9 @@ public enum RadarColor : byte
     Default = 0, Blue = 1, Gold = 2, White = 3, Purple = 4, Red = 5, Pink = 6, Green = 7, Yellow = 8, Cyan = 9, BrightGreen = 10,
 }
 
+/// <summary>The server's word on when an object shows on the radar (weenie header).</summary>
+public enum RadarBehavior : byte { Undefined = 0, ShowNever = 1, ShowMovement = 2, ShowAttacking = 3, ShowAlways = 4 }
+
 /// <summary>
 /// Classifies objects for the radar and picks the colours AC players know: white players
 /// (red player killers, pink PK-lites), yellow NPCs and vendors, orange monsters, purple portals,
@@ -44,6 +47,26 @@ public static class RadarBlips
             return f != ObjectDescriptionFlags.None && (f & ObjectDescriptionFlags.Attackable) == 0 ? BlipKind.Npc : BlipKind.Creature;
         return BlipKind.Item;
     }
+
+    /// <summary>
+    /// Whether the radar shows it: what the server marks as never shown is left out, and plain
+    /// items (torches, furniture, things on the floor) show only when the server asks for them.
+    /// </summary>
+    public static bool IsShown(WorldObject o)
+    {
+        var show = (RadarBehavior)o.Details.RadarBehavior;
+        if (show == RadarBehavior.ShowNever || (o.DescriptionFlags & ObjectDescriptionFlags.UiHidden) != 0) return false;
+        return Classify(o) != BlipKind.Item || show != RadarBehavior.Undefined;
+    }
+
+    /// <summary>What a kind is called, for the radar's tooltips.</summary>
+    public static string NameOf(BlipKind kind) => kind switch
+    {
+        BlipKind.Player => "Player", BlipKind.PlayerKiller => "Player killer", BlipKind.PlayerKillerLite => "PK-lite player",
+        BlipKind.Admin => "Admin", BlipKind.Npc => "NPC", BlipKind.Vendor => "Vendor", BlipKind.Creature => "Monster",
+        BlipKind.Portal => "Portal", BlipKind.LifeStone => "Lifestone", BlipKind.Door => "Door", BlipKind.Corpse => "Corpse",
+        _ => "Item",
+    };
 
     /// <summary>The conventional colour of a kind, as 0xRRGGBBAA.</summary>
     public static uint ColourOf(BlipKind kind) => kind switch

@@ -174,6 +174,7 @@ public partial class WorldScreen : Node3D
         }
         InspectRequested += guid => inspect.Inspect(guid);
         _hud.SelectSelfRequested += () => { if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self)) SetTarget(self); };
+        _hud.RadarPicked += guid => { if (_client.Objects.TryGetValue(guid, out var marked)) SetTarget(marked); };
         _hud.InspectSelfRequested += () => { if (_client.PlayerGuid is { } me) InspectRequested?.Invoke(me); };
         // A quick right-click (not a camera drag) on anything you can pick (a person, a creature,
         // an item on the ground, a door) targets and inspects it.

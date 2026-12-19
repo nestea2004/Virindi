@@ -47,7 +47,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Player trade window, and marks on items offered | Not yet |
 | Item and creature appraisal (inspect windows) | Yes |
 | Chat with channels, tabs and squelch; friends and ignore lists | Yes |
-| Map, minimap / radar | Yes |
+| Map, minimap / radar (floor plans in dungeons, names on hover, click to target) | Yes |
 | Quests and quest timers | Yes |
 | Buffs and debuffs bar; Vitae shown first | Vitae order not yet |
 | Burden readout | Not yet |

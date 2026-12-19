@@ -18,7 +18,8 @@ namespace Virindi.Ui.Hud;
 /// thin line, corners 4, bold 15) and a line in the muted colour. It keeps Virindi's minimap
 /// size (180 across, WoW's corner) and its own uses: the lower plate names the place, the line
 /// gives the radius shown, and the gems zoom out, switch north-up and zoom in. Zoom with the
-/// mouse wheel too.
+/// mouse wheel too. Indoors it draws the floor plan (<see cref="FloorPlan"/>): the level you are
+/// on bright, the ones above and below dim. Hover a mark for its name, click it to target it.
 /// </summary>
 public partial class Minimap : VBoxContainer
 {
@@ -30,7 +31,9 @@ public partial class Minimap : VBoxContainer
 
     /// <summary>Default radius of the radar, in AC units (metres).</summary>
     public const float Range = 120f;
-    public const float MinRange = 30f;
+    /// <summary>The radar's radius in dungeons, kept apart from the one outdoors.</summary>
+    public const float DungeonRange = 45f;
+    public const float MinRange = 15f;
     public const float MaxRange = 4000f;
     private const float Diameter = 180f;
 
@@ -104,6 +107,12 @@ public partial class Minimap : VBoxContainer
         _radar.QueueRedraw();
     }
 
+    /// <summary>A mark on the radar was clicked: the object's guid.</summary>
+    public event Action<uint>? Picked { add => _radar.Picked += value; remove => _radar.Picked -= value; }
+
+    /// <summary>The target, ringed on the radar; null for none.</summary>
+    public uint? Target { set { _radar.Target = value; _radar.QueueRedraw(); } }
+
     /// <summary>The dats to draw the land from; found from <see cref="Main"/> when not set.</summary>
     public DatCollection? Dats { get; set; }
 
@@ -138,14 +147,23 @@ public partial class Minimap : VBoxContainer
     public void SetPlayerPosition(AcClient.Core.World.Position position)
     {
         var global = position.Global;
-        _coordinates.Text = MapCoordinates.FromGlobal(global).ToString();
-        var town = Towns.Near(global.X, global.Y);
-        _place.Text = town?.Name ?? (position.IsIndoors ? $"Indoors ({position.Cell >> 16:X4})" : $"Landblock {position.Cell >> 16:X4}");
+        if (Dats is not null && position.IsIndoors) WorldMapService.RequestPlan(Dats, position.LandblockX, position.LandblockY);
+        var plan = WorldMapService.Plan is { } p && p.BlockX == position.LandblockX && p.BlockY == position.LandblockY ? p : null;
+        // A dungeon's place on the world grid means nothing: no coordinates, town or land there.
+        bool dungeon = position.IsIndoors && plan?.SeesOutside(position.Cell) != true;
+        var town = dungeon ? null : Towns.Near(global.X, global.Y);
+        _coordinates.Text = dungeon ? "Dungeon" : MapCoordinates.FromGlobal(global).ToString();
+        _place.Text = town?.Name ?? (position.IsIndoors && !dungeon ? $"Indoors ({position.Cell >> 16:X4})" : $"Landblock {position.Cell >> 16:X4}");
+        _radar.Plan = position.IsIndoors ? plan : null;
+        if (_radar.InDungeon != dungeon)
+        {
+            _radar.InDungeon = dungeon;
+            UpdateRange();
+        }
         _radar.Centre = global;
         _radar.Heading = position.Heading;
-        _radar.Indoors = position.IsIndoors;
         _radar.HasCentre = true;
-        if (Dats is not null && !position.IsIndoors) WorldMapService.RequestLocal(Dats, position.LandblockX, position.LandblockY);
+        if (Dats is not null && !dungeon) WorldMapService.RequestLocal(Dats, position.LandblockX, position.LandblockY);
         _radar.QueueRedraw();
     }
 
@@ -156,10 +174,11 @@ public partial class Minimap : VBoxContainer
         foreach (var o in objects)
         {
             if (o.Guid == playerGuid || !o.IsInWorld) continue;
-            if ((o.DescriptionFlags & ObjectDescriptionFlags.UiHidden) != 0) continue;
+            if (!RadarBlips.IsShown(o)) continue;
             var global = o.Position!.Value.Global;
             var kind = RadarBlips.Classify(o);
-            _radar.Blips.Add(new Blip(global.X, global.Y, ToColor(RadarBlips.ColourOf(kind)), RadarBlips.SizeOf(kind), kind));
+            uint colour = RadarBlips.ColourOf((RadarColor)o.Details.RadarBlipColor) ?? RadarBlips.ColourOf(kind);
+            _radar.Blips.Add(new Blip(global.X, global.Y, global.Z, ToColor(colour), RadarBlips.SizeOf(kind), kind, o.Guid, o.Name));
         }
         // Draw the important dots last, on top.
         _radar.Blips.Sort((a, b) => Priority(a.Kind).CompareTo(Priority(b.Kind)));
@@ -186,8 +205,8 @@ public partial class Minimap : VBoxContainer
         _modeGem.TooltipText = _radar.NorthUp ? "North-up (click to turn with you)" : "Turning with you (click for north-up)";
     }
 
-    /// <summary>One dot: a global east/north position, a colour, a size in pixels and what it is.</summary>
-    private readonly record struct Blip(float East, float North, Color Colour, float Radius, BlipKind Kind);
+    /// <summary>One mark: a global position, a colour, a size in pixels, and what and who it is.</summary>
+    private readonly record struct Blip(float East, float North, float Up, Color Colour, float Radius, BlipKind Kind, uint Guid, string Name);
 
     /// <summary>The round radar face: the map (drawn by a shader so it can turn and clip to the circle), then dots and arrow.</summary>
     private partial class Radar : Control
@@ -217,9 +236,14 @@ public partial class Minimap : VBoxContainer
         public AcVector3 Centre;
         public float Heading;
         public bool HasCentre;
-        public bool Indoors;
         public bool NorthUp;
-        public float RangeMetres = Range;
+        private float _outdoors = Range, _inDungeon = DungeonRange;
+        /// <summary>The radius shown; dungeons and outdoors each keep their own.</summary>
+        public float RangeMetres
+        {
+            get => InDungeon ? _inDungeon : _outdoors;
+            set { if (InDungeon) _inDungeon = value; else _outdoors = value; }
+        }
         public event Action? Zoomed;
 
         private readonly ShaderMaterial _material = new() { Shader = new Shader { Code = ShaderCode } };
@@ -231,6 +255,7 @@ public partial class Minimap : VBoxContainer
             _face.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             AddChild(_face);
             _face.ShowBehindParent = true;
+            AddPlan();
         }
 
         public void Zoom(float factor)
@@ -245,6 +270,7 @@ public partial class Minimap : VBoxContainer
             {
                 if (wheel.ButtonIndex == MouseButton.WheelUp) { Zoom(1f / 1.25f); AcceptEvent(); }
                 else if (wheel.ButtonIndex == MouseButton.WheelDown) { Zoom(1.25f); AcceptEvent(); }
+                else if (wheel.ButtonIndex == MouseButton.Left && PickAt(wheel.Position)) AcceptEvent();
             }
         }
 
@@ -282,6 +308,7 @@ public partial class Minimap : VBoxContainer
             float scale = mapRadius / RangeMetres;
 
             UpdateFace(radius);
+            _plan.QueueRedraw();
 
             if (HasCentre)
             {
@@ -410,7 +437,7 @@ public partial class Minimap : VBoxContainer
         {
             MapImage? map = null;
             Texture2D? texture = null;
-            if (HasCentre && !Indoors)
+            if (HasCentre && !InDungeon)
             {
                 if (WorldMapService.Local is { } local && WorldMapService.LocalTexture is { } lt && Covers(local, RangeMetres * 1.42f))
                     (map, texture) = (local, lt);
@@ -418,6 +445,7 @@ public partial class Minimap : VBoxContainer
                     (map, texture) = (world, wt);
             }
             _material.SetShaderParameter("has_map", map is null ? 0f : 1f);
+            _material.SetShaderParameter("sea", InDungeon ? DungeonGround : SeaGround);
             if (map is not null)
             {
                 var uv = map.ToUv(Centre.X, Centre.Y);
@@ -455,28 +483,6 @@ public partial class Minimap : VBoxContainer
                 if (!In(at)) continue;
                 if (i == next) { DrawCircle(at, 3.2f, Colors.Black); DrawCircle(at, 2.4f, RouteNext); }
                 else DrawCircle(at, 1.6f, RouteLine);
-            }
-        }
-
-        private void DrawBlip(Vector2 at, Blip blip)
-        {
-            float r = blip.Radius;
-            switch (blip.Kind)
-            {
-                case BlipKind.Portal:
-                    DrawCircle(at, r + 1f, Colors.Black);
-                    DrawCircle(at, r, blip.Colour);
-                    DrawCircle(at, r * 0.45f, Colors.Black);
-                    break;
-                case BlipKind.LifeStone:
-                    var diamond = new[] { at + new Vector2(0, -r - 1), at + new Vector2(r + 1, 0), at + new Vector2(0, r + 1), at + new Vector2(-r - 1, 0) };
-                    DrawColoredPolygon(diamond, blip.Colour);
-                    DrawPolyline([.. diamond, diamond[0]], Colors.Black, 1f, antialiased: true);
-                    break;
-                default:
-                    DrawCircle(at, r + 0.8f, new Color(0, 0, 0, 0.85f));
-                    DrawCircle(at, r, blip.Colour);
-                    break;
             }
         }
 

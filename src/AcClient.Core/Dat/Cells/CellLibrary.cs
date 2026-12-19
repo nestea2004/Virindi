@@ -56,6 +56,12 @@ public sealed class CellLibrary
         }
     }
 
+    /// <summary>Every indoor cell of a landblock, without building meshes (for floor plans).</summary>
+    public IReadOnlyList<EnvCell> ReadCells(int lbX, int lbY)
+    {
+        lock (_lock) return CellIds(lbX, lbY).Select(ReadCell).OfType<EnvCell>().ToList();
+    }
+
     /// <summary>The parsed Environment (0x0D…), or null if missing or unparseable.</summary>
     public CellEnvironment? GetEnvironment(uint id)
     {
