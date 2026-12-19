@@ -323,7 +323,9 @@ public partial class PluginDriver : Node
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
                 File.Copy(file, copy);
             }
-        var driver = new PluginDriver(client, main, new GameClientBotHost(client, post: main.Post))
+        var host = new GameClientBotHost(client, post: main.Post);
+        if (args.Contains("--as-player")) host.MagSelectedProvider = () => 0x80000020; // the sword below
+        var driver = new PluginDriver(client, main, host)
         {
             UiFolder = folder,
             Display = line => GD.Print("chat: " + line.Text),
@@ -358,7 +360,11 @@ public partial class PluginDriver : Node
             for (int i = 0; i < 3; i++) client.Sheet.VitalCurrent[i] = 100;
             client.Pretend(new WorldObject(0x50000001) { Name = "Tester", Type = ItemType.Creature, Position = here },
                 new WorldObject(0x80000010) { Name = "Drudge Prowler", WeenieClassId = 940, Type = ItemType.Creature, Position = here with { Local = new(14, 12, 60) },
-                    DescriptionFlags = AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable });
+                    DescriptionFlags = AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable },
+                new WorldObject(0x80000020) { Name = "Fire Sword", WeenieClassId = 301, Type = ItemType.MeleeWeapon, ContainerId = 0x50000001 },
+                new WorldObject(0x80000021) { Name = "Oak Bow", WeenieClassId = 306, Type = ItemType.MissileWeapon, ContainerId = 0x50000001 },
+                new WorldObject(0x80000022) { Name = "Plain Healing Kit", WeenieClassId = 629, Type = ItemType.Misc, ContainerId = 0x50000001,
+                    DescriptionFlags = AcClient.Core.World.Interaction.ObjectDescriptionFlags.Healer });
             await main.ToSignal(main.GetTree().CreateTimer(6), SceneTreeTimer.SignalName.Timeout);
             string panel = Array.IndexOf(args, "--open") is >= 0 and var o && o + 1 < args.Length ? args[o + 1] : "RynthAi";
             if (panel.StartsWith('/')) driver.Takes(panel);

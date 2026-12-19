@@ -87,6 +87,8 @@ public partial class InventoryPreview : Node
         timer.Timeout += () =>
         {
             if (Arg("--tooltip") is { } n && int.TryParse(n, out int index) && ui.Backpack.GridSlot(index) is { } slot) ui.Context.Hover(slot);
+            // "--pick N": backpack slot N clicked once, to see it marked as the selected item.
+            if (Arg("--pick") is { } pk && int.TryParse(pk, out int picked) && ui.Backpack.GridSlot(picked) is { } chosen) ui.Context.Clicked(chosen);
             if (Arg("--tooltip-slot") is { } name && ui.Paperdoll.SlotNamed(name) is { } worn) ui.Context.Hover(worn);
             if (Arg("--vendor") is { } page)
             {

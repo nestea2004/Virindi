@@ -85,6 +85,7 @@ public static unsafe class RynthUi
         SettingsFace.Register();
         DamageFace.Register();
         DamageDetailFace.Register();
+        ItemsFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();

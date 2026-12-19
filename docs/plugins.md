@@ -62,7 +62,12 @@ Set a priority, weapon, element, offhand, pet or debuffs on a row; gold means yo
 opens its detail page. Name rules at the top cover many monsters at once, such as every Olthoi. Scroll the
 table sideways, or widen the window, for the debuffs.
 
-The Items, Nav, Meta, Loot Editor, Lua and map windows its other buttons open are RynthCore's,
+The backpack opens Items: the weapons and consumables RynthAi may use, and mana stone tapping. It lists the
+weapons in your pack when it makes a character's first profile; Add From Pack adds new ones later. To add one
+item, click it in your bags or on your paperdoll (it lights up), then press Add Selected. Monsters offers the
+weapons listed here.
+
+The Nav, Meta, Loot Editor, Lua and map windows its other buttons open are RynthCore's,
 and aren't in Virindi yet; chat says so when you press one. Choose its files in the drawer on its left
 edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.

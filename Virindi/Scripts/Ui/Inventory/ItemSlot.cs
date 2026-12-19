@@ -142,7 +142,7 @@ public partial class ItemSlot : Control
         var rect = new Rect2(Vector2.Zero, Size);
         // The ACUI slot: slot_drop where a dragged item can go, slot_selected, else ready / hover / held.
         bool held = _hover && Input.IsMouseButtonPressed(MouseButton.Left) && _drag == DragHint.None;
-        var look = HudArt.LookOf(_drag == DragHint.Accepts || _dropHover, _selected, _hover, held);
+        var look = HudArt.LookOf(_drag == DragHint.Accepts || _dropHover, _selected || (Item is not null && Item.Guid == _context.Picked), _hover, held);
         HudArt.DrawSlot(this, rect, Kind, look);
         if (_icon is not null)
         {

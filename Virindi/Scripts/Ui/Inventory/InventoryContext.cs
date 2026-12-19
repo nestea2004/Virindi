@@ -341,7 +341,22 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
         Actions.Wield(item.Guid, location);
     }
 
-    public void Clicked(ItemSlot slot) => SlotClicked?.Invoke(slot);
+    public void Clicked(ItemSlot slot)
+    {
+        if (slot.Item is { } item) Pick(item.Guid);
+        SlotClicked?.Invoke(slot);
+    }
+
+    /// <summary>The item last clicked in a pack or on the paperdoll: what plugins are told is selected. 0: none.</summary>
+    public uint Picked { get; private set; }
+
+    /// <summary>Marks an item as the selected one (0: none). Your combat target is left alone.</summary>
+    public void Pick(uint item)
+    {
+        if (Picked == item) return;
+        Picked = item;
+        RaiseOfferedChanged(); // redraws the slots
+    }
 
     /// <summary>An item was right-clicked: appraise it (true: summary in chat and the inspect window; false, with Shift: the chat line only).</summary>
     public event Action<uint, bool>? InspectRequested;

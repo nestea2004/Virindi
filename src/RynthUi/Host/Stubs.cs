@@ -261,6 +261,7 @@ namespace RynthCore.Engine.UI.Data
         public static readonly PatrolSource Patrol = new();
         public static readonly DamageSource Damage = new();
         public static readonly MonsterRulesSource MonsterRules = new();
+        public static readonly ItemsSource Items = new();
         public static readonly MonsterDetailSource MonsterDetail = new();
 
         static UiSources()
@@ -269,7 +270,7 @@ namespace RynthCore.Engine.UI.Data
             UiDataHub.Register(PluginStatus);
             UiDataHub.Register(Log);
             UiDataHub.Register(Tracker);
-            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail }) UiDataHub.Register(s);
+            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items }) UiDataHub.Register(s);
         }
     }
 

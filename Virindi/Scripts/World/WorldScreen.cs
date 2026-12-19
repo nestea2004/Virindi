@@ -75,7 +75,7 @@ public partial class WorldScreen : Node3D
             text => _main.Post(this, () => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
         AddChild(_lifeTank);
         // Mag-Tools' "/mt select", "/mt get xy" and "/mt quit" reach the world screen through these.
-        _lifeTank.Host.MagSelectedProvider = () => _targetGuid;
+        _lifeTank.Host.MagSelectedProvider = () => _inventory?.Context.Picked is { } item and not 0 && _client.Objects.ContainsKey(item) ? item : _targetGuid;
         _lifeTank.Host.SightTest = InSight;
         _lifeTank.Host.MagSelectHandler = guid =>
         {
@@ -776,6 +776,7 @@ public partial class WorldScreen : Node3D
     {
         if (_targetGuid is { } was && _markers.TryGetValue(was, out var before)) before.Targeted = false;
         _targetGuid = target?.Guid;
+        _inventory?.Context.Pick(0); // the last thing selected is the one that counts
         if (target is not null && _markers.TryGetValue(target.Guid, out var now)) now.Targeted = true;
         _targetRing.SetTarget(target is not null && _markers.TryGetValue(target.Guid, out var picked) ? picked : null);
         _hud.SetTarget(target);
@@ -810,7 +811,7 @@ public partial class WorldScreen : Node3D
                 : previous ? cycler.Previous(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid)
                 : cycler.Next(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid);
             if (pick is null) { _hud.OnChat(new ChatLine(ChatMessageType.System, "", $"There are no {plural} nearby.")); return; }
-            if (pick != _targetGuid && _client.Objects.TryGetValue(pick.Value, out var found)) SetTarget(found);
+            if ((pick != _targetGuid || _inventory.Context.Picked != 0) && _client.Objects.TryGetValue(pick.Value, out var found)) SetTarget(found);
             return;
         }
     }

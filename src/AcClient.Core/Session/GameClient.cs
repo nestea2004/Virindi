@@ -44,7 +44,8 @@ public sealed class GameClient : IAsyncDisposable
     {
         if (_net is not null) throw new InvalidOperationException("There is a real game.");
         PlayerGuid = objects[0].Guid;
-        foreach (var o in objects) { _objects[o.Guid] = o; ObjectAdded?.Invoke(o); }
+        Inventory.PlayerGuid = objects[0].Guid;
+        foreach (var o in objects) { _objects[o.Guid] = o; Inventory.OnObjectCreated(o); ObjectAdded?.Invoke(o); }
     }
     public int ObjectsSeen => _objects.Count;
 

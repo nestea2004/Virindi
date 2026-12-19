@@ -135,7 +135,7 @@ public partial class MiniRemote : PanelContainer
     private void FollowSelected()
     {
         var host = _driver.Host;
-        if (host.MagSelectedProvider?.Invoke() is not { } guid || host.Find(guid) is not { } target || string.IsNullOrWhiteSpace(target.Name))
+        if (host.ExprSelected is not { } guid || host.Find(guid) is not { } target || string.IsNullOrWhiteSpace(target.Name))
         {
             Engine.Log("FollowNav", "Select someone to follow first", BotLogLevel.Warning);
             return;
