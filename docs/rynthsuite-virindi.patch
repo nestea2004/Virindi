@@ -1,3 +1,234 @@
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs b/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
+index 9eaa5f5..1b30bb8 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
+@@ -1939,7 +1939,7 @@ public partial class CombatManager : IDisposable
+         try
+         {
+             _raycastSystem = new MainLogic();
+-            if (string.IsNullOrEmpty(acFolderPath)) acFolderPath = @"C:\Turbine\Asheron's Call";
++            if (string.IsNullOrEmpty(acFolderPath)) acFolderPath = Environment.GetEnvironmentVariable("RYNTHCORE_AC_DIR") ?? @"C:\Turbine\Asheron's Call";
+             RaycastInitialized = _raycastSystem.Initialize(acFolderPath);
+         }
+         catch { RaycastInitialized = false; }
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs b/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs
+index a3d99bc..12eac32 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs
+@@ -269,9 +269,10 @@ internal static class ComponentDatabase
+         }
+         catch { }
+ 
+-        // 2. Common install paths
++        // 2. The folder a client keeps its dats in when they aren't beside it, then common install paths
+         string[] searchDirs =
+         {
++            Environment.GetEnvironmentVariable("RYNTHCORE_AC_DIR") ?? "",
+             @"C:\Turbine\Asheron's Call",
+             @"C:\Program Files\Turbine\Asheron's Call",
+             @"C:\Program Files (x86)\Turbine\Asheron's Call",
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Combat/FellowshipTracker.cs b/Plugins/RynthCore.Plugin.RynthAi/Combat/FellowshipTracker.cs
+index 7cb1060..8521220 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Combat/FellowshipTracker.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Combat/FellowshipTracker.cs
+@@ -1,6 +1,7 @@
+ using System;
+ using System.Collections.Generic;
+ using System.Runtime.InteropServices;
++using RynthCore.Plugin.Shared;
+ 
+ namespace RynthCore.Plugin.RynthAi;
+ 
+@@ -125,13 +126,14 @@ public class FellowshipTracker : IDisposable
+ 
+     public bool IsInFellowship
+     {
+-        get { try { return GetFellowshipPtr() != IntPtr.Zero; } catch { return false; } }
++        get { if (HostWorld.Here) return HostWorld.Members(out _, out _) > 0; try { return GetFellowshipPtr() != IntPtr.Zero; } catch { return false; } }
+     }
+ 
+     public int MemberCount
+     {
+         get
+         {
++            if (HostWorld.Here) return HostWorld.Members(out _, out _);
+             try
+             {
+                 IntPtr fel = GetFellowshipPtr();
+@@ -148,6 +150,7 @@ public class FellowshipTracker : IDisposable
+     {
+         get
+         {
++            if (HostWorld.Here) return HostWorld.Members(out _, out _) > 0 ? HostWorld.Name(0) : "";
+             try
+             {
+                 IntPtr fel = GetFellowshipPtr();
+@@ -164,6 +167,7 @@ public class FellowshipTracker : IDisposable
+     {
+         get
+         {
++            if (HostWorld.Here) { HostWorld.Members(out uint boss, out _); return (int)boss; }
+             try
+             {
+                 IntPtr fel = GetFellowshipPtr();
+@@ -180,6 +184,7 @@ public class FellowshipTracker : IDisposable
+     {
+         get
+         {
++            if (HostWorld.Here) { HostWorld.Members(out uint boss, out uint f); return boss != 0 && (f & 8) != 0; }
+             try
+             {
+                 int leader = LeaderId;
+@@ -196,6 +201,7 @@ public class FellowshipTracker : IDisposable
+     {
+         get
+         {
++            if (HostWorld.Here) { HostWorld.Members(out _, out uint f); return (f & 2) != 0; }
+             try
+             {
+                 IntPtr fel = GetFellowshipPtr();
+@@ -211,6 +217,7 @@ public class FellowshipTracker : IDisposable
+     {
+         get
+         {
++            if (HostWorld.Here) { HostWorld.Members(out _, out uint f); return (f & 4) != 0; }
+             try
+             {
+                 IntPtr fel = GetFellowshipPtr();
+@@ -226,6 +233,7 @@ public class FellowshipTracker : IDisposable
+     {
+         get
+         {
++            if (HostWorld.Here) { HostWorld.Members(out _, out uint f); return (f & 1) != 0; }
+             try
+             {
+                 IntPtr fel = GetFellowshipPtr();
+@@ -298,6 +306,7 @@ public class FellowshipTracker : IDisposable
+ 
+     private IntPtr GetFellowshipPtr()
+     {
++        if (HostWorld.Here) return IntPtr.Zero;
+         if (!IsReadablePointer(ADDR_FELLOWSHIP_SYSTEM)) return IntPtr.Zero;
+         int sysPtr = Marshal.ReadInt32(ADDR_FELLOWSHIP_SYSTEM);
+         if (sysPtr == 0) return IntPtr.Zero;
+@@ -320,6 +329,7 @@ public class FellowshipTracker : IDisposable
+         var levels = new Dictionary<int, int>();
+         try
+         {
++            if (HostWorld.Here) { HostWorld.Read(members, levels); return; }
+             IntPtr fel = GetFellowshipPtr();
+             if (fel == IntPtr.Zero) return;
+ 
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs b/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs
+index c3bc7e0..9bfda55 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs
+@@ -36,7 +36,8 @@ internal sealed class DashboardPrefs
+     public static readonly string[] Drawers = { RangesDrawer, FilesDrawer, PatrolDrawer, RemoteDrawer, PinnedDrawer, ReportTab };
+     public static bool StartsRight(string key) => key is PinnedDrawer or ReportTab;
+ 
+-    private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore");
++    private static string Folder => Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore");
+     private static string FilePath => Path.Combine(Folder, "rynthai_dashboard.txt");
+     /// <summary>The engine dashboard's state (RynthCore UI/RynthAiDashboardState.cs).</summary>
+     private static string EngineStatePath => Path.Combine(Folder, "rynthai_avalonia.cache");
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Dashboard/InstrumentDashboard.cs b/Plugins/RynthCore.Plugin.RynthAi/Dashboard/InstrumentDashboard.cs
+index fee30c4..d0d2c40 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Dashboard/InstrumentDashboard.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Dashboard/InstrumentDashboard.cs
+@@ -318,7 +318,7 @@ internal sealed unsafe class InstrumentDashboard
+             + Px(10) + Px(11) + Math.Max(TrackedWidth(sf, sf.FontSize, "RUNNING", sTrack), TrackedWidth(sf, sf.FontSize, "STOPPED", sTrack));
+         float classicLabelW = Px(5) + Px(12) + Px(4) + TrackedWidth(sf, sf.FontSize, "CLASSIC", sTrack) + Px(7);
+         float room = x0 + w - chipsW - Px(4) - stateEnd - Px(8);
+-        float classicW = room >= classicLabelW ? classicLabelW : room >= chip ? chip : 0;
++        float classicW = RynthCore.Plugin.Shared.HostWorld.Here ? 0 : room >= classicLabelW ? classicLabelW : room >= chip ? chip : 0;
+         float classicSlot = classicW > 0 ? classicW + Px(4) : 0;
+ 
+         // The drag surface: the row left of the buttons.
+@@ -1203,7 +1203,7 @@ internal sealed unsafe class InstrumentDashboard
+             // The menu's groups (2026-12-04, report R-20261201-172835-d875): one flat list was hard to scan.
+             // Find a feature is on Settings' right-click and Report is a tab on the dashboard's edge now.
+             MenuGroup(dl, ref p, w, "LOOK");
+-            if (MenuItem(dl, ref p, w, "##m_classic", RynthIcons.Scroll, "Classic look", "/rc dashboard classic",
++            if (!RynthCore.Plugin.Shared.HostWorld.Here && MenuItem(dl, ref p, w, "##m_classic", RynthIcons.Scroll, "Classic look", "/rc dashboard classic",
+                     "The retail-style window with tabs (Main, Monsters, Gear, Buffs, Route, Loot, Meta, Tuning)."))
+             {
+                 ImGui.CloseCurrentPopup();
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs
+index 4dee0c0..5edb680 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs
+@@ -15,7 +15,8 @@ internal sealed partial class LegacyDashboardRenderer
+ {
+     /// <summary>Where the engine keeps named layouts (PanelLayoutPolicy.NamedFolder).</summary>
+     internal static string LayoutsFolder => LayoutsFolderForTests ??
+-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore", "layouts", "_saved");
++        Path.Combine(Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR")
++            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore"), "layouts", "_saved");
+ 
+     /// <summary>Tests: their own folder, never the PC's real layouts.</summary>
+     internal static string? LayoutsFolderForTests;
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
+index 656b98f..252e4fe 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
+@@ -3497,6 +3497,7 @@ internal sealed partial class ExpressionEngine
+             return 0;
+         }
+ 
++        if (RynthCore.Plugin.Shared.HostWorld.Here) return RynthCore.Plugin.Shared.HostWorld.GameClock;
+         long raw = System.Runtime.InteropServices.Marshal.ReadInt64(new IntPtr(unchecked((int)0x008379A8)));
+         return BitConverter.Int64BitsToDouble(raw);
+     }
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
+index a27676e..52f806a 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
+@@ -2258,6 +2258,7 @@ namespace RynthCore.Plugin.RynthAi.Raycasting
+         {
+             string[] searchPaths = new string[]
+             {
++                Environment.GetEnvironmentVariable("RYNTHCORE_AC_DIR") ?? "",
+                 @"C:\Turbine\Asheron's Call",                    // User's known path
+                 @"C:\Program Files\Turbine\Asheron's Call",
+                 @"C:\Program Files (x86)\Turbine\Asheron's Call",
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs
+index 13b1e18..72d87a0 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs
+@@ -79,6 +79,7 @@ public sealed partial class RynthAiPlugin
+     {
+         if (!_loginComplete || !Host.HasGetPlayerId || Host.GetPlayerId() == 0) return DayNightView.NotReady;
+         double raw = GameClockOverride?.Invoke()
++                     ?? (RynthCore.Plugin.Shared.HostWorld.Here ? RynthCore.Plugin.Shared.HostWorld.GameClock : (double?)null)
+                      ?? BitConverter.Int64BitsToDouble(System.Runtime.InteropServices.Marshal.ReadInt64(new IntPtr(unchecked((int)DerethClock.ClockAddress))));
+         return DerethClock.IsUsable(raw) ? new DayNightView(true, DerethClock.At(raw), now) : DayNightView.NotReady;
+     }
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
+index 5cdfce0..d5f35a5 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
+@@ -237,6 +237,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
+         // the settings store, sub-managers and the bridge those exports call; its
+         // constructor does no ImGui work. (RynthAi no longer exports RynthPluginRender
+         // and never reads Host.ImGuiContext.)
++        RynthCore.Plugin.Shared.HostWorld.Init(Host);
+         ComponentDatabase.SetLog(msg => Log(msg));
+         InitLocalDiagnostics();
+         StartDataFolderCheck();   // RynthAiPlugin.DataFolders.cs: can metas/navs/settings be saved?
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj b/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
+index ad19630..cbbaca0 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
++++ b/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
+@@ -69,6 +69,7 @@
+     <Compile Include="..\Shared\SessionStats.cs" Link="Shared\SessionStats.cs" />
+     <Compile Include="..\Shared\SessionStatsTracker.cs" Link="Shared\SessionStatsTracker.cs" />
+     <!-- ImGui.NET bound to the engine's cimgui (RynthILT links the same file). -->
++    <Compile Include="..\Shared\HostWorld.cs" Link="Shared\HostWorld.cs" />
+     <Compile Include="..\Shared\ImGuiNativeBinding.cs" Link="Shared\ImGuiNativeBinding.cs" />
+     <!-- ImGui text calls for non-literal text ('%' escaped; RynthILT links the same file). -->
+     <Compile Include="..\Shared\SafeImGui.cs" Link="Shared\SafeImGui.cs" />
 diff --git a/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs b/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
 index 08a77b0..2ac0e37 100644
 --- a/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
@@ -32,3 +263,93 @@ index 43af16b..b43ae70 100644
  
      public string[] StorageWordList()
      {
+diff --git a/Plugins/Shared/HostWorld.cs b/Plugins/Shared/HostWorld.cs
+new file mode 100644
+index 0000000..50940c8
+--- /dev/null
++++ b/Plugins/Shared/HostWorld.cs
+@@ -0,0 +1,56 @@
++// HostWorld.cs - the fellowship and the game clock from a client that isn't acclient.exe.
++// Virindi (a client of its own, 64-bit) answers GetPluginInterface("Virindi", "Virindi.World", 1) with
++// this table. RynthCore answers null, and the reads of acclient.exe's memory go on as they were.
++using System;
++using System.Collections.Generic;
++using System.Runtime.InteropServices;
++using RynthCore.PluginSdk;
++
++namespace RynthCore.Plugin.Shared;
++
++internal static unsafe class HostWorld
++{
++    private const int MaxFellows = 64;
++
++    [StructLayout(LayoutKind.Sequential)]
++    private struct Table
++    {
++        public delegate* unmanaged[Cdecl]<double> GameClock;                        // what 0x008379A8 holds in acclient.exe
++        public delegate* unmanaged[Cdecl]<uint*, uint*, int> Fellowship;            // leader, flags (1 shares xp, 2 open, 4 locked, 8 the player leads) -> members, 0 none
++        public delegate* unmanaged[Cdecl]<uint*, int*, int, int> Fellows;           // ids, levels, room -> written
++        public delegate* unmanaged[Cdecl]<uint, IntPtr> FellowName;                 // ANSI; 0 = the fellowship's own name
++    }
++
++    private static Table* _table;
++
++    /// <summary>acclient.exe's memory must not be read: this isn't its process.</summary>
++    public static bool Here => _table != null || IntPtr.Size != 4;
++
++    public static void Init(RynthCoreHost host) =>
++        _table = host.HasGetPluginInterface ? (Table*)host.GetPluginInterface("Virindi", "Virindi.World", 1) : null;
++
++    public static double GameClock => _table != null ? _table->GameClock() : 0;
++
++    public static int Members(out uint leader, out uint flags)
++    {
++        uint l = 0, f = 0;
++        int n = _table != null ? _table->Fellowship(&l, &f) : 0;
++        leader = l; flags = f;
++        return n;
++    }
++
++    public static string Name(uint id) => _table == null ? "" : Marshal.PtrToStringAnsi(_table->FellowName(id)) ?? "";
++
++    public static void Read(Dictionary<int, string> names, Dictionary<int, int> levels)
++    {
++        if (_table == null) return;
++        uint* ids = stackalloc uint[MaxFellows];
++        int* lv = stackalloc int[MaxFellows];
++        int n = _table->Fellows(ids, lv, MaxFellows);
++        for (int i = 0; i < n; i++)
++        {
++            names[(int)ids[i]] = Name(ids[i]);
++            levels[(int)ids[i]] = lv[i];
++        }
++    }
++}
+diff --git a/Plugins/Shared/ImGuiNativeBinding.cs b/Plugins/Shared/ImGuiNativeBinding.cs
+index 28f96f1..b7dc18c 100644
+--- a/Plugins/Shared/ImGuiNativeBinding.cs
++++ b/Plugins/Shared/ImGuiNativeBinding.cs
+@@ -30,6 +30,7 @@ internal static class ImGuiNativeBinding
+     /// </summary>
+     public static void Ensure(Action<string>? log = null)
+     {
++        if (IntPtr.Size != 4) return;   // Virindi: its own ImGui.NET is shared, and bound already
+         if (log != null) _log = log;
+         if (Interlocked.Exchange(ref _configured, 1) != 0) return;
+         try
+diff --git a/Plugins/Shared/TrackerSessionStore.cs b/Plugins/Shared/TrackerSessionStore.cs
+index d812495..243a713 100644
+--- a/Plugins/Shared/TrackerSessionStore.cs
++++ b/Plugins/Shared/TrackerSessionStore.cs
+@@ -133,9 +133,8 @@ internal static class TrackerSessionStore
+ 
+     /// <summary>%LOCALAPPDATA%\RynthCore\&lt;name&gt;: one folder per plugin that keeps a session.</summary>
+     public static string DirectoryFor(string name)
+-        => Path.Combine(
+-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+-            "RynthCore", name);
++        => Path.Combine(Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR")
++            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore"), name);
+ 
+     // ── Format ───────────────────────────────────────────────────────────────
+ 

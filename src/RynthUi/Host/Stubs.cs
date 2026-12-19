@@ -20,6 +20,7 @@ namespace RynthCore.Engine
     {
         public static void UI(string text) => EntryPoint.Note(text);
         public static void Info(string text) => EntryPoint.Note(text);
+        public static void Warn(string text) => EntryPoint.Note(text);
         public static void Plugin(string text) => EntryPoint.Note(text);
     }
 
@@ -85,8 +86,24 @@ namespace RynthCore.Engine.Plugins
     /// <summary>A plugin as the owner of windows.</summary>
     internal sealed class LoadedPlugin(string name) { public string DisplayName = name; public bool Failed; }
 
-    internal static class PluginManager
+    internal static unsafe class PluginManager
     {
+        public const int EmbedDrawn = 1, EmbedNotReady = 0, EmbedNoPlugin = -1, EmbedFailed = -2;
+
+        /// <summary>Has a plugin draw one of its windows' insides in the ImGui window begun now.</summary>
+        public static int RenderEmbed(string plugin, ReadOnlySpan<byte> surface, Vector2 size, out Vector2 want)
+        {
+            want = Vector2.Zero;
+            if (RynthUi.Character.Length == 0) return EmbedNotReady;
+            var draw = (delegate* unmanaged[Cdecl]<byte*, float, float, float*, float*, int>)(RynthUi.Export?.Invoke(plugin, "RynthPluginRenderEmbed") ?? IntPtr.Zero);
+            if (draw == null) return EmbedNoPlugin;
+            float w = 0, h = 0;
+            int result;
+            fixed (byte* s = surface) result = draw(s, size.X, size.Y, &w, &h);
+            want = new Vector2(float.IsFinite(w) ? MathF.Max(0, w) : 0, float.IsFinite(h) ? MathF.Max(0, h) : 0);
+            return result is EmbedDrawn or EmbedFailed ? result : EmbedNotReady;
+        }
+
         public static string PluginDirectory => RynthUi.PluginFolder;
         public static event Action? PluginsUnloaded;
         public static void Unloaded() => PluginsUnloaded?.Invoke();
@@ -197,15 +214,8 @@ namespace RynthCore.Engine.ImGuiBackend
 
 namespace RynthCore.Engine.UI.Sections
 {
-    internal sealed record SectionBarMenuItem(string Id, string Icon, string Tooltip, string Command);
-    internal sealed record SectionWindowDecl(string Plugin, string Id, string Title, string Icon, SectionBarMenuItem[] Menu);
-    internal static class PluginWindows
-    {
-        public static int Version;
-        public static SectionWindowDecl[] BarWindows = [];
-        public static bool TakesOver(string title) => false;
-        public static bool IsHosted(string title) => false;
-    }
+    /// <summary>A server a plugin window is only for. Virindi tells them none, so those windows stay away.</summary>
+    internal sealed record ServerState(string Id, bool Active);
 }
 
 namespace RynthCore.Engine.UI.Data

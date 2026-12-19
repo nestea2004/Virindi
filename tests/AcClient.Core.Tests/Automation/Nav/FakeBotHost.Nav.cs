@@ -19,6 +19,10 @@ public sealed partial class FakeBotHost
         Sent.Add($"Strafe {direction}");
     }
 
+    public void NavHold(int forward, int turn) => Held = (forward, turn);
+    /// <summary>The keys held through <see cref="NavHold"/>.</summary>
+    public (int Forward, int Turn) Held { get; private set; }
+
     /// <summary>Puts the player at <paramref name="p"/>.</summary>
     public void PlacePlayer(Position p) => Player!.Position = p;
 }

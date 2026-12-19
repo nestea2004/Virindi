@@ -12,9 +12,9 @@ What works:
 - windows a plugin draws itself (script windows), with Virindi's item and spell icons in them
 - reading the game: the player, objects and their properties, packs, spells known and in effect, selection
 
-Not offered yet, and plugins are told so: moving, fighting, casting, using and moving items, and
-trading. RynthChat, RynthTracker and RynthInventory are the plugins tried so far. RynthAi is refused: it reads the
-original client's memory at fixed addresses, which would crash Virindi.
+- acting in the game: moving, fighting, casting, using and moving items, trading, shops
+
+RynthChat, RynthTracker, RynthInventory and RynthAi are the plugins tried so far.
 
 ## The bar
 
@@ -40,6 +40,25 @@ character once you have entered the world with it here, and a chest or hook once
 Built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch) (run `git apply` in RynthSuite first),
 it keeps its files in Virindi's data folder, under `rynth/plugins`, apart from the ones it keeps for
 RynthCore. Built without it, it shares RynthCore's files in `%APPDATA%\RynthCore`.
+
+## RynthAi
+
+Its button on the bar opens its window: Run, the activity switches, the files in use and its menu.
+`/ra` commands work in chat, such as `/ra start`, `/ra stop` and `/ra why`.
+
+Only one macro controls the character. While LifeTank runs, RynthAi's moves, attacks, casts and stance
+changes are refused, and its own "Yield to VTank" makes it wait. Stop LifeTank to use RynthAi.
+
+`/vt`, `/ub` and `/mt` typed in Virindi's chat go to LifeTank and Mag-Tools. Put `/rynth` in front to
+send one to RynthAi: `/rynth /vt opt set EnableCombat true`.
+
+The Settings, Monsters, Items, Nav, Meta, Loot Editor, Lua and map windows its buttons open are
+RynthCore's, and aren't in Virindi yet; chat says so when you press one. Choose its files in the drawer
+on its left edge, and set its options with commands.
+
+It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the
+original client's memory at fixed addresses, and Virindi refuses to load it. Its files are in Virindi's
+data folder, under `rynth`, apart from the ones it keeps for RynthCore.
 
 ## Adding one
 

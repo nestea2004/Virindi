@@ -73,3 +73,11 @@ public sealed class FakeSteering : ISteering
     public void Stop() { Heading = null; Running = false; }
     public bool IsSteering => Heading is not null;
 }
+
+public sealed partial class FakeBotHost
+{
+    public event Action<GameMessage>? PluginsMessage;
+    public void ServerSends(GameMessage m) => PluginsMessage?.Invoke(m);
+    public void PluginsTrade(TradeAction action, uint who = 0) => Sent.Add($"Trade {action} {who:X}");
+    public void PluginsSplit(uint stack, uint container, int slot, int amount) => Sent.Add($"Split {amount} of {stack:X} to {container:X} slot {slot}");
+}

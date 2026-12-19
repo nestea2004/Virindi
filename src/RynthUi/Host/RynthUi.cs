@@ -46,21 +46,29 @@ public static unsafe class RynthUi
     private static IntPtr _context;
     private static float _scale = 1f;
     private static int _theme;
-    private static bool _ready;
+    private static bool _ready, _started;
+    private static long _nextManifests;
 
     /// <summary>The panels were started, so plugins can have windows.</summary>
-    public static bool Running => _context != IntPtr.Zero;
+    public static bool Running => _started;
+
+    /// <summary>The ImGui context everything here draws in; plugins are given it as they load, before the panels start.</summary>
+    public static IntPtr Context()
+    {
+        if (_context == IntPtr.Zero) _context = Gui.CreateContext();
+        return _context;
+    }
 
     /// <summary>The font picture changed: hand <see cref="FontPicture"/> to the renderer.</summary>
     public static bool FontsChanged { get; set; }
 
     public static void Start(string folder, float scale)
     {
-        if (_context != IntPtr.Zero) return;
+        if (_started) return;
+        _started = true;
         HostPaths.Root = folder;
         _scale = EngineFrameController.FontScale = scale;
-        _context = Gui.CreateContext();
-        Gui.SetCurrentContext(_context);
+        Gui.SetCurrentContext(Context());
         var io = Gui.GetIO();
         io.NativePtr->IniFilename = null; // the panels keep their own places
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
@@ -88,13 +96,14 @@ public static unsafe class RynthUi
         if (Has("RynthTracker")) OverlayHost.Panels.Add(("Tracker", null));
         OverlayHost.Panels.Add(("Status", null));
         OverlayHost.Panels.Add(("Log", null));
-        UI.Sections.PluginWindows.Version++;
+        UI.Sections.PluginWindows.Changed();
+        _nextManifests = 0;
     }
 
     /// <summary>The interface scale changed: the text is drawn again at its new size, not stretched.</summary>
     public static void Rescale(float scale)
     {
-        if (_context == IntPtr.Zero || scale == _scale) return;
+        if (!_started || scale == _scale) return;
         Gui.SetCurrentContext(_context);
         _scale = EngineFrameController.FontScale = scale;
         RynthTheme.Apply(Gui.GetStyle(), scale);
@@ -104,12 +113,27 @@ public static unsafe class RynthUi
     }
 
     /// <summary>Passes plugin data to the panels and their orders back. After the plugins' own turn.</summary>
-    public static void Step() => UiDataHub.Step();
+    public static void Step()
+    {
+        UiDataHub.Step();
+        if (!_started || Character.Length == 0 || Environment.TickCount64 < _nextManifests) return;
+        _nextManifests = Environment.TickCount64 + 2000; // as often as RynthCore reads them
+        var manifests = new List<UI.Sections.SectionManifest>();
+        foreach (var p in Plugins?.Invoke() ?? [])
+        {
+            if (p.Failed) continue;
+            string name = p.Name.Split(' ')[0];
+            var get = (delegate* unmanaged[Cdecl]<IntPtr>)(Export?.Invoke(name, "RynthPluginGetSectionsJson") ?? IntPtr.Zero);
+            if (get != null) manifests.Add(UI.Sections.SectionManifestParser.Parse(name, Marshal.PtrToStringUTF8(get()), out _));
+        }
+        UI.Sections.PluginWindows.Sync(manifests, []);
+    }
 
     /// <summary>The plugins were unloaded: everything bound to them is let go of before anything else runs.</summary>
     public static void PluginsGone()
     {
         Export = null;
+        if (_started) UI.Sections.PluginWindows.Sync([], []);
         UI.ScriptWindows.ScriptWindowRegistry.Reset();
         Owners.Clear();
         PluginManager.Unloaded();
@@ -120,7 +144,7 @@ public static unsafe class RynthUi
     /// <summary>Builds a frame. False: nothing to draw yet (the fonts are still being made).</summary>
     public static bool Frame(Vector2 size, float seconds)
     {
-        if (_context == IntPtr.Zero || size.X <= 1 || size.Y <= 1) return false;
+        if (!_started || size.X <= 1 || size.Y <= 1) return false;
         Gui.SetCurrentContext(_context);
         var io = Gui.GetIO();
         if (!_ready)
@@ -138,6 +162,12 @@ public static unsafe class RynthUi
         try
         {
             ImGuiPanelHost.RestoreOnce();
+            if (Character.Length > 0)
+                foreach (var p in Plugins?.Invoke() ?? [])
+                {
+                    var draw = p.Failed ? null : (delegate* unmanaged[Cdecl]<void>)(Export?.Invoke(p.Name.Split(' ')[0], "RynthPluginRender") ?? IntPtr.Zero);
+                    if (draw != null) draw(); // the small windows a plugin puts up itself
+                }
             if (ImGuiBar.Visible) ImGuiBar.Draw(_scale);
             ImGuiPanelHost.DrawAll(_scale);
         }
@@ -193,12 +223,12 @@ public static unsafe class RynthUi
     /// <summary>RynthChat's panel stands in for Virindi's chat window (its "Hide Virindi's chat" option).</summary>
     public static bool ReplacesChat => ChatHooks.RynthChatOwnsChat;
 
-    public static void MouseAt(float x, float y) { if (_context != IntPtr.Zero) Gui.GetIO().AddMousePosEvent(x, y); }
+    public static void MouseAt(float x, float y) { if (_started) Gui.GetIO().AddMousePosEvent(x, y); }
     public static void MouseAway() => MouseAt(-float.MaxValue, -float.MaxValue);
-    public static void MouseButton(int button, bool down) { if (_context != IntPtr.Zero) Gui.GetIO().AddMouseButtonEvent(button, down); }
-    public static void Wheel(float x, float y) { if (_context != IntPtr.Zero) Gui.GetIO().AddMouseWheelEvent(x, y); }
-    public static void Key(ImGuiKey key, bool down) { if (_context != IntPtr.Zero) Gui.GetIO().AddKeyEvent(key, down); }
-    public static void Character_(uint c) { if (_context != IntPtr.Zero) Gui.GetIO().AddInputCharacter(c); }
+    public static void MouseButton(int button, bool down) { if (_started) Gui.GetIO().AddMouseButtonEvent(button, down); }
+    public static void Wheel(float x, float y) { if (_started) Gui.GetIO().AddMouseWheelEvent(x, y); }
+    public static void Key(ImGuiKey key, bool down) { if (_started) Gui.GetIO().AddKeyEvent(key, down); }
+    public static void Character_(uint c) { if (_started) Gui.GetIO().AddInputCharacter(c); }
     /// <summary>A click outside the panels: a text box in one lets go of the keyboard.</summary>
     public static void Unfocus() { if (_ready) Gui.SetWindowFocus(null); }
 
@@ -248,6 +278,15 @@ public static unsafe class RynthUi
     }
     /// <summary>Sizes and limits for drawing them (RynthCore's UiInfoNative).</summary>
     public static int Info(void* info) => UI.ScriptWindows.ScriptWindowRegistry.GetInfo((UiInfoNative*)info);
+
+    // What plugins drawing their own windows ask for (RynthCore's UiKit).
+    public static uint Colour(int token) => UiKit.GetUiColor(token);
+    public static IntPtr Font(int token) => _ready ? UiKit.GetUiFont(token) : IntPtr.Zero;
+    public static int PanelOpen(byte* key, int mode) => _started ? UiKit.SetPanelOpen(key, mode) : -1;
+    public static int PanelTextSize(byte* key, int delta) => _started ? UiKit.PanelTextSize(key, delta) : -1;
+    public static int PanelScale(byte* key, int percent) => _started ? UiKit.PanelScale(key, percent) : -1;
+    public static int PanelPopOut(byte* key, int mode) => _started ? UiKit.SetPanelPopOut(key, mode) : -1;
+    public static void DragPanel() { if (_started) UiKit.PanelDragWithLastItem(); }
 
     public static bool IsOpen(string panel) => ImGuiPanelHost.IsOpen(panel);
     /// <summary>Opens a closed panel, closes an open one.</summary>

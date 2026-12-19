@@ -89,18 +89,21 @@ public partial class WorldScreen : Node3D
         _hud.LogoutRequested += LogOutToCharacterSelect;
         AddChild(_hud);
         // RynthSuite plugins: they share LifeTank's way into the game, see chat as it is shown, and may take typed lines.
-        _plugins = new Virindi.Plugins.PluginDriver(_client, _main, _lifeTank.Host)
+        _plugins = new Virindi.Plugins.PluginDriver(_client, _main, _lifeTank.Host, () => _lifeTank.Engine.Running)
         {
             Display = _hud.OnChat,
             Command = text => { if (_hud.Chat.Command?.Invoke(text) != true) _hud.Chat.Commands.TryHandle(text); },
         };
         var hidden = _hud.HideChatLine;
         _hud.HideChatLine = line => hidden?.Invoke(line) == true | _plugins.Hides(line);
-        _hud.Chat.Typed = _plugins.Takes;
+        _hud.Chat.Typed = _plugins.TakesTyped;
         _plugins.UiBlocked = () => _menu.IsOpen || _portal.IsActive || !_hud.Visible;
         _hud.TypingElsewhere = () => _plugins.Typing;
         _hud.ChatReplaced = () => _plugins.ReplacesChat;
         AddChild(_plugins);
+        var marks = new Virindi.Plugins.PluginView(() => _lifeTank.Host.NavPosition);
+        AddChild(marks);
+        _plugins.View = marks;
         _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
         AddChild(_combat);
         // What meta expressions read and do beyond the network model: the selection, quests, skills.

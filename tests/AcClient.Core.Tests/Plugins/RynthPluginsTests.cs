@@ -37,6 +37,7 @@ public static unsafe class EchoPlugin
     [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnChatBarEnter", CallConvs = [typeof(CallConvCdecl)])]
     private static void Typed(IntPtr text, IntPtr eat)
     {
+        if (Marshal.PtrToStringUni(text) == "/listen") Listen();
         if (Marshal.PtrToStringUni(text) != "/echo") return;
         Marshal.WriteInt32(eat, 1);
         fixed (char* c = "[Echo] here") ((delegate* unmanaged[Cdecl]<IntPtr, int, int>)_api.WriteToChatFn)((IntPtr)c, 5);
@@ -71,6 +72,18 @@ public static unsafe class EchoPlugin
     [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnEnchantmentRemoved", CallConvs = [typeof(CallConvCdecl)])]
     private static void SpellOff(uint spell) => Seen.Add($"off {spell}");
 
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnServerMessage", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Message(uint opcode, byte* body, int length) => Seen.Add($"message {opcode:X} {length}");
+    private static void Listen() { uint e = 0x02EB; ((delegate* unmanaged[Cdecl]<uint*, int, uint*, int, int>)_api.SetServerMessageInterestFn)(null, 0, &e, 1); }
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnBusyCountIncremented", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Busy() => Seen.Add("busy");
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnBusyCountDecremented", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Free() => Seen.Add("free");
+
+    /// <summary>The table it was given, for tests that call it directly.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "EchoTable", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Table(RynthApiTable* to) => *to = _api;
+
     /// <summary>Asks the client about an object and reports everything seen so far.</summary>
     [UnmanagedCallersOnly(EntryPoint = "EchoReport", CallConvs = [typeof(CallConvCdecl)])]
     private static IntPtr Report(uint id)
@@ -81,7 +94,7 @@ public static unsafe class EchoPlugin
         int none = ((delegate* unmanaged[Cdecl]<uint, uint, int*, int>)_api.GetObjectIntPropertyFn)(id, 9999, &missing);
         string? name = Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<uint, IntPtr>)_api.GetObjectNameFn)(id));
         uint me = ((delegate* unmanaged[Cdecl]<uint>)_api.GetPlayerIdFn)();
-        Seen.Add($"ask {name} placed={placed} {cell:X8} {x} {y} {z} burden={burden} none={none} me={me:X} cast={_api.CastSpellFn}");
+        Seen.Add($"ask {name} placed={placed} {cell:X8} {x} {y} {z} burden={burden} none={none} me={me:X}");
         _report = Marshal.StringToHGlobalAnsi(string.Join("|", Seen));
         return _report;
     }
@@ -116,8 +129,8 @@ public unsafe class RynthPluginsTests
         Assert.Equal(["System [Echo] here"], shown);
 
         string[] seen = Report(echo, 0x80000123).Split('|').Where(s => !s.StartsWith("tick")).ToArray();
-        Assert.Equal(["login", "create 80000123", "health 80000123 50", "chat 2 Bob says, \"hi\"", "chat 5 hide me",
-            "ask Épée placed=1 01250104 1.5 -2 3 burden=350 none=0 me=50000001 cast=0"], seen);
+        Assert.Equal(["login", "create 50000001", "create 80000123", "health 80000123 50", "chat 2 Bob says, \"hi\"", "chat 5 hide me",
+            "ask Épée placed=1 01250104 1.5 -2 3 burden=350 none=0 me=50000001"], seen);
         Assert.Contains("placed=0", Report(echo, 0x99)); // an object nobody knows
     }
 

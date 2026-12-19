@@ -34,8 +34,9 @@ public sealed class PlayerSteering : INavSteering
     public float? Heading { get; private set; }
     public bool Run { get; private set; }
     public int StrafeDirection { get; private set; }
+    private int _forward, _turn;
 
-    public bool IsSteering => Heading is not null || StrafeDirection != 0;
+    public bool IsSteering => Heading is not null || StrafeDirection != 0 || _forward != 0 || _turn != 0;
     public AcPosition? Position => _player.PredictedPosition;
     public bool PlayerControlling => _player.MacroOverridden;
 
@@ -49,7 +50,7 @@ public sealed class PlayerSteering : INavSteering
     {
         Heading = null;
         Run = false;
-        StrafeDirection = 0;
+        StrafeDirection = _forward = _turn = 0;
         _jump = false;
     }
 
@@ -60,6 +61,7 @@ public sealed class PlayerSteering : INavSteering
     }
 
     public void Strafe(int direction) => StrafeDirection = Math.Sign(direction);
+    public void Hold(int forward, int turn) => (_forward, _turn) = (Math.Sign(forward), Math.Sign(turn));
 
     /// <summary>
     /// The keys to hold this frame for a character facing <paramref name="heading"/>, or null
@@ -69,7 +71,7 @@ public sealed class PlayerSteering : INavSteering
     {
         jumpPower = 0;
         if (!IsSteering && !_jump) return null;
-        int turn = 0, forward = 0;
+        int turn = _turn, forward = _forward;
         if (Heading is { } wanted)
         {
             float error = NavGeometry.Wrap(wanted - heading);

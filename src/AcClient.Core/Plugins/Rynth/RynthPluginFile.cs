@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
@@ -31,9 +32,6 @@ public sealed class RynthPluginFile
     /// <summary>Why this file can't run here, in words for the player; null when it can.</summary>
     public static string? WhyNot(string path)
     {
-        // RynthAi reads the original client's memory at fixed addresses (fellowship, game clock): here that is a crash.
-        if (Path.GetFileNameWithoutExtension(path).EndsWith(".RynthAi", StringComparison.OrdinalIgnoreCase))
-            return "it still reads the original client's memory directly, which would crash Virindi";
         try
         {
             using var file = Open(path);
@@ -41,13 +39,19 @@ public sealed class RynthPluginFile
             if (!pe.HasMetadata || pe.PEHeaders.CorHeader is not { } cor)
                 return "it is the build for the original client; Virindi needs the 64-bit .NET build";
             bool x86 = pe.PEHeaders.CoffHeader.Machine == Machine.I386 && (cor.Flags & CorFlags.Requires32Bit) != 0;
-            return x86 ? "it is a 32-bit build; Virindi needs the 64-bit .NET build" : null;
+            if (x86) return "it is a 32-bit build; Virindi needs the 64-bit .NET build";
+            // RynthAi as published reads the original client's memory at fixed addresses, which is a crash here.
+            return Path.GetFileNameWithoutExtension(path).EndsWith(".RynthAi", StringComparison.OrdinalIgnoreCase) && !Defines(pe.GetMetadataReader(), "HostWorld")
+                ? "it reads the original client's memory directly, which would crash Virindi; it needs the build with Virindi's patch" : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException)
         {
             return "the file can't be read: " + e.Message;
         }
     }
+
+    private static bool Defines(MetadataReader meta, string type) =>
+        meta.TypeDefinitions.Any(t => meta.StringComparer.Equals(meta.GetTypeDefinition(t).Name, type));
 
     public static RynthPluginFile Load(string path)
     {
@@ -76,7 +80,9 @@ public sealed class RynthPluginFile
         protected override Assembly? Load(AssemblyName assembly)
         {
             string own = Path.Combine(folder, assembly.Name + ".dll");
-            return File.Exists(own) ? Read(own) : null;
+            if (File.Exists(own)) return Read(own);
+            // ImGui is Virindi's own: a plugin draws in the same one. Virindi may not be in the default context.
+            return assembly.Name == "ImGui.NET" ? AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == assembly.Name) : null;
         }
     }
 }

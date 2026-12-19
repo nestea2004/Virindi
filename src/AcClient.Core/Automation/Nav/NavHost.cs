@@ -19,6 +19,8 @@ namespace AcClient.Core.Automation
         void NavJump(float power);
         /// <summary>Holds a sidestep: -1 left, 1 right, 0 none.</summary>
         void NavStrafe(int direction);
+        /// <summary>Holds the forward (-1 back) and turn (-1 left) keys, for a macro that steers by keys; 0 none.</summary>
+        void NavHold(int forward, int turn);
         /// <summary>
         /// Sends a line as if the player typed it in the chat box: speech, or a command ("/tell",
         /// "/lt ...") handled the way the chat box handles it (route chat waypoints).
@@ -35,6 +37,7 @@ namespace AcClient.Core.Automation
         public bool NavTeleporting => Client.IsTeleporting;
         public void NavJump(float power) => NavSteering?.Jump(power);
         public void NavStrafe(int direction) => NavSteering?.Strafe(direction);
+        public void NavHold(int forward, int turn) => NavSteering?.Hold(forward, turn);
 
         /// <summary>The chat box's own input handling (set by the UI); true when it took the line.</summary>
         public Func<string, bool>? NavChatInput { get; set; }
@@ -62,5 +65,6 @@ namespace AcClient.Core.Automation.Nav
         bool PlayerControlling { get; }
         void Jump(float power);
         void Strafe(int direction);
+        void Hold(int forward, int turn);
     }
 }

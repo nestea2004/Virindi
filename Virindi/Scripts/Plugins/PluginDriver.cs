@@ -28,7 +28,8 @@ public partial class PluginDriver : Node
     private bool _writing;
 
     /// <param name="host">LifeTank's way into the game, which the plugins share.</param>
-    public PluginDriver(GameClient client, Main main, GameClientBotHost host)
+    /// <param name="lifeTank">Whether LifeTank is running: then no plugin may drive the character.</param>
+    public PluginDriver(GameClient client, Main main, GameClientBotHost host, Func<bool>? lifeTank = null)
     {
         _client = client;
         _main = main;
@@ -40,7 +41,10 @@ public partial class PluginDriver : Node
             Log = text => GD.Print("[Plugins] " + text),
             Post = action => _main.Post(this, action),
             Account = () => _client.Account,
-            Windows = new PluginWindows(),
+            Windows = new PluginWindows(this),
+            LifeTank = lifeTank,
+            Motion = id => _client.Motions.GetValueOrDefault(id),
+            ImGui = RynthPlugins.FilesIn(Folder).Count > 0 ? RynthUi.Context() : IntPtr.Zero,
         };
         _plugins = new RynthPlugins(_game);
     }
@@ -83,8 +87,25 @@ public partial class PluginDriver : Node
         finally { _commanding--; }
     }
 
-    private sealed unsafe class PluginWindows : IRynthWindows
+    /// <summary>Where plugins mark the world.</summary>
+    public PluginView? View { set => _game.View = value; }
+
+    private sealed unsafe class PluginWindows(PluginDriver driver) : IRynthWindows
     {
+        public uint Colour(int token) => RynthUi.Colour(token);
+        public IntPtr Font(int token) => RynthUi.Font(token);
+        public IntPtr Picture(int kind, uint id) => kind is >= 0 and <= 2 ? driver.Icon((UiIcon)kind, id) : IntPtr.Zero;
+        public int Open(byte* panel, int mode)
+        {
+            int open = RynthUi.PanelOpen(panel, mode);
+            if (open < 0 && mode > 0 && System.Runtime.InteropServices.Marshal.PtrToStringUTF8((IntPtr)panel) is { Length: > 0 } name)
+                driver.Say($"RynthCore's {name} window isn't in Virindi yet.");
+            return open;
+        }
+        public int PopOut(byte* panel, int mode) => RynthUi.PanelPopOut(panel, mode);
+        public int TextSize(byte* panel, int delta) => RynthUi.PanelTextSize(panel, delta);
+        public int Scale(byte* panel, int percent) => RynthUi.PanelScale(panel, percent);
+        public void Drag() => RynthUi.DragPanel();
         public int Submit(string plugin, byte* data, int length) => RynthUi.Submit(plugin, data, length);
         public int Events(string plugin, byte* buffer, int capacity, int* remaining) => RynthUi.Events(plugin, buffer, capacity, remaining);
         public int Info(void* info) => RynthUi.Info(info);
@@ -133,12 +154,34 @@ public partial class PluginDriver : Node
     public override void _Ready()
     {
         // Plugins built for Virindi keep their files here, apart from the ones they keep for RynthCore.
-        System.Environment.SetEnvironmentVariable("RYNTHCORE_DATA_DIR", Path.Combine(UiFolder ?? ProjectSettings.GlobalizePath("user://rynth"), "plugins"));
+        string own = UiFolder ?? ProjectSettings.GlobalizePath("user://rynth");
+        System.Environment.SetEnvironmentVariable("RYNTHCORE_DATA_DIR", Path.Combine(own, "plugins"));
+        System.Environment.SetEnvironmentVariable("RYNTHCORE_DIR", Path.Combine(own, "core"));
+        System.Environment.SetEnvironmentVariable("RYNTHSUITE_DIR", Path.Combine(own, "suite"));
+        System.Environment.SetEnvironmentVariable("RYNTHCORE_AC_DIR", _main.Settings.AcFolder);
+        ShareData(Path.Combine(own, "suite"));
         _plugins.LoadFolder(Folder);
         Callable.From(OpenUi).CallDeferred(); // the root is still adding this screen
         _client.ObjectStateChanged += OnObjectState;
         _client.InventoryChanged += OnInventory;
         _client.CombatNotice += OnCombat;
+    }
+
+    // RynthAi looks for the tables that come with it (which monster is weak to what) in its folder for files.
+    private static void ShareData(string suite)
+    {
+        foreach (string plugin in RynthPlugins.FilesIn(Folder))
+        {
+            string from = Path.Combine(Path.GetDirectoryName(plugin)!, "Data");
+            if (!Directory.Exists(from)) continue;
+            string to = Path.Combine(suite, Path.GetFileNameWithoutExtension(plugin).Split('.')[^1], "Data");
+            try
+            {
+                Directory.CreateDirectory(to);
+                foreach (string file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning("[Plugins] " + e.Message); }
+        }
     }
 
     public override void _ExitTree()
@@ -189,14 +232,32 @@ public partial class PluginDriver : Node
             foreach (string line in Describe()) Show(new ChatLine(ChatMessageType.System, "", line));
             return true;
         }
-        if (text.Trim().Equals("/rynth", StringComparison.OrdinalIgnoreCase))
+        string[] words = text.Trim().Split(' ', 2);
+        bool rynth = words[0].Equals("/rynth", StringComparison.OrdinalIgnoreCase);
+        // "/rynth /vt opt set ...": for the plugins alone, where LifeTank or Mag-Tools has the same command.
+        if (rynth && words.Length > 1)
         {
-            if (_ui is null) Show(new ChatLine(ChatMessageType.System, "", "The RynthCore bar comes with a plugin, and none is running. /plugins lists them."));
+            if (!_plugins.Any || !_plugins.ChatTyped(words[1].Trim())) Say($"No plugin knows \"{words[1].Trim()}\".");
+            return true;
+        }
+        if (rynth)
+        {
+            if (_ui is null) Say("The RynthCore bar comes with a plugin, and none is running. /plugins lists them.");
             else _ui.PutAway = !_ui.PutAway;
             return true;
         }
-        return _plugins.Any && _plugins.ChatTyped(text);
+        if (_plugins.Any && _plugins.ChatTyped(text)) return true;
+        // RynthCore's own commands, which a plugin's buttons use: never sent to the server as chat.
+        if (!_plugins.Any || !words[0].Equals("/rc", StringComparison.OrdinalIgnoreCase)) return false;
+        if (words.Length < 2 || !words[1].StartsWith("unlockactions", StringComparison.OrdinalIgnoreCase)) Say($"RynthCore's \"{text.Trim()}\" isn't in Virindi.");
+        return true;
     }
+
+    /// <summary>The same for what the player typed in Virindi's own chat box: LifeTank and Mag-Tools keep their commands there.</summary>
+    public bool TakesTyped(string text) =>
+        text.TrimStart().Split(' ', 2)[0].ToLowerInvariant() is not ("/vt" or "/vtank" or "/ub" or "/utilitybelt" or "/mt" or "/magtools") && Takes(text);
+
+    private void Say(string text) => Show(new ChatLine(ChatMessageType.System, "", text));
 
     public IEnumerable<string> Describe()
     {
@@ -270,9 +331,25 @@ public partial class PluginDriver : Node
         for (int i = 0; i < 600 && _ready(driver) is false; i++) await Frames(1);
         static bool _ready(PluginDriver d) => d._ui is not null && RynthUi.Messages.Any(m => m.Contains("fonts baked"));
         await Frames(10);
-        if (args.Contains("--plugin-files"))
+        // "--as-player": a pretend character beside a monster, for RynthAi's own windows; "--open <panel>" opens one.
+        if (args.Contains("--as-player"))
         {
-            driver.Takes("/ginv");
+            var here = new Position(0xA9B40011, new(10, 10, 60), System.Numerics.Quaternion.Identity);
+            client.Sheet.Endurance = client.Sheet.Self = 100;
+            for (int i = 0; i < 3; i++) client.Sheet.VitalCurrent[i] = 100;
+            client.Pretend(new WorldObject(0x50000001) { Name = "Tester", Type = ItemType.Creature, Position = here },
+                new WorldObject(0x80000010) { Name = "Drudge Prowler", Type = ItemType.Creature, Position = here with { Local = new(14, 12, 60) },
+                    DescriptionFlags = AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable });
+            await main.ToSignal(main.GetTree().CreateTimer(6), SceneTreeTimer.SignalName.Timeout);
+            string panel = Array.IndexOf(args, "--open") is >= 0 and var o && o + 1 < args.Length ? args[o + 1] : "RynthAi";
+            if (panel.StartsWith('/')) driver.Takes(panel);
+            else if (!RynthUi.IsOpen(panel)) RynthUi.Toggle(panel);
+            await main.ToSignal(main.GetTree().CreateTimer(2), SceneTreeTimer.SignalName.Timeout);
+            GD.Print($"{panel}: {(RynthUi.IsOpen(panel) ? "open" : "closed")}");
+        }
+        if (args.Contains("--plugin-files") || args.Contains("--as-player"))
+        {
+            if (args.Contains("--plugin-files")) driver.Takes("/ginv");
             await Frames(120);
             GD.Print($"inventory window: {(RynthUi.IsOpen("script:RynthInventory/Main") ? "open" : "closed")}");
             void Snap(string name) => main.GetViewport().GetTexture().GetImage().SavePng(Path.ChangeExtension(shot, null) + name + ".png");

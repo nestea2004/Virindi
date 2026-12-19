@@ -15,10 +15,10 @@ namespace AcClient.Core.Plugins.Rynth;
 /// plugin sees them as not offered. Function pointers can't carry an object, so the game is static.
 /// An exception must never leave one of these: it would end the process.
 /// </summary>
-internal static unsafe class RynthCalls
+internal static unsafe partial class RynthCalls
 {
     /// <summary>The interface version these calls keep to. A call that isn't done yet is empty, which a plugin checks for.</summary>
-    public const uint Version = 73;
+    public const uint Version = 93;
 
     // Whose turn it is, on this thread only: a window belongs to the plugin whose call this is in.
     [ThreadStatic] private static RynthPlugin? _turn;
@@ -34,7 +34,17 @@ internal static unsafe class RynthCalls
     public static void Detach(RynthGame game) { if (_game == game) _game = null; }
     public static void SelectionWas(uint guid) => _lastSelected = guid;
 
-    public static RynthApiTable Table() => new()
+    public static RynthApiTable Table(IntPtr imgui)
+    {
+        var table = Reads();
+        table.ImGuiContext = imgui;
+        Acts(ref table);
+        Items(ref table);
+        Windows(ref table);
+        return table;
+    }
+
+    private static RynthApiTable Reads() => new()
     {
         Version = Version,
         LogFn = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, void>)&Log,
@@ -147,7 +157,7 @@ internal static unsafe class RynthCalls
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int SelectItem(uint id) => Ask(g => { if (g.Host.Find(id) is null) return false; g.Post(() => g.Host.MagSelect(id)); return true; });
+    private static int SelectItem(uint id) => Ask(g => { if (g.Host.Find(id) is null) return false; g.Acts?.Selecting(id); g.Post(() => g.Host.MagSelect(id)); return true; });
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static uint GetSelectedItemId() => Ask(0u, g => g.Host.MagSelected ?? 0);
@@ -200,14 +210,15 @@ internal static unsafe class RynthCalls
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetPlayerVitals(uint* hp, uint* maxHp, uint* stamina, uint* maxStamina, uint* mana, uint* maxMana) => Ask(g =>
     {
-        if (g.Host.PlayerGuid is null) return false;
+        // No endurance: the character's sheet isn't here yet, and zero health would read as dead.
+        if (g.Host.PlayerGuid is null || g.Host.Sheet.Endurance == 0) return false;
         var v = BuffedVitals.Of(g.Host.Sheet, g.Host.Enchantments);
         return Put(hp, v[0].Current) && Put(maxHp, v[0].Max) && Put(stamina, v[1].Current) && Put(maxStamina, v[1].Max) && Put(mana, v[2].Current) && Put(maxMana, v[2].Max);
     });
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetPlayerBaseVitals(uint* hp, uint* stamina, uint* mana) => Ask(g =>
-        g.Host.PlayerGuid is not null && Put(hp, g.Host.Sheet.Health.Max) && Put(stamina, g.Host.Sheet.Stamina.Max) && Put(mana, g.Host.Sheet.Mana.Max));
+        g.Host.PlayerGuid is not null && g.Host.Sheet.Endurance != 0 && Put(hp, g.Host.Sheet.Health.Max) && Put(stamina, g.Host.Sheet.Stamina.Max) && Put(mana, g.Host.Sheet.Mana.Max));
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetCurrentCombatMode() => Ask((int)CombatMode.NonCombat, g => (int)g.Host.BuffsCombatMode);

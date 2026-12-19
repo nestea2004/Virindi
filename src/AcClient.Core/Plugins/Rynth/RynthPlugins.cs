@@ -16,6 +16,10 @@ public sealed class RynthPlugin
     public string? Problem { get; internal set; }
     public bool Running => Problem is null;
     internal RynthPluginFile? File;
+    /// <summary>The server messages it asked to see: opcodes, and game events.</summary>
+    internal (uint[] Opcodes, uint[] Events) Wants = ([], []);
+
+    internal bool Wanted(uint opcode, uint e) => Wants.Opcodes.Contains(opcode) || Wants.Opcodes.Contains(uint.MaxValue) || (e != 0 && Wants.Events.Contains(e));
 
     /// <summary>One of the plugin's own exports (zero when it has none by that name).</summary>
     public IntPtr Export(string name) => File?.Export(name) ?? IntPtr.Zero;
@@ -31,7 +35,8 @@ public sealed unsafe class RynthPlugins : IDisposable
     private readonly RynthGame _game;
     private readonly List<RynthPlugin> _plugins = new();
     private readonly RynthApiTable* _table;
-    private bool _loggedIn, _disposed;
+    private bool _loggedIn, _disposed, _busy;
+    private readonly RynthActs _acts;
     private uint _selected;
     private CombatMode _mode = CombatMode.NonCombat;
     private HashSet<uint> _open = new();
@@ -43,14 +48,22 @@ public sealed unsafe class RynthPlugins : IDisposable
     {
         _game = game;
         _table = (RynthApiTable*)NativeMemory.AllocZeroed((nuint)sizeof(RynthApiTable));
-        *_table = RynthCalls.Table();
+        *_table = RynthCalls.Table(game.ImGui);
+        game.Acts = _acts = new RynthActs(game)
+        {
+            Wanted = (opcode, e) => Array.Exists(_listeners, p => p.Wanted(opcode, e)),
+            Pass = Heard,
+        };
+        game.Find = name => _plugins.FirstOrDefault(p => p.Running && p.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
         RynthCalls.Attach(game);
         game.Host.ObjectAdded += OnAdded;
         game.Host.ObjectRemoved += OnRemoved;
         game.Host.HealthUpdated += OnHealth;
+        game.Host.CombatNotice += OnCombat;
     }
 
     public IReadOnlyList<RynthPlugin> All => _plugins;
+    private volatile RynthPlugin[] _listeners = []; // the same, for the network thread
     public bool Any => _plugins.Any(p => p.Running);
 
     /// <summary>The plugin DLLs in a folder: each in a folder of its own, or straight in it.</summary>
@@ -70,6 +83,7 @@ public sealed unsafe class RynthPlugins : IDisposable
     {
         var plugin = new RynthPlugin(path) { Problem = RynthPluginFile.WhyNot(path) };
         _plugins.Add(plugin);
+        _listeners = _plugins.ToArray();
         if (plugin.Problem is null)
         {
             try { Start(plugin, path); }
@@ -94,7 +108,16 @@ public sealed unsafe class RynthPlugins : IDisposable
             return;
         }
         Call(plugin, "RynthPluginOnUIInitialized");
-        if (_loggedIn) Call(plugin, "RynthPluginOnLoginComplete");
+        if (_loggedIn) Welcome(plugin);
+    }
+
+    // In the world now: and so is all this already. A plugin knows only the objects it was told of.
+    private void Welcome(RynthPlugin plugin)
+    {
+        Call(plugin, "RynthPluginOnLoginComplete");
+        if (!Has(plugin, "RynthPluginOnCreateObject", out var f)) return;
+        using var turn = RynthCalls.Into(plugin);
+        foreach (var o in _game.Host.Objects.ToList()) ((delegate* unmanaged[Cdecl]<uint, void>)f)(o.Guid);
     }
 
     private static string? TextOf(RynthPluginFile file, string export)
@@ -129,7 +152,10 @@ public sealed unsafe class RynthPlugins : IDisposable
     {
         if (_disposed || !Any) return;
         var host = _game.Host;
-        if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; Each("RynthPluginOnLoginComplete"); }
+        if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; foreach (var p in _plugins) if (p.Running) Welcome(p); }
+
+        _acts.Tick();
+        if (_acts.Busy != _busy) Each((_busy = !_busy) ? "RynthPluginOnBusyCountIncremented" : "RynthPluginOnBusyCountDecremented");
 
         uint selected = host.MagSelected ?? 0;
         if (selected != _selected)
@@ -178,6 +204,25 @@ public sealed unsafe class RynthPlugins : IDisposable
         foreach (var (spell, e) in come)
             foreach (var p in _plugins)
                 if (Has(p, "RynthPluginOnEnchantmentAdded", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<uint, double, void>)f)(spell, double.IsInfinity(e.Remaining) ? -1 : e.Remaining);
+    }
+
+    private void Heard(uint opcode, uint e, byte[] body)
+    {
+        fixed (byte* b = body)
+            foreach (var p in _plugins)
+                if (p.Wanted(opcode, e) && Has(p, "RynthPluginOnServerMessage", out var f))
+                    using (RynthCalls.Into(p))
+                        ((delegate* unmanaged[Cdecl]<uint, byte*, int, void>)f)(opcode, b, body.Length);
+    }
+
+    private void OnCombat(World.Combat.CombatNotice n)
+    {
+        if (n.Kind is not (World.Combat.CombatNoticeKind.YouHit or World.Combat.CombatNoticeKind.YouWereHit)) return;
+        uint mine = n.Kind == World.Combat.CombatNoticeKind.YouHit ? 1u : 0;
+        foreach (var p in _plugins)
+            if (Has(p, "RynthPluginOnCombatDamage", out var f))
+                using (RynthCalls.Into(p))
+                    ((delegate* unmanaged[Cdecl]<uint, uint, uint, uint, void>)f)(n.Damage, (uint)n.DamageType, n.Critical ? 1u : 0, mine);
     }
 
     private HashSet<uint> OpenContainers()
@@ -256,8 +301,11 @@ public sealed unsafe class RynthPlugins : IDisposable
         _game.Host.ObjectAdded -= OnAdded;
         _game.Host.ObjectRemoved -= OnRemoved;
         _game.Host.HealthUpdated -= OnHealth;
+        _game.Host.CombatNotice -= OnCombat;
         if (_loggedIn) Each("RynthPluginOnLogout");
         Each("RynthPluginShutdown");
+        _acts.Dispose();
+        if (_game.Acts == _acts) _game.Acts = null;
         RynthCalls.Detach(_game);
         foreach (var p in _plugins) p.File?.Unload();
         _plugins.Clear();

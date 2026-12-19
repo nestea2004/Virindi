@@ -38,6 +38,14 @@ public sealed class GameClient : IAsyncDisposable
     public CharacterList? Characters { get; private set; }
     public ServerName? Server { get; private set; }
     public uint? PlayerGuid { get; private set; }
+
+    /// <summary>Previews with no server: puts these in the world, the first as the player.</summary>
+    public void Pretend(params WorldObject[] objects)
+    {
+        if (_net is not null) throw new InvalidOperationException("There is a real game.");
+        PlayerGuid = objects[0].Guid;
+        foreach (var o in objects) { _objects[o.Guid] = o; ObjectAdded?.Invoke(o); }
+    }
     public int ObjectsSeen => _objects.Count;
 
     /// <summary>The server's game clock in seconds (see <see cref="NetSession.ServerTime"/>); NaN when unknown.</summary>
@@ -151,6 +159,9 @@ public sealed class GameClient : IAsyncDisposable
 
     /// <summary>Raised for messages the client does not handle yet: useful while building it out.</summary>
     public event Action<GameMessage>? UnhandledMessage;
+
+    /// <summary>Every message from the server, before anything here has read it. Network thread.</summary>
+    public event Action<GameMessage>? MessageReceived;
 
     /// <summary>The player's learned spells and spell bars. Thread-safe.</summary>
     public World.Combat.Spellbook Spellbook { get; private set; } = new();
@@ -605,6 +616,7 @@ public sealed class GameClient : IAsyncDisposable
 
     private void OnMessage(GameMessage m)
     {
+        MessageReceived?.Invoke(m);
         // The character window's sheet watches every message (PlayerDescription, PrivateUpdate*); ignores the rest.
         World.Character.CharacterMessages.Apply(m, Character);
         switch (m.Opcode)
