@@ -1,0 +1,236 @@
+using System.Runtime.InteropServices;
+using AcClient.Core.Automation;
+using AcClient.Core.Messages;
+using AcClient.Core.World;
+using AcClient.Core.World.Inventory;
+
+namespace AcClient.Core.Plugins.Rynth;
+
+/// <summary>One plugin: what it calls itself, and whether it is running.</summary>
+public sealed class RynthPlugin
+{
+    internal RynthPlugin(string path) => Name = Path.GetFileNameWithoutExtension(path).Replace("RynthCore.Plugin.", "");
+    public string Name { get; internal set; }
+    public string Version { get; internal set; } = "";
+    /// <summary>Why it isn't running, in words; null when it is.</summary>
+    public string? Problem { get; internal set; }
+    public bool Running => Problem is null;
+    internal RynthPluginFile? File;
+
+    /// <summary>One of the plugin's own exports (zero when it has none by that name).</summary>
+    public IntPtr Export(string name) => File?.Export(name) ?? IntPtr.Zero;
+}
+
+/// <summary>
+/// Runs RynthSuite plugins in this client, doing RynthCore's part: loads them from a folder, hands them the
+/// calls in <see cref="RynthCalls"/> and passes on what happens in the game. Everything here runs on the
+/// game thread. One at a time: the calls are static.
+/// </summary>
+public sealed unsafe class RynthPlugins : IDisposable
+{
+    private readonly RynthGame _game;
+    private readonly List<RynthPlugin> _plugins = new();
+    private readonly RynthApiTable* _table;
+    private bool _loggedIn, _disposed;
+    private uint _selected;
+    private CombatMode _mode = CombatMode.NonCombat;
+    private HashSet<uint> _open = new();
+    private uint _vendor;
+
+    public RynthPlugins(RynthGame game)
+    {
+        _game = game;
+        _table = (RynthApiTable*)NativeMemory.AllocZeroed((nuint)sizeof(RynthApiTable));
+        *_table = RynthCalls.Table();
+        RynthCalls.Attach(game);
+        game.Host.ObjectAdded += OnAdded;
+        game.Host.ObjectRemoved += OnRemoved;
+        game.Host.HealthUpdated += OnHealth;
+    }
+
+    public IReadOnlyList<RynthPlugin> All => _plugins;
+    public bool Any => _plugins.Any(p => p.Running);
+
+    /// <summary>The plugin DLLs in a folder: each in a folder of its own, or straight in it.</summary>
+    public static IReadOnlyList<string> FilesIn(string folder)
+    {
+        if (!Directory.Exists(folder)) return [];
+        return new[] { folder }.Concat(Directory.GetDirectories(folder).Order(StringComparer.OrdinalIgnoreCase))
+            .SelectMany(d => Directory.GetFiles(d, "RynthCore.Plugin.*.dll").Order(StringComparer.OrdinalIgnoreCase)).ToList();
+    }
+
+    public void LoadFolder(string folder)
+    {
+        foreach (string file in FilesIn(folder)) Load(file);
+    }
+
+    public RynthPlugin Load(string path)
+    {
+        var plugin = new RynthPlugin(path) { Problem = RynthPluginFile.WhyNot(path) };
+        _plugins.Add(plugin);
+        if (plugin.Problem is null)
+        {
+            try { Start(plugin, path); }
+            catch (Exception e) { plugin.Problem = "it failed to load: " + e.Message; }
+        }
+        _game.Log?.Invoke(plugin.Running ? $"{plugin.Name} {plugin.Version} loaded" : $"{plugin.Name} not loaded: {plugin.Problem}");
+        return plugin;
+    }
+
+    private void Start(RynthPlugin plugin, string path)
+    {
+        var file = plugin.File = RynthPluginFile.Load(path);
+        var init = (delegate* unmanaged[Cdecl]<RynthApiTable*, int>)file.Export("RynthPluginInit");
+        if (init == null) { plugin.Problem = "it has no RynthPluginInit, so it isn't a RynthCore plugin"; return; }
+        if (TextOf(file, "RynthPluginName") is { Length: > 0 } name) plugin.Name = name;
+        plugin.Version = TextOf(file, "RynthPluginVersion") ?? "";
+        int result = init(_table);
+        if (result != 0)
+        {
+            plugin.Problem = result == 10 ? "it needs a newer RynthCore than Virindi stands in for" : $"it refused to start (code {result})";
+            return;
+        }
+        Call(plugin, "RynthPluginOnUIInitialized");
+        if (_loggedIn) Call(plugin, "RynthPluginOnLoginComplete");
+    }
+
+    private static string? TextOf(RynthPluginFile file, string export)
+    {
+        var f = (delegate* unmanaged[Cdecl]<IntPtr>)file.Export(export);
+        return f == null ? null : Marshal.PtrToStringAnsi(f());
+    }
+
+    private static void Call(RynthPlugin p, string export)
+    {
+        var f = (delegate* unmanaged[Cdecl]<void>)p.Export(export);
+        if (f != null) f();
+    }
+
+    private void Each(string export)
+    {
+        foreach (var p in _plugins) if (p.Running) Call(p, export);
+    }
+
+    private void Each(string export, uint a)
+    {
+        foreach (var p in _plugins)
+            if (p.Running && p.Export(export) is var f and not 0) ((delegate* unmanaged[Cdecl]<uint, void>)f)(a);
+    }
+
+    /// <summary>Call once a frame: tells the plugins what changed, then gives each its turn.</summary>
+    public void Tick()
+    {
+        if (_disposed || !Any) return;
+        var host = _game.Host;
+        if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; Each("RynthPluginOnLoginComplete"); }
+
+        uint selected = host.MagSelected ?? 0;
+        if (selected != _selected)
+        {
+            uint was = _selected;
+            _selected = selected;
+            RynthCalls.SelectionWas(was);
+            foreach (var p in _plugins)
+                if (p.Running && p.Export("RynthPluginOnSelectedTargetChange") is var f and not 0) ((delegate* unmanaged[Cdecl]<uint, uint, void>)f)(selected, was);
+        }
+        var mode = host.BuffsCombatMode;
+        if (mode != _mode)
+        {
+            var was = _mode;
+            _mode = mode;
+            foreach (var p in _plugins)
+                if (p.Running && p.Export("RynthPluginOnCombatModeChange") is var f and not 0) ((delegate* unmanaged[Cdecl]<int, int, void>)f)((int)mode, (int)was);
+        }
+        var open = OpenContainers();
+        foreach (uint id in _open) if (!open.Contains(id)) Each("RynthPluginOnStopViewingObjectContents", id);
+        foreach (uint id in open) if (!_open.Contains(id)) Each("RynthPluginOnViewObjectContents", id);
+        _open = open;
+        uint vendor = host.MagVendor?.Guid ?? 0;
+        if (vendor != _vendor)
+        {
+            if (_vendor != 0) Each("RynthPluginOnVendorClose", _vendor);
+            _vendor = vendor;
+            if (vendor != 0) Each("RynthPluginOnVendorOpen", vendor);
+        }
+        Each("RynthPluginTick");
+    }
+
+    private HashSet<uint> OpenContainers()
+    {
+        try { return _game.Host.MagOpenContainers.ToHashSet(); }
+        catch (InvalidOperationException) { return _open; } // changed on the network thread mid-read: next frame
+    }
+
+    private void OnAdded(WorldObject o) => Each("RynthPluginOnCreateObject", o.Guid);
+    private void OnRemoved(uint id) => Each("RynthPluginOnDeleteObject", id);
+    /// <summary>An object's properties changed.</summary>
+    public void ObjectChanged(uint id) => Each("RynthPluginOnUpdateObject", id);
+
+    /// <summary>Something carried, or in an open container, moved: the plugins look through these again.</summary>
+    public void InventoryChanged()
+    {
+        if (!Any || _game.Host.PlayerGuid is not { } me) return;
+        uint[] containers;
+        try { containers = [me, .. _game.Host.LootItemsIn(me).Where(o => o.Details.ItemsCapacity is > 0).Select(o => o.Guid), .. _open]; }
+        catch (InvalidOperationException) { return; }
+        foreach (uint id in containers) Each("RynthPluginOnUpdateObjectInventory", id);
+    }
+
+    private void OnHealth(uint id, float fraction)
+    {
+        var creature = _game.Host.LootAppraisal(id)?.Creature;
+        uint max = creature?.MaxHealth ?? 0;
+        foreach (var p in _plugins)
+            if (p.Running && p.Export("RynthPluginOnUpdateHealth") is var f and not 0)
+                ((delegate* unmanaged[Cdecl]<uint, float, uint, uint, void>)f)(id, fraction, (uint)MathF.Round(max * fraction), max);
+    }
+
+    /// <summary>A line for the chat window, worded as the original client words it. True: a plugin asks for it not to be shown.</summary>
+    public bool ChatShown(string text, ChatMessageType type)
+    {
+        int eat = 0;
+        fixed (char* t = text)
+            foreach (var p in _plugins)
+                if (p.Running && p.Export("RynthPluginOnChatWindowText") is var f and not 0)
+                    ((delegate* unmanaged[Cdecl]<IntPtr, int, IntPtr, void>)f)((IntPtr)t, (int)type, (IntPtr)(&eat));
+        return eat != 0;
+    }
+
+    /// <summary>A line the player typed. True: a plugin took it (its own command), so it goes no further.</summary>
+    public bool ChatTyped(string text)
+    {
+        int eat = 0;
+        fixed (char* t = text)
+            foreach (var p in _plugins)
+                if (p.Running && p.Export("RynthPluginOnChatBarEnter") is var f and not 0)
+                    ((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)f)((IntPtr)t, (IntPtr)(&eat));
+        return eat != 0;
+    }
+
+    /// <summary>A chat line as the original client writes it in its window.</summary>
+    public static string Wording(ChatLine line)
+    {
+        bool you = line.Sender is "" or "You";
+        if (line.Channel == "Tell" || line.Type is ChatMessageType.Tell or ChatMessageType.AdminTell)
+            return line.Sender == "" ? line.Text : $"{line.Sender} tells you, \"{line.Text}\"";
+        if (line.Type == ChatMessageType.Emote) return line.Sender == "" ? line.Text : $"{line.Sender} {line.Text}";
+        if (line.Channel is { } channel) return you ? $"[{channel}] You say, \"{line.Text}\"" : $"[{channel}] {line.Sender} says, \"{line.Text}\"";
+        if (line.Sender == "") return line.Text;
+        return line.Type is ChatMessageType.Speech or ChatMessageType.Broadcast ? $"{line.Sender} says, \"{line.Text}\"" : $"{line.Sender}: {line.Text}";
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _game.Host.ObjectAdded -= OnAdded;
+        _game.Host.ObjectRemoved -= OnRemoved;
+        _game.Host.HealthUpdated -= OnHealth;
+        if (_loggedIn) Each("RynthPluginOnLogout");
+        Each("RynthPluginShutdown");
+        RynthCalls.Detach(_game);
+        foreach (var p in _plugins) p.File?.Unload();
+        _plugins.Clear();
+        // The table itself is left: a plugin's own thread may still hold it, and its calls now answer "no game".
+    }
+}

@@ -1,0 +1,145 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using AcClient.Core.Messages;
+using AcClient.Core.Plugins.Rynth;
+using AcClient.Core.Tests.Automation;
+using AcClient.Core.World;
+
+namespace AcClient.Core.Tests.Plugins;
+
+/// <summary>
+/// A plugin in RynthCore's shape, in this very DLL: the tests load the DLL a second time as a plugin, so
+/// it runs in a load context of its own and is reached only through its exports, as a real one is.
+/// </summary>
+public static unsafe class EchoPlugin
+{
+    private static RynthApiTable _api;
+    private static readonly List<string> Seen = new();
+    private static IntPtr _report;
+    private static readonly IntPtr PluginName = Marshal.StringToHGlobalAnsi("Echo"), PluginVersion = Marshal.StringToHGlobalAnsi("1.2");
+
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginName", CallConvs = [typeof(CallConvCdecl)])] private static IntPtr Name() => PluginName;
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginVersion", CallConvs = [typeof(CallConvCdecl)])] private static IntPtr Version() => PluginVersion;
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginInit", CallConvs = [typeof(CallConvCdecl)])] private static int Init(RynthApiTable* api) { _api = *api; return 0; }
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnLoginComplete", CallConvs = [typeof(CallConvCdecl)])] private static void Login() => Seen.Add("login");
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnCreateObject", CallConvs = [typeof(CallConvCdecl)])] private static void Create(uint id) => Seen.Add($"create {id:X}");
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnUpdateHealth", CallConvs = [typeof(CallConvCdecl)])] private static void Health(uint id, float f, uint now, uint max) => Seen.Add($"health {id:X} {f * 100:0}");
+
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnChatWindowText", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Chat(IntPtr text, int type, IntPtr eat)
+    {
+        string t = Marshal.PtrToStringUni(text)!;
+        Seen.Add($"chat {type} {t}");
+        if (t.Contains("hide me")) Marshal.WriteInt32(eat, 1);
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnChatBarEnter", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Typed(IntPtr text, IntPtr eat)
+    {
+        if (Marshal.PtrToStringUni(text) != "/echo") return;
+        Marshal.WriteInt32(eat, 1);
+        fixed (char* c = "[Echo] here") ((delegate* unmanaged[Cdecl]<IntPtr, int, int>)_api.WriteToChatFn)((IntPtr)c, 5);
+    }
+
+    /// <summary>Asks the client about an object and reports everything seen so far.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "EchoReport", CallConvs = [typeof(CallConvCdecl)])]
+    private static IntPtr Report(uint id)
+    {
+        uint cell; float x, y, z; int burden = -1, missing = -1;
+        int placed = ((delegate* unmanaged[Cdecl]<uint, uint*, float*, float*, float*, int>)_api.GetObjectPositionFn)(id, &cell, &x, &y, &z);
+        ((delegate* unmanaged[Cdecl]<uint, uint, int*, int>)_api.GetObjectIntPropertyFn)(id, 5, &burden);
+        int none = ((delegate* unmanaged[Cdecl]<uint, uint, int*, int>)_api.GetObjectIntPropertyFn)(id, 9999, &missing);
+        string? name = Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<uint, IntPtr>)_api.GetObjectNameFn)(id));
+        uint me = ((delegate* unmanaged[Cdecl]<uint>)_api.GetPlayerIdFn)();
+        Seen.Add($"ask {name} placed={placed} {cell:X8} {x} {y} {z} burden={burden} none={none} me={me:X} cast={_api.CastSpellFn}");
+        _report = Marshal.StringToHGlobalAnsi(string.Join("|", Seen));
+        return _report;
+    }
+}
+
+public unsafe class RynthPluginsTests
+{
+    private static string Report(RynthPlugin p, uint id) =>
+        Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<uint, IntPtr>)p.Export("EchoReport"))(id))!;
+
+    [Fact]
+    public void A_plugin_sees_the_game_and_speaks()
+    {
+        var host = new FakeBotHost();
+        var shown = new List<string>();
+        host.Add(new WorldObject(FakeBotHost.Me) { Name = "Me" });
+        using var plugins = new RynthPlugins(new RynthGame(host) { Write = (t, type) => shown.Add($"{type} {t}") });
+        var echo = plugins.Load(typeof(EchoPlugin).Assembly.Location);
+        Assert.Null(echo.Problem);
+        Assert.Equal(("Echo", "1.2"), (echo.Name, echo.Version));
+        plugins.Tick();
+
+        var sword = new WorldObject(0x80000123) { Name = "Épée", Position = new Position(0x01250104, new(1.5f, -2, 3), System.Numerics.Quaternion.Identity) };
+        sword.Details.Burden = 350;
+        host.Add(sword);
+        host.RaiseHealth(0x80000123, 0.5f);
+        Assert.False(plugins.ChatShown("Bob says, \"hi\"", ChatMessageType.Speech));
+        Assert.True(plugins.ChatShown("hide me", ChatMessageType.System));
+        Assert.True(plugins.ChatTyped("/echo"));
+        Assert.False(plugins.ChatTyped("/other"));
+        Assert.Equal(["System [Echo] here"], shown);
+
+        string[] seen = Report(echo, 0x80000123).Split('|');
+        Assert.Equal(["login", "create 80000123", "health 80000123 50", "chat 2 Bob says, \"hi\"", "chat 5 hide me",
+            "ask Épée placed=1 01250104 1.5 -2 3 burden=350 none=0 me=50000001 cast=0"], seen);
+        Assert.Contains("placed=0", Report(echo, 0x99)); // an object nobody knows
+    }
+
+    [Fact]
+    public void Files_that_cannot_run_here_say_why()
+    {
+        string dir = Directory.CreateTempSubdirectory("rynth").FullName;
+        try
+        {
+            string ai = Path.Combine(dir, "RynthCore.Plugin.RynthAi.dll"), junk = Path.Combine(dir, "sub", "RynthCore.Plugin.Junk.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(junk)!);
+            File.Copy(typeof(EchoPlugin).Assembly.Location, ai);
+            File.WriteAllText(junk, "not a dll");
+            using var plugins = new RynthPlugins(new RynthGame(new FakeBotHost()));
+            plugins.LoadFolder(dir);
+            Assert.Equal(2, plugins.All.Count);
+            Assert.All(plugins.All, p => Assert.False(p.Running));
+            Assert.Contains("memory", plugins.All[0].Problem);
+            plugins.Tick(); // nothing running: nothing happens
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData(ChatMessageType.Speech, "Bob", null, "Bob says, \"hi\"")]
+    [InlineData(ChatMessageType.Tell, "Bob", "Tell", "Bob tells you, \"hi\"")]
+    [InlineData(ChatMessageType.Emote, "Bob", null, "Bob hi")]
+    [InlineData(ChatMessageType.Channel, "Bob", "Trade", "[Trade] Bob says, \"hi\"")]
+    [InlineData(ChatMessageType.System, "", null, "hi")]
+    public void Chat_is_worded_as_the_original_client_does(ChatMessageType type, string sender, string? channel, string expected) =>
+        Assert.Equal(expected, RynthPlugins.Wording(new ChatLine(type, sender, "hi", channel)));
+
+    /// <summary>The real RynthChat, when RYNTH_PLUGINS names a folder of 64-bit builds: it checks the table against RynthCore's own.</summary>
+    [Fact]
+    public void RynthChat_runs()
+    {
+        if (Environment.GetEnvironmentVariable("RYNTH_PLUGINS") is not { Length: > 0 } folder) return;
+        var host = new FakeBotHost();
+        host.Add(new WorldObject(FakeBotHost.Me) { Name = "Me" });
+        var typed = new List<string>();
+        var log = new List<string>();
+        using var plugins = new RynthPlugins(new RynthGame(host) { Command = typed.Add, Log = log.Add });
+        plugins.LoadFolder(folder);
+        var chat = Assert.Single(plugins.All, p => p.Name == "RynthChat");
+        Assert.Null(chat.Problem);
+        plugins.Tick();
+        plugins.ChatShown("Bob says, \"hi\"", ChatMessageType.Speech);
+        string json = Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<ulong, IntPtr>)chat.Export("RynthChatGetScrollbackJson"))(0))!;
+        Assert.Contains("\"sender\":\"Bob\"", json);
+        IntPtr line = Marshal.StringToHGlobalAnsi("hello there");
+        ((delegate* unmanaged[Cdecl]<IntPtr, void>)chat.Export("RynthChatSendLine"))(line);
+        Marshal.FreeHGlobal(line);
+        Assert.Equal(["hello there"], typed);
+        Assert.Contains("[RynthChat] Login complete.", log);
+    }
+}

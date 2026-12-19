@@ -423,6 +423,7 @@ public partial class ChatFrame : VBoxContainer
         _sent.Remove(text);
         _sent.Add(text);
         if (_sent.Count > SentLimit) _sent.RemoveAt(0);
+        if (Typed?.Invoke(text) == true) return; // a plugin's command
         if (text.StartsWith('/') && Command?.Invoke(text) == true) return; // world commands (/use, /usekey)
         Commands.TryHandle(text);
     }
@@ -512,6 +513,9 @@ public partial class ChatFrame : VBoxContainer
 
     /// <summary>Gets first look at lines starting with "/"; returns true when it handled one (it is then not sent).</summary>
     public Func<string, bool>? Command { get; set; }
+
+    /// <summary>Sees every typed line first; true takes it (plugins).</summary>
+    public Func<string, bool>? Typed { get; set; }
 
     private void InputKey(InputEvent e)
     {

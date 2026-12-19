@@ -1,0 +1,82 @@
+using System.Reflection;
+using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
+using System.Runtime.Loader;
+
+namespace AcClient.Core.Plugins.Rynth;
+
+/// <summary>
+/// A RynthSuite plugin DLL loaded into this process. The plugins are written as native DLLs with C
+/// exports; built as ordinary .NET assemblies they keep those methods, marked
+/// [UnmanagedCallersOnly(EntryPoint = "...")], and are found by that name. Each plugin gets its own load
+/// context, with its own copies of its libraries.
+/// </summary>
+public sealed class RynthPluginFile
+{
+    private readonly Dictionary<string, IntPtr> _exports = new(StringComparer.Ordinal);
+    private readonly Context _context;
+
+    private RynthPluginFile(Context context, Assembly assembly)
+    {
+        _context = context;
+        foreach (var type in assembly.GetTypes())
+            foreach (var m in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                if (m.GetCustomAttribute<UnmanagedCallersOnlyAttribute>()?.EntryPoint is { Length: > 0 } entry)
+                    _exports[entry] = m.MethodHandle.GetFunctionPointer();
+    }
+
+    /// <summary>The function with this export name, or zero when the plugin doesn't have it.</summary>
+    public IntPtr Export(string name) => _exports.GetValueOrDefault(name);
+
+    /// <summary>Why this file can't run here, in words for the player; null when it can.</summary>
+    public static string? WhyNot(string path)
+    {
+        // RynthAi reads the original client's memory at fixed addresses (fellowship, game clock): here that is a crash.
+        if (Path.GetFileNameWithoutExtension(path).EndsWith(".RynthAi", StringComparison.OrdinalIgnoreCase))
+            return "it still reads the original client's memory directly, which would crash Virindi";
+        try
+        {
+            using var file = Open(path);
+            using var pe = new PEReader(file);
+            if (!pe.HasMetadata || pe.PEHeaders.CorHeader is not { } cor)
+                return "it is the build for the original client; Virindi needs the 64-bit .NET build";
+            bool x86 = pe.PEHeaders.CoffHeader.Machine == Machine.I386 && (cor.Flags & CorFlags.Requires32Bit) != 0;
+            return x86 ? "it is a 32-bit build; Virindi needs the 64-bit .NET build" : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            return "the file can't be read: " + e.Message;
+        }
+    }
+
+    public static RynthPluginFile Load(string path)
+    {
+        var context = new Context(Path.GetFileNameWithoutExtension(path), Path.GetDirectoryName(Path.GetFullPath(path))!);
+        return new RynthPluginFile(context, context.Read(path));
+    }
+
+    /// <summary>Lets go of the plugin's code. Nothing may call its exports after this.</summary>
+    public void Unload()
+    {
+        _exports.Clear();
+        _context.Unload();
+    }
+
+    private static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private sealed class Context(string name, string folder) : AssemblyLoadContext("plugin " + name, isCollectible: true)
+    {
+        // Read into memory, so the file can be replaced while the game runs.
+        public Assembly Read(string path)
+        {
+            using var file = Open(path);
+            return LoadFromStream(file);
+        }
+
+        protected override Assembly? Load(AssemblyName assembly)
+        {
+            string own = Path.Combine(folder, assembly.Name + ".dll");
+            return File.Exists(own) ? Read(own) : null;
+        }
+    }
+}
