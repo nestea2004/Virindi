@@ -235,10 +235,17 @@ public partial class ChatFrame : VBoxContainer
             OpenInput(key.Keycode == Key.Slash && !Keybinds.Matches(e, GameAction.ChatFocus) ? "/" : "");
             GetViewport().SetInputAsHandled();
         }
-        else if (e is InputEventMouseButton { Pressed: true } click && _input.HasFocus()
-                 && !_input.GetGlobalRect().HasPoint(click.Position))
+        else if (e is InputEventMouseButton { Pressed: true } click && GetViewport().GuiGetFocusOwner() is { } field and (LineEdit or TextEdit)
+                 && !field.GetGlobalRect().HasPoint(click.Position))
         {
-            _input.ReleaseFocus();
+            // Any text box lets go of the keyboard when you click away from it, so you can move again.
+            field.ReleaseFocus();
+        }
+        else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } && !_input.HasFocus()
+                 && GetViewport().GuiGetFocusOwner() is { } typing && Hud.IsTextField(typing))
+        {
+            typing.ReleaseFocus(); // Esc leaves another window's text box first; the next one closes the window
+            GetViewport().SetInputAsHandled();
         }
     }
 

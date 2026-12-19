@@ -119,6 +119,26 @@ public partial class InventoryPreview : Node
             // "--split N": Shift-drop the stack in backpack slot N on the ground, to see the amount box.
             if (Arg("--split") is { } sp && int.TryParse(sp, out int splitAt) && ui.Backpack.GridSlot(splitAt) is { Item: { } stack })
                 ui.Context.Drop(stack.Guid, split: true, new DropTarget(World: true), null);
+            // "--salvage": the Ust open with three items and a part bag in it.
+            if (OS.GetCmdlineUserArgs().Contains("--salvage"))
+            {
+                ui.Context.Notice = text => GD.Print(text);
+                ui.Salvage.Salvage = (ust, items) => GD.Print($"Salvage {items.Count} items");
+                var things = model.MainPack.ToList();
+                var materials = new (uint Material, float Work, ushort Units)[] { (75, 5, 0), (75, 7, 0), (60, 6, 0), (75, 6.5f, 45) };
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    (things[i].Details.MaterialType, things[i].Details.Workmanship) = (materials[i].Material, materials[i].Work);
+                    if (materials[i].Units == 0) continue;
+                    things[i].Type = ItemType.TinkeringMaterial;
+                    things[i].Details.Structure = materials[i].Units;
+                }
+                ui.Context.SalvageRequested!(things[4]);
+                for (int i = 0; i < materials.Length; i++) ui.Salvage.Offer(things[i].Guid);
+                ui.Salvage.Offer(things[7].Guid); // refused: no material
+            }
+            // "--book read" or "--book write": a made-up journal.
+            if (Arg("--book") is { } how) AddBook(how == "write");
             // "--trade": a trade with a made-up partner: two of yours in, one of theirs, and they have accepted.
             if (OS.GetCmdlineUserArgs().Contains("--trade"))
             {
@@ -208,6 +228,28 @@ public partial class InventoryPreview : Node
         }
         model.SetContents(Chest, loot);
         return model;
+    }
+
+    private void AddBook(bool write)
+    {
+        var books = new Virindi.Ui.Books.BookUi
+        {
+            Me = () => Player, NameOf = _ => "Traveller's Journal", IsCarried = _ => true,
+            Send = make => GD.Print($"would send {make(1).Payload.Length} bytes"),
+        };
+        AddChild(books);
+        string[] pages =
+        [
+            "Day one.\n\nThe road out of Holtburg is drier than I was promised. I have traded two apples for a map that shows only the road out of Holtburg.",
+            "Day two.\n\nThe map was not wrong.", "",
+        ];
+        var w = new AcClient.Core.Net.PacketWriter().Write(0x80009100u).Write(10).Write(10).Write(1000).Write(pages.Length);
+        foreach (string page in pages)
+            w.Write(Player).WriteString16L("A Traveller").WriteString16L("").Write(0xFFFF0002u).Write(1u).Write(0u).WriteString16L(page);
+        w.WriteString16L("If found, keep walking.").Write(Player).WriteString16L("A Traveller");
+        var r = new AcClient.Core.Net.PacketReader(w.ToArray());
+        books.State.Apply(AcClient.Core.World.Books.BookState.DataEvent, ref r);
+        if (write) books.Window.StartWriting();
     }
 
     private static string? Arg(string name)

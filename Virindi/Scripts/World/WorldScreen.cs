@@ -116,6 +116,8 @@ public partial class WorldScreen : Node3D
         inventory.Context.WorldTarget = () => Pick(GetViewport().GetMousePosition());
         inventory.Context.Notice = text => _hud.Alert(text, AcClient.Core.World.Combat.AlertSeverity.Notice);
         inventory.Context.ArmedChanged += armed => Input.SetDefaultCursorShape(armed is null ? Input.CursorShape.Arrow : Input.CursorShape.Cross);
+        inventory.Context.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.Salvaging, "", text));
+        AddChild(Virindi.Ui.Books.BookUi.ForClient(_client));
         // The corner window buttons call the windows directly (they listen for real key presses).
         _hud.Menu.Handlers[GameAction.OpenInventory] = inventory.ToggleBackpack;
         _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;
@@ -138,6 +140,15 @@ public partial class WorldScreen : Node3D
             // The Info tab shows the burden too.
             (int, int)? lastBurden = null;
             characterLayer.Window.Burden = () => lastBurden;
+            // And the ratings, which the server only adds up when a character is appraised.
+            characterLayer.Window.AskRatings = () =>
+            {
+                if (_client.PlayerGuid is not { } me) return;
+                try { _client.Appraise(me); } catch (InvalidOperationException) { /* not connected */ }
+            };
+            characterLayer.Window.Ratings = () => _client.PlayerGuid is { } me && _client.Appraisals.TryGetValue(me, out var known)
+                ? AcClient.Core.World.Appraisal.CreatureSheet.Ratings(known) : null;
+            _client.Appraised += a => { if (a.Guid == _client.PlayerGuid) characterLayer.Window.InfoArrived(); };
             inventory.BurdenChanged += (carried, capacity) => { lastBurden = (carried, capacity); characterLayer.Window.InfoChanged(); };
         }
         var inspect = _inspect = new Virindi.Ui.Inspect.InspectController(_client, _hud, _main.Dats, inventory.Context.Icons);
@@ -659,6 +670,12 @@ public partial class WorldScreen : Node3D
         if (_inventory.Context.Armed is not null && (Keybinds.Matches(e, GameAction.Menu) || e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }))
         {
             _inventory.Context.Disarm();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_inventory.Salvage.Visible && Keybinds.Matches(e, GameAction.Menu))
+        {
+            _inventory.Salvage.Close();
             GetViewport().SetInputAsHandled();
             return;
         }

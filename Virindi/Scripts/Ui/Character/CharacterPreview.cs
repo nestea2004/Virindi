@@ -42,6 +42,7 @@ public partial class CharacterPreview : Node
         AddChild(back);
 
         _layer = new CharacterWindowLayer(_stats, data, CharacterCommands.Logging);
+        _layer.Window.Ratings = () => [("Damage", 12), ("Damage resistance", 9), ("Critical damage", 5), ("Healing boost", 3)];
         AddChild(_layer);
         _layer.Window.Visible = true;
 

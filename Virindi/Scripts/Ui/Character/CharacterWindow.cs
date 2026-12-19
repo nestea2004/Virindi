@@ -105,6 +105,15 @@ public partial class CharacterWindow : PanelContainer
         if (page == Page.Info) _dirty = true;
     }
 
+    /// <summary>The character's overall ratings as last appraised; null before that.</summary>
+    public Func<IReadOnlyList<(string Label, int Value)>?>? Ratings { get; set; }
+    /// <summary>Asks the server to appraise the character, for <see cref="Ratings"/>.</summary>
+    public Action? AskRatings { get; set; }
+    private ulong _ratingsAsked;
+
+    /// <summary>The character's own appraisal arrived. Any thread.</summary>
+    public void InfoArrived() => _dirty = true;
+
     /// <summary>Something the Info tab shows (the burden) changed: refresh it if it is showing.</summary>
     public void InfoChanged()
     {
@@ -114,7 +123,14 @@ public partial class CharacterWindow : PanelContainer
     /// <summary>Rebuilds the Info tab when its text changed (called with the stats locked).</summary>
     private void RefreshInfo()
     {
-        var paragraphs = AcClient.Core.World.Character.CharacterInfo.Paragraphs(_stats, burden: Burden?.Invoke());
+        var paragraphs = AcClient.Core.World.Character.CharacterInfo.Paragraphs(_stats, burden: Burden?.Invoke(), ratings: Ratings?.Invoke());
+        // Gear and buffs change the ratings: ask again now and then while the tab is being read.
+        ulong now = Time.GetTicksMsec();
+        if (Visible && Current == Page.Info && (_ratingsAsked == 0 || now - _ratingsAsked > 5000))
+        {
+            _ratingsAsked = now;
+            AskRatings?.Invoke();
+        }
         string text = string.Join("\n\n", paragraphs.Select(p => string.Join("\n", p)));
         if (text == _infoShown) return;
         _infoShown = text;

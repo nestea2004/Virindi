@@ -90,6 +90,7 @@ public partial class InspectPreview : Control
         first.Show(tunic, "Dragon Lord's Tunic", null, Name, id => data?.Tile(id));
         var second = new ItemInspectWindow { Position = new Vector2(720, 20) };
         layer.AddChild(second);
+        if (OS.GetCmdlineUserArgs().Contains("--inscribe")) second.MayInscribe = _ => true; // "--inscribe": writing on the staff
         second.Show(staff, "Aquamarine Nether Staff", null, Name, id => data?.Tile(id));
     }
 

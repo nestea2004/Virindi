@@ -17,6 +17,10 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
 
     /// <summary>A side pack (or the main pack, as the player's guid) should be shown.</summary>
     public event Action<uint>? OpenPackRequested;
+    /// <summary>The Ust was used: opens the salvage window.</summary>
+    public Action<WorldObject>? SalvageRequested { get; set; }
+    /// <summary>A line for the chat window that only you see (what salvaging gave).</summary>
+    public Action<string>? Say { get; set; }
     /// <summary>A slot was clicked once.</summary>
     public event Action<ItemSlot>? SlotClicked;
 
@@ -246,6 +250,8 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
             Actions.MoveItem(item.Guid, Model.PlayerGuid, 0); // loot from a chest or corpse
         else if (item.Details.CanWield)
             WieldClearing(item, ChooseLocation(item, EquipMask.None));
+        else if (Salvaging.IsUst(item) && SalvageRequested is { } salvage)
+            salvage(item);
         else if (NeedsTarget(item))
             Arm(item);
         else

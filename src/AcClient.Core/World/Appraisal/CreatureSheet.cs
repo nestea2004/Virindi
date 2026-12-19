@@ -75,6 +75,21 @@ public static class CreatureSheet
         return rows;
     }
 
+    // ACE works these out when it appraises a person or creature: gear, augmentations and
+    // enchantments together. Ones that come to nothing are left out of the appraisal.
+    private static readonly (uint Id, string Name)[] RatingNames =
+    [
+        (Prop.Int.DamageRating, "Damage"), (Prop.Int.DamageResistRating, "Damage resistance"),
+        (Prop.Int.CritRating, "Critical chance"), (Prop.Int.CritDamageRating, "Critical damage"),
+        (Prop.Int.CritResistRating, "Critical resistance"), (Prop.Int.CritDamageResistRating, "Critical damage resistance"),
+        (Prop.Int.HealingBoostRating, "Healing boost"), (331, "Nether resistance"), (350, "Damage over time resistance"),
+        (351, "Life magic resistance"), (381, "PK damage"), (382, "PK damage resistance"),
+    ];
+
+    /// <summary>The person or creature's overall ratings, the ones that aren't 0.</summary>
+    public static List<(string Label, int Value)> Ratings(ItemAppraisal a) =>
+        RatingNames.Where(r => a.Int(r.Id) is int v && v != 0).Select(r => (r.Name, a.Int(r.Id)!.Value)).ToList();
+
     /// <summary>The NPC or monster's description (long, else short), if it has one.</summary>
     public static string? Description(ItemAppraisal a) =>
         a.String(Ids.LongDesc) is { Length: > 0 } l ? l : a.String(Ids.ShortDesc) is { Length: > 0 } s ? s : null;

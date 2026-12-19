@@ -83,7 +83,10 @@ public partial class Hud : CanvasLayer
     public Virindi.Ui.Quests.QuestTracker QuestTracker { get; private set; } = null!;
 
     /// <summary>True while the chat input has focus, so the world should ignore keys.</summary>
-    public bool IsTypingChat => _chat?.IsTyping ?? false;
+    public bool IsTypingChat => (_chat?.IsTyping ?? false) || (IsInsideTree() && IsTextField(GetViewport().GuiGetFocusOwner()));
+
+    /// <summary>A box being typed in (a book page, a guest's name, an amount): game keys belong to it.</summary>
+    public static bool IsTextField(Control? focused) => focused is LineEdit line ? line.IsEditing() : focused is TextEdit { Editable: true };
 
     /// <summary>The bag bar (side packs and backpack), once the HUD is in the tree; the inventory UI feeds it.</summary>
     public BagBar? Bags { get; private set; }

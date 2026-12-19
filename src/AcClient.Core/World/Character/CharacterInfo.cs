@@ -104,9 +104,11 @@ public static class CharacterInfo
 
     /// <summary>
     /// The panel's paragraphs. <paramref name="zone"/> is the time zone for the birth date (local
-    /// when null); <paramref name="burden"/> is (carried, capacity) when known.
+    /// when null); <paramref name="burden"/> is (carried, capacity) when known;
+    /// <paramref name="ratings"/> come from appraising yourself, the one place the server adds them up.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<string>> Paragraphs(CharacterStats s, TimeZoneInfo? zone = null, (int Carried, int Capacity)? burden = null)
+    public static IReadOnlyList<IReadOnlyList<string>> Paragraphs(CharacterStats s, TimeZoneInfo? zone = null, (int Carried, int Capacity)? burden = null,
+        IReadOnlyList<(string Label, int Value)>? ratings = null)
     {
         var paragraphs = new List<IReadOnlyList<string>>();
         void Add(List<string> lines) { if (lines.Count > 0) paragraphs.Add(lines); }
@@ -131,6 +133,12 @@ public static class CharacterInfo
         {
             string resist = ResistanceGrade(str, end);
             Add([$"Natural Resistances: {resist}", $"Drain Resistances: {resist}", $"Regeneration Bonus: {RegenerationGrade(str, end)}"]);
+        }
+
+        if (ratings is { Count: > 0 })
+        {
+            paragraphs.Add(["Ratings:"]);
+            Add(ratings.Select(r => $"{r.Label}: {r.Value:+0;-0}").ToList());
         }
 
         var innate = new List<string>();

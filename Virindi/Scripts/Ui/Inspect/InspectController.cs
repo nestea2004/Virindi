@@ -41,6 +41,14 @@ public partial class InspectController : Node
         var layer = new CanvasLayer { Layer = 3 };
         AddChild(layer);
         _window = new ItemInspectWindow { Visible = false, Position = new Vector2(420, 140) };
+        _window.MayInscribe = a => _client.Objects.TryGetValue(a.Guid, out var item) && _client.Inventory.PlayerGuid is var me and not 0
+            && Inscribing.May(item, a, _client.Inventory.IsCarried(a.Guid) || item.WielderId == me, MyName);
+        _window.Inscribe = (guid, words) =>
+        {
+            try { _client.SendAction(seq => Inscribing.Set(seq, guid, words)); }
+            catch (InvalidOperationException) { return; } // not connected
+            Open(guid); // the server sends no answer to it: appraise again to show what it kept
+        };
         layer.AddChild(_window);
         _creatureWindow = new CreatureInspectWindow { Visible = false, Position = new Vector2(420, 140) };
         layer.AddChild(_creatureWindow);
@@ -133,6 +141,8 @@ public partial class InspectController : Node
 
     private string NameOf(ItemAppraisal a) =>
         _client.Objects.TryGetValue(a.Guid, out var obj) && obj.Name.Length > 0 ? obj.Name : a.String(Prop.Str.Name) ?? "Something";
+
+    private string MyName => _client.Objects.TryGetValue(_client.Inventory.PlayerGuid, out var me) ? me.Name : "";
 
     private string? SpellName(uint id) => _spells?.Spell(id)?.Name;
 }

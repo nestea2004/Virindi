@@ -10,16 +10,12 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 
 | Retail feature | Notes |
 |---|---|
-| Books and parchments | Reading a book's pages, writing in a book or parchment, the author and title. |
 | Emote menu | Picking emotes from a menu. The gesture wheel is planned for this. Typed emotes (`*wave*`, `@emote`) work. |
-| Inscribing items | Writing an inscription on an item from its appraisal. Inscriptions are shown, not written. |
-| Hand salvaging | Retail's salvage panel: drag items onto the Ust panel and salvage them. Today salvaging only goes through LifeTank's Salvage page. |
 | Tinkering panel | Retail shows the chance of success before you apply a salvage bag or tool. Only Mag-Tools' tinkering helper exists. |
 | Music | Retail's zone music. Sound effects and ambient sound work; there is no music player. |
 | Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
 | Society panel | Society rank, ribbons and standing. Society chat works. |
 | Allegiance message of the day / name and officers panel | Only through chat commands. |
-| Ratings panel | Retail's damage, crit, healing and other ratings for the character. Ratings show only on item inspect. |
 
 ## Partial
 
@@ -47,6 +43,10 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Player trade window, and marks on items offered | Not yet |
 | Item and creature appraisal (inspect windows) | Yes |
 | Chat with channels, tabs and squelch; friends and ignore lists | Yes |
+| Books, parchments and signs: read, write, add and tear out pages | Not yet |
+| Inscribing items, from the inspect window | Not yet |
+| Salvaging by hand with the Ust, with results in chat | Not yet |
+| Character ratings (Info tab; also on inspected people and creatures) | Not yet |
 | Map, minimap / radar (floor plans in dungeons, names on hover, click to target) | Yes |
 | Quests and quest timers | Yes |
 | Buffs and debuffs bar; Vitae shown first | Vitae order not yet |

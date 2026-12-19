@@ -45,6 +45,13 @@ public partial class CreatureInspectWindow : ExamineWindow
             Row("Mana", $"{v[7]}/{v[9]}");
         }
 
+        var ratings = CreatureSheet.Ratings(a);
+        if (ratings.Count > 0)
+        {
+            Heading("Ratings");
+            foreach (var (label, value) in ratings) Row(label, value.ToString("+0;-0"));
+        }
+
         if (player)
         {
             var allegiance = CreatureSheet.Allegiance(a, name);

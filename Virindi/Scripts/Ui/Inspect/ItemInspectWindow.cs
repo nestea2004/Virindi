@@ -26,6 +26,12 @@ public partial class ItemInspectWindow : PanelContainer
     private readonly Control _divider;
     private bool _dragging;
 
+    /// <summary>Whether you may inscribe the item shown.</summary>
+    public Func<ItemAppraisal, bool>? MayInscribe { get; set; }
+    /// <summary>Writes an inscription on an item (empty removes it).</summary>
+    public Action<uint, string>? Inscribe { get; set; }
+    private bool _inscribing;
+
     /// <summary>The object shown (its guid), or 0.</summary>
     public uint Shown { get; private set; }
 
@@ -84,6 +90,9 @@ public partial class ItemInspectWindow : PanelContainer
     /// <summary>Shows an appraisal. <paramref name="spellName"/> and <paramref name="spellIcon"/> look spells up by id.</summary>
     public void Show(ItemAppraisal a, string name, Texture2D? icon, Func<uint, string?> spellName, Func<uint, Texture2D?>? spellIcon = null)
     {
+        // A fresh appraisal of the same item mustn't wipe out what is being written on it.
+        if (_inscribing && Visible && Shown == a.Guid) return;
+        _inscribing = false;
         Shown = a.Guid;
         _icon.Texture = icon;
         _name.Text = name;
@@ -261,12 +270,55 @@ public partial class ItemInspectWindow : PanelContainer
             }
         }
 
+        if (MayInscribe?.Invoke(a) == true) _bottom.AddChild(InscribeBox(a));
+
         _bottom.AddChild(Line());
         var footer = new HBoxContainer();
         if (a.Int(Prop.Int.Value) is int value) footer.AddChild(Pair("Value", value.ToString("N0")));
         footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         if (a.Int(Prop.Int.EncumbranceVal) is int burden) footer.AddChild(Pair("Burden", burden.ToString("N0")));
         _bottom.AddChild(footer);
+    }
+
+    /// <summary>The Inscribe button, which opens into a box to write in, with Save and Cancel.</summary>
+    private Control InscribeBox(ItemAppraisal a)
+    {
+        string current = a.String(Prop.Str.Inscription) ?? "";
+        var box = new VBoxContainer { Theme = Virindi.Ui.Options.MenuKit.Theme };
+        box.AddThemeConstantOverride("separation", 6);
+        var open = Virindi.Ui.Options.MenuKit.Button(current == "" ? "Inscribe" : "Change inscription");
+        open.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        box.AddChild(open);
+        open.Pressed += () =>
+        {
+            _inscribing = true;
+            open.Visible = false;
+            var text = new NoteEditor
+            {
+                Text = current, MaxCharacters = Inscribing.MaxLength, CustomMinimumSize = new Vector2(ColumnWidth, 76),
+                PlaceholderText = current == "" ? "What should it say?" : "Leave it empty to remove the inscription.",
+            };
+            box.AddChild(text);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            row.AddChild(Virindi.Ui.Options.MenuKit.Button("Save", () => Done(text.Text)));
+            row.AddChild(Virindi.Ui.Options.MenuKit.Button("Cancel", () => Done(null)));
+            box.AddChild(row);
+            text.Writing = true;
+
+            void Done(string? words)
+            {
+                _inscribing = false;
+                text.Visible = row.Visible = false;
+                text.QueueFree();
+                row.QueueFree();
+                open.Visible = true;
+                Callable.From(ResetSize).CallDeferred();
+                if (words is not null && Inscribing.Clean(words) != current) Inscribe?.Invoke(a.Guid, words);
+            }
+        };
+        if (OS.GetCmdlineUserArgs().Contains("--inscribe")) Callable.From(() => open.EmitSignal(BaseButton.SignalName.Pressed)).CallDeferred(); // the preview
+        return box;
     }
 
     // ------------------------------------------------------------------ pieces

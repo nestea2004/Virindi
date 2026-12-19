@@ -36,17 +36,52 @@ public partial class InventoryUi : Node
         Equipment = new EquipmentView(_context);
         Vendor = new VendorWindow(_context);
         Trade = new TradeWindow(_context);
+        Salvage = new SalvageWindow(_context);
+        Salvage.ItemsChanged += _context.RaiseOfferedChanged;
+        _context.SalvageRequested = OpenSalvage;
         // Items in the sell box or the trade are marked in your packs.
-        _context.Offered = guid => Vendor.IsSelling(guid) || Trade.Session.IsOffered(guid);
+        _context.Offered = guid => Vendor.IsSelling(guid) || Trade.Session.IsOffered(guid) || Salvage.Holds(guid);
         Trade.Session.Changed += _context.RaiseOfferedChanged;
         Trade.Session.Closed += _context.RaiseOfferedChanged;
-        // While a trade or a vendor is open, right-clicking an item in your packs offers it.
+        // While a trade, the Ust or a vendor is open, right-clicking an item in your packs puts it in.
         _context.RightClick = item => Trade.Offer(item.Guid)
+            || Salvage.Offer(item.Guid)
             || (Vendor.Visible && Vendor.CanSell(item.Guid) && Vendor.AddToSale(item.Guid) >= 0);
     }
 
     /// <summary>The trade window (opens when a trade with another player starts).</summary>
     public TradeWindow Trade { get; }
+
+    /// <summary>The Ust's window (opens when it is used).</summary>
+    public SalvageWindow Salvage { get; }
+
+    private void OpenSalvage(AcClient.Core.World.WorldObject ust)
+    {
+        Salvage.Toggle(ust);
+        if (Salvage.Visible && !Backpack.Visible) Backpack.Open(_context.Model.PlayerGuid);
+    }
+
+    /// <summary>Salvaging by hand: the items go to the server, and what they gave comes back as chat lines.</summary>
+    private static void BindSalvage(InventoryUi ui, GameClient client)
+    {
+        ui.Salvage.Salvage = (ust, items) =>
+        {
+            try { client.SendAction(seq => Salvaging.Salvage(seq, ust, items)); }
+            catch (InvalidOperationException) { /* not connected */ }
+        };
+        client.UnhandledMessage += m =>
+        {
+            if (m.Opcode != AcClient.Core.Messages.Opcode.GameEvent) return;
+            try
+            {
+                var r = m.Reader();
+                if ((uint)AcClient.Core.Messages.GameEventHeader.Read(ref r).Type != Salvaging.ResultEvent) return;
+                var lines = Salvaging.ReadResult(ref r);
+                Callable.From(() => { foreach (string line in lines) ui.Context.Say?.Invoke(line); }).CallDeferred();
+            }
+            catch (System.IO.EndOfStreamException) { }
+        };
+    }
 
     /// <summary>The vendor window (opens when the server sends a shop).</summary>
     public VendorWindow Vendor { get; }
@@ -93,6 +128,7 @@ public partial class InventoryUi : Node
         var ui = new InventoryUi(client.Inventory, new ClientInventoryActions(client), dats is null ? null : new ItemIcons(dats), bags, isTyping);
         var context = ui.Context;
         BindTrade(ui.Trade, client);
+        BindSalvage(ui, client);
         context.Appraisal = guid => client.Appraisals.TryGetValue(guid, out var a) ? a : null;
         context.RequestAppraisal = client.Appraise;
         CharacterRules? rules = null;
@@ -152,6 +188,7 @@ public partial class InventoryUi : Node
         _root.AddChild(Paperdoll);
         _root.AddChild(Vendor);
         _root.AddChild(Trade);
+        _root.AddChild(Salvage);
         // Shift-dragging a stack asks how many to take: above every window.
         var splitLayer = new CanvasLayer { Layer = 3 };
         AddChild(splitLayer);
@@ -173,6 +210,8 @@ public partial class InventoryUi : Node
         Vendor.Position = new Vector2(Math.Max(0, (view.X - Vendor.Size.X) / 2), Math.Max(0, view.Y - Vendor.Size.Y - 230));
         // The trade window: the middle of the screen, a little above centre.
         Trade.Position = new Vector2(Math.Max(0, (view.X - Trade.Size.X) / 2), Math.Max(0, (view.Y - Trade.Size.Y) / 2 - 80));
+
+        Salvage.Position = new Vector2(Math.Max(0, (view.X - Salvage.Size.X) / 2), Math.Max(0, (view.Y - Salvage.Size.Y) / 2 - 60));
 
         _context.Model.Changed += MarkDirty;
         if (_bags is not null)
