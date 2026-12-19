@@ -89,6 +89,13 @@ public sealed class CellBuilder
             // Static objects' frames are landblock-local, not relative to the cell.
             foreach (var placed in cell.StaticObjects)
             {
+                // Rooms with a view outside are lit by the day; the others by their torches and lamps.
+                if (!cell.SeenOutside && placed.ModelId >> 24 == 0x02 && _models.Library.GetSetup(placed.ModelId) is { Lights.Count: > 0 } lamp)
+                {
+                    var holder = Place(new Node3D { Name = "Lights" }, placed.Frame);
+                    foreach (var light in lamp.Lights) holder.AddChild(DungeonLight.Make(light));
+                    root.AddChild(holder);
+                }
                 if (_models.Get(placed.ModelId) is not { } objMesh) continue;
                 root.AddChild(Place(new MeshInstance3D { Mesh = objMesh }, placed.Frame));
             }

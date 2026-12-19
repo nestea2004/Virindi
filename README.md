@@ -68,6 +68,8 @@ files using sample characters and items.
 - **Buildings and dungeons:** buildings, their interiors and dungeons (EnvCells), and fixed
   objects, with collision against all of them.
 - **Sky:** the sky, sun and clouds follow Dereth's own calendar and time of day.
+- **Dungeon light:** below ground there is no sun or sky, only a dim light, the torches and lamps
+  with their own colours and reach, and a faint light around you (Options: Dungeon brightness).
 - **Characters and creatures:** their real models, clothing and palette swaps, and animation
   from their motion tables: idle, walk, run, turn, jump, combat stances, attacks, casting and
   emotes.

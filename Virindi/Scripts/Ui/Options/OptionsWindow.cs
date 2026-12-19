@@ -170,6 +170,7 @@ public partial class OptionsWindow : MenuWindow
         Choice(grid, "Anti-aliasing (MSAA)", new[] { "Off", "2x", "4x", "8x" }, (int)s.Msaa, i => s.Msaa = (MsaaSetting)i);
         Check(grid, "Smooth edges (FXAA)", s.Fxaa, v => s.Fxaa = v);
         Choice(grid, "Shadows", new[] { "Off", "Low", "Medium", "High" }, (int)s.Shadows, i => s.Shadows = (ShadowSetting)i);
+        Slider(grid, "Dungeon brightness", 40, 250, 10, s.DungeonBrightness * 100, v => $"{v:0}%", v => s.DungeonBrightness = (float)v / 100f);
         grid.Group("Camera Options", right: true);
         Slider(grid, "View distance", 1, 6, 1, s.ViewDistance, v =>
         {

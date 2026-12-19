@@ -79,6 +79,15 @@ public partial class SkyController : Node3D
         set => _light.DirectionalShadowMaxDistance = value;
     }
 
+    /// <summary>Where the player is while below ground (in a room with no view outside), in Godot's world; null under the sky.</summary>
+    public Func<Vector3?>? Underground { get; set; }
+
+    /// <summary>The faint light that goes with the player below ground.</summary>
+    private readonly OmniLight3D _carried = new() { Name = "Carried light", LightColor = new Color(1f, 0.95f, 0.87f), LightSpecular = 0, OmniRange = DungeonLight.CarriedRange, Visible = false };
+    /// <summary>0 under the sky, 1 below ground; between the two on the way in or out.</summary>
+    private float _below = -1;
+    private const float BelowSeconds = 0.6f;
+
     /// <summary>The sky as last evaluated, or null before the first frame or without sky data.</summary>
     public SkyState? State { get; private set; }
 
@@ -93,6 +102,7 @@ public partial class SkyController : Node3D
         AddChild(_environment);
         AddChild(_light);
         AddChild(_weather);
+        AddChild(_carried);
 
         if (_sky is null || _sky.DayGroups.Count == 0 || _main.Models is null)
         {
@@ -135,6 +145,14 @@ public partial class SkyController : Node3D
             _sinceUpdate = 0;
             Evaluate();
         }
+        var at = Underground?.Invoke();
+        float goal = at is null ? 0 : 1;
+        if (_below != goal)
+        {
+            _below = _below < 0 ? goal : Mathf.MoveToward(_below, goal, (float)delta / BelowSeconds);
+            if (State is { } now) ApplyLight(now);
+        }
+        if (at is { } here) _carried.GlobalPosition = here + Vector3.Up * 2.2f;
         _viewport.Follow(camera, GetViewport().GetVisibleRect().Size);
         if (camera is not null) _weather.GlobalPosition = camera.GlobalPosition;
         if (State is { } state)
@@ -171,7 +189,15 @@ public partial class SkyController : Node3D
         var env = _environment.Environment;
         var sunColor = ToColor(s.SunColor);
         _light.LightColor = sunColor;
-        _light.LightEnergy = s.SunBrightness * SunEnergyScale;
+        float below = Math.Max(_below, 0), above = 1 - below, brightness = GameSettings.Current.DungeonBrightness;
+        _light.LightEnergy = s.SunBrightness * SunEnergyScale * above;
+        _light.Visible = above > 0;
+        _weather.Visible = above > 0;
+        _carried.Visible = below > 0;
+        _carried.LightEnergy = DungeonLight.CarriedEnergy * brightness * below;
+        env.BackgroundEnergyMultiplier = above; // the openings a dungeon has lead nowhere: black
+        env.FogEnabled = above > 0;
+        env.FogDensity = above;
 
         // Toward the light in Godot axes, lifted so it never skims the ground; the light shines the other way.
         float pitch = Mathf.DegToRad(Math.Max(s.SunPitch, MinLightPitch));
@@ -180,8 +206,8 @@ public partial class SkyController : Node3D
         var up = Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Back : Vector3.Up;
         _light.Basis = Basis.LookingAt(-toSun, up);
 
-        env.AmbientLightColor = ToColor(s.AmbientColor);
-        env.AmbientLightEnergy = s.AmbientBrightness * AmbientEnergyScale;
+        env.AmbientLightColor = ToColor(s.AmbientColor).Lerp(new Color(DungeonLight.Ambient, DungeonLight.Ambient, DungeonLight.Ambient), below);
+        env.AmbientLightEnergy = Mathf.Lerp(s.AmbientBrightness * AmbientEnergyScale, brightness, below);
 
         var fog = ToColor(s.FogColor);
         env.FogLightColor = fog;

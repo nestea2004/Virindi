@@ -62,6 +62,7 @@ public sealed class GameSettings
     private ShadowSetting _shadows = ShadowSetting.Medium;
     private int _viewDistance = 2;
     private float _fov = 60f;
+    private float _dungeonBrightness = 1f;
 
     public WindowModeSetting WindowMode { get => _windowMode; set => Set(ref _windowMode, value, nameof(WindowMode)); }
     /// <summary>The window size when <see cref="WindowMode"/> is Windowed.</summary>
@@ -78,6 +79,9 @@ public sealed class GameSettings
     public int ViewDistance { get => _viewDistance; set => Set(ref _viewDistance, Math.Clamp(value, 1, 6), nameof(ViewDistance)); }
     /// <summary>Vertical field of view in degrees.</summary>
     public float Fov { get => _fov; set => Set(ref _fov, Mathf.Clamp(value, 45f, 100f), nameof(Fov)); }
+
+    /// <summary>The light in dungeons away from torches, 0.4 (dark) to 2.5; 1 is the usual.</summary>
+    public float DungeonBrightness { get => _dungeonBrightness; set => Set(ref _dungeonBrightness, Mathf.Clamp(value, 0.4f, 2.5f), nameof(DungeonBrightness)); }
 
     // ------------------------------------------------------------------ audio (linear 0-1)
 
@@ -194,7 +198,7 @@ public sealed class GameSettings
         {
             _windowMode = d._windowMode; _resolution = d._resolution; _vsync = d._vsync; _maxFps = d._maxFps;
             _renderScale = d._renderScale; _msaa = d._msaa; _fxaa = d._fxaa; _shadows = d._shadows;
-            _viewDistance = d._viewDistance; _fov = d._fov;
+            _viewDistance = d._viewDistance; _fov = d._fov; _dungeonBrightness = d._dungeonBrightness;
         }
         if (group is null or "audio")
         {
@@ -397,6 +401,7 @@ public sealed class GameSettings
         s._shadows = Enum<ShadowSetting>(c, "video", "shadows", s._shadows);
         s._viewDistance = Math.Clamp((int)c.GetValue("video", "view_distance", s._viewDistance), 1, 6);
         s._fov = Mathf.Clamp((float)c.GetValue("video", "fov", s._fov), 45f, 100f);
+        s._dungeonBrightness = Mathf.Clamp((float)c.GetValue("video", "dungeon_brightness", s._dungeonBrightness), 0.4f, 2.5f);
 
         s._masterVolume = Volume(c, "master", s._masterVolume);
         s._musicVolume = Volume(c, "music", s._musicVolume);
@@ -451,6 +456,7 @@ public sealed class GameSettings
         c.SetValue("video", "shadows", Shadows.ToString());
         c.SetValue("video", "view_distance", ViewDistance);
         c.SetValue("video", "fov", Fov);
+        c.SetValue("video", "dungeon_brightness", DungeonBrightness);
 
         c.SetValue("audio", "master", MasterVolume);
         c.SetValue("audio", "music", MusicVolume);

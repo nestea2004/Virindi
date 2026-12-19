@@ -24,6 +24,12 @@ public readonly record struct CollisionSphere(Vector3 Origin, float Radius);
 public readonly record struct HoldingLocation(int Part, PartFrame Frame);
 
 /// <summary>
+/// A light a model gives off (a torch, a lamp): where, in object space, its colour (0 to 1, red green
+/// blue), how strong it is at the source, how far it reaches in metres, and its cone (0 shines all round).
+/// </summary>
+public readonly record struct SetupLight(Vector3 Origin, Vector3 Colour, float Intensity, float Falloff, float ConeAngle);
+
+/// <summary>
 /// A multi-part model (portal file 0x02xxxxxx): a list of GfxObj parts, their placement frames,
 /// collision cylinders and spheres, size, and the default animation, motion, sound and script tables.
 /// </summary>
@@ -48,6 +54,8 @@ public sealed class Setup
     public IReadOnlyList<CylSphere> CylSpheres { get; private init; } = [];
     /// <summary>Collision spheres (creatures, small objects); used when there are no cylinders or BSP.</summary>
     public IReadOnlyList<CollisionSphere> Spheres { get; private init; } = [];
+    /// <summary>The lights it gives off; none for most models.</summary>
+    public IReadOnlyList<SetupLight> Lights { get; private init; } = [];
     public float Height { get; private init; }
     public float Radius { get; private init; }
     public float StepUpHeight { get; private init; }
@@ -110,13 +118,21 @@ public sealed class Setup
         for (int i = 0; i < spheres.Length; i++) spheres[i] = new CollisionSphere(r.ReadVector3(), r.ReadSingle());
         float height = r.ReadSingle(), radius = r.ReadSingle(), stepUp = r.ReadSingle(), stepDown = r.ReadSingle();
         r.Skip(16 + 16); // sorting and selection spheres
-        r.Skip(r.CheckedCount((uint)r.ReadInt32(), 48) * 48); // lights: int key, frame, colour, intensity, falloff, cone angle
+        // Lights: int key, frame, colour (ARGB), intensity, falloff, cone angle.
+        var lights = new SetupLight[r.CheckedCount((uint)r.ReadInt32(), 48)];
+        for (int i = 0; i < lights.Length; i++)
+        {
+            r.ReadInt32();
+            var at = r.ReadFrame().Origin;
+            uint argb = r.ReadUInt32();
+            lights[i] = new SetupLight(at, new Vector3((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF) / 255f, r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        }
 
         return new Setup
         {
             Id = id, Flags = flags, Parts = parts, ParentIndex = parents, DefaultScale = scales,
             Placements = placements, PlacementsComplete = true, HoldingLocations = holding, CylSpheres = cylSpheres, Spheres = spheres,
-            Height = height, Radius = radius, StepUpHeight = stepUp, StepDownHeight = stepDown,
+            Lights = lights, Height = height, Radius = radius, StepUpHeight = stepUp, StepDownHeight = stepDown,
             DefaultAnimation = r.ReadUInt32(), DefaultScript = r.ReadUInt32(), DefaultMotionTable = r.ReadUInt32(),
             DefaultSoundTable = r.ReadUInt32(), DefaultScriptTable = r.ReadUInt32(),
         };

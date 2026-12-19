@@ -309,6 +309,12 @@ public partial class ObjectMarker : Node3D
         if (played) SetProcess(true);
     }
 
+    /// <summary>Lights the model gives off, for a lit object below ground (a brazier, a portal, a bolt of fire).</summary>
+    public void AddLights()
+    {
+        foreach (var light in _setup?.Lights ?? []) _body.AddChild(DungeonLight.Make(light));
+    }
+
     /// <summary>Makes no sound (the figures on the gesture wheel).</summary>
     public bool Silent { get; init; }
 

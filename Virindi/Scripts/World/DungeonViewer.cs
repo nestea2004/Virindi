@@ -113,10 +113,33 @@ public partial class DungeonViewer : Node3D
         var terrain = new Terrain(main.Dats!, main.Models!, main.GroundTextures, main.Cells);
         AddChild(terrain);
         terrain.LoadAround(_x, _y);
-        AddChild(new SkyController(main, null) { ShadowDistance = 200f });
         var camera = new Camera3D { Far = 2000, Near = 0.05f, Fov = 70 };
+        AddChild(new SkyController(main, null) { ShadowDistance = 200f, Underground = () => terrain.IsDungeon(_x, _y) ? camera.GlobalPosition + Vector3.Down * 1.7f : null });
         AddChild(camera);
         var args = OS.GetCmdlineUserArgs();
+        // "--shot file.png": save one frame once it has loaded, and quit.
+        int shot = Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+            Shoot(terrain, args[shot + 1]);
+        // "--room 12": stand in the 12th room with a light in it (or any room, if none has), looking through a doorway.
+        int roomAt = Array.IndexOf(args, "--room");
+        if (roomAt >= 0 && roomAt + 1 < args.Length)
+        {
+            var all = main.Cells!.Library.GetCells(_x, _y).Select(c => c.Cell).ToList();
+            var lit = all.Where(c => c.StaticObjects.Any(o => _models.Library.GetSetup(o.ModelId) is { Lights.Count: > 0 })).ToList();
+            var from = lit.Count > 0 ? lit : all;
+            var room = from[int.Parse(args[roomAt + 1]) % from.Count];
+            var other = room.Portals.Select(p => all.FirstOrDefault(c => (c.Id & 0xFFFF) == p.OtherCellId)).FirstOrDefault(c => c is not null) ?? all[0];
+            var here = room.Frame.Origin; var to = other.Frame.Origin;
+            var block = new System.Numerics.Vector3(_x * 192f, _y * 192f, 1.9f);
+            var stand = AcSpace.ToGodot(block + here);
+            var look = AcSpace.ToGodot(block + to) with { Y = stand.Y - 0.3f };
+            if (look.DistanceTo(stand) < 1) look = stand + new Vector3(0, -0.1f, -5);
+            var back = (stand - look).Normalized() * 2.5f;
+            camera.LookAtFromPosition(stand + (back with { Y = 0 }), look, Vector3.Up);
+            GD.Print($"Room {room.Id:X8}, {lit.Count} of {all.Count} rooms have lights");
+            return;
+        }
         int eyeAt = Array.IndexOf(args, "--eye");
         if (eyeAt < 0 || eyeAt + 4 >= args.Length) { GD.PushWarning("--world needs --eye x y z heading [pitch]"); return; }
         float F(int i) => float.Parse(args[eyeAt + i], System.Globalization.CultureInfo.InvariantCulture);
@@ -125,6 +148,29 @@ public partial class DungeonViewer : Node3D
         float pitch = eyeAt + 5 < args.Length && float.TryParse(args[eyeAt + 5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float p)
             ? Mathf.Tan(Mathf.DegToRad(p)) : -0.15f;
         camera.LookAtFromPosition(eye, eye + new Vector3(Mathf.Sin(heading), pitch, -Mathf.Cos(heading)), Vector3.Up);
+    }
+
+    private async void Shoot(Node terrain, string file)
+    {
+        while (terrain.GetNodeOrNull($"Landblock {_x:X2}{_y:X2}") is null) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        for (int i = 0; i < 60; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        GetViewport().GetTexture().GetImage().SavePng(file);
+        // "--time": how long 200 frames take, as it is and then without the torches and lamps.
+        if (OS.GetCmdlineUserArgs().Contains("--time"))
+        {
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+            Engine.MaxFps = 0;
+            foreach (bool lit in new[] { true, false })
+            {
+                var lamps = terrain.FindChildren("*", nameof(OmniLight3D), true, false);
+                foreach (var lamp in lamps) ((OmniLight3D)lamp).Visible = lit;
+                for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                ulong from = Time.GetTicksUsec();
+                for (int i = 0; i < 200; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                GD.Print($"Shot: {(lit ? "with" : "without")} {lamps.Count} lights {(Time.GetTicksUsec() - from) / 200_000.0:0.00} ms a frame");
+            }
+        }
+        GetTree().Quit();
     }
 
     private void AddShells()
