@@ -200,6 +200,15 @@ public partial class Main : Node
     /// <summary>Runs <paramref name="action"/> on the main thread at the next frame.</summary>
     public void Post(Action action) => _mainThread.Enqueue(action);
 
+    /// <summary>
+    /// The same for a screen's or controller's own work, dropped if <paramref name="owner"/> has closed by then
+    /// (chat and motions still queued when you log out).
+    /// </summary>
+    public void Post(Node owner, Action action) => _mainThread.Enqueue(() =>
+    {
+        if (IsInstanceValid(owner) && !owner.IsQueuedForDeletion()) action();
+    });
+
     // ------------------------------------------------------------------ screens
 
     /// <summary>

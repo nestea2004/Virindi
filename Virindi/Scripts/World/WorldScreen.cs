@@ -71,7 +71,7 @@ public partial class WorldScreen : Node3D
         AddChild(_quests);
         // LifeTank, the macro: its engine runs here, its window lives in the HUD (K).
         _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,
-            text => _main.Post(() => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
+            text => _main.Post(this, () => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
         AddChild(_lifeTank);
         // Mag-Tools' "/mt select", "/mt get xy" and "/mt quit" reach the world screen through these.
         _lifeTank.Host.MagSelectedProvider = () => _targetGuid;
@@ -285,7 +285,7 @@ public partial class WorldScreen : Node3D
     }
 
     /// <summary>Another object was told to turn (an NPC facing whoever talks to it): turn its marker.</summary>
-    private void OnMoveToOrdered(uint guid, MovementType type, MotionTarget target) => _main.Post(() =>
+    private void OnMoveToOrdered(uint guid, MovementType type, MotionTarget target) => _main.Post(this, () =>
     {
         if (guid == _client.PlayerGuid || !_markers.TryGetValue(guid, out var marker)) return;
         float? heading = type switch
@@ -313,14 +313,14 @@ public partial class WorldScreen : Node3D
         return d.X * d.X + d.Y * d.Y < 1e-4f ? null : MathF.Atan2(d.X, d.Y);
     }
 
-    private void OnScriptPlayed(uint guid, uint script) => _main.Post(() =>
+    private void OnScriptPlayed(uint guid, uint script) => _main.Post(this, () =>
     {
         if (!_markers.TryGetValue(guid, out var m)) { EffectLog.Write($"script 0x{script:X8} for unknown object 0x{guid:X8}"); return; }
         bool played = m.EnsureEffects(_effects).Play(script);
         EffectLog.Write($"script 0x{script:X8} on {m.Object.Name} (0x{guid:X8}): " + (played ? "playing" : "could not be read"));
     });
 
-    private void OnEffectPlayed(uint guid, uint type, float intensity) => _main.Post(() =>
+    private void OnEffectPlayed(uint guid, uint type, float intensity) => _main.Post(this, () =>
     {
         if (!_markers.TryGetValue(guid, out var m)) { EffectLog.Write($"effect 0x{type:X} for unknown object 0x{guid:X8}"); return; }
         if (type is AcClient.Core.Dat.Effects.PlayScriptType.Explode or AcClient.Core.Dat.Effects.PlayScriptType.ProjectileCollision
@@ -340,19 +340,19 @@ public partial class WorldScreen : Node3D
     });
 
     // Network thread -> main thread.
-    private void OnObjectAdded(WorldObject obj) => _main.Post(() => Place(obj));
-    private void OnObjectMoved(WorldObject obj) => _main.Post(() => Move(obj));
-    private void OnObjectRemoved(uint guid) => _main.Post(() => Remove(guid));
-    private void OnChat(ChatLine line) => _main.Post(() =>
+    private void OnObjectAdded(WorldObject obj) => _main.Post(this, () => Place(obj));
+    private void OnObjectMoved(WorldObject obj) => _main.Post(this, () => Move(obj));
+    private void OnObjectRemoved(uint guid) => _main.Post(this, () => Remove(guid));
+    private void OnChat(ChatLine line) => _main.Post(this, () =>
     {
         if (_quests.Offer(line)) return; // the quest journal's own @myquests answer
         _hud.OnChat(line);
     });
-    private void OnSheetChanged(CharacterSheet sheet) => _main.Post(() => _hud.OnSheetChanged(sheet));
-    private void OnCombatNotice(AcClient.Core.World.Combat.CombatNotice notice) => _main.Post(() => _hud.OnCombatNotice(notice));
+    private void OnSheetChanged(CharacterSheet sheet) => _main.Post(this, () => _hud.OnSheetChanged(sheet));
+    private void OnCombatNotice(AcClient.Core.World.Combat.CombatNotice notice) => _main.Post(this, () => _hud.OnCombatNotice(notice));
 
     /// <summary>An assess of the current target reveals its level for the target frame.</summary>
-    private void OnAppraisedForTarget(AcClient.Core.World.Appraisal.ItemAppraisal a) => _main.Post(() =>
+    private void OnAppraisedForTarget(AcClient.Core.World.Appraisal.ItemAppraisal a) => _main.Post(this, () =>
     {
         if (a.Guid == _targetGuid && a.Int(25) is int level && level > 0) _hud.SetTargetLevel(level);
     });
@@ -380,7 +380,7 @@ public partial class WorldScreen : Node3D
         return GetViewport().GetVisibleRect().HasPoint(at) ? at : null;
     }
 
-    private void OnMotionChanged(uint guid, MotionState state) => _main.Post(() =>
+    private void OnMotionChanged(uint guid, MotionState state) => _main.Post(this, () =>
     {
         if (!_markers.TryGetValue(guid, out var marker)) return;
         // Our own character animates from local input (the server's echo would lag behind it),
@@ -390,7 +390,7 @@ public partial class WorldScreen : Node3D
     });
 
     private void OnAppearanceChanged(uint guid, AcClient.Core.World.Appearance.ObjDesc desc) =>
-        _main.Post(() =>
+        _main.Post(this, () =>
         {
             if (!_markers.TryGetValue(guid, out var marker)) return;
             marker.SetAppearance(desc);
@@ -398,7 +398,7 @@ public partial class WorldScreen : Node3D
         });
 
     private void OnHealthUpdated(uint guid, float fraction) =>
-        _main.Post(() =>
+        _main.Post(this, () =>
         {
             _knownHealth[guid] = fraction;
             if (guid == _targetGuid) _hud.SetTargetHealth(fraction);
@@ -510,7 +510,7 @@ public partial class WorldScreen : Node3D
     }
 
     /// <summary>An item unwielded into a pack leaves the hand it was drawn in.</summary>
-    private void OnInventoryChangedForHeld() => _main.Post(() =>
+    private void OnInventoryChangedForHeld() => _main.Post(this, () =>
     {
         foreach (var (item, holder) in _heldBy.ToList())
             if (!_client.Objects.TryGetValue(item, out var o) || !o.IsHeldInHand || o.WielderId != holder) Unhold(item);
@@ -969,7 +969,7 @@ public partial class WorldScreen : Node3D
     /// <summary>The character PhysicsScriptTable: every enchantment, heal and spell-landing effect.</summary>
     private const uint CharacterScriptTable = 0x34000004;
 
-    private void OnTeleportStarted() => _main.Post(() =>
+    private void OnTeleportStarted() => _main.Post(this, () =>
     {
         // The lifestone recall (or a portal's) animation is cut off by the teleport: its glow must not come along.
         if (_client.PlayerGuid is { } me && _markers.TryGetValue(me, out var marker)) marker.Effects?.EndTemporaryEffects();

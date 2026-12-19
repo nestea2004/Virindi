@@ -83,13 +83,13 @@ public partial class InteractionController : Node
 
     // ------------------------------------------------------------------ events (network thread)
 
-    private void OnStateChanged(WorldObject obj) => _main.Post(() =>
+    private void OnStateChanged(WorldObject obj) => _main.Post(this, () =>
     {
         if (_markers.TryGetValue(obj.Guid, out var marker)) marker.SetPhysicsState(obj.PhysicsState);
         if (obj.Guid == _target?.Guid) RefreshHint();
     });
 
-    private void OnMotionChanged(uint guid, MotionState state) => _main.Post(() =>
+    private void OnMotionChanged(uint guid, MotionState state) => _main.Post(this, () =>
     {
         if (guid == _target?.Guid) RefreshHint();
     });
