@@ -84,7 +84,12 @@ namespace RynthCore.Engine.Plugins
     }
 
     /// <summary>A plugin as the owner of windows.</summary>
-    internal sealed class LoadedPlugin(string name) { public string DisplayName = name; public bool Failed; }
+    internal sealed class LoadedPlugin(string name)
+    {
+        public string DisplayName = name;
+        public bool Failed;
+        public string VersionString => DisplayName.Split(' ', 2) is [_, var v] ? v : "";
+    }
 
     internal static unsafe class PluginManager
     {
@@ -104,6 +109,7 @@ namespace RynthCore.Engine.Plugins
             return result is EmbedDrawn or EmbedFailed ? result : EmbedNotReady;
         }
 
+        public static IEnumerable<LoadedPlugin> Plugins => (RynthUi.Plugins?.Invoke() ?? []).Select(p => new LoadedPlugin(p.Name));
         public static string PluginDirectory => RynthUi.PluginFolder;
         public static event Action? PluginsUnloaded;
         public static void Unloaded() => PluginsUnloaded?.Invoke();
@@ -138,10 +144,20 @@ namespace RynthCore.Engine.Compatibility
     }
 
     internal static class SelectedTargetHooks { public static uint ReadCurrentSelectedId() => RynthUi.Selected?.Invoke().Id ?? 0; }
-    internal static class ClientHelperHooks { public static uint GetPlayerId() => RynthUi.PlayerId?.Invoke() ?? 0; }
+    internal static class ClientHelperHooks
+    {
+        public static uint GetPlayerId() => RynthUi.PlayerId?.Invoke() ?? 0;
+        public static uint GetSelectedItemId() => RynthUi.Selected?.Invoke().Id ?? 0;
+    }
     internal static class ClientObjectHooks
     {
         public static bool TryGetItemType(uint id, out uint flags) { flags = RynthUi.Selected?.Invoke().ItemType ?? 0; return flags != 0; }
+        public static bool TryGetSnapshotName(uint id, out string name) => TryGetObjectName(id, out name);
+        public static bool TryGetSnapshotItemType(uint id, out uint flags) => TryGetItemType(id, out flags);
+        public static bool TryGetObjectWcid(uint id, out uint wcid) { wcid = RynthUi.Selected?.Invoke().Wcid ?? 0; return wcid != 0; }
+        public static bool TryGetSnapshotPwdInfo(uint id, out uint flags, out uint a, out uint b) { a = b = 0; flags = RynthUi.Selected?.Invoke().Flags ?? 0; return RynthUi.Selected != null; }
+        public static bool TryGetObjectInstanceIdProperty(uint id, uint property, out uint value) { value = RynthUi.Selected?.Invoke().PetOwner ?? 0; return value != 0; }
+        public static bool TryGetSnapshotAttackable(uint id, out bool attackable) { attackable = RynthUi.Selected?.Invoke().Attackable == true; return RynthUi.Selected != null; }
         public static bool TryGetObjectName(uint id, out string name) { name = RynthUi.Selected?.Invoke().Name ?? ""; return name.Length > 0; }
     }
 
@@ -184,6 +200,13 @@ namespace RynthCore.Engine.UI
     {
         private static string File_ => Path.Combine(HostPaths.Root, "bar_collapsed.txt");
         private static bool? _collapsed;
+        // Which drawers are out: RynthAi's own window keeps that itself.
+        public static bool RangesOpen => false;
+        public static bool PatrolOpen => false;
+        public static void SetRangesOpen(bool open) { }
+        public static void SetPatrolOpen(bool open) { }
+        public static bool QuickOpen => false;
+        public static void SetQuickOpen(bool open) { }
         public static bool DrawerMoved(string key) => false;
         public static void SetDrawerMoved(string key, bool moved) { }
         public static bool BarCollapsed => _collapsed ??= File.Exists(File_);
@@ -232,6 +255,13 @@ namespace RynthCore.Engine.UI.Data
         public static readonly LogSource Log = new();
         public static readonly TrackerSource Tracker = new();
         public static readonly ChatSource Chat = new();
+        public static readonly SettingsSource Settings = new();
+        public static readonly RynthAiSource RynthAi = new();
+        public static readonly NavSource Nav = new();
+        public static readonly PatrolSource Patrol = new();
+        public static readonly DamageSource Damage = new();
+        public static readonly MonsterRulesSource MonsterRules = new();
+        public static readonly MonsterDetailSource MonsterDetail = new();
 
         static UiSources()
         {
@@ -239,6 +269,7 @@ namespace RynthCore.Engine.UI.Data
             UiDataHub.Register(PluginStatus);
             UiDataHub.Register(Log);
             UiDataHub.Register(Tracker);
+            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail }) UiDataHub.Register(s);
         }
     }
 
@@ -322,7 +353,9 @@ namespace RynthCore.Engine.Compatibility
 // Panels Virindi doesn't have yet: the bar leaves out the ones with no face registered.
 namespace RynthCore.Engine.ImGuiBackend.Panels
 {
-    internal static class RynthAiFace { public const string Title = "RynthAi"; }
+    internal sealed partial class RynthAiFace { public const string Title = "RynthAi"; }
+    internal static class DamageFace { public const string Title = "Damage"; }
+    internal static class DamageDetailFace { public static void Show(uint wcid, string name) { } }
     internal static class InventoryFace { public const string Title = "Inventory"; }
     internal static class SkillsFace { public const string Title = "Skills"; }
     internal static class SkillsRouting { public static bool ShowSkillsBarIcon => false; }
@@ -340,4 +373,14 @@ namespace RynthCore.Engine.ImGuiBackend.Panels
         public static void Route(string text, double ns, double ew) { }
     }
     internal static class ArrowTarget { public static void NoteChat(double ns, double ew) { } }
+}
+
+namespace RynthCore.Engine.ImGuiBackend.Hud
+{
+    /// <summary>The recall spells' names, from the game's spell table.</summary>
+    internal static class PortalSpellTable
+    {
+        public static void EnsureLoadQueued() { }
+        public static bool TryGetName(uint id, out string name) { name = RynthUi.SpellName?.Invoke(id) ?? ""; return name.Length > 0; }
+    }
 }

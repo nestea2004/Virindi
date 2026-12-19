@@ -105,6 +105,39 @@ internal static unsafe class UiKit
     }
 
     /// <summary>
+    /// v90 RenderSettingsDrawer: the body of a dashboard drawer that shows Settings rows ("ranges",
+    /// "patrol", "pinned"; SettingsDrawerBodies) at the cursor, <paramref name="width"/> pixels wide
+    /// and at most <paramref name="room"/> tall (0 = its own height); flags 1: open My settings' list
+    /// of settings to pin. Since 2026-10-27 also the Vision window's engine-owned tabs for RynthVision's
+    /// own window ("nameplates", "combattext"). All of them draw popped out too (2026-10-24: RynthAi's
+    /// popped-out dashboard has its drawers; SettingsDrawerBodies keeps a body's sources between its
+    /// draws). Returns the height it wants (pixels), -1 for another key or outside a panel's draw on
+    /// AC's thread.
+    /// </summary>
+    public static float RenderSettingsDrawer(byte* key, float width, float room, int flags)
+    {
+        try
+        {
+            if (key == null || ImGuiPanelHost.DrawingTitle == null
+                || !float.IsFinite(width) || !float.IsFinite(room)) return -1f;
+            string? name = Marshal.PtrToStringUTF8((IntPtr)key);
+            if (string.IsNullOrEmpty(name) || name.Length > MaxKeyLength) return -1f;
+            return SettingsDrawerBodies.Draw(name, width, MathF.Max(0f, room), (flags & 1) != 0);
+        }
+        catch (Exception ex)
+        {
+            if (!_settingsDrawerFailLogged)
+            {
+                _settingsDrawerFailLogged = true;
+                RynthLog.Warn("UiKit.RenderSettingsDrawer: " + ex.GetType().Name + ": " + ex.Message);
+            }
+            return -1f;
+        }
+    }
+
+    private static bool _settingsDrawerFailLogged;
+
+    /// <summary>
     /// v89 SetPanelOpen: mode 1 open, 0 close, 2 toggle, -1 ask. 1 open / 0 closed afterwards (the
     /// request lands on the next frame), -1 for no such panel or a bad call. Any thread.
     /// </summary>

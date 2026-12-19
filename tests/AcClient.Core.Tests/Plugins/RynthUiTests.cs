@@ -85,6 +85,14 @@ public class RynthUiTests
             RynthUi.Step();
             Assert.True(RynthUi.IsOpen(panel), panel);
         }
+        // "/rc settings": a tab by name, words to look for, and the window on its own.
+        Assert.Null(RynthUi.Settings("recharge"));
+        Assert.True(RynthUi.IsOpen("Settings"));
+        Assert.Matches(@"^\d+ settings match ""mana""\.$", RynthUi.Settings("mana"));
+        Assert.StartsWith("No setting matches", RynthUi.Settings("xyzzy"));
+        for (int i = 0; i < 3; i++) Assert.True(RynthUi.Frame(new Vector2(1280, 720), 0.016f));
+        Assert.Null(RynthUi.Settings(""));
+        Assert.False(RynthUi.IsOpen("Settings"));
         RynthUi.Rescale(1.5f);
         for (int i = 0; i < 5; i++) Assert.True(RynthUi.Frame(new Vector2(1280, 720), 0.016f));
 

@@ -52,9 +52,15 @@ changes are refused, and its own "Yield to VTank" makes it wait. Stop LifeTank t
 `/vt`, `/ub` and `/mt` typed in Virindi's chat go to LifeTank and Mag-Tools. Put `/rynth` in front to
 send one to RynthAi: `/rynth /vt opt set EnableCombat true`.
 
-The Settings, Monsters, Items, Nav, Meta, Loot Editor, Lua and map windows its buttons open are
-RynthCore's, and aren't in Virindi yet; chat says so when you press one. Choose its files in the drawer
-on its left edge, and set its options with commands.
+The gear opens its settings: pick a page, or type in the search box. A change is saved to the profile in
+use straight away. `/rc settings` in chat does the same, with a page or a word to look for after it:
+`/rc settings mana`. Right-click a setting to pin it to the My settings drawer on the window's right
+edge; Ranges and Patrol have drawers on its left.
+
+The Monsters, Items, Nav, Meta, Loot Editor, Lua and map windows its other buttons open are RynthCore's,
+and aren't in Virindi yet; chat says so when you press one. Choose its files in the drawer on its left
+edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
+left out.
 
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the
 original client's memory at fixed addresses, and Virindi refuses to load it. Its files are in Virindi's

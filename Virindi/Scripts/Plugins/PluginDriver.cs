@@ -104,6 +104,7 @@ public partial class PluginDriver : Node
         }
         public int PopOut(byte* panel, int mode) => RynthUi.PanelPopOut(panel, mode);
         public int TextSize(byte* panel, int delta) => RynthUi.PanelTextSize(panel, delta);
+        public float Drawer(byte* key, float width, float room, int flags) => RynthUi.SettingsDrawer(key, width, room, flags);
         public int Scale(byte* panel, int percent) => RynthUi.PanelScale(panel, percent);
         public void Drag() => RynthUi.DragPanel();
         public int Submit(string plugin, byte* data, int length) => RynthUi.Submit(plugin, data, length);
@@ -129,7 +130,9 @@ public partial class PluginDriver : Node
         if (!_plugins.Any) return; // no plugins: no bar
         RynthUi.Export = (name, export) => _plugins.All.FirstOrDefault(p => p.Running && p.Name.Contains(name, StringComparison.OrdinalIgnoreCase))?.Export(export) ?? IntPtr.Zero;
         RynthUi.Plugins = () => _plugins.All.Select(p => new UiPlugin($"{p.Name} {p.Version}".Trim(), p.Running ? "OK" : p.Problem!, !p.Running));
-        RynthUi.Selected = () => _game.Host.MagSelected is { } id && _client.Objects.TryGetValue(id, out var o) ? new UiSelection(id, o.Name, (uint)o.Type) : default;
+        RynthUi.Selected = () => _game.Host.MagSelected is { } id && _client.Objects.TryGetValue(id, out var o) ? new UiSelection(id, o.Name, (uint)o.Type,
+            o.WeenieClassId, (uint)o.DescriptionFlags, o.Details.PetOwner, (o.DescriptionFlags & AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable) != 0) : default;
+        RynthUi.SpellName = id => _game.Host.BuffsSpellTable.TryGetValue(id, out var spell) ? spell.Name : null;
         RynthUi.PlayerId = () => _client.PlayerGuid ?? 0;
         RynthUi.Icon = Icon;
         RynthUi.Command = Run;
@@ -249,6 +252,12 @@ public partial class PluginDriver : Node
         if (_plugins.Any && _plugins.ChatTyped(text)) return true;
         // RynthCore's own commands, which a plugin's buttons use: never sent to the server as chat.
         if (!_plugins.Any || !words[0].Equals("/rc", StringComparison.OrdinalIgnoreCase)) return false;
+        string[] order = words.Length < 2 ? [""] : words[1].Trim().Split(' ', 2);
+        if (order[0].Equals("settings", StringComparison.OrdinalIgnoreCase))
+        {
+            if (RynthUi.Settings(order.Length > 1 ? order[1].Trim() : "") is { } answer) Say(answer);
+            return true;
+        }
         if (words.Length < 2 || !words[1].StartsWith("unlockactions", StringComparison.OrdinalIgnoreCase)) Say($"RynthCore's \"{text.Trim()}\" isn't in Virindi.");
         return true;
     }

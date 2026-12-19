@@ -15,6 +15,7 @@ internal static unsafe partial class RynthCalls
         t.SetPanelPopOutFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&SetPanelPopOut;
         t.PanelTextSizeFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&PanelTextSize;
         t.PanelScaleFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&PanelScale;
+        t.RenderSettingsDrawerFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, float, float, int, float>)&RenderSettingsDrawer;
         t.GetIconTextureFn = (IntPtr)(delegate* unmanaged[Cdecl]<int, uint, IntPtr>)&GetIconTexture;
     }
 
@@ -30,6 +31,8 @@ internal static unsafe partial class RynthCalls
     private static int SetPanelPopOut(byte* panel, int mode) => Ask(-1, g => g.Windows?.PopOut(panel, mode) ?? -1);
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int PanelTextSize(byte* panel, int delta) => Ask(-1, g => g.Windows?.TextSize(panel, delta) ?? -1);
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static float RenderSettingsDrawer(byte* key, float width, float room, int flags) => Ask(-1f, g => g.Windows?.Drawer(key, width, room, flags) ?? -1f);
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int PanelScale(byte* panel, int percent) => Ask(-1, g => g.Windows?.Scale(panel, percent) ?? -1);
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

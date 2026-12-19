@@ -107,7 +107,6 @@ public partial class RynthUiLayer : CanvasLayer
         {
             var made = RenderingServer.CanvasItemCreate();
             RenderingServer.CanvasItemSetParent(made, _canvas.GetCanvasItem());
-            RenderingServer.CanvasItemSetClip(made, true);
             RenderingServer.CanvasItemSetDrawIndex(made, _items.Count);
             _items.Add(made);
             _drawn.Add(0);
@@ -128,7 +127,8 @@ public partial class RynthUiLayer : CanvasLayer
         _drawn[slot] = now;
 
         var item = _items[slot];
-        RenderingServer.CanvasItemClear(item);
+        RenderingServer.CanvasItemClear(item); // clipping too
+        RenderingServer.CanvasItemSetClip(item, true);
         RenderingServer.CanvasItemSetCustomRect(item, true, new Rect2(clip.X, clip.Y, clip.Z - clip.X, clip.W - clip.Y));
         var order = new int[indexCount];
         var points = new Vector2[count];

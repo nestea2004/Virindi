@@ -12,7 +12,7 @@ using Gui = ImGuiNET.ImGui;
 namespace RynthCore.Engine;
 
 /// <summary>The selected object, with its item type as the game's flags.</summary>
-public readonly record struct UiSelection(uint Id, string Name, uint ItemType);
+public readonly record struct UiSelection(uint Id, string Name, uint ItemType, uint Wcid = 0, uint Flags = 0, uint PetOwner = 0, bool Attackable = false);
 public readonly record struct UiPlugin(string Name, string State, bool Failed);
 
 /// <summary>What an icon in a plugin's window is asked for by.</summary>
@@ -33,6 +33,7 @@ public static unsafe class RynthUi
     public static Func<string, string, IntPtr>? Export { get; set; }
     public static Func<UiSelection>? Selected { get; set; }
     public static Func<uint>? PlayerId { get; set; }
+    public static Func<uint, string?>? SpellName { get; set; }
     public static Func<IEnumerable<UiPlugin>>? Plugins { get; set; }
     /// <summary>The texture for an icon in a plugin's window (zero: none, or not yet). 1 is the font's.</summary>
     public static Func<UiIcon, uint, IntPtr>? Icon { get; set; }
@@ -81,6 +82,7 @@ public static unsafe class RynthUi
         ChatFiltersFace.Register();
         ChatWindowFace.RegisterAll();
         P1Faces.Register(trackerPresent: true);
+        SettingsFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();
@@ -170,6 +172,7 @@ public static unsafe class RynthUi
                 }
             if (ImGuiBar.Visible) ImGuiBar.Draw(_scale);
             ImGuiPanelHost.DrawAll(_scale);
+            SettingsDrawerBodies.EndFrame();
         }
         catch (Exception e) { RynthLog.UI("a panel failed: " + e); Failed?.Invoke(e); }
         Win32Backend.ImGuiTextInputActive = io.WantTextInput;
@@ -286,11 +289,30 @@ public static unsafe class RynthUi
     public static int PanelTextSize(byte* key, int delta) => _started ? UiKit.PanelTextSize(key, delta) : -1;
     public static int PanelScale(byte* key, int percent) => _started ? UiKit.PanelScale(key, percent) : -1;
     public static int PanelPopOut(byte* key, int mode) => _started ? UiKit.SetPanelPopOut(key, mode) : -1;
+    /// <summary>The inside of one of RynthAi's drawers that shows settings rows.</summary>
+    public static float SettingsDrawer(byte* key, float width, float room, int flags) => _started ? UiKit.RenderSettingsDrawer(key, width, room, flags) : -1;
     public static void DragPanel() { if (_started) UiKit.PanelDragWithLastItem(); }
 
     public static bool IsOpen(string panel) => ImGuiPanelHost.IsOpen(panel);
     /// <summary>Opens a closed panel, closes an open one.</summary>
     public static void Toggle(string panel) => PanelRouter.Toggle(panel);
+    /// <summary>"/rc settings": the Settings window, opened or closed; on a tab by its name, or searching for words. The answer, if there is one.</summary>
+    public static string? Settings(string words)
+    {
+        if (!_started) return "RynthCore's Settings window isn't ready yet.";
+        if (words.Length == 0) { Toggle(SettingsFace.Title); return null; }
+        string? answer = null;
+        if (SettingsSchema.FindTab(words) is { } tab) SettingsFace.RequestTab(tab.Name);
+        else
+        {
+            int found = SettingsSearch.Count(SettingsSearch.Find(words, SettingsSchema.Tabs));
+            SettingsFace.RequestSearch(words);
+            answer = found == 0 ? $"No setting matches \"{words}\"." : found == 1 ? $"1 setting matches \"{words}\"." : $"{found} settings match \"{words}\".";
+        }
+        if (!IsOpen(SettingsFace.Title)) Toggle(SettingsFace.Title);
+        return answer;
+    }
+
     /// <summary>The panels' recent messages, for the log.</summary>
     public static string[] Messages => EntryPoint.GetRecentLogLines(out _);
 }

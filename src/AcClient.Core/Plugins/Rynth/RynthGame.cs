@@ -16,6 +16,7 @@ public unsafe interface IRynthWindows
     int Open(byte* panel, int mode) => -1;
     int PopOut(byte* panel, int mode) => -1;
     int TextSize(byte* panel, int delta) => -1;
+    float Drawer(byte* key, float width, float room, int flags) => -1;
     int Scale(byte* panel, int percent) => -1;
     void Drag() { }
 }
