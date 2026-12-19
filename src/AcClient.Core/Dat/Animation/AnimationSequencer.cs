@@ -233,6 +233,17 @@ public sealed class AnimationSequencer
         return true;
     }
 
+    /// <summary>How long what plays once (a gesture, a link) takes before the loop after it, in seconds.</summary>
+    public double OnceSeconds
+    {
+        get
+        {
+            double seconds = 0;
+            for (int i = 0; i < _cycleStart && i < _queue.Count; i++) seconds += (_queue[i].High - _queue[i].Low + 1) / Math.Abs((double)_queue[i].Rate);
+            return seconds;
+        }
+    }
+
     /// <summary>Loops one animation regardless of the motion table (e.g. a Setup's DefaultAnimation: portals, lifestones).</summary>
     public void Loop(uint animId, float framerate = 30f)
     {

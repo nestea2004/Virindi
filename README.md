@@ -88,6 +88,8 @@ files using sample characters and items.
   items, and using kits and stones on targets.
 - **Social:**
   - Chat tabs and channels, tells and emotes.
+  - A gesture wheel (hold G, point, let go; or tap G and click): the standard emotes, each acted
+    out by a small copy of your own character.
   - Friends and squelch lists, and fellowships with a party frame.
   - Allegiance, with online indicators for your monarch, patron and vassals.
   - The retail client's chat commands, typed with `@` or `/`: travel (`@lifestone`,

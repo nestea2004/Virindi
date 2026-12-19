@@ -10,7 +10,6 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 
 | Retail feature | Notes |
 |---|---|
-| Emote menu | Picking emotes from a menu. The gesture wheel is planned for this. Typed emotes (`*wave*`, `@emote`) work. |
 | Tinkering panel | Retail shows the chance of success before you apply a salvage bag or tool. Only Mag-Tools' tinkering helper exists. |
 | Music | Retail's zone music. Sound effects and ambient sound work; there is no music player. |
 | Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
@@ -39,6 +38,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Spellbook and spell bars (action bar) | Yes |
 | Inventory: packs, paperdoll, quick bar, ground containers, corpses | Yes |
 | Splitting stacks by an amount | Not yet |
+| Emote menu: the gesture wheel (hold or tap G), all 41 standard emotes | Not yet |
 | Vendors: buy, sell, quantity slider and box | Not yet |
 | Player trade window, and marks on items offered | Not yet |
 | Item and creature appraisal (inspect windows) | Yes |

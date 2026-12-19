@@ -309,6 +309,30 @@ public partial class ObjectMarker : Node3D
         if (played) SetProcess(true);
     }
 
+    /// <summary>Makes no sound (the figures on the gesture wheel).</summary>
+    public bool Silent { get; init; }
+
+    /// <summary>Acts a gesture out once from standing, with no server involved; its length in seconds, 0 if this model hasn't got it.</summary>
+    public double ActGesture(uint motion)
+    {
+        if (_sequencer is null) return 0;
+        _pending = 0;
+        _sequencer.SetMotion(MotionState.Idle, immediate: true);
+        if (!_sequencer.PlayOnce(_sequencer.Style, motion)) return 0;
+        SetProcess(true);
+        return _sequencer.OnceSeconds;
+    }
+
+    /// <summary>Stands still part-way through a gesture (<paramref name="part"/> 0 to 1), as a picture of it.</summary>
+    public void HoldGesture(uint motion, double part)
+    {
+        double seconds = ActGesture(motion);
+        SetProcess(false);
+        if (_sequencer is null) return;
+        _sequencer.Advance(seconds * part);
+        ApplyPose(_sequencer.Pose);
+    }
+
     /// <summary>
     /// A server command for our own character that is a gesture to play once, not movement we
     /// already animate locally: anything but Ready, walking, running, backing up, the held
@@ -481,7 +505,7 @@ public partial class ObjectMarker : Node3D
 
         _sequencer.Advance(_pending);
         _pending = 0;
-        if (_sounds is not null && _soundTable != 0 && AudioManager.Instance is { } audio)
+        if (!Silent && _sounds is not null && _soundTable != 0 && AudioManager.Instance is { } audio)
         {
             var hooks = _sounds.Update(_sequencer.CurrentAnimation, _sequencer.CurrentFrame, _sequencer.PlayingForward);
             if (hooks.Count > 0) audio.OnAnimationHooks(this, _soundTable, hooks, flat: Object.Guid == audio.PlayerGuid);

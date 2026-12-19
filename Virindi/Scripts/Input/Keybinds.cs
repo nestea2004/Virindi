@@ -101,6 +101,7 @@ public static class Keybinds
         Add(GameAction.OpenFriends, "Friends", Windows, ActionKind.Pressed, Key.O);
         Add(GameAction.OpenQuests, "Quest log", Windows, ActionKind.Pressed, Key.L);
         Add(GameAction.OpenHousing, "My House", Windows, ActionKind.Pressed, Key.H);
+        Add(GameAction.GestureWheel, "Gesture wheel (hold, or tap)", Windows, ActionKind.Pressed, Key.G);
         Add(GameAction.TradeWithTarget, "Trade with the selected player", Windows, ActionKind.Pressed, Key.None);
         Add(GameAction.OpenLifeTank, "LifeTank macro", Windows, ActionKind.Pressed, Key.K);
         Add(GameAction.OpenMagTools, "Mag-Tools", Windows, ActionKind.Pressed, Key.J);

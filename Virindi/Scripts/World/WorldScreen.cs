@@ -211,6 +211,13 @@ public partial class WorldScreen : Node3D
         _player.Moved += OnPredictedMove;
         AddChild(_player);
         _hud.Chat.Commands.GestureRequested = _player.Gesture;
+        _gestures = new Virindi.Ui.Emotes.GestureWheelUi
+        {
+            Models = _main.Models,
+            Character = () => _client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var o) ? o : null,
+        };
+        _gestures.Chosen += _player.Gesture;
+        AddChild(_gestures);
         _hud.Chat.Commands.LocationText = () => _player.PredictedPosition is { } at
             ? $"0x{at.Cell:X8} [{at.Local.X:F6} {at.Local.Y:F6} {at.Local.Z:F6}] {at.Rotation.W:F6} {at.Rotation.X:F6} {at.Rotation.Y:F6} {at.Rotation.Z:F6} ("
               + AcClient.Core.Automation.Nav.NavGeometry.Coords(at) + ")"
@@ -685,6 +692,12 @@ public partial class WorldScreen : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (Keybinds.Matches(e, GameAction.GestureWheel) && !_menu.IsOpen && !_portal.IsActive && !_client.LoggingOut)
+        {
+            _gestures.Open();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         // Esc closes open inspection windows before it opens the game menu.
         if (Keybinds.Matches(e, GameAction.Menu) && _inspect?.CloseWindows() == true)
         {
@@ -735,6 +748,7 @@ public partial class WorldScreen : Node3D
     private event Action<uint>? InspectRequested;
 
     private Virindi.Ui.Inspect.InspectController? _inspect;
+    private Virindi.Ui.Emotes.GestureWheelUi _gestures = null!;
 
     private readonly AcClient.Core.World.Combat.TabTargeting _tabTargeting = new();
 

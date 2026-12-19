@@ -89,6 +89,17 @@ public partial class HudPreview : Node
                     GD.Print($"MENU {label}: quests open {_hud.Quests.Visible}; over the button: {(covers.Count == 0 ? "nothing" : string.Join(", ", covers))}");
                 }
             };
+        // "--wheel [page] [slice]": the gesture wheel, with one gesture pointed at.
+        int wheelAt = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--wheel");
+        if (wheelAt >= 0)
+        {
+            int Number(int i) => i < OS.GetCmdlineUserArgs().Length && int.TryParse(OS.GetCmdlineUserArgs()[i], out int n) ? n : 0;
+            var me = new WorldObject(0x50000001) { Name = "Virindi Tester", SetupId = 0x02000001, MotionTableId = 0x09000001 };
+            var wheel = new Virindi.Ui.Emotes.GestureWheelUi { Models = _main.Models, Character = () => me };
+            AddChild(wheel);
+            if (OS.GetCmdlineUserArgs().Contains("--wheel-check")) CheckWheel(wheel);
+            else GetTree().CreateTimer(0.8).Timeout += () => wheel.Demo(Number(wheelAt + 1), Number(wheelAt + 2));
+        }
         // "--shot file.png": save one frame after a moment and quit.
         var shotArgs = OS.GetCmdlineUserArgs();
         int shotAt = System.Array.IndexOf(shotArgs, "--shot");
@@ -100,6 +111,50 @@ public partial class HudPreview : Node
         _hud.OnSheetChanged(_client.Sheet);
 
         Script();
+    }
+
+    /// <summary>
+    /// "--wheel --wheel-check" (run with --headless, where the mouse is wherever events put it): works the
+    /// wheel with made-up key presses and mouse moves and prints what it chose.
+    /// </summary>
+    private async void CheckWheel(Virindi.Ui.Emotes.GestureWheelUi wheel)
+    {
+        uint? chosen = null;
+        wheel.Chosen += motion => chosen = motion;
+        var middle = GetViewport().GetVisibleRect().Size / 2;
+        var toWindow = GetViewport().GetFinalTransform(); // events come in window pixels
+        async System.Threading.Tasks.Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        async System.Threading.Tasks.Task Send(InputEvent e) { Godot.Input.ParseInputEvent(e); await Wait(0.05); }
+        async System.Threading.Tasks.Task Press(Key key, bool down) => await Send(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+        async System.Threading.Tasks.Task Mouse(Vector2 at) { at = toWindow * at; await Send(new InputEventMouseMotion { Position = at, GlobalPosition = at }); }
+        async System.Threading.Tasks.Task Click(MouseButton button, Vector2 at)
+        {
+            at = toWindow * at;
+            await Send(new InputEventMouseButton { ButtonIndex = button, Pressed = true, Position = at, GlobalPosition = at });
+            await Send(new InputEventMouseButton { ButtonIndex = button, Pressed = false, Position = at, GlobalPosition = at });
+        }
+        async System.Threading.Tasks.Task Open() { chosen = null; await Mouse(middle); await Press(Key.G, true); wheel.Open(); }
+        async System.Threading.Tasks.Task Tap() { await Open(); await Press(Key.G, false); }
+        void Say(string what, uint? expected, bool open = false) =>
+            GD.Print($"WHEEL {(chosen == expected && wheel.IsOpen == open ? "ok" : "WRONG")} {what}: {(chosen is { } c ? $"{c:X8}" : "nothing")}, {(wheel.IsOpen ? "open" : "closed")}");
+        uint Motion(int page, int slice) => AcClient.Core.World.Social.GestureWheel.Pages[page].Choices[slice].Motion;
+
+        await Wait(1);
+        await Open(); await Mouse(middle + new Vector2(0, -150)); await Wait(0.3); await Press(Key.G, false);
+        Say("hold, point up, let go", Motion(0, 0));
+        await Open(); await Mouse(middle + new Vector2(0, 400)); await Press(Key.G, false);
+        Say("a quick flick past the rim", Motion(0, 5));
+        await Open(); await Wait(0.4); await Press(Key.G, false);
+        Say("hold and let go without moving", null);
+        await Tap(); Say("tap", null, open: true);
+        await Click(MouseButton.WheelDown, middle); await Mouse(middle + new Vector2(0, -150)); await Click(MouseButton.Left, middle + new Vector2(0, -150));
+        Say("then scroll and click", Motion(1, 0));
+        await Tap(); await Press(Key.G, true); await Press(Key.G, false); Say("tap twice", null);
+        await Tap(); await Press(Key.Escape, true); await Press(Key.Escape, false); Say("Esc", null);
+        await Tap(); await Click(MouseButton.Right, middle); Say("right-click", null);
+        await Tap(); await Mouse(new Vector2(5, 5)); await Click(MouseButton.Left, new Vector2(5, 5)); Say("click outside", null);
+        await Tap(); await Mouse(middle + new Vector2(0, 150)); await Click(MouseButton.Left, middle); Say("click the hub", null);
+        GetTree().Quit();
     }
 
     private static ColorRect Figure(Vector2 head, Vector2 size, Color colour) =>
