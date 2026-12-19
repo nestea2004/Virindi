@@ -4,6 +4,7 @@ using AcClient.Core.Messages;
 using AcClient.Core.Plugins.Rynth;
 using AcClient.Core.Tests.Automation;
 using AcClient.Core.World;
+using AcClient.Core.World.Combat;
 
 namespace AcClient.Core.Tests.Plugins;
 
@@ -52,6 +53,24 @@ public static unsafe class EchoPlugin
         Seen.Add($"kill {Marshal.PtrToStringUni(text)} xp={xp} lum={luminance} other={ask(me, 9005, &other)}");
     }
 
+    /// <summary>Sends two bytes as its windows, from its own turn.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginTick", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Tick() => Seen.Add("tick " + Draw());
+
+    [UnmanagedCallersOnly(EntryPoint = "EchoDraw", CallConvs = [typeof(CallConvCdecl)])]
+    private static int DrawNow() => Draw();
+
+    private static int Draw()
+    {
+        byte* two = stackalloc byte[2] { 7, 8 };
+        return ((delegate* unmanaged[Cdecl]<byte*, int, int>)_api.UiSubmitFn)(two, 2);
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnEnchantmentAdded", CallConvs = [typeof(CallConvCdecl)])]
+    private static void SpellOn(uint spell, double seconds) => Seen.Add($"on {spell}");
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnEnchantmentRemoved", CallConvs = [typeof(CallConvCdecl)])]
+    private static void SpellOff(uint spell) => Seen.Add($"off {spell}");
+
     /// <summary>Asks the client about an object and reports everything seen so far.</summary>
     [UnmanagedCallersOnly(EntryPoint = "EchoReport", CallConvs = [typeof(CallConvCdecl)])]
     private static IntPtr Report(uint id)
@@ -68,6 +87,7 @@ public static unsafe class EchoPlugin
     }
 }
 
+[Collection("Rynth")] // one game at a time: the calls are static
 public unsafe class RynthPluginsTests
 {
     private static string Report(RynthPlugin p, uint id) =>
@@ -95,7 +115,7 @@ public unsafe class RynthPluginsTests
         Assert.False(plugins.ChatTyped("/other"));
         Assert.Equal(["System [Echo] here"], shown);
 
-        string[] seen = Report(echo, 0x80000123).Split('|');
+        string[] seen = Report(echo, 0x80000123).Split('|').Where(s => !s.StartsWith("tick")).ToArray();
         Assert.Equal(["login", "create 80000123", "health 80000123 50", "chat 2 Bob says, \"hi\"", "chat 5 hide me",
             "ask Épée placed=1 01250104 1.5 -2 3 burden=350 none=0 me=50000001 cast=0"], seen);
         Assert.Contains("placed=0", Report(echo, 0x99)); // an object nobody knows
@@ -114,6 +134,42 @@ public unsafe class RynthPluginsTests
         plugins.Killed("You killed Drudge Prowler!");
         string seen = Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<uint, IntPtr>)echo.Export("EchoReport"))(FakeBotHost.Me))!;
         Assert.Contains("kill You killed Drudge Prowler! xp=123456789012 lum=1500 other=0", seen);
+    }
+
+    private sealed class Windows : IRynthWindows
+    {
+        public readonly List<string> Got = new();
+        public int Submit(string plugin, byte* data, int length) { Got.Add($"{plugin} {length} {data[0]}{data[1]}"); return 0; }
+        public int Events(string plugin, byte* buffer, int capacity, int* remaining) => 0;
+        public int Info(void* info) => 0;
+    }
+
+    [Fact]
+    public void Windows_belong_to_the_plugin_whose_turn_it_is()
+    {
+        var windows = new Windows();
+        using var plugins = new RynthPlugins(new RynthGame(new FakeBotHost()) { Windows = windows });
+        var echo = plugins.Load(typeof(EchoPlugin).Assembly.Location);
+        plugins.Tick();
+        Assert.Equal(["Echo 2 78"], windows.Got);
+        Assert.Equal(-2, ((delegate* unmanaged[Cdecl]<int>)echo.Export("EchoDraw"))()); // no turn: nobody's window
+    }
+
+    [Fact]
+    public void Spells_coming_and_going_are_told_but_not_those_already_on()
+    {
+        static Enchantment Spell(ushort id) => new(id, 1, 5, 100, 0, 1800, 0, Enchantment.BeneficialFlag, 1, 10, 0);
+        var host = new FakeBotHost();
+        host.Enchantments.Update(Spell(11));
+        using var plugins = new RynthPlugins(new RynthGame(host));
+        var echo = plugins.Load(typeof(EchoPlugin).Assembly.Location);
+        plugins.Tick();
+        host.Enchantments.Update(Spell(22));
+        plugins.Tick();
+        plugins.Tick();
+        host.Enchantments.Remove(11, 1);
+        plugins.Tick();
+        Assert.Equal(["on 22", "off 11"], Report(echo, 0x99).Split('|').Where(s => s.StartsWith("on ") || s.StartsWith("off ")));
     }
 
     [Fact]

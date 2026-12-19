@@ -17,8 +17,15 @@ namespace AcClient.Core.Plugins.Rynth;
 /// </summary>
 internal static unsafe class RynthCalls
 {
-    /// <summary>The interface version these calls keep to. Later versions promise events that aren't sent yet.</summary>
-    public const uint Version = 66;
+    /// <summary>The interface version these calls keep to. A call that isn't done yet is empty, which a plugin checks for.</summary>
+    public const uint Version = 73;
+
+    // Whose turn it is, on this thread only: a window belongs to the plugin whose call this is in.
+    [ThreadStatic] private static RynthPlugin? _turn;
+
+    /// <summary>Marks a call into a plugin; disposed, the turn goes back to whoever had it.</summary>
+    public static Turn Into(RynthPlugin plugin) { var was = _turn; _turn = plugin; return new Turn(was); }
+    public readonly ref struct Turn(RynthPlugin? was) { public void Dispose() => _turn = was; }
 
     private static volatile RynthGame? _game;
     private static uint _lastSelected;
@@ -73,6 +80,10 @@ internal static unsafe class RynthCalls
         GetCurrentCombatModeFn = (IntPtr)(delegate* unmanaged[Cdecl]<int>)&GetCurrentCombatMode,
         GetVitaeFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint, float>)&GetVitae,
         GetAccountNameFn = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr>)&GetAccountName,
+        UiSubmitFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&UiSubmit,
+        UiPollEventsFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int*, int>)&UiPollEvents,
+        UiGetInfoFn = (IntPtr)(delegate* unmanaged[Cdecl]<void*, int>)&UiGetInfo,
+        GetObjectInstanceIdPropertyFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint, uint, uint*, int>)&GetObjectInstanceId,
         GetWorldNameFn = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr>)&GetWorldName,
     };
 
@@ -143,6 +154,22 @@ internal static unsafe class RynthCalls
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static uint GetPreviousSelectedItemId() => _lastSelected;
+
+    // ---- windows of a plugin's own
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int UiSubmit(byte* data, int length) =>
+        _turn is not { } plugin ? -2 : Ask(-1, g => data == null || length <= 0 ? -1 : g.Windows?.Submit(plugin.Name, data, length) ?? -1);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int UiPollEvents(byte* buffer, int capacity, int* remaining)
+    {
+        if (remaining != null) *remaining = 0;
+        return _turn is not { } plugin ? -2 : Ask(0, g => buffer == null || capacity <= 0 ? 0 : g.Windows?.Events(plugin.Name, buffer, capacity, remaining) ?? 0);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int UiGetInfo(void* info) => Ask(0, g => info == null ? 0 : g.Windows?.Info(info) ?? 0);
 
     // ---- the player
 
@@ -300,6 +327,7 @@ internal static unsafe class RynthCalls
             10 when d.CurrentWieldedLocation != EquipMask.None => (int)d.CurrentWieldedLocation,
             Prop.Int.MaxStackSize => d.MaxStackSize,
             Prop.Int.StackSize => d.StackSize,
+            18 when d.UiEffects != 0 => (int)d.UiEffects,
             19 => d.Value,
             91 => d.MaxStructure,
             92 => d.Structure,
@@ -330,9 +358,26 @@ internal static unsafe class RynthCalls
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetObjectDataId(uint id, uint key, uint* value) => Ask(g =>
     {
-        if (key == Prop.Did.Spell && g.Host.Find(id) is { Details.SpellId: > 0 } o) return Put(value, (uint?)o.Details.SpellId);
-        return Put(value, g.Host.LootAppraisal(id)?.DataId(key));
+        uint now = g.Host.Find(id) is not { Details: var d } ? 0 : key switch
+        {
+            8 => d.IconId,
+            Prop.Did.Spell => d.SpellId,
+            50 => d.IconOverlayId,
+            52 => d.IconUnderlayId,
+            _ => 0,
+        };
+        return Put(value, now != 0 ? now : g.Host.LootAppraisal(id)?.DataId(key));
     });
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GetObjectInstanceId(uint id, uint key, uint* value) => Ask(g => g.Host.Find(id) is { } o && Put(value, key switch
+    {
+        2 when o.ContainerId != 0 => o.ContainerId,
+        3 when o.WielderId != 0 => o.WielderId,
+        25 when o.Details.MonarchId != 0 => o.Details.MonarchId,
+        32 when o.Details.HouseOwner != 0 => o.Details.HouseOwner,
+        _ => (uint?)null,
+    }));
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetObjectSpellIds(uint id, uint* spells, int max) => Ask(-1, g =>

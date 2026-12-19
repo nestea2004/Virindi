@@ -1,0 +1,34 @@
+diff --git a/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs b/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
+index 08a77b0..2ac0e37 100644
+--- a/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
++++ b/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
+@@ -24,9 +24,14 @@ internal sealed class InventoryStore
+     private static int _tmpSeq;
+     private const int MoveAttempts = 10;
+ 
++    /// <summary>%APPDATA%\RynthCore, unless the client names a folder of its own (RYNTHCORE_DATA_DIR).</summary>
++    public static string DataDir =>
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } dir && Path.IsPathFullyQualified(dir)
++            ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore");
++
+     public InventoryStore(string? root = null)
+     {
+-        Root = root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "inventory");
++        Root = root ?? Path.Combine(DataDir, "inventory");
+     }
+ 
+     /// <summary>A name made safe for one path segment ("unknown" when empty).</summary>
+diff --git a/Plugins/RynthCore.Plugin.RynthInventory/InventorySettings.cs b/Plugins/RynthCore.Plugin.RynthInventory/InventorySettings.cs
+index 43af16b..b43ae70 100644
+--- a/Plugins/RynthCore.Plugin.RynthInventory/InventorySettings.cs
++++ b/Plugins/RynthCore.Plugin.RynthInventory/InventorySettings.cs
+@@ -33,8 +33,7 @@ internal sealed class InventorySettings
+     /// <summary>Tests point this at a scratch file so they never touch the real settings.</summary>
+     internal static string? PathOverride { get; set; }
+ 
+-    private static string FilePath => PathOverride ?? Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "rynthinventory.json");
++    private static string FilePath => PathOverride ?? Path.Combine(InventoryStore.DataDir, "rynthinventory.json");
+ 
+     public string[] StorageWordList()
+     {

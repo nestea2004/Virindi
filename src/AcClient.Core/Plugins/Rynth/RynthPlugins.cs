@@ -36,6 +36,8 @@ public sealed unsafe class RynthPlugins : IDisposable
     private CombatMode _mode = CombatMode.NonCombat;
     private HashSet<uint> _open = new();
     private uint _vendor;
+    private int _spellsVersion = -1;
+    private Dictionary<uint, long> _spells = new();
 
     public RynthPlugins(RynthGame game)
     {
@@ -84,7 +86,8 @@ public sealed unsafe class RynthPlugins : IDisposable
         if (init == null) { plugin.Problem = "it has no RynthPluginInit, so it isn't a RynthCore plugin"; return; }
         if (TextOf(file, "RynthPluginName") is { Length: > 0 } name) plugin.Name = name;
         plugin.Version = TextOf(file, "RynthPluginVersion") ?? "";
-        int result = init(_table);
+        int result;
+        using (RynthCalls.Into(plugin)) result = init(_table);
         if (result != 0)
         {
             plugin.Problem = result == 10 ? "it needs a newer RynthCore than Virindi stands in for" : $"it refused to start (code {result})";
@@ -102,9 +105,13 @@ public sealed unsafe class RynthPlugins : IDisposable
 
     private static void Call(RynthPlugin p, string export)
     {
+        using var turn = RynthCalls.Into(p);
         var f = (delegate* unmanaged[Cdecl]<void>)p.Export(export);
         if (f != null) f();
     }
+
+    // A plugin's export and its turn, for the calls that pass something.
+    private static bool Has(RynthPlugin p, string export, out IntPtr f) { f = p.Running ? p.Export(export) : IntPtr.Zero; return f != IntPtr.Zero; }
 
     private void Each(string export)
     {
@@ -114,7 +121,7 @@ public sealed unsafe class RynthPlugins : IDisposable
     private void Each(string export, uint a)
     {
         foreach (var p in _plugins)
-            if (p.Running && p.Export(export) is var f and not 0) ((delegate* unmanaged[Cdecl]<uint, void>)f)(a);
+            if (Has(p, export, out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<uint, void>)f)(a);
     }
 
     /// <summary>Call once a frame: tells the plugins what changed, then gives each its turn.</summary>
@@ -131,7 +138,7 @@ public sealed unsafe class RynthPlugins : IDisposable
             _selected = selected;
             RynthCalls.SelectionWas(was);
             foreach (var p in _plugins)
-                if (p.Running && p.Export("RynthPluginOnSelectedTargetChange") is var f and not 0) ((delegate* unmanaged[Cdecl]<uint, uint, void>)f)(selected, was);
+                if (Has(p, "RynthPluginOnSelectedTargetChange", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<uint, uint, void>)f)(selected, was);
         }
         var mode = host.BuffsCombatMode;
         if (mode != _mode)
@@ -139,7 +146,7 @@ public sealed unsafe class RynthPlugins : IDisposable
             var was = _mode;
             _mode = mode;
             foreach (var p in _plugins)
-                if (p.Running && p.Export("RynthPluginOnCombatModeChange") is var f and not 0) ((delegate* unmanaged[Cdecl]<int, int, void>)f)((int)mode, (int)was);
+                if (Has(p, "RynthPluginOnCombatModeChange", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<int, int, void>)f)((int)mode, (int)was);
         }
         var open = OpenContainers();
         foreach (uint id in _open) if (!open.Contains(id)) Each("RynthPluginOnStopViewingObjectContents", id);
@@ -152,7 +159,25 @@ public sealed unsafe class RynthPlugins : IDisposable
             _vendor = vendor;
             if (vendor != 0) Each("RynthPluginOnVendorOpen", vendor);
         }
+        if (_loggedIn && host.Enchantments.Version != _spellsVersion) SpellsChanged();
         Each("RynthPluginTick");
+    }
+
+    // The spells that came and went since the last look. Both are told by spell, as RynthCore tells them.
+    private void SpellsChanged()
+    {
+        var now = _game.Host.Enchantments.Snapshot().Where(e => !e.Spell.IsVitae && !e.Spell.IsCooldown)
+            .GroupBy(e => (uint)e.Spell.SpellId).ToDictionary(g => g.Key, g => g.MaxBy(e => e.Order)!);
+        var gone = _spells.Keys.Where(s => !now.ContainsKey(s)).ToList();
+        var come = now.Where(s => !_spells.TryGetValue(s.Key, out long order) || order != s.Value.Order).ToList();
+        _spells = now.ToDictionary(s => s.Key, s => s.Value.Order);
+        bool first = _spellsVersion < 0;
+        _spellsVersion = _game.Host.Enchantments.Version;
+        if (first) return; // what was already on at login isn't news
+        foreach (uint spell in gone) Each("RynthPluginOnEnchantmentRemoved", spell);
+        foreach (var (spell, e) in come)
+            foreach (var p in _plugins)
+                if (Has(p, "RynthPluginOnEnchantmentAdded", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<uint, double, void>)f)(spell, double.IsInfinity(e.Remaining) ? -1 : e.Remaining);
     }
 
     private HashSet<uint> OpenContainers()
@@ -171,7 +196,7 @@ public sealed unsafe class RynthPlugins : IDisposable
     {
         fixed (char* t = notice)
             foreach (var p in _plugins)
-                if (p.Running && p.Export("RynthPluginOnKillNotification") is var f and not 0) ((delegate* unmanaged[Cdecl]<IntPtr, void>)f)((IntPtr)t);
+                if (Has(p, "RynthPluginOnKillNotification", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<IntPtr, void>)f)((IntPtr)t);
     }
 
     /// <summary>Something carried, or in an open container, moved: the plugins look through these again.</summary>
@@ -189,8 +214,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         var creature = _game.Host.LootAppraisal(id)?.Creature;
         uint max = creature?.MaxHealth ?? 0;
         foreach (var p in _plugins)
-            if (p.Running && p.Export("RynthPluginOnUpdateHealth") is var f and not 0)
-                ((delegate* unmanaged[Cdecl]<uint, float, uint, uint, void>)f)(id, fraction, (uint)MathF.Round(max * fraction), max);
+            if (Has(p, "RynthPluginOnUpdateHealth", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<uint, float, uint, uint, void>)f)(id, fraction, (uint)MathF.Round(max * fraction), max);
     }
 
     /// <summary>A line for the chat window, worded as the original client words it. True: a plugin asks for it not to be shown.</summary>
@@ -199,8 +223,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         int eat = 0;
         fixed (char* t = text)
             foreach (var p in _plugins)
-                if (p.Running && p.Export("RynthPluginOnChatWindowText") is var f and not 0)
-                    ((delegate* unmanaged[Cdecl]<IntPtr, int, IntPtr, void>)f)((IntPtr)t, (int)type, (IntPtr)(&eat));
+                if (Has(p, "RynthPluginOnChatWindowText", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<IntPtr, int, IntPtr, void>)f)((IntPtr)t, (int)type, (IntPtr)(&eat));
         return eat != 0;
     }
 
@@ -210,8 +233,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         int eat = 0;
         fixed (char* t = text)
             foreach (var p in _plugins)
-                if (p.Running && p.Export("RynthPluginOnChatBarEnter") is var f and not 0)
-                    ((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)f)((IntPtr)t, (IntPtr)(&eat));
+                if (Has(p, "RynthPluginOnChatBarEnter", out var f)) using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)f)((IntPtr)t, (IntPtr)(&eat));
         return eat != 0;
     }
 

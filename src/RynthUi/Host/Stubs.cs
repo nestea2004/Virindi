@@ -65,7 +65,7 @@ namespace RynthCore.Engine.Plugins
 {
     internal static class EngineSettings
     {
-        public static bool EnableImGuiBackend => true;
+        public static bool EnableImGuiBackend => RynthUi.Running;
         public static bool EnableImGuiShell => false;
         public static bool RememberWindowLayout => true;
         public static bool PopOutReturnsToLastSpot => true;
@@ -82,6 +82,9 @@ namespace RynthCore.Engine.Plugins
         }
     }
 
+    /// <summary>A plugin as the owner of windows.</summary>
+    internal sealed class LoadedPlugin(string name) { public string DisplayName = name; public bool Failed; }
+
     internal static class PluginManager
     {
         public static string PluginDirectory => RynthUi.PluginFolder;
@@ -92,6 +95,8 @@ namespace RynthCore.Engine.Plugins
 
 namespace RynthCore.Engine.Compatibility
 {
+    internal static class LoginLifecycleHooks { public static bool HasObservedLoginComplete => RynthUi.Character.Length > 0; }
+
     internal static class MemoryUse { public static void Mark(string what) { } }
 
     internal static class SessionStateRegistry
@@ -177,14 +182,16 @@ namespace RynthCore.Engine.UI
     }
 }
 
-namespace RynthCore.Engine.UI.ScriptWindows
+namespace RynthCore.Engine.ImGuiBackend
 {
-    internal sealed class ScriptWindow { public string Title = "", Key = "", PanelKey = ""; public uint Hash; }
-    internal sealed record ScriptBarItem(ScriptWindow Window, string PanelKey, string MenuLabel, string Group, bool GroupStart);
-    internal static class ScriptWindowRegistry
+    /// <summary>The pictures in plugins' windows: Virindi's own item and spell icons.</summary>
+    internal static class ScriptIcons
     {
-        public static ScriptBarItem[] BarItems = [], BarButtons = [];
-        public static void PlayerSetVisible(ScriptWindow w, bool on) { }
+        public static bool TryGet(UI.ScriptWindows.ScriptIconKind kind, uint id, out IntPtr texture)
+        {
+            texture = id == 0 ? IntPtr.Zero : RynthUi.Icon?.Invoke((UiIcon)kind, id) ?? IntPtr.Zero;
+            return texture != IntPtr.Zero;
+        }
     }
 }
 
@@ -258,6 +265,7 @@ namespace RynthCore.Engine.ImGuiBackend
     internal static class ImGuiPopOuts
     {
         public static bool InPopOutFrame => false;
+        public static int FrameNumber => ImGuiNET.ImGui.GetFrameCount();
         public static Vector2 PanelOrigin => Vector2.Zero;
         public static bool IsPopped(string title) => false;
         public static void Close(string title) { }

@@ -15,6 +15,9 @@ namespace RynthCore.Engine;
 public readonly record struct UiSelection(uint Id, string Name, uint ItemType);
 public readonly record struct UiPlugin(string Name, string State, bool Failed);
 
+/// <summary>What an icon in a plugin's window is asked for by.</summary>
+public enum UiIcon { Icon, Object, Spell }
+
 /// <summary>Keys the chat line being typed understands.</summary>
 public enum UiChatKey { Enter, Escape, Backspace, Delete, Left, Right, Home, End, Up, Down, Paste, Copy, Cut, SelectAll }
 
@@ -31,6 +34,8 @@ public static unsafe class RynthUi
     public static Func<UiSelection>? Selected { get; set; }
     public static Func<uint>? PlayerId { get; set; }
     public static Func<IEnumerable<UiPlugin>>? Plugins { get; set; }
+    /// <summary>The texture for an icon in a plugin's window (zero: none, or not yet). 1 is the font's.</summary>
+    public static Func<UiIcon, uint, IntPtr>? Icon { get; set; }
     public static Action<string>? Command { get; set; }
     public static Action<string>? Write { get; set; }
     public static string Character { get; set; } = "";
@@ -42,6 +47,9 @@ public static unsafe class RynthUi
     private static float _scale = 1f;
     private static int _theme;
     private static bool _ready;
+
+    /// <summary>The panels were started, so plugins can have windows.</summary>
+    public static bool Running => _context != IntPtr.Zero;
 
     /// <summary>The font picture changed: hand <see cref="FontPicture"/> to the renderer.</summary>
     public static bool FontsChanged { get; set; }
@@ -102,6 +110,8 @@ public static unsafe class RynthUi
     public static void PluginsGone()
     {
         Export = null;
+        UI.ScriptWindows.ScriptWindowRegistry.Reset();
+        Owners.Clear();
         PluginManager.Unloaded();
         UiDataHub.Step();
         Win32Backend.ChatCaptureActive = false;
@@ -222,6 +232,22 @@ public static unsafe class RynthUi
             case UiChatKey.SelectAll: Win32Backend.OnChatSelectAll?.Invoke(); break;
         }
     }
+
+    // ------------------------------------------------------------------ windows plugins draw themselves
+
+    private static readonly Dictionary<string, LoadedPlugin> Owners = new();
+    private static LoadedPlugin Owner(string plugin) => Owners.TryGetValue(plugin, out var o) ? o : Owners[plugin] = new LoadedPlugin(plugin);
+
+    /// <summary>A plugin's whole set of windows, as RynthCore's display list. The answer is RynthCore's: 0, or what was wrong.</summary>
+    public static int Submit(string plugin, byte* data, int length) => Running ? UI.ScriptWindows.ScriptWindowRegistry.Submit(Owner(plugin), data, length) : -1;
+    /// <summary>What the player did in them since the plugin last asked.</summary>
+    public static int Events(string plugin, byte* buffer, int capacity, int* remaining)
+    {
+        if (remaining != null) *remaining = 0;
+        return Running ? UI.ScriptWindows.ScriptWindowRegistry.PollEvents(Owner(plugin), buffer, capacity, remaining) : 0;
+    }
+    /// <summary>Sizes and limits for drawing them (RynthCore's UiInfoNative).</summary>
+    public static int Info(void* info) => UI.ScriptWindows.ScriptWindowRegistry.GetInfo((UiInfoNative*)info);
 
     public static bool IsOpen(string panel) => ImGuiPanelHost.IsOpen(panel);
     /// <summary>Opens a closed panel, closes an open one.</summary>

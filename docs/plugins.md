@@ -9,10 +9,11 @@ What works:
 - loading plugins, their start, turn each frame, login and logout
 - chat: reading it, writing to it, hiding lines, plugin commands
 - RynthCore's own bar and panels: Chat (with its filters and extra windows), Tracker, Status and Log
+- windows a plugin draws itself (script windows), with Virindi's item and spell icons in them
 - reading the game: the player, objects and their properties, packs, spells known and in effect, selection
 
-Not offered yet, and plugins are told so: moving, fighting, casting, using and moving items, trading,
-and windows a plugin draws itself. RynthChat and RynthTracker are the plugins tried so far. RynthAi is refused: it reads the
+Not offered yet, and plugins are told so: moving, fighting, casting, using and moving items, and
+trading. RynthChat, RynthTracker and RynthInventory are the plugins tried so far. RynthAi is refused: it reads the
 original client's memory at fixed addresses, which would crash Virindi.
 
 ## The bar
@@ -30,6 +31,15 @@ keeps its running session where it does under RynthCore, in `%LOCALAPPDATA%\Rynt
 
 The panels are RynthCore's own code (`src/RynthUi/Engine`), changed as little as possible;
 `src/RynthUi/Host` stands in for the parts that reached into the original client.
+
+## RynthInventory
+
+`/ginv` opens its window: every character's items, searched by name, spell or rating. It knows a
+character once you have entered the world with it here, and a chest or hook once you have opened it.
+
+Built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch) (run `git apply` in RynthSuite first),
+it keeps its files in Virindi's data folder, under `rynth/plugins`, apart from the ones it keeps for
+RynthCore. Built without it, it shares RynthCore's files in `%APPDATA%\RynthCore`.
 
 ## Adding one
 

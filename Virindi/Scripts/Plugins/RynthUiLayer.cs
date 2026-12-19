@@ -12,6 +12,8 @@ namespace Virindi.Plugins;
 public partial class RynthUiLayer : CanvasLayer
 {
     private static ImageTexture? _font; // the panels live as long as the program, and so does their font
+    private static readonly List<Texture2D> Pictures = new(); // by the number a batch gives, from 2 (1: the font)
+    private static readonly Dictionary<Texture2D, int> Numbers = new();
     private readonly List<Rid> _items = new();
     private readonly List<int> _drawn = new(); // what each item holds: an unchanged batch isn't sent again
     private Node2D _canvas = null!;
@@ -49,6 +51,14 @@ public partial class RynthUiLayer : CanvasLayer
         RynthUi.MouseAway();
         foreach (var item in _items) RenderingServer.FreeRid(item);
         _items.Clear();
+    }
+
+    /// <summary>The number by which the panels can draw a picture (zero for none).</summary>
+    public static IntPtr Picture(Texture2D? texture)
+    {
+        if (texture is null) return 0;
+        if (!Numbers.TryGetValue(texture, out int n)) { Numbers[texture] = n = Pictures.Count + 2; Pictures.Add(texture); }
+        return n;
     }
 
     private float Factor() => GetTree().Root.ContentScaleFactor;
@@ -133,7 +143,7 @@ public partial class RynthUiLayer : CanvasLayer
             uint c = v.col;
             colours[i] = new Color((c & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c >> 16 & 0xFF) / 255f, (c >> 24) / 255f);
         }
-        RenderingServer.CanvasItemAddTriangleArray(item, order, points, colours, spots, null, null, _font!.GetRid());
+        RenderingServer.CanvasItemAddTriangleArray(item, order, points, colours, spots, null, null, (texture >= 2 && texture - 2 < Pictures.Count ? Pictures[(int)texture - 2] : _font!).GetRid());
     }
 
     // ------------------------------------------------------------------ input

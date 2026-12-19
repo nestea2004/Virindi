@@ -81,6 +81,7 @@ public partial class Main : Node
             Virindi.Plugins.PluginDriver.Check(this);
             return;
         }
+        if (args.Contains("--rynth-preview") && args.Contains("--plugin-files")) OpenDats();
         if (args.Contains("--rynth-preview") && Array.IndexOf(args, "--shot") is >= 0 and var rynthShot && rynthShot + 1 < args.Length)
         {
             Virindi.Plugins.PluginDriver.Preview(this, args[rynthShot + 1]);

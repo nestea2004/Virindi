@@ -19,6 +19,8 @@ public partial class PluginDriver : Node
     private readonly Main _main;
     private readonly RynthGame _game;
     private RynthPlugins _plugins;
+    private static Virindi.Ui.Inventory.ItemIcons? _itemIcons; // one set for the program: the panels keep the pictures
+    private static Virindi.Ui.Combat.SpellData? _spellIcons;
     private RynthUiLayer? _ui;
     private int _commanding;
     private readonly System.Collections.Concurrent.ConcurrentQueue<uint> _changed = new();
@@ -38,6 +40,7 @@ public partial class PluginDriver : Node
             Log = text => GD.Print("[Plugins] " + text),
             Post = action => _main.Post(this, action),
             Account = () => _client.Account,
+            Windows = new PluginWindows(),
         };
         _plugins = new RynthPlugins(_game);
     }
@@ -80,6 +83,26 @@ public partial class PluginDriver : Node
         finally { _commanding--; }
     }
 
+    private sealed unsafe class PluginWindows : IRynthWindows
+    {
+        public int Submit(string plugin, byte* data, int length) => RynthUi.Submit(plugin, data, length);
+        public int Events(string plugin, byte* buffer, int capacity, int* remaining) => RynthUi.Events(plugin, buffer, capacity, remaining);
+        public int Info(void* info) => RynthUi.Info(info);
+    }
+
+    private IntPtr Icon(UiIcon kind, uint id)
+    {
+        if (_main.Dats is not { } dats) return 0;
+        var items = _itemIcons ??= new(dats);
+        var spells = _spellIcons ??= Virindi.Ui.Combat.SpellData.For(dats);
+        return RynthUiLayer.Picture(kind switch
+        {
+            UiIcon.Object => _client.Objects.TryGetValue(id, out var o) ? items.For(o) : null,
+            UiIcon.Spell => _game.Host.BuffsSpellTable.TryGetValue(id, out var spell) ? spells.IconTexture(spell.IconId) : null,
+            _ => spells.IconTexture(id < 0x06000000 ? id + 0x06000000 : id),
+        });
+    }
+
     private void OpenUi()
     {
         if (!_plugins.Any) return; // no plugins: no bar
@@ -87,6 +110,7 @@ public partial class PluginDriver : Node
         RynthUi.Plugins = () => _plugins.All.Select(p => new UiPlugin($"{p.Name} {p.Version}".Trim(), p.Running ? "OK" : p.Problem!, !p.Running));
         RynthUi.Selected = () => _game.Host.MagSelected is { } id && _client.Objects.TryGetValue(id, out var o) ? new UiSelection(id, o.Name, (uint)o.Type) : default;
         RynthUi.PlayerId = () => _client.PlayerGuid ?? 0;
+        RynthUi.Icon = Icon;
         RynthUi.Command = Run;
         RynthUi.Write = text => Show(new ChatLine(ChatMessageType.System, "", text));
         RynthUi.PluginFolder = Path.GetFullPath(Folder);
@@ -108,6 +132,8 @@ public partial class PluginDriver : Node
 
     public override void _Ready()
     {
+        // Plugins built for Virindi keep their files here, apart from the ones they keep for RynthCore.
+        System.Environment.SetEnvironmentVariable("RYNTHCORE_DATA_DIR", Path.Combine(UiFolder ?? ProjectSettings.GlobalizePath("user://rynth"), "plugins"));
         _plugins.LoadFolder(Folder);
         Callable.From(OpenUi).CallDeferred(); // the root is still adding this screen
         _client.ObjectStateChanged += OnObjectState;
@@ -208,6 +234,15 @@ public partial class PluginDriver : Node
         var client = new GameClient();
         string folder = Path.Combine(Path.GetTempPath(), "virindi-rynth-preview");
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        // "--plugin-files <folder>": files for the plugins to find (a saved inventory).
+        string[] args = OS.GetCmdlineUserArgs();
+        if (Array.IndexOf(args, "--plugin-files") is >= 0 and var at && at + 1 < args.Length)
+            foreach (string file in Directory.GetFiles(args[at + 1], "*", SearchOption.AllDirectories))
+            {
+                string copy = Path.Combine(folder, "plugins", Path.GetRelativePath(args[at + 1], file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy);
+            }
         var driver = new PluginDriver(client, main, new GameClientBotHost(client, post: main.Post))
         {
             UiFolder = folder,
@@ -235,6 +270,33 @@ public partial class PluginDriver : Node
         for (int i = 0; i < 600 && _ready(driver) is false; i++) await Frames(1);
         static bool _ready(PluginDriver d) => d._ui is not null && RynthUi.Messages.Any(m => m.Contains("fonts baked"));
         await Frames(10);
+        if (args.Contains("--plugin-files"))
+        {
+            driver.Takes("/ginv");
+            await Frames(120);
+            GD.Print($"inventory window: {(RynthUi.IsOpen("script:RynthInventory/Main") ? "open" : "closed")}");
+            void Snap(string name) => main.GetViewport().GetTexture().GetImage().SavePng(Path.ChangeExtension(shot, null) + name + ".png");
+            Snap("");
+            float f = main.GetTree().Root.ContentScaleFactor;
+            if (Array.IndexOf(args, "--click") is >= 0 and var c && c + 1 < args.Length)
+                foreach (string spot in args[c + 1].Split(';'))
+                {
+                    if (spot.StartsWith('=')) foreach (char letter in spot[1..]) await Press(Key.None, letter);
+                    else { float[] xy = spot.Split(',').Select(float.Parse).ToArray(); await Click(new Vector2(xy[0], xy[1]) / f); }
+                    await Frames(20);
+                }
+            await Frames(60);
+            Snap("-after");
+            GD.Print($"typing: {driver.Typing}");
+            driver._ui!.Spent = 0;
+            await Frames(200);
+            GD.Print($"work a frame: {driver._ui.Spent / 200 * 1e6:0} us");
+            foreach (string line in RynthUi.Messages) GD.Print("ui: " + line);
+            driver.QueueFree();
+            await Frames(3);
+            main.GetTree().Quit();
+            return;
+        }
         (ChatMessageType Type, string Who, string Text)[] said =
         [
             (ChatMessageType.System, "", "Welcome to Asheron's Call!"), (ChatMessageType.Speech, "Tester", "Anyone for the Olthoi?"),
