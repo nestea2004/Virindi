@@ -51,6 +51,9 @@ public sealed class PlayerMotion
     /// <summary>The stance reported in MoveToState (NonCombat unless the server says otherwise).</summary>
     public uint Stance { get; set; } = MotionCommands.NonCombat;
 
+    /// <summary>The emote pose being held (kneeling, saluting), 0 for none. Moving, jumping or a combat stance ends it.</summary>
+    public uint HeldPose { get; set; }
+
     public bool OnGround { get; private set; } = true;
 
     /// <summary>True while paused for a teleport; the next server position resumes prediction.</summary>
@@ -121,6 +124,7 @@ public sealed class PlayerMotion
     public void Suspend()
     {
         IsSuspended = true;
+        HeldPose = 0;
         Velocity = Vector3.Zero;
         _sentState = new RawMotionState { Stance = Stance, CurrentHoldKey = HoldKey.Run };
     }
@@ -136,6 +140,9 @@ public sealed class PlayerMotion
 
         // Keys -> the state the server is told about.
         var state = RawStateFor(input);
+        if (!input.IsIdle || input.Jump || !OnGround || Stance != MotionCommands.NonCombat) HeldPose = 0;
+        // Always the same hold key, so that touching Shift doesn't report the pose again.
+        if (HeldPose != 0) state = state with { ForwardCommand = HeldPose, CurrentHoldKey = HoldKey.Run };
         bool changed = state != _sentState && !(state.IsIdle && _sentState.IsIdle);
         bool stopped = changed && state.IsIdle && !_sentState.IsIdle;
         _sentState = state;
@@ -202,7 +209,7 @@ public sealed class PlayerMotion
             }
         }
 
-        bool moving = !state.IsIdle || !OnGround;
+        bool moving = !input.IsIdle || !OnGround;
         bool sendAutonomous = stopped || landed;
         if (changed || sendAutonomous) _sinceAutonomous = 0;
         else if (moving)

@@ -292,6 +292,27 @@ public static class GameCommands
         ["teapot"] = 0x130000CC, ["warmhands"] = 0x13000119, ["helper"] = 0x13000135,
     };
 
+    /// <summary>
+    /// The emotes that are poses kept until you move, with the pose's motion. These go to the server
+    /// as what the character is doing (the forward command), not as a one-off action: ACE takes
+    /// only the pose for them and throws the one-off form away.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<uint, uint> HeldPoses = new Dictionary<uint, uint>
+    {
+        [0x130000CA] = 0x430000EB, // pray
+        [0x1300007D] = 0x430000EC, // bow
+        [0x13000084] = 0x430000F0, // point
+        [0x13000088] = 0x430000F2, // akimbo
+        [0x1300008A] = 0x430000F3, // salute
+        [0x1300008D] = 0x430000F5, // tap foot
+        [0x13000092] = 0x430000F7, // kneel
+        [0x13000093] = 0x430000F8, // plead
+        [0x13000096] = 0x430000FA, // slouch
+        [0x13000098] = 0x430000FB, // surrender
+        [0x13000099] = 0x430000FC, // woah
+        [0x1300009A] = 0x430000FD, // winded
+    };
+
     /// <summary>The names the help shows, in its order.</summary>
     public const string GestureList =
         "ShakeFist, Beckon, BeSeeingYou, BlowKiss, BowDeep, ClapHands, Cry, Laugh, Nod, Point, Shrug, Wave, Akimbo, HeartyLaugh, "

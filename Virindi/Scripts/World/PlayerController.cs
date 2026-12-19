@@ -156,6 +156,7 @@ public partial class PlayerController : Node
                 MovementType.TurnToHeading => new AutoMove(null, move: false, 0, finalHeading: target.Heading * MathF.PI / 180f),
                 _ => null,
             };
+            _motion.HeldPose = 0;
             _autoMoveLeft = AutoMoveTimeout;
             _autoReport = 0;
         });
@@ -213,15 +214,33 @@ public partial class PlayerController : Node
 
     private ushort _actionStamp;
 
+    /// <summary>Why a gesture can't be done right now.</summary>
+    public event Action<string>? GestureRefused;
+
     /// <summary>
     /// A standard emote (*wave*): sent to the server with the movement keys as they are, the way
-    /// the retail client sends it. The server plays it for everyone around.
+    /// the retail client sends it. The server plays it for everyone around. Those that are poses
+    /// (<see cref="AcClient.Core.World.Social.GameCommands.HeldPoses"/>) are held until you move.
     /// </summary>
     public void Gesture(uint motion)
     {
         if (_motion.Position is not { } position) return;
+        var state = _motion.State;
+        if (AcClient.Core.World.Social.GameCommands.HeldPoses.TryGetValue(motion, out uint pose))
+        {
+            if (_motion.Stance != MotionCommands.NonCombat) { GestureRefused?.Invoke("Leave combat mode to do that."); return; }
+            if (!_motion.OnGround || (!state.IsIdle && _motion.HeldPose == 0)) { GestureRefused?.Invoke("Stand still to do that."); return; }
+            _motion.HeldPose = pose; // the next step reports it
+            return;
+        }
+        if (_motion.HeldPose != 0)
+        {
+            // Out of the pose first: the one-off gestures start from standing.
+            _motion.HeldPose = 0;
+            state = state with { ForwardCommand = 0 };
+        }
         _actionStamp = (ushort)((_actionStamp + 1) & 0x7FFF);
-        _client.SendMoveToState(_motion.State with { Actions = [new RawMotionAction(motion, _actionStamp)] }, position, _motion.OnGround);
+        _client.SendMoveToState(state with { Actions = [new RawMotionAction(motion, _actionStamp)] }, position, _motion.OnGround);
     }
 
     public override void _Process(double delta)
