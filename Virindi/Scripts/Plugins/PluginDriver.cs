@@ -304,6 +304,16 @@ public partial class PluginDriver : Node
         var client = new GameClient();
         string folder = Path.Combine(Path.GetTempPath(), "virindi-rynth-preview");
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        if (OS.GetCmdlineUserArgs().Contains("--as-player")) // a little fight history for RynthAi's Monsters window
+        {
+            string past = Path.Combine(folder, "suite", "RynthAi", "SettingsProfiles", "ACEmulator", "Tester");
+            Directory.CreateDirectory(past);
+            File.WriteAllLines(Path.Combine(past, "monster_damage.txt"),
+            [
+                "H|940|Drudge Prowler|45|12", "D|940|Drudge Prowler|2147483680|Slash|0|31|24|1.6|12|58|3|28|21",
+                "H|7|Olthoi Soldier|820|5", "D|7|Olthoi Soldier|2147483680|Fire|0|96|40|9.2|5|180|6|84|34", "T|7|Olthoi Soldier|Pierce|14|33|71",
+            ]);
+        }
         // "--plugin-files <folder>": files for the plugins to find (a saved inventory).
         string[] args = OS.GetCmdlineUserArgs();
         if (Array.IndexOf(args, "--plugin-files") is >= 0 and var at && at + 1 < args.Length)
@@ -347,7 +357,7 @@ public partial class PluginDriver : Node
             client.Sheet.Endurance = client.Sheet.Self = 100;
             for (int i = 0; i < 3; i++) client.Sheet.VitalCurrent[i] = 100;
             client.Pretend(new WorldObject(0x50000001) { Name = "Tester", Type = ItemType.Creature, Position = here },
-                new WorldObject(0x80000010) { Name = "Drudge Prowler", Type = ItemType.Creature, Position = here with { Local = new(14, 12, 60) },
+                new WorldObject(0x80000010) { Name = "Drudge Prowler", WeenieClassId = 940, Type = ItemType.Creature, Position = here with { Local = new(14, 12, 60) },
                     DescriptionFlags = AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable });
             await main.ToSignal(main.GetTree().CreateTimer(6), SceneTreeTimer.SignalName.Timeout);
             string panel = Array.IndexOf(args, "--open") is >= 0 and var o && o + 1 < args.Length ? args[o + 1] : "RynthAi";

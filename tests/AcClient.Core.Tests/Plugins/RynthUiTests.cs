@@ -78,7 +78,7 @@ public class RynthUiTests
         var (pixels, w, h) = RynthUi.FontPicture();
         Assert.Equal(w * h * 4, pixels.Length);
 
-        foreach (string panel in new[] { "Chat", "Status", "Log", "ChatFilters" })
+        foreach (string panel in new[] { "Chat", "Status", "Log", "ChatFilters", "Damage", "Monster Detail" })
         {
             RynthUi.Toggle(panel);
             RynthUi.Frame(new Vector2(1280, 720), 0.016f);

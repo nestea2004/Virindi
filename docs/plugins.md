@@ -57,7 +57,12 @@ use straight away. `/rc settings` in chat does the same, with a page or a word t
 `/rc settings mana`. Right-click a setting to pin it to the My settings drawer on the window's right
 edge; Ranges and Patrol have drawers on its left.
 
-The Monsters, Items, Nav, Meta, Loot Editor, Lua and map windows its other buttons open are RynthCore's,
+The skull opens Monsters: every monster it has fought or sees nearby, with its health, weakness and kills.
+Set a priority, weapon, element, offhand, pet or debuffs on a row; gold means you set it. A monster's name
+opens its detail page. Name rules at the top cover many monsters at once, such as every Olthoi. Scroll the
+table sideways, or widen the window, for the debuffs.
+
+The Items, Nav, Meta, Loot Editor, Lua and map windows its other buttons open are RynthCore's,
 and aren't in Virindi yet; chat says so when you press one. Choose its files in the drawer on its left
 edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.

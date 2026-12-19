@@ -354,8 +354,6 @@ namespace RynthCore.Engine.Compatibility
 namespace RynthCore.Engine.ImGuiBackend.Panels
 {
     internal sealed partial class RynthAiFace { public const string Title = "RynthAi"; }
-    internal static class DamageFace { public const string Title = "Damage"; }
-    internal static class DamageDetailFace { public static void Show(uint wcid, string name) { } }
     internal static class InventoryFace { public const string Title = "Inventory"; }
     internal static class SkillsFace { public const string Title = "Skills"; }
     internal static class SkillsRouting { public static bool ShowSkillsBarIcon => false; }
