@@ -11,6 +11,19 @@ public static class HouseText
         HouseType.Apartment => "Apartment", _ => "House",
     };
 
+    /// <summary>The line over the houses for sale: how many there are, and which are shown.</summary>
+    public static string ForSale(HouseListings list, int found, int most, string town, bool fromYou)
+    {
+        string name = TypeName(list.Type).ToLowerInvariant();
+        if (list.Total == 0) return $"No {name}s are for sale.";
+        string text = list.Total == 1 ? $"1 {name} for sale." : $"{list.Total:N0} {name}s for sale.";
+        // Houses that share a spot are listed once.
+        if (town.Trim() != "") text += found == 0 ? $" None near a town named \"{town.Trim()}\"." : $" {found:N0} {(found == 1 ? "place" : "places")} near \"{town.Trim()}\".";
+        else if (found < list.Total) text += $" They stand in {found:N0} places.";
+        if (found > most) text += $" Showing the first {most:N0}: type a town to narrow it down.";
+        return text + (found == 0 ? "" : fromYou ? " Nearest to you first." : " Sorted by town; go outdoors to sort by distance.");
+    }
+
     /// <summary>A server time (Unix seconds) as a local date and time; "" for 0.</summary>
     public static string Date(uint unix, TimeZoneInfo? zone = null) =>
         unix == 0 ? "" : TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(unix), zone ?? TimeZoneInfo.Local)

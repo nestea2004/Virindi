@@ -184,7 +184,7 @@ public partial class WorldMapWindow : MenuWindow
         Dats ??= WorldMapService.FindDats(this);
         if (Dats is not null) WorldMapService.RequestWorld(Dats);
         WorldMapService.Changed += _canvas.QueueRedraw;
-        VisibilityChanged += () => { if (Visible) _canvas.CentreOnPlayer(); };
+        VisibilityChanged += () => { if (Visible) _canvas.CentreOnPlayer(); else _canvas.Place = null; };
         if (Position == Vector2.Zero && AnchorLeft == 0 && AnchorTop == 0) CallDeferred(MethodName.CentreOnScreen);
     }
 
@@ -218,8 +218,19 @@ public partial class WorldMapWindow : MenuWindow
     /// <summary>Zoom (screen pixels per map pixel) and the map point at the canvas centre, in global metres. For previews.</summary>
     public void SetView(float zoom, float globalX, float globalY) => _canvas.SetView(zoom, globalX, globalY);
 
+    /// <summary>Opens the map on a place (global metres), marked and labelled until the map is closed.</summary>
+    public void ShowPlace(float x, float y, string label)
+    {
+        Visible = true;
+        MoveToFront();
+        _canvas.Place = (x, y, label);
+        _canvas.SetView(5f, x, y);
+    }
+
     private partial class MapCanvas : Control
     {
+        /// <summary>A place pointed out on the map, if any.</summary>
+        public (float X, float Y, string Label)? Place;
         public AcVector3 Player;
         public float Heading;
         public bool HasPlayer;
@@ -344,6 +355,21 @@ public partial class WorldMapWindow : MenuWindow
             if (ShowGrid) DrawGrid(map, font);
             if (ShowTowns) DrawTowns(map, Palette.SerifBold);
             if (HasPlayer && ShowPlayer) DrawPlayer(map);
+            if (Place is { } place) DrawPlace(map, place.X, place.Y, place.Label);
+        }
+
+        /// <summary>The place pointed out: a green ring and dot with its label under it.</summary>
+        private void DrawPlace(MapImage map, float x, float y, string label)
+        {
+            var p = map.ToPixel(x, y);
+            var at = ToScreen(new Vector2(p.X, p.Y));
+            var green = Color.FromHtml("#79D279");
+            DrawArc(at, 10f, 0, Mathf.Tau, 32, Colors.Black, 5f, antialiased: true);
+            DrawArc(at, 10f, 0, Mathf.Tau, 32, green, 2.5f, antialiased: true);
+            DrawCircle(at, 3f, green);
+            var text = new Vector2(at.X - 120, at.Y + 27);
+            DrawStringOutline(Palette.SerifBold, text, label, HorizontalAlignment.Center, 240, 13, 4, Colors.Black);
+            DrawString(Palette.SerifBold, text, label, HorizontalAlignment.Center, 240, 13, green);
         }
 
         /// <summary>Faint lines every 10 map units, labelled along the top and left edges.</summary>

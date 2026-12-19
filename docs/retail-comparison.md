@@ -29,7 +29,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Allegiance | Patron and vassals tree, swear and break. | The officer and allegiance-name panel; see above. |
 | Fellowship | Social window page, party frames, LifeTank's Fellowship page. | Check the recruit, leave, disband and loot-sharing buttons in game. |
 | Vault and chests | Opened from the ground container window, with a quantity slider. | Check in game. |
-| Housing | My House (H): upkeep, guests and storage, open house, allegiance access, boot, hooks, recalls, abandon. House sign window: price, requirements, Buy, Pay upkeep. | Not tried in game yet. No list of houses for sale (@hslist), no booking of apartments by type, no house location shown. |
+| Housing | My House (H): houses for sale by type with location, nearest town and map; upkeep, guests and storage, open house, allegiance access, boot, hooks, recalls, abandon. House sign window: price, requirements, Buy, Pay upkeep. | Not tried in game yet. Apartments aren't in the for-sale list, and your own house's location isn't shown. |
 | Spell components | Shown in packs. | Retail's components panel with buy/refill lists only exists through LifeTank. |
 
 ## Done

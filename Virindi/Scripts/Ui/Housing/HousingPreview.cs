@@ -7,9 +7,9 @@ using Godot;
 namespace Virindi.Ui.Housing;
 
 /// <summary>
-/// "--housing-preview [sale|mine|none]": My House and a house sign with sample data, actions
+/// "--housing-preview [sale|mine|none|list]": My House and a house sign with sample data, actions
 /// printed instead of sent. "sale" (the default): a cottage for sale beside your villa;
-/// "mine": your own villa's sign with upkeep owed; "none": no house. "--shot file.png" saves a frame and quits.
+/// "mine": your own villa's sign with upkeep owed; "none": no house; "list": the houses for sale. "--shot file.png" saves a frame and quits.
 /// </summary>
 public partial class HousingPreview : Control
 {
@@ -43,6 +43,23 @@ public partial class HousingPreview : Control
     private void Fill(HousingUi ui)
     {
         var s = ui.State;
+        if (_page == "list")
+        {
+            // Made-up places spread round the towns.
+            ui.Where = () => AcClient.Core.World.Map.Towns.All[3].Global;
+            var cells = AcClient.Core.World.Map.Towns.All.SelectMany((t, i) => Enumerable.Range(0, 9).Select(k =>
+            {
+                float x = t.Global.X + MathF.Sin(i + k * 0.7f) * (200 + 150 * k), y = t.Global.Y + MathF.Cos(i + k * 0.7f) * (200 + 150 * k);
+                return (uint)(x / 192) << 24 | (uint)(y / 192) << 16 | ((uint)(x % 192 / 24) * 8 + (uint)(y % 192 / 24) + 1);
+            })).ToList();
+            Apply(s, HouseState.StatusEvent, new PacketWriter().Write(2u));
+            ui.Toggle();
+            ui.House.ShowTab(1);
+            var list = new PacketWriter().Write((uint)HouseType.Villa).Write(cells.Count);
+            foreach (uint c in cells) list.Write(c);
+            Apply(s, HouseState.AvailableEvent, list.Write(cells.Count + 12));
+            return;
+        }
         if (_page == "none") { Apply(s, HouseState.StatusEvent, new PacketWriter().Write(2u)); ui.Toggle(); return; }
 
         var data = new PacketWriter().Write(1797273779u).Write(1797878579u).Write((uint)HouseType.Villa).Write(0u);

@@ -50,7 +50,7 @@ public sealed record HouseAccess(uint Flags, uint MonarchId, IReadOnlyList<House
 public sealed class HouseState
 {
     public const uint ProfileEvent = 0x021D, DataEvent = 0x0225, StatusEvent = 0x0226, RentTimeEvent = 0x0227,
-        RentPaymentEvent = 0x0228, AccessEvent = 0x0257, TransactionEvent = 0x0259;
+        RentPaymentEvent = 0x0228, AccessEvent = 0x0257, TransactionEvent = 0x0259, AvailableEvent = 0x0271;
 
     /// <summary>The last house sign used; null before any.</summary>
     public HouseProfile? Profile { get; private set; }
@@ -61,7 +61,13 @@ public sealed class HouseState
     /// <summary>The house's guest list; null until the server sends it.</summary>
     public HouseAccess? Access { get; private set; }
 
-    /// <summary>Raised after any change.</summary>
+    /// <summary>The houses for sale by type, as last answered (<see cref="HouseMessages.ListForSale"/>).</summary>
+    public IReadOnlyDictionary<HouseType, HouseListings> ForSale => _forSale;
+    private readonly Dictionary<HouseType, HouseListings> _forSale = new();
+
+    /// <summary>Raised when a list of houses for sale arrives.</summary>
+    public event Action<HouseType>? ForSaleListed;
+    /// <summary>Raised after any change to the character's house or the sign shown.</summary>
     public event Action? Changed;
     /// <summary>Raised when a house sign is used (show its window).</summary>
     public event Action<HouseProfile>? ProfileShown;
@@ -98,12 +104,26 @@ public sealed class HouseState
                 Access = ReadAccess(ref r);
                 Changed?.Invoke();
                 return true;
+            case AvailableEvent:
+                var listed = ReadListings(ref r);
+                _forSale[listed.Type] = listed;
+                ForSaleListed?.Invoke(listed.Type);
+                return true;
             case RentTimeEvent or RentPaymentEvent or TransactionEvent:
                 Stale?.Invoke();
                 return true;
             default:
                 return false;
         }
+    }
+
+    public static HouseListings ReadListings(ref PacketReader r)
+    {
+        var type = (HouseType)r.ReadUInt32();
+        int n = r.ReadInt32();
+        var cells = new List<uint>();
+        for (int i = 0; i < n; i++) cells.Add(r.ReadUInt32());
+        return new HouseListings(type, cells, r.ReadInt32());
     }
 
     public static HouseProfile ReadProfile(ref PacketReader r)
@@ -170,7 +190,8 @@ public static class HouseMessages
         AddGuestAction = 0x0245, RemoveGuestAction = 0x0246, OpenAction = 0x0247, StorageAction = 0x0249,
         BootAction = 0x024A, RemoveAllStorageAction = 0x024C, GuestListAction = 0x024D, AddAllStorageAction = 0x025C,
         RemoveAllGuestsAction = 0x025E, BootAllAction = 0x025F, RecallAction = 0x0262, HooksAction = 0x0266,
-        AllegianceGuestsAction = 0x0267, AllegianceStorageAction = 0x0268, MansionRecallAction = 0x0278;
+        AllegianceGuestsAction = 0x0267, AllegianceStorageAction = 0x0268, MansionRecallAction = 0x0278,
+        ListForSaleAction = 0x0270;
 
     /// <summary>Asks for the character's house (a HouseData answer, or a status when there is none).</summary>
     public static GameMessage Query(uint seq) => Action(seq, QueryAction);
@@ -180,6 +201,8 @@ public static class HouseMessages
     public static GameMessage Buy(uint seq, uint slumlord, IReadOnlyList<uint> items) => Action(seq, BuyAction, w => Items(w.Write(slumlord), items));
     /// <summary>Pays upkeep at your house's sign with these items.</summary>
     public static GameMessage Rent(uint seq, uint slumlord, IReadOnlyList<uint> items) => Action(seq, RentAction, w => Items(w.Write(slumlord), items));
+    /// <summary>Asks which houses of a type are for sale (a <see cref="HouseListings"/> answer).</summary>
+    public static GameMessage ListForSale(uint seq, HouseType type) => Action(seq, ListForSaleAction, w => w.Write((uint)type));
     public static GameMessage Abandon(uint seq) => Action(seq, AbandonAction);
     public static GameMessage AddGuest(uint seq, string name) => Action(seq, AddGuestAction, w => w.WriteString16L(name));
     public static GameMessage RemoveGuest(uint seq, string name) => Action(seq, RemoveGuestAction, w => w.WriteString16L(name));

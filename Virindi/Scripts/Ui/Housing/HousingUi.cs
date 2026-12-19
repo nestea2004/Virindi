@@ -27,6 +27,12 @@ public partial class HousingUi : Node
     public Func<IEnumerable<(uint Guid, uint Wcid, int Stack, int NoteValue)>>? Carried { get; set; }
     /// <summary>This character's guid.</summary>
     public Func<uint>? Me { get; set; }
+    /// <summary>Where this character is on the world grid (metres); null when not outdoors.</summary>
+    public Func<System.Numerics.Vector2?>? Where { get; set; }
+    /// <summary>Where an indoor cell sits in its landblock (metres), from the dat files.</summary>
+    public Func<uint, System.Numerics.Vector2?>? IndoorCell { get; set; }
+    /// <summary>Shows a place on the world map: global x and y, a label, and the window to open beside; gives the map's left edge.</summary>
+    public Func<float, float, string, Rect2, float>? ShowOnMap { get; set; }
     /// <summary>True while typing in chat (the H key doesn't toggle then).</summary>
     public Func<bool>? IsTyping { get; set; }
 
@@ -36,6 +42,7 @@ public partial class HousingUi : Node
         House = new HouseWindow(this);
         Sign = new HouseSignWindow(this);
         State.Changed += () => { House.Refresh(); Sign.Refresh(); };
+        State.ForSaleListed += type => House.Listed(type);
         State.ProfileShown += _ => Sign.ShowSign();
         State.DataArrived += () =>
         {
@@ -117,7 +124,8 @@ public partial class HousingUi : Node
                 var header = GameEventHeader.Read(ref r);
                 uint type = (uint)header.Type;
                 if (type is not (HouseState.ProfileEvent or HouseState.DataEvent or HouseState.StatusEvent or HouseState.AccessEvent
-                    or HouseState.RentTimeEvent or HouseState.RentPaymentEvent or HouseState.TransactionEvent)) return;
+                    or HouseState.RentTimeEvent or HouseState.RentPaymentEvent or HouseState.TransactionEvent
+                    or HouseState.AvailableEvent)) return;
                 var bytes = r.Rest.ToArray();
                 Callable.From(() =>
                 {
@@ -172,6 +180,8 @@ public abstract partial class HousingWindow : FramelessWindow
     protected readonly HousingUi Ui;
     protected readonly Label Title;
     protected readonly VBoxContainer Body;
+    /// <summary>The scrolling area <see cref="Body"/> is in.</summary>
+    protected readonly ScrollContainer Scroll;
 
     protected HousingWindow(HousingUi ui, string title, Vector2 size)
     {
@@ -183,7 +193,7 @@ public abstract partial class HousingWindow : FramelessWindow
         Title.Size = new Vector2(size.X - 70, 21);
         Title.ClipText = true;
         AddChild(Title);
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, Position = new Vector2(18, 48), Size = new Vector2(size.X - 36, size.Y - 66) };
+        var scroll = Scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, Position = new Vector2(18, 48), Size = new Vector2(size.X - 36, size.Y - 66) };
         AddChild(scroll);
         Body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         Body.AddThemeConstantOverride("separation", 6);
@@ -210,12 +220,42 @@ public abstract partial class HousingWindow : FramelessWindow
     public abstract void Refresh();
 }
 
-/// <summary>My House: what you own, its upkeep, who may come in, and recall or abandon.</summary>
+/// <summary>
+/// My House: what you own, its upkeep, who may come in, and recall or abandon. Its second tab
+/// looks up houses for sale (<see cref="ForSalePage"/>).
+/// </summary>
 public partial class HouseWindow : HousingWindow
 {
     private LineEdit? _guestName;
 
-    public HouseWindow(HousingUi ui) : base(ui, "My House", new Vector2(520, 600)) => Name = "MyHouse";
+    private readonly AcppTabRow _tabs;
+    private readonly ForSalePage _forSale;
+
+    public HouseWindow(HousingUi ui) : base(ui, "Housing", new Vector2(560, 620))
+    {
+        Name = "MyHouse";
+        _tabs = new AcppTabRow { Position = new Vector2(18, 44), Size = new Vector2(Size.X - 36, 35) };
+        _tabs.Add("My House");
+        _tabs.Add("For Sale");
+        _tabs.Clicked += ShowTab;
+        AddChild(_tabs);
+        Scroll.Position = new Vector2(18, 88);
+        Scroll.Size = new Vector2(Size.X - 36, Size.Y - 106);
+        _forSale = new ForSalePage(ui, this) { Visible = false, Position = Scroll.Position, Size = Scroll.Size };
+        AddChild(_forSale);
+    }
+
+    /// <summary>Shows My House (0) or the houses for sale (1).</summary>
+    public void ShowTab(int tab)
+    {
+        _tabs.Selected = tab;
+        Scroll.Visible = tab == 0;
+        _forSale.Visible = tab == 1;
+        if (tab == 1) _forSale.Open(); else Refresh();
+    }
+
+    /// <summary>A list of houses for sale arrived.</summary>
+    internal void Listed(HouseType type) => _forSale.Listed(type);
 
     public override void Refresh()
     {
@@ -228,7 +268,7 @@ public partial class HouseWindow : HousingWindow
             Body.AddChild(MenuKit.Heading("Your House"));
             Body.AddChild(HousingUi.Line(s.HasNoHouse ? "You don't own a house." : "Asking the server about your house…", MenuKit.Ink));
             if (s.HasNoHouse)
-                Body.AddChild(HousingUi.Line("To buy one, use the covenant crystal (the sign) outside a house that is for sale. Its price and requirements show in a window, with a Buy button.", MenuKit.Muted));
+                Body.AddChild(HousingUi.Line("To buy one, find one on the For Sale tab, go there, and use the covenant crystal (the sign) outside. Its price and requirements show in a window, with a Buy button.", MenuKit.Muted));
             Body.AddChild(Buttons(("Refresh", "Ask the server again", Ui.Ask, true)));
             return;
         }

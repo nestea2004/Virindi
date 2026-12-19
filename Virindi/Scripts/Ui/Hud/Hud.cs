@@ -38,6 +38,19 @@ public partial class Hud : CanvasLayer
     /// <summary>The player typed /logout: the world screen goes back to character select.</summary>
     public event Action? LogoutRequested;
 
+    /// <summary>
+    /// Opens the world map on a place, to the right of <paramref name="beside"/> or as far right
+    /// as the screen allows; returns the map's left edge.
+    /// </summary>
+    public float ShowOnMap(float x, float y, string label, Rect2 beside)
+    {
+        _worldMap.ShowPlace(x, y, label);
+        float room = _worldMap.GetViewportRect().Size.X - _worldMap.Size.X;
+        float mapLeft = Math.Max(0, Math.Min(beside.End.X + 8, room));
+        _worldMap.GlobalPosition = new Vector2(mapLeft, _worldMap.GlobalPosition.Y);
+        return mapLeft;
+    }
+
     /// <summary>Your portrait was left-clicked: make yourself the target.</summary>
     public event Action? SelectSelfRequested;
 

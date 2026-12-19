@@ -121,6 +121,14 @@ public partial class WorldScreen : Node3D
         _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;
         _hud.Menu.Handlers[GameAction.OpenFriends] = _hud.Social.Toggle;
         var housing = Virindi.Ui.Housing.HousingUi.ForClient(_client, () => _hud.IsTypingChat || _menu.IsOpen);
+        housing.Where = () => _player.PredictedPosition is { IsIndoors: false } at ? new System.Numerics.Vector2(at.Global.X, at.Global.Y) : null;
+        housing.IndoorCell = cell =>
+        {
+            if (_main.Dats?.Cell.Read(cell) is not { } data) return null;
+            var origin = AcClient.Core.Dat.Cells.EnvCell.Parse(data).Frame.Origin;
+            return new System.Numerics.Vector2(origin.X, origin.Y);
+        };
+        housing.ShowOnMap = _hud.ShowOnMap;
         AddChild(housing);
         _hud.Menu.Handlers[GameAction.OpenHousing] = housing.Toggle;
         _hud.Menu.Handlers[GameAction.OpenOptions] = () => _menu.OpenOptions();
