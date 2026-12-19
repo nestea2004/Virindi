@@ -319,7 +319,7 @@ internal static unsafe class RynthCalls
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetObjectQuad(uint id, uint key, long* value) => Ask(g =>
     {
-        if (id == g.Host.PlayerGuid && key is 1 or 2) return Put(value, (long?)(key == 1 ? g.Host.ExprCharacter.TotalXp : g.Host.ExprCharacter.UnassignedXp));
+        if (id == g.Host.PlayerGuid && g.Host.ExprCharacter.Int64(key) is { } own) return Put(value, own);
         return Put(value, g.Host.LootAppraisal(id) is { } a && a.Int64s.TryGetValue(key, out long v) ? v : null);
     });
 

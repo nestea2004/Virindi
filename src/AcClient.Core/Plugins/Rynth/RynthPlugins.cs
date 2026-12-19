@@ -166,6 +166,14 @@ public sealed unsafe class RynthPlugins : IDisposable
     /// <summary>An object's properties changed.</summary>
     public void ObjectChanged(uint id) => Each("RynthPluginOnUpdateObject", id);
 
+    /// <summary>The server's notice that the player killed something.</summary>
+    public void Killed(string notice)
+    {
+        fixed (char* t = notice)
+            foreach (var p in _plugins)
+                if (p.Running && p.Export("RynthPluginOnKillNotification") is var f and not 0) ((delegate* unmanaged[Cdecl]<IntPtr, void>)f)((IntPtr)t);
+    }
+
     /// <summary>Something carried, or in an open container, moved: the plugins look through these again.</summary>
     public void InventoryChanged()
     {

@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/AcClient.Cli/AcClient.Cli.csproj" />
     <Project Path="src/AcClient.Core/AcClient.Core.csproj" />
+    <Project Path="src/RynthUi/RynthUi.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AcClient.Core.Tests/AcClient.Core.Tests.csproj" />

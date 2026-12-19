@@ -41,6 +41,17 @@ public static unsafe class EchoPlugin
         fixed (char* c = "[Echo] here") ((delegate* unmanaged[Cdecl]<IntPtr, int, int>)_api.WriteToChatFn)((IntPtr)c, 5);
     }
 
+    [UnmanagedCallersOnly(EntryPoint = "RynthPluginOnKillNotification", CallConvs = [typeof(CallConvCdecl)])]
+    private static void Killed(IntPtr text)
+    {
+        uint me = ((delegate* unmanaged[Cdecl]<uint>)_api.GetPlayerIdFn)();
+        long xp = -1, luminance = -1, other = -1;
+        var ask = (delegate* unmanaged[Cdecl]<uint, uint, long*, int>)_api.GetObjectQuadPropertyFn;
+        ask(me, 1, &xp);
+        ask(me, 6, &luminance);
+        Seen.Add($"kill {Marshal.PtrToStringUni(text)} xp={xp} lum={luminance} other={ask(me, 9005, &other)}");
+    }
+
     /// <summary>Asks the client about an object and reports everything seen so far.</summary>
     [UnmanagedCallersOnly(EntryPoint = "EchoReport", CallConvs = [typeof(CallConvCdecl)])]
     private static IntPtr Report(uint id)
@@ -88,6 +99,21 @@ public unsafe class RynthPluginsTests
         Assert.Equal(["login", "create 80000123", "health 80000123 50", "chat 2 Bob says, \"hi\"", "chat 5 hide me",
             "ask Épée placed=1 01250104 1.5 -2 3 burden=350 none=0 me=50000001 cast=0"], seen);
         Assert.Contains("placed=0", Report(echo, 0x99)); // an object nobody knows
+    }
+
+    [Fact]
+    public void A_kill_and_the_players_own_experience_reach_a_plugin()
+    {
+        var host = new FakeBotHost();
+        host.Add(new WorldObject(FakeBotHost.Me) { Name = "Me" });
+        host.ExprCharacter.SetPropertyInt64(1, 123_456_789_012);
+        host.ExprCharacter.SetPropertyInt64(6, 1500);
+        using var plugins = new RynthPlugins(new RynthGame(host));
+        var echo = plugins.Load(typeof(EchoPlugin).Assembly.Location);
+        Assert.Null(echo.Problem);
+        plugins.Killed("You killed Drudge Prowler!");
+        string seen = Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<uint, IntPtr>)echo.Export("EchoReport"))(FakeBotHost.Me))!;
+        Assert.Contains("kill You killed Drudge Prowler! xp=123456789012 lum=1500 other=0", seen);
     }
 
     [Fact]

@@ -3,8 +3,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>Virindi</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\AcClient.Core\AcClient.Core.csproj" />
+    <ProjectReference Include="..\src\RynthUi\RynthUi.csproj" />
   </ItemGroup>
 </Project>

@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AcClient.Core\AcClient.Core.csproj" />
+    <ProjectReference Include="..\..\src\RynthUi\RynthUi.csproj" />
   </ItemGroup>
 </Project>

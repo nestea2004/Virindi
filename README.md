@@ -339,7 +339,9 @@ The protocol and game rules were checked against the
   `Virindi/Assets/icon/` (icon 0x0600226A, cleaned up and enlarged), are taken from Asheron's
   Call's own files and are not covered by the MIT licence.
 - **Plugin interface** after [RynthCore](https://aelrynth.com/git/rynth/RynthCore) by Tom Bohar, MIT licensed
-  (`src/AcClient.Core/Plugins/Rynth/LICENSE-RynthCore.txt`). See [RynthSuite plugins](docs/plugins.md).
+  (`src/AcClient.Core/Plugins/Rynth/LICENSE-RynthCore.txt`), and so are its **bar and panels** (`src/RynthUi`), drawn with
+  [Dear ImGui](https://github.com/ocornut/imgui) through [ImGui.NET](https://github.com/ImGuiNET/ImGui.NET) (both MIT), with
+  Phosphor icons (MIT) and the Barlow font (OFL). See [RynthSuite plugins](docs/plugins.md).
 - **LifeTank** is a C# port of [LifeTankX](https://github.com/nestea2004/LifeTankX).
 - **Mag-Tools** features follow [Mag-Tools by Mag-nus](https://github.com/Mag-nus/Mag-Plugins)
   (LGPL 2.1). Virindi's versions are written anew against its own model; no Mag-Tools code is

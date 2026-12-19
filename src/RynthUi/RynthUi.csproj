@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>RynthCore.Engine</RootNamespace>
+    <!-- Engine/ is RynthCore's own source (MIT), kept as close to the original as it can be. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ImGui.NET" Version="1.91.6.1" />
+    <EmbeddedResource Include="Engine\Assets\Fonts\*.ttf" LogicalName="RynthCore.Engine.Assets.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

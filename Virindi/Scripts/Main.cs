@@ -44,7 +44,7 @@ public partial class Main : Node
         var args = OS.GetCmdlineUserArgs();
         // Dev views are rendered offline (often with --write-movie): never take keyboard focus from
         // a game window the user is typing in.
-        if (args.Any(a => a is "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check"))
+        if (args.Any(a => a is "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
             DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         int effects = Array.IndexOf(args, "--effects");
         if (effects >= 0 && effects + 1 < args.Length)
@@ -79,6 +79,11 @@ public partial class Main : Node
         if (args.Contains("--plugins-check")) // with "--plugins folder"
         {
             Virindi.Plugins.PluginDriver.Check(this);
+            return;
+        }
+        if (args.Contains("--rynth-preview") && Array.IndexOf(args, "--shot") is >= 0 and var rynthShot && rynthShot + 1 < args.Length)
+        {
+            Virindi.Plugins.PluginDriver.Preview(this, args[rynthShot + 1]);
             return;
         }
         if (args.Contains("--portal-preview"))

@@ -97,6 +97,9 @@ public partial class WorldScreen : Node3D
         var hidden = _hud.HideChatLine;
         _hud.HideChatLine = line => hidden?.Invoke(line) == true | _plugins.Hides(line);
         _hud.Chat.Typed = _plugins.Takes;
+        _plugins.UiBlocked = () => _menu.IsOpen || _portal.IsActive || !_hud.Visible;
+        _hud.TypingElsewhere = () => _plugins.Typing;
+        _hud.ChatReplaced = () => _plugins.ReplacesChat;
         AddChild(_plugins);
         _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
         AddChild(_combat);

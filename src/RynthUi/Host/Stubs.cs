@@ -1,0 +1,325 @@
+// What RynthCore's panels ask of the original client, answered by Virindi or left out.
+// Engine/ holds RynthCore's own files; everything they expect around them is here.
+global using RynthCore.Engine.Host;
+using System.Collections.Concurrent;
+using System.Numerics;
+using System.Text;
+
+namespace RynthCore.Engine.Host
+{
+    internal static class HostPaths
+    {
+        /// <summary>The folder the panels keep their files in (Virindi's own user folder).</summary>
+        public static string Root = Path.Combine(Path.GetTempPath(), "virindi-rynth");
+    }
+}
+
+namespace RynthCore.Engine
+{
+    internal static class RynthLog
+    {
+        public static void UI(string text) => EntryPoint.Note(text);
+        public static void Info(string text) => EntryPoint.Note(text);
+        public static void Plugin(string text) => EntryPoint.Note(text);
+    }
+
+    internal static class EntryPoint
+    {
+        public static string BuildStamp = "in Virindi";
+        public static IntPtr ImGuiNativeHandle;
+        private static readonly object Sync = new();
+        private static readonly Queue<string> Recent = new();
+        private static long _seq;
+
+        public static void NoteManualReload() { }
+        public static long RecentLogSeq { get { lock (Sync) return _seq; } }
+        public static string[] GetRecentLogLines(out long lastSeq) { lock (Sync) { lastSeq = _seq; return Recent.ToArray(); } }
+        public static void Note(string text)
+        {
+            lock (Sync)
+            {
+                Recent.Enqueue($"{DateTime.Now:HH:mm:ss} {text}");
+                _seq++;
+                while (Recent.Count > 500) Recent.Dequeue();
+            }
+        }
+    }
+
+    internal static class EngineLifecycle
+    {
+        public static void SignalReload() => RynthUi.Reload = true;
+    }
+
+    internal static class EngineThreads
+    {
+        public static Thread Start(string name, Action run)
+        {
+            var t = new Thread(() => run()) { IsBackground = true, Name = name };
+            t.Start();
+            return t;
+        }
+    }
+}
+
+namespace RynthCore.Engine.Plugins
+{
+    internal static class EngineSettings
+    {
+        public static bool EnableImGuiBackend => true;
+        public static bool EnableImGuiShell => false;
+        public static bool RememberWindowLayout => true;
+        public static bool PopOutReturnsToLastSpot => true;
+    }
+
+    internal static class EngineSettingsFile
+    {
+        public static void WriteAtomic(string path, byte[] bytes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temp = path + ".new";
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+    }
+
+    internal static class PluginManager
+    {
+        public static string PluginDirectory => RynthUi.PluginFolder;
+        public static event Action? PluginsUnloaded;
+        public static void Unloaded() => PluginsUnloaded?.Invoke();
+    }
+}
+
+namespace RynthCore.Engine.Compatibility
+{
+    internal static class MemoryUse { public static void Mark(string what) { } }
+
+    internal static class SessionStateRegistry
+    {
+        public static string LastCharacterName => RynthUi.Character;
+    }
+
+    internal static class ChatHooks
+    {
+        /// <summary>"Hide retail chat": here, Virindi's own chat window.</summary>
+        public static volatile bool SuppressOriginalChat;
+        public static volatile bool ChatPanelShown;
+        /// <summary>Enter types in RynthChat: its panel is open and Virindi's chat window is hidden.</summary>
+        public static bool RynthChatOwnsChat => SuppressOriginalChat && ChatPanelShown;
+    }
+
+    internal static class RynthCoreChatCommands
+    {
+        private sealed class Nothing : IDisposable { public void Dispose() { } }
+        private static readonly Nothing None = new();
+        public static IDisposable PlayerLine() => None;
+    }
+
+    internal static class SelectedTargetHooks { public static uint ReadCurrentSelectedId() => RynthUi.Selected?.Invoke().Id ?? 0; }
+    internal static class ClientHelperHooks { public static uint GetPlayerId() => RynthUi.PlayerId?.Invoke() ?? 0; }
+    internal static class ClientObjectHooks
+    {
+        public static bool TryGetItemType(uint id, out uint flags) { flags = RynthUi.Selected?.Invoke().ItemType ?? 0; return flags != 0; }
+        public static bool TryGetObjectName(uint id, out string name) { name = RynthUi.Selected?.Invoke().Name ?? ""; return name.Length > 0; }
+    }
+
+    internal static class AcMouseOver { public static int Current() => 0; }
+    internal static class AcMouseOverRules { public static bool UnderUiPanelClickThrough(int over, bool down, bool game) => false; }
+
+    internal enum ChatCommandOrigin { Player }
+    internal static class AcMainThreadQueue
+    {
+        public static bool EnqueueChatCommand(string text, ChatCommandOrigin origin) { RynthUi.Command?.Invoke(text); return true; }
+        public static void EnqueueWriteToChat(string text, int type) => RynthUi.Write?.Invoke(text);
+    }
+}
+
+namespace RynthCore.Engine.UI
+{
+    internal static class OverlayHost
+    {
+        /// <summary>The bar's panels, in order.</summary>
+        public static readonly List<(string Title, object? Factory)> Panels = new();
+        public static IReadOnlyList<(string Title, object? Factory)> GetPanels() => Panels;
+    }
+
+    /// <summary>RynthCore's older panels, which Virindi doesn't have: nothing to show, hide or sync.</summary>
+    internal static class AvaloniaOverlay
+    {
+        public static bool IsRunning => false;
+        public static float InputScale => RynthCore.Engine.ImGuiBackend.EngineFrameController.FontScale;
+        public static bool ChatCtrlGatedClickThrough;
+        public static void ActivateBarButton(string title) { }
+        public static void SetDockedBarSuppressed(bool on) { }
+        public static void SyncDockedBarPosition(double left, double top) { }
+        public static void CloseAvaloniaCopy(string title) { }
+        public static void PostToUi(Action action) { }
+        public static void TogglePanelOnUiThread(string title) { }
+        public static bool IsPanelOpen(string title) => false;
+    }
+
+    internal static class RynthAiDashboardState
+    {
+        private static string File_ => Path.Combine(HostPaths.Root, "bar_collapsed.txt");
+        private static bool? _collapsed;
+        public static bool DrawerMoved(string key) => false;
+        public static void SetDrawerMoved(string key, bool moved) { }
+        public static bool BarCollapsed => _collapsed ??= File.Exists(File_);
+        public static void SetBarCollapsed(bool on)
+        {
+            _collapsed = on;
+            UiBackgroundWriter.Enqueue("bar collapsed", () =>
+            {
+                Directory.CreateDirectory(HostPaths.Root);
+                if (on) File.WriteAllText(File_, "1"); else File.Delete(File_);
+            });
+        }
+    }
+}
+
+namespace RynthCore.Engine.UI.ScriptWindows
+{
+    internal sealed class ScriptWindow { public string Title = "", Key = "", PanelKey = ""; public uint Hash; }
+    internal sealed record ScriptBarItem(ScriptWindow Window, string PanelKey, string MenuLabel, string Group, bool GroupStart);
+    internal static class ScriptWindowRegistry
+    {
+        public static ScriptBarItem[] BarItems = [], BarButtons = [];
+        public static void PlayerSetVisible(ScriptWindow w, bool on) { }
+    }
+}
+
+namespace RynthCore.Engine.UI.Sections
+{
+    internal sealed record SectionBarMenuItem(string Id, string Icon, string Tooltip, string Command);
+    internal sealed record SectionWindowDecl(string Plugin, string Id, string Title, string Icon, SectionBarMenuItem[] Menu);
+    internal static class PluginWindows
+    {
+        public static int Version;
+        public static SectionWindowDecl[] BarWindows = [];
+        public static bool TakesOver(string title) => false;
+        public static bool IsHosted(string title) => false;
+    }
+}
+
+namespace RynthCore.Engine.UI.Data
+{
+    internal static class PluginExportBinder
+    {
+        /// <summary>An export of the running plugin whose name contains this, or zero.</summary>
+        public static IntPtr Resolve(string plugin, string export) => RynthUi.Export?.Invoke(plugin, export) ?? IntPtr.Zero;
+    }
+
+    internal static class UiSources
+    {
+        public static readonly PluginStatusSource PluginStatus = new();
+        public static readonly LogSource Log = new();
+        public static readonly TrackerSource Tracker = new();
+        public static readonly ChatSource Chat = new();
+
+        static UiSources()
+        {
+            UiDataHub.Register(Chat);
+            UiDataHub.Register(PluginStatus);
+            UiDataHub.Register(Log);
+            UiDataHub.Register(Tracker);
+        }
+    }
+
+    internal readonly record struct PluginStatusRow(string Label, string State, bool IsError);
+
+    internal sealed class PluginStatusSource : UiSource<PluginStatusRow[]>
+    {
+        public PluginStatusSource() : base("PluginStatus", periodMs: 1000) { }
+        protected internal override void Poll()
+        {
+            var rows = (RynthUi.Plugins?.Invoke() ?? []).Select(p => new PluginStatusRow(p.Name, p.State, p.Failed)).ToArray();
+            if (Current?.Value is not { } was || !was.AsSpan().SequenceEqual(rows)) Publish(rows);
+        }
+        protected internal override void Reset() => ClearSnapshot();
+    }
+}
+
+namespace RynthCore.Engine.UI.Data.Discord
+{
+    /// <summary>RynthCore can pass chat on to Discord. Not here: nothing said in game leaves Virindi.</summary>
+    internal static class ChatDiscord
+    {
+        public static void PumpTick() { }
+        public static void PumpRead<T>(T added) { }
+        public static void PumpSourceReset() { }
+    }
+}
+
+namespace RynthCore.Engine.ImGuiBackend
+{
+    internal static class EngineFrameController { public static float FontScale = 1f; }
+
+    /// <summary>Panels in windows of their own, outside the game's. Not in Virindi yet.</summary>
+    internal static class ImGuiPopOuts
+    {
+        public static bool InPopOutFrame => false;
+        public static Vector2 PanelOrigin => Vector2.Zero;
+        public static bool IsPopped(string title) => false;
+        public static void Close(string title) { }
+        public static void BeginMoveCurrent() { }
+        public static void ReportContentSize(Vector2 size) { }
+        public static Vector2 ClientOriginOnScreen() => Vector2.Zero;
+        public static void ReplaceFontAtlas(IntPtr old, IntPtr fresh) { }
+        public static void NoteChatKey() { }
+    }
+
+    internal static class UnderUiLayer { public static void AddWindowList(ImGuiNET.ImDrawListPtr list) { } }
+
+    internal static class UiCost
+    {
+        public const int PanelHost = 0;
+        public static long Mark => 0;
+        public static long Start() => 0;
+        public static void StopPanel(string title, long at) { }
+        public static void StopPopped(string title, long at) { }
+        public static void StopExclusive(int what, long at, long mark, int count) { }
+    }
+
+    /// <summary>The keys going to RynthChat's line. Virindi's input calls these in place of the window hook.</summary>
+    internal static class Win32Backend
+    {
+        public static volatile bool ChatCaptureActive, AvaloniaTextInputActive, ImGuiTextInputActive;
+        public static bool HeldButtonsBelongToGame => false;
+        public static Action? OnChatCaptureActivated, OnChatTellSelected, OnChatSend, OnChatCancel, OnChatUp, OnChatDown,
+            OnChatPaste, OnChatCopy, OnChatCut, OnChatSelectAll;
+        public static Action<char>? OnChatChar;
+        public static Action<bool>? OnChatBackspace, OnChatDelete, OnChatHome, OnChatEnd;
+        public static Action<bool, bool>? OnChatLeft, OnChatRight;
+        public static Func<bool>? OnChatSelectionCopy;
+        public static void RequestTellSelected() => OnChatTellSelected?.Invoke();
+        public static void ReturnFocusToGame() => ChatCaptureActive = false;
+    }
+}
+
+namespace RynthCore.Engine.Compatibility
+{
+    internal static class IltInfo { public static bool IsIlt => false; public static bool PluginLoaded => false; }
+}
+
+// Panels Virindi doesn't have yet: the bar leaves out the ones with no face registered.
+namespace RynthCore.Engine.ImGuiBackend.Panels
+{
+    internal static class RynthAiFace { public const string Title = "RynthAi"; }
+    internal static class InventoryFace { public const string Title = "Inventory"; }
+    internal static class SkillsFace { public const string Title = "Skills"; }
+    internal static class SkillsRouting { public static bool ShowSkillsBarIcon => false; }
+    internal static class SenseFace { public const string Title = "Sense"; }
+    internal static class MiniRemoteFace { public const string Title = "Mini Remote"; }
+    internal static class ItemToolFace { public const string Title = "Item Tool"; }
+    internal static class BountiesFace { public const string Title = "Bounties"; }
+    internal static class GuardianFace { public const string Title = "Guardian"; }
+    internal static class RynthNavFace { public const string Title = "RynthNav"; }
+    internal static class RynthNavArrowFace { public static void Show() { } }
+    internal static class RynthNavCommands
+    {
+        public static void Go(string text, double ns, double ew) { }
+        public static void Arrow(string text, double ns, double ew) { }
+        public static void Route(string text, double ns, double ew) { }
+    }
+    internal static class ArrowTarget { public static void NoteChat(double ns, double ew) { } }
+}

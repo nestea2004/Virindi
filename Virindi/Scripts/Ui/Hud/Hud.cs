@@ -83,7 +83,12 @@ public partial class Hud : CanvasLayer
     public Virindi.Ui.Quests.QuestTracker QuestTracker { get; private set; } = null!;
 
     /// <summary>True while the chat input has focus, so the world should ignore keys.</summary>
-    public bool IsTypingChat => (_chat?.IsTyping ?? false) || (IsInsideTree() && IsTextField(GetViewport().GuiGetFocusOwner()));
+    public bool IsTypingChat => (_chat?.IsTyping ?? false) || TypingElsewhere?.Invoke() == true || (IsInsideTree() && IsTextField(GetViewport().GuiGetFocusOwner()));
+
+    /// <summary>A plugin's panel is being typed in.</summary>
+    public Func<bool>? TypingElsewhere { get; set; }
+    /// <summary>A plugin's chat panel stands in for the chat window.</summary>
+    public Func<bool>? ChatReplaced { get; set; }
 
     /// <summary>A box being typed in (a book page, a guest's name, an amount): game keys belong to it.</summary>
     public static bool IsTextField(Control? focused) => focused is LineEdit line ? line.IsEditing() : focused is TextEdit { Editable: true };
@@ -242,6 +247,7 @@ public partial class Hud : CanvasLayer
 
     public override void _Process(double delta)
     {
+        if (ChatReplaced?.Invoke() is { } replaced && replaced == _chat.Visible) _chat.Visible = !replaced;
         // Experience earned floats up mid-screen (the sheet changes on the network thread, so poll it).
         if ((_xpPoll -= delta) > 0) return;
         _xpPoll = 0.25;

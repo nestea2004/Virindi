@@ -229,9 +229,15 @@ public sealed class CharacterStats
         }
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, long> _longs = new();
+
+    /// <summary>A long property the server has sent for the player (luminance is 6), or null.</summary>
+    public long? Int64(uint key) => _longs.TryGetValue(key, out long v) ? v : null;
+
     /// <summary>Applies a PropertyInt64 the sheet cares about; false if it ignores it.</summary>
     public bool SetPropertyInt64(uint key, long value)
     {
+        _longs[key] = value;
         switch (key)
         {
             case PropTotalXp: TotalXp = value; return true;

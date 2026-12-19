@@ -1,0 +1,231 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using ImGuiNET;
+using RynthCore.Engine.Compatibility;
+using RynthCore.Engine.ImGuiBackend;
+using RynthCore.Engine.ImGuiBackend.Panels;
+using RynthCore.Engine.Plugins;
+using RynthCore.Engine.UI;
+using RynthCore.Engine.UI.Data;
+using Gui = ImGuiNET.ImGui;
+
+namespace RynthCore.Engine;
+
+/// <summary>The selected object, with its item type as the game's flags.</summary>
+public readonly record struct UiSelection(uint Id, string Name, uint ItemType);
+public readonly record struct UiPlugin(string Name, string State, bool Failed);
+
+/// <summary>Keys the chat line being typed understands.</summary>
+public enum UiChatKey { Enter, Escape, Backspace, Delete, Left, Right, Home, End, Up, Down, Paste, Copy, Cut, SelectAll }
+
+/// <summary>Draws one batch: triangles with their corners, colours (RGBA bytes) and texture spots, inside a clip box.</summary>
+public unsafe delegate void UiBatch(Vector4 clip, ImDrawVert* corners, int cornerCount, ushort* indices, int indexCount, IntPtr texture);
+
+/// <summary>
+/// RynthCore's bar and panels, run by Virindi instead of RynthCore's engine. One per process (the panels'
+/// state is static); game thread only. The panels keep their files under the folder given to Start.
+/// </summary>
+public static unsafe class RynthUi
+{
+    public static Func<string, string, IntPtr>? Export { get; set; }
+    public static Func<UiSelection>? Selected { get; set; }
+    public static Func<uint>? PlayerId { get; set; }
+    public static Func<IEnumerable<UiPlugin>>? Plugins { get; set; }
+    public static Action<string>? Command { get; set; }
+    public static Action<string>? Write { get; set; }
+    public static string Character { get; set; } = "";
+    public static string PluginFolder { get; set; } = "";
+    /// <summary>The bar's reload button was pressed.</summary>
+    public static bool Reload { get; set; }
+
+    private static IntPtr _context;
+    private static float _scale = 1f;
+    private static int _theme;
+    private static bool _ready;
+
+    /// <summary>The font picture changed: hand <see cref="FontPicture"/> to the renderer.</summary>
+    public static bool FontsChanged { get; set; }
+
+    public static void Start(string folder, float scale)
+    {
+        if (_context != IntPtr.Zero) return;
+        HostPaths.Root = folder;
+        _scale = EngineFrameController.FontScale = scale;
+        _context = Gui.CreateContext();
+        Gui.SetCurrentContext(_context);
+        var io = Gui.GetIO();
+        io.NativePtr->IniFilename = null; // the panels keep their own places
+        io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
+        NativeLibrary.TryLoad("cimgui", typeof(Gui).Assembly, null, out EntryPoint.ImGuiNativeHandle);
+        RynthTheme.Apply(Gui.GetStyle(), scale);
+        RynthTheme.EnsureLoaded();
+
+        ChatFace.Register();
+        ChatFiltersFace.Register();
+        ChatWindowFace.RegisterAll();
+        P1Faces.Register(trackerPresent: true);
+        Buttons();
+        ChatModel.EnsureSettingsLoaded();
+        ChatModel.InstallInput();
+        if (!ImGuiFonts.StartInitialBake(scale)) { ImGuiFonts.Build(io, scale); _ready = FontsChanged = true; }
+    }
+
+    /// <summary>The bar's buttons: a panel that only shows a plugin's data has one while that plugin runs.</summary>
+    public static void Buttons()
+    {
+        bool Has(string plugin) => Plugins?.Invoke().Any(p => !p.Failed && p.Name.Contains(plugin, StringComparison.OrdinalIgnoreCase)) == true;
+        OverlayHost.Panels.Clear();
+        if (Has("RynthChat")) OverlayHost.Panels.Add((ChatFace.Title, null));
+        if (Has("RynthTracker")) OverlayHost.Panels.Add(("Tracker", null));
+        OverlayHost.Panels.Add(("Status", null));
+        OverlayHost.Panels.Add(("Log", null));
+        UI.Sections.PluginWindows.Version++;
+    }
+
+    /// <summary>The interface scale changed: the text is drawn again at its new size, not stretched.</summary>
+    public static void Rescale(float scale)
+    {
+        if (_context == IntPtr.Zero || scale == _scale) return;
+        Gui.SetCurrentContext(_context);
+        _scale = EngineFrameController.FontScale = scale;
+        RynthTheme.Apply(Gui.GetStyle(), scale);
+        ImGuiFonts.RequestRebuild();
+        ImGuiPanelHost.OnLayoutSwitched(); // everything takes its saved place again, at the new size
+        ImGuiBar.OnLayoutSwitched();
+    }
+
+    /// <summary>Passes plugin data to the panels and their orders back. After the plugins' own turn.</summary>
+    public static void Step() => UiDataHub.Step();
+
+    /// <summary>The plugins were unloaded: everything bound to them is let go of before anything else runs.</summary>
+    public static void PluginsGone()
+    {
+        Export = null;
+        PluginManager.Unloaded();
+        UiDataHub.Step();
+        Win32Backend.ChatCaptureActive = false;
+    }
+
+    /// <summary>Builds a frame. False: nothing to draw yet (the fonts are still being made).</summary>
+    public static bool Frame(Vector2 size, float seconds)
+    {
+        if (_context == IntPtr.Zero || size.X <= 1 || size.Y <= 1) return false;
+        Gui.SetCurrentContext(_context);
+        var io = Gui.GetIO();
+        if (!_ready)
+        {
+            if (!ImGuiFonts.SwapFinished(io, _scale, out string made)) return false;
+            RynthLog.UI("fonts " + made);
+            _ready = FontsChanged = true;
+        }
+        else if (ImGuiFonts.PumpRebuild(io, _scale, out string again)) { RynthLog.UI("fonts " + again); FontsChanged = true; }
+        io.DisplaySize = size;
+        io.DeltaTime = seconds > 0 ? seconds : 1f / 60;
+        RynthTheme.RefreshStyle(ref _theme);
+        if (FontsChanged) Gui.GetIO().Fonts.GetTexDataAsRGBA32(out IntPtr _, out int _, out int _);
+        Gui.NewFrame();
+        try
+        {
+            ImGuiPanelHost.RestoreOnce();
+            if (ImGuiBar.Visible) ImGuiBar.Draw(_scale);
+            ImGuiPanelHost.DrawAll(_scale);
+        }
+        catch (Exception e) { RynthLog.UI("a panel failed: " + e); Failed?.Invoke(e); }
+        Win32Backend.ImGuiTextInputActive = io.WantTextInput;
+        Gui.Render();
+        return true;
+    }
+
+    public static Action<Exception>? Failed { get; set; }
+
+    /// <summary>The font picture, RGBA, four bytes a pixel.</summary>
+    public static (byte[] Pixels, int Width, int Height) FontPicture()
+    {
+        Gui.GetIO().Fonts.GetTexDataAsRGBA32(out IntPtr p, out int w, out int h);
+        var pixels = new byte[w * h * 4];
+        Marshal.Copy(p, pixels, 0, pixels.Length);
+        Gui.GetIO().Fonts.SetTexID(1);
+        FontsChanged = false;
+        return (pixels, w, h);
+    }
+
+    public static void Draw(UiBatch batch)
+    {
+        ImDrawData* data = Gui.GetDrawData().NativePtr;
+        if (data == null) return;
+        for (int n = 0; n < data->CmdListsCount; n++)
+        {
+            var list = ((ImDrawList**)data->CmdLists.Data)[n];
+            var corners = (ImDrawVert*)list->VtxBuffer.Data;
+            var indices = (ushort*)list->IdxBuffer.Data;
+            var cmds = (ImDrawCmd*)list->CmdBuffer.Data;
+            for (int i = 0; i < list->CmdBuffer.Size; i++)
+            {
+                var c = cmds[i];
+                if (c.UserCallback != IntPtr.Zero || c.ElemCount == 0) continue;
+                if (c.ClipRect.Z <= c.ClipRect.X || c.ClipRect.W <= c.ClipRect.Y) continue;
+                int first = (int)c.VtxOffset;
+                batch(c.ClipRect, corners + first, list->VtxBuffer.Size - first, indices + c.IdxOffset, (int)c.ElemCount, c.TextureId);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ mouse and keys
+
+    /// <summary>The mouse is over the bar or a panel, or dragging one: the game doesn't get it.</summary>
+    public static bool WantsMouse => _ready && Gui.GetIO().WantCaptureMouse;
+    /// <summary>A panel's text box is being typed in.</summary>
+    public static bool WantsText => _ready && Gui.GetIO().WantTextInput;
+    /// <summary>The chat line of RynthChat's panel is being typed.</summary>
+    public static bool ChatTyping => Win32Backend.ChatCaptureActive;
+    public static bool Typing => WantsText || ChatTyping;
+    /// <summary>RynthChat's panel stands in for Virindi's chat window (its "Hide Virindi's chat" option).</summary>
+    public static bool ReplacesChat => ChatHooks.RynthChatOwnsChat;
+
+    public static void MouseAt(float x, float y) { if (_context != IntPtr.Zero) Gui.GetIO().AddMousePosEvent(x, y); }
+    public static void MouseAway() => MouseAt(-float.MaxValue, -float.MaxValue);
+    public static void MouseButton(int button, bool down) { if (_context != IntPtr.Zero) Gui.GetIO().AddMouseButtonEvent(button, down); }
+    public static void Wheel(float x, float y) { if (_context != IntPtr.Zero) Gui.GetIO().AddMouseWheelEvent(x, y); }
+    public static void Key(ImGuiKey key, bool down) { if (_context != IntPtr.Zero) Gui.GetIO().AddKeyEvent(key, down); }
+    public static void Character_(uint c) { if (_context != IntPtr.Zero) Gui.GetIO().AddInputCharacter(c); }
+    /// <summary>A click outside the panels: a text box in one lets go of the keyboard.</summary>
+    public static void Unfocus() { if (_ready) Gui.SetWindowFocus(null); }
+
+    /// <summary>Starts RynthChat's chat line, as Enter does.</summary>
+    public static void BeginChat()
+    {
+        Win32Backend.ChatCaptureActive = true;
+        Win32Backend.OnChatCaptureActivated?.Invoke();
+    }
+
+    public static void EndChat() { if (ChatTyping) ChatKey(UiChatKey.Escape, false, false); }
+    public static void ChatCharacter(char c) => Win32Backend.OnChatChar?.Invoke(c);
+
+    public static void ChatKey(UiChatKey key, bool shift, bool ctrl)
+    {
+        switch (key)
+        {
+            case UiChatKey.Enter: Win32Backend.ChatCaptureActive = false; Win32Backend.OnChatSend?.Invoke(); break;
+            case UiChatKey.Escape: Win32Backend.ChatCaptureActive = false; Win32Backend.OnChatCancel?.Invoke(); break;
+            case UiChatKey.Backspace: Win32Backend.OnChatBackspace?.Invoke(ctrl); break;
+            case UiChatKey.Delete: Win32Backend.OnChatDelete?.Invoke(ctrl); break;
+            case UiChatKey.Left: Win32Backend.OnChatLeft?.Invoke(shift, ctrl); break;
+            case UiChatKey.Right: Win32Backend.OnChatRight?.Invoke(shift, ctrl); break;
+            case UiChatKey.Home: Win32Backend.OnChatHome?.Invoke(shift); break;
+            case UiChatKey.End: Win32Backend.OnChatEnd?.Invoke(shift); break;
+            case UiChatKey.Up: Win32Backend.OnChatUp?.Invoke(); break;
+            case UiChatKey.Down: Win32Backend.OnChatDown?.Invoke(); break;
+            case UiChatKey.Paste: Win32Backend.OnChatPaste?.Invoke(); break;
+            case UiChatKey.Copy: if (Win32Backend.OnChatSelectionCopy?.Invoke() != true) Win32Backend.OnChatCopy?.Invoke(); break;
+            case UiChatKey.Cut: Win32Backend.OnChatCut?.Invoke(); break;
+            case UiChatKey.SelectAll: Win32Backend.OnChatSelectAll?.Invoke(); break;
+        }
+    }
+
+    public static bool IsOpen(string panel) => ImGuiPanelHost.IsOpen(panel);
+    /// <summary>Opens a closed panel, closes an open one.</summary>
+    public static void Toggle(string panel) => PanelRouter.Toggle(panel);
+    /// <summary>The panels' recent messages, for the log.</summary>
+    public static string[] Messages => EntryPoint.GetRecentLogLines(out _);
+}
