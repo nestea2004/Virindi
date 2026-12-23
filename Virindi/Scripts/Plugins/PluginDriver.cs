@@ -136,6 +136,10 @@ public partial class PluginDriver : Node
         RynthUi.PlayerId = () => _client.PlayerGuid ?? 0;
         RynthUi.Icon = Icon;
         RynthUi.Command = Run;
+        RynthUi.SelectObject = id => { if (_client.Objects.ContainsKey(id)) _game.Host.MagSelect(id); };
+        RynthUi.ObjectIds = () => _client.Objects.Keys.ToArray();
+        RynthUi.ObjectPlace = id => _client.Objects.TryGetValue(id, out var o) && o.Position is { } p ? (p.Cell, p.Local) : null;
+        RynthUi.HealthOf = _game.HealthRatio;
         RynthUi.Write = text => Show(new ChatLine(ChatMessageType.System, "", text));
         RynthUi.PluginFolder = Path.GetFullPath(Folder);
         if (_ui is not null) { RynthUi.Buttons(); return; }
@@ -329,7 +333,8 @@ public partial class PluginDriver : Node
                 File.Copy(file, copy);
             }
         var host = new GameClientBotHost(client, post: main.Post);
-        if (args.Contains("--as-player")) host.MagSelectedProvider = () => 0x80000020; // the sword below
+        uint previewPick = 0x80000020; // the sword below; a click on the Radar picks another
+        if (args.Contains("--as-player")) host.MagSelectedProvider = () => previewPick;
         var driver = new PluginDriver(client, main, host)
         {
             UiFolder = folder,
@@ -361,6 +366,7 @@ public partial class PluginDriver : Node
         if (args.Contains("--as-player"))
         {
             var here = new Position(0xA9B40011, new(10, 10, 60), System.Numerics.Quaternion.Identity);
+            RynthUi.SelectObject = id => previewPick = id;
             // The preview has no HUD: a pretend world map, so the dashboard's World button shows.
             bool worldMap = false;
             RynthUi.WorldMapShown ??= () => worldMap;
@@ -413,6 +419,7 @@ public partial class PluginDriver : Node
             await Frames(60);
             Snap("-after");
             GD.Print($"typing: {driver.Typing}");
+            GD.Print($"selected: 0x{previewPick:X8}");
             driver._ui!.Spent = 0;
             await Frames(200);
             GD.Print($"work a frame: {driver._ui.Spent / 200 * 1e6:0} us");

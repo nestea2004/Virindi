@@ -44,6 +44,13 @@ public static unsafe class RynthUi
     /// World button): whether it is showing, and a toggle. Null: no world map, and the button is hidden.
     /// </summary>
     public static Func<bool>? WorldMapShown { get; set; }
+    /// <summary>Selects an object in the game, as clicking it would (the Radar's dots).</summary>
+    public static Action<uint>? SelectObject { get; set; }
+    /// <summary>The objects the client knows, and where one stands (cell, and x, y, z in the cell's landblock).</summary>
+    public static Func<IEnumerable<uint>>? ObjectIds { get; set; }
+    public static Func<uint, (uint Cell, Vector3 Local)?>? ObjectPlace { get; set; }
+    /// <summary>A creature's last known health, 0 to 1 (null: not known).</summary>
+    public static Func<uint, float?>? HealthOf { get; set; }
     public static Action? ToggleWorldMap { get; set; }
     public static string Character { get; set; } = "";
     public static string PluginFolder { get; set; } = "";
@@ -93,6 +100,7 @@ public static unsafe class RynthUi
         DamageDetailFace.Register();
         ItemsFace.Register();
         DungeonMapFace.Register();
+        RadarFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();
@@ -106,6 +114,7 @@ public static unsafe class RynthUi
         OverlayHost.Panels.Clear();
         if (Has("RynthChat")) OverlayHost.Panels.Add((ChatFace.Title, null));
         if (Has("RynthTracker")) OverlayHost.Panels.Add(("Tracker", null));
+        if (Has("RynthAi")) OverlayHost.Panels.Add((RadarFace.Title, null)); // drawn from RynthAi's radar
         OverlayHost.Panels.Add(("Status", null));
         OverlayHost.Panels.Add(("Log", null));
         UI.Sections.PluginWindows.Changed();
@@ -308,8 +317,8 @@ public static unsafe class RynthUi
     public static void Toggle(string panel) => PanelRouter.Toggle(panel);
 
     /// <summary>
-    /// "/rc nav|meta|looteditor [show|hide|toggle]": RynthAi's Nav, Meta and Loot Editor windows, which take
-    /// RynthCore's panels of those names. The answer for chat, or null when the order wasn't one of them.
+    /// "/rc nav|meta|looteditor|radar|dungeonmap [show|hide|toggle]": RynthAi's Nav, Meta and Loot Editor
+    /// windows, which take RynthCore's panels of those names, and RynthCore's Radar and Dungeon Map. The answer for chat, or null when the order wasn't one of them.
     /// </summary>
     public static string? EditorWindow(string verb, string mode)
     {
@@ -318,6 +327,8 @@ public static unsafe class RynthUi
             "nav" => "Nav",
             "meta" => "Meta",
             "looteditor" or "loot" => "Loot Editor",
+            "radar" => RadarFace.Title,
+            "dungeonmap" => DungeonMapFace.Title,
             _ => null,
         };
         if (title is null) return null;

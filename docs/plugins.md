@@ -75,7 +75,12 @@ Right-click the dashboard's Nav, Loot or Meta key, or type `/rc nav`, `/rc loote
 - Meta: the meta in use, its states and rules, each with its conditions and actions; Source shows it as text.
 - Loot Editor: the loot profile's rules, with Add selected item for the item picked in your bags.
 
-The dashboard's Map button opens the Dungeon Map: the dungeon you're in, floor by floor, from RynthAi's
+The compass on RynthCore's bar (or `/rc radar`) opens the Radar: the walls round you in a dungeon, with
+the floors above and below dimmed, and every monster, player, NPC, portal, door and corpse near you as a
+dot. Click a dot to select it; the wheel zooms; the gear has its settings and colours. Outdoors it shows
+the dots without RynthCore's map picture behind them.
+
+The dashboard's Map button (or `/rc dungeonmap`) opens the Dungeon Map: the dungeon you're in, floor by floor, from RynthAi's
 radar, with doors, creatures, portals and your route; it stays out of the way outdoors. World opens
 Virindi's own world map (M does the same). The Lua window isn't in Virindi yet; chat says so when you
 press it. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are

@@ -143,7 +143,11 @@ namespace RynthCore.Engine.Compatibility
         public static IDisposable PlayerLine() => None;
     }
 
-    internal static class SelectedTargetHooks { public static uint ReadCurrentSelectedId() => RynthUi.Selected?.Invoke().Id ?? 0; }
+    internal static class SelectedTargetHooks
+    {
+        public static bool IsInstalled => RynthUi.Selected != null;
+        public static uint ReadCurrentSelectedId() => RynthUi.Selected?.Invoke().Id ?? 0;
+    }
     internal static class ClientHelperHooks
     {
         public static uint GetPlayerId() => RynthUi.PlayerId?.Invoke() ?? 0;
@@ -159,6 +163,14 @@ namespace RynthCore.Engine.Compatibility
         public static bool TryGetObjectInstanceIdProperty(uint id, uint property, out uint value) { value = RynthUi.Selected?.Invoke().PetOwner ?? 0; return value != 0; }
         public static bool TryGetSnapshotAttackable(uint id, out bool attackable) { attackable = RynthUi.Selected?.Invoke().Attackable == true; return RynthUi.Selected != null; }
         public static bool TryGetObjectName(uint id, out string name) { name = RynthUi.Selected?.Invoke().Name ?? ""; return name.Length > 0; }
+        public static IEnumerable<uint> LiveObjectIds => RynthUi.ObjectIds?.Invoke() ?? [];
+        public static bool TryGetSnapshotPosition(uint id, out uint cell, out float x, out float y, out float z)
+        {
+            (cell, x, y, z) = (0, 0, 0, 0);
+            if (RynthUi.ObjectPlace?.Invoke(id) is not { } at) return false;
+            (cell, x, y, z) = (at.Cell, at.Local.X, at.Local.Y, at.Local.Z);
+            return true;
+        }
     }
 
     internal static class AcMouseOver { public static int Current() => 0; }
@@ -169,6 +181,7 @@ namespace RynthCore.Engine.Compatibility
     {
         public static bool EnqueueChatCommand(string text, ChatCommandOrigin origin) { RynthUi.Command?.Invoke(text); return true; }
         public static void EnqueueWriteToChat(string text, int type) => RynthUi.Write?.Invoke(text);
+        public static void EnqueueOverlaySelect(uint id) => RynthUi.SelectObject?.Invoke(id);
     }
 }
 
@@ -187,6 +200,7 @@ namespace RynthCore.Engine.UI
         public static bool IsRunning => false;
         public static float InputScale => RynthCore.Engine.ImGuiBackend.EngineFrameController.FontScale;
         public static bool ChatCtrlGatedClickThrough;
+        public static bool RadarCtrlGatedClickThrough;
         public static void ActivateBarButton(string title) { }
         public static void SetDockedBarSuppressed(bool on) { }
         public static void SyncDockedBarPosition(double left, double top) { }
@@ -377,6 +391,19 @@ namespace RynthCore.Engine.ImGuiBackend.Panels
 
 namespace RynthCore.Engine.ImGuiBackend.Hud
 {
+    internal readonly record struct HealthObservation(float Ratio);
+
+    /// <summary>Monster health, as Virindi last heard it.</summary>
+    internal static class MonsterHudData
+    {
+        public static bool TryGetHealth(uint id, out HealthObservation health)
+        {
+            float? ratio = RynthUi.HealthOf?.Invoke(id);
+            health = new HealthObservation(ratio ?? 0);
+            return ratio is not null;
+        }
+    }
+
     /// <summary>The recall spells' names, from the game's spell table.</summary>
     internal static class PortalSpellTable
     {
@@ -395,21 +422,5 @@ namespace RynthCore.Engine.UI.Data
     {
         public static void EnsureLoadedForNames() { }
         public static string DungeonLabel(uint landblock) => $"Dungeon {landblock:X4}";
-    }
-}
-
-namespace RynthCore.Engine.ImGuiBackend.Panels
-{
-    /// <summary>RynthCore's Radar window isn't in Virindi yet; the Dungeon Map shares its list of marker kinds.</summary>
-    internal static class RadarFace
-    {
-        internal static readonly (byte Kind, string Label)[] KindRowsOrder =
-        {
-            (UI.Data.RadarKind.Monster, "Monsters"), (UI.Data.RadarKind.Player, "Players"), (UI.Data.RadarKind.Killer, "Player killers"),
-            (UI.Data.RadarKind.Ally, "Allegiance"), (UI.Data.RadarKind.Fellow, "Fellows"),
-            (UI.Data.RadarKind.Npc, "NPCs"), (UI.Data.RadarKind.Vendor, "Vendors"), (UI.Data.RadarKind.Pet, "Your pets"),
-            (UI.Data.RadarKind.Corpse, "Corpses"), (UI.Data.RadarKind.OwnCorpse, "Your corpses"), (UI.Data.RadarKind.Lifestone, "Lifestones"),
-            (UI.Data.RadarKind.Portal, "Portals"), (UI.Data.RadarKind.Door, "Doors"), (UI.Data.RadarKind.GroundItem, "Items on the ground"),
-        };
     }
 }

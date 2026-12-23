@@ -50,6 +50,9 @@ public sealed class RynthGame(IBotHost host)
     /// <summary>What an object is doing (a door: open or shut), when known.</summary>
     public Func<uint, World.MotionState?>? Motion { get; init; }
     internal RynthActs? Acts { get; set; }
+
+    /// <summary>A creature's last known health, 0 to 1, as plugins are told it (null: not known).</summary>
+    public float? HealthRatio(uint id) => Acts?.Health(id)?.Ratio;
     /// <summary>A running plugin by (part of) its name.</summary>
     internal Func<string, RynthPlugin?>? Find { get; set; }
     /// <summary>The 3D view, for markers on the ground and labels; null: none.</summary>
