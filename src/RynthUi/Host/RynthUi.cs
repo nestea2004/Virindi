@@ -58,6 +58,8 @@ public static unsafe class RynthUi
     /// enough for <c>reach</c> units round it if it can be: the Radar's backdrop outdoors. Null: none yet.
     /// </summary>
     public static Func<float, float, float, UiMapPicture?>? MapPicture { get; set; }
+    /// <summary>The player's cell, place in its landblock and rotation (null: not in the world).</summary>
+    public static Func<(uint Cell, Vector3 Local, Quaternion Rotation)?>? PlayerPose { get; set; }
     public static Action? ToggleWorldMap { get; set; }
     public static string Character { get; set; } = "";
     public static string PluginFolder { get; set; } = "";
@@ -109,6 +111,8 @@ public static unsafe class RynthUi
         DungeonMapFace.Register();
         RadarFace.Register();
         LuaFace.Register();
+        RynthNavFace.Register();
+        RynthNavArrowFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();
@@ -124,6 +128,7 @@ public static unsafe class RynthUi
         if (Has("RynthTracker")) OverlayHost.Panels.Add(("Tracker", null));
         if (Has("RynthAi")) OverlayHost.Panels.Add((RadarFace.Title, null)); // drawn from RynthAi's radar
         if (Has("RynthLua")) OverlayHost.Panels.Add((LuaFace.Title, null));
+        if (Has("RynthNav")) OverlayHost.Panels.Add((RynthNavFace.Title, null));
         OverlayHost.Panels.Add(("Status", null));
         OverlayHost.Panels.Add(("Log", null));
         UI.Sections.PluginWindows.Changed();

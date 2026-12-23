@@ -162,6 +162,7 @@ public partial class PluginDriver : Node
         RynthUi.ObjectPlace = id => _client.Objects.TryGetValue(id, out var o) && o.Position is { } p ? (p.Cell, p.Local) : null;
         RynthUi.HealthOf = _game.HealthRatio;
         RynthUi.MapPicture = MapPicture;
+        RynthUi.PlayerPose = () => _client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var o) && o.Position is { } p ? (p.Cell, p.Local, p.Rotation) : null;
         RynthUi.Write = text => Show(new ChatLine(ChatMessageType.System, "", text));
         RynthUi.PluginFolder = Path.GetFullPath(Folder);
         if (_ui is not null) { RynthUi.Buttons(); return; }
@@ -187,6 +188,11 @@ public partial class PluginDriver : Node
         System.Environment.SetEnvironmentVariable("RYNTHCORE_DATA_DIR", Path.Combine(own, "plugins"));
         System.Environment.SetEnvironmentVariable("RYNTHCORE_DIR", Path.Combine(own, "core"));
         System.Environment.SetEnvironmentVariable("RYNTHSUITE_DIR", Path.Combine(own, "suite"));
+        // RynthNav's walking-map tiles and the files it keeps beside them (a copy of a RynthCore install's NavData).
+        System.Environment.SetEnvironmentVariable("RYNTHNAV_NAVDATA", Path.Combine(own, "navdata"));
+        // Previews: "--navdata <folder>" (the tiles are too big to copy into the preview's own folder).
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--navdata") is >= 0 and var navArg && navArg + 1 < OS.GetCmdlineUserArgs().Length)
+            System.Environment.SetEnvironmentVariable("RYNTHNAV_NAVDATA", OS.GetCmdlineUserArgs()[navArg + 1]);
         System.Environment.SetEnvironmentVariable("RYNTHCORE_AC_DIR", _main.Settings.AcFolder);
         ShareData(Path.Combine(own, "suite"));
         _plugins.LoadFolder(Folder);

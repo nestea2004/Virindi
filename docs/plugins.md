@@ -14,7 +14,7 @@ What works:
 
 - acting in the game: moving, fighting, casting, using and moving items, trading, shops
 
-RynthChat, RynthTracker, RynthInventory, RynthAi and RynthLua are the plugins tried so far.
+RynthChat, RynthTracker, RynthInventory, RynthAi, RynthLua and RynthNav are the plugins tried so far.
 
 ## The bar
 
@@ -86,7 +86,13 @@ radar, with doors, creatures, portals and your route; it stays out of the way ou
 Virindi's own world map (M does the same). The dashboard's Lua button, the bar's Lua button or `/rc lua` opens RynthLua's
 window: its scripts with Run, Stop, Restart and Auto (start at login), each one's console, a line to run
 Lua inside a running script, and an editor. Scripts are in Virindi's data folder, under
-`rynth/suite/RynthLua/Scripts`; `/lua` in chat has RynthLua's own commands. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
+`rynth/suite/RynthLua/Scripts`; `/lua` in chat has RynthLua's own commands. The bar's RynthNav button opens
+RynthNav's window: type a place, a dungeon, a town or coordinates, then Route (plan only), Go (walk there, using
+portals and recalls) or Arrow (a pointer to follow), and its Atlas of places; `/rnav` in chat has its commands
+(`/rnav route <place>`, `/rnav help`). It walks on its baked tiles, which are in Virindi's data folder under
+`rynth/navdata`: copy a RynthCore install's `NavData` folder there (about 4.5 GB), once. RynthNav keeps its
+own files (recalls it learns, portals, saved routes) in that folder too, and its settings in
+`rynth/plugins/rynthnav.json`. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.
 
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the
@@ -111,4 +117,5 @@ dotnet build Plugins\RynthCore.Plugin.RynthChat -c Release -p:PublishAot=false -
 ```
 
 RynthLua also needs its Lua engine (MoonSharp, from NuGet) beside it: add
-`-p:CopyLocalLockFileAssemblies=true`, so `MoonSharp.Interpreter.dll` lands in its folder.
+`-p:CopyLocalLockFileAssemblies=true`, so `MoonSharp.Interpreter.dll` lands in its folder. RynthNav needs
+the same, for DotRecast's two DLLs (its path finder).

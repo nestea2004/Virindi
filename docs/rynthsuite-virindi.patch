@@ -263,6 +263,22 @@ index 43af16b..b43ae70 100644
  
      public string[] StorageWordList()
      {
+diff --git a/Plugins/RynthCore.Plugin.RynthNav/NavDataConfig.cs b/Plugins/RynthCore.Plugin.RynthNav/NavDataConfig.cs
+index 81963d9..25baf54 100644
+--- a/Plugins/RynthCore.Plugin.RynthNav/NavDataConfig.cs
++++ b/Plugins/RynthCore.Plugin.RynthNav/NavDataConfig.cs
+@@ -26,8 +26,10 @@ internal sealed class NavDataConfig
+ 
+     private NavDataConfig(string dir, string source) { Dir = dir; Source = source; }
+ 
++    // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps this file there.
+     public static string SettingsPath =>
+-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", SettingsFileName);
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? Path.Combine(own, SettingsFileName)
++        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", SettingsFileName);
+ 
+     public static NavDataConfig Resolve()
+     {
 diff --git a/Plugins/Shared/HostWorld.cs b/Plugins/Shared/HostWorld.cs
 new file mode 100644
 index 0000000..50940c8

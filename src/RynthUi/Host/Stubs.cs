@@ -155,6 +155,28 @@ namespace RynthCore.Engine.Compatibility
         public static IDisposable PlayerLine() => None;
     }
 
+    /// <summary>The player's place and turn, as Virindi last had them.</summary>
+    internal static class PlayerPhysicsHooks
+    {
+        public static bool TryGetPlayerPoseSnapshot(out uint cell, out float x, out float y, out float z, out float qw, out float qx, out float qy, out float qz)
+        {
+            (cell, x, y, z, qw, qx, qy, qz) = (0, 0, 0, 0, 1, 0, 0, 0);
+            if (RynthUi.PlayerPose?.Invoke() is not { } p) return false;
+            (cell, x, y, z) = (p.Cell, p.Local.X, p.Local.Y, p.Local.Z);
+            (qw, qx, qy, qz) = (p.Rotation.W, p.Rotation.X, p.Rotation.Y, p.Rotation.Z);
+            return true;
+        }
+
+        /// <summary>Your compass heading (0 = north, clockwise).</summary>
+        public static bool TryGetPlayerCompassSnapshot(out float heading)
+        {
+            heading = 0;
+            if (!TryGetPlayerPoseSnapshot(out _, out _, out _, out _, out float qw, out _, out _, out float qz)) return false;
+            heading = HeadingMath.CompassFromYaw(qw, qz);
+            return true;
+        }
+    }
+
     internal static class SelectedTargetHooks
     {
         public static bool IsInstalled => RynthUi.Selected != null;
@@ -291,6 +313,10 @@ namespace RynthCore.Engine.UI.Data
         public static readonly MonsterDetailSource MonsterDetail = new();
         public static readonly RadarSource Radar = new();
         public static readonly LuaSource Lua = new();
+        public static readonly RynthNavSource RynthNav = new();
+        public static readonly RynthNavAtlasSource RynthNavAtlas = new();
+        public static readonly MobLocationSource MobLocations = new();
+        public static readonly RynthNavArrowWatch RynthNavArrowWatch = new();
 
         static UiSources()
         {
@@ -298,7 +324,7 @@ namespace RynthCore.Engine.UI.Data
             UiDataHub.Register(PluginStatus);
             UiDataHub.Register(Log);
             UiDataHub.Register(Tracker);
-            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar, Lua }) UiDataHub.Register(s);
+            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar, Lua, RynthNav, RynthNavAtlas, MobLocations, RynthNavArrowWatch }) UiDataHub.Register(s);
         }
     }
 
@@ -391,15 +417,6 @@ namespace RynthCore.Engine.ImGuiBackend.Panels
     internal static class ItemToolFace { public const string Title = "Item Tool"; }
     internal static class BountiesFace { public const string Title = "Bounties"; }
     internal static class GuardianFace { public const string Title = "Guardian"; }
-    internal static class RynthNavFace { public const string Title = "RynthNav"; }
-    internal static class RynthNavArrowFace { public static void Show() { } }
-    internal static class RynthNavCommands
-    {
-        public static void Go(string text, double ns, double ew) { }
-        public static void Arrow(string text, double ns, double ew) { }
-        public static void Route(string text, double ns, double ew) { }
-    }
-    internal static class ArrowTarget { public static void NoteChat(double ns, double ew) { } }
 }
 
 namespace RynthCore.Engine.ImGuiBackend.Hud
@@ -425,15 +442,9 @@ namespace RynthCore.Engine.ImGuiBackend.Hud
     }
 }
 
-namespace RynthCore.Engine.UI.Data
+namespace RynthCore.Engine.ImGuiBackend.Panels
 {
-    /// <summary>
-    /// RynthNav's place names (NavData\locations.json in a RynthCore install). Virindi doesn't read that
-    /// install, so a dungeon is named by its landblock.
-    /// </summary>
-    internal static class RynthNavAtlas
-    {
-        public static void EnsureLoadedForNames() { }
-        public static string DungeonLabel(uint landblock) => $"Dungeon {landblock:X4}";
-    }
+    /// <summary>RynthCore's World Map and Mini Map windows aren't in Virindi (it has its own); RynthNav's buttons for them stay hidden.</summary>
+    internal static class WorldMapFace { public const string Title = "World Map"; }
+    internal static class MiniMapFace { public const string Title = "Mini Map"; }
 }
