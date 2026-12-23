@@ -258,6 +258,11 @@ public partial class PluginDriver : Node
             if (RynthUi.Settings(order.Length > 1 ? order[1].Trim() : "") is { } answer) Say(answer);
             return true;
         }
+        if (RynthUi.EditorWindow(order[0], order.Length > 1 ? order[1].Trim() : "") is { } said)
+        {
+            if (said.Length > 0) Say(said);
+            return true;
+        }
         if (words.Length < 2 || !words[1].StartsWith("unlockactions", StringComparison.OrdinalIgnoreCase)) Say($"RynthCore's \"{text.Trim()}\" isn't in Virindi.");
         return true;
     }
@@ -333,13 +338,13 @@ public partial class PluginDriver : Node
         };
         main.AddChild(driver);
         async Task Frames(int n) { for (int i = 0; i < n; i++) await main.ToSignal(main.GetTree(), SceneTree.SignalName.ProcessFrame); }
-        async Task Click(Vector2 at)
+        async Task Click(Vector2 at, MouseButton button = MouseButton.Left)
         {
             main.GetViewport().PushInput(new InputEventMouseMotion { Position = at });
             await Frames(3);
-            main.GetViewport().PushInput(new InputEventMouseButton { Position = at, ButtonIndex = MouseButton.Left, Pressed = true });
+            main.GetViewport().PushInput(new InputEventMouseButton { Position = at, ButtonIndex = button, Pressed = true });
             await Frames(3);
-            main.GetViewport().PushInput(new InputEventMouseButton { Position = at, ButtonIndex = MouseButton.Left });
+            main.GetViewport().PushInput(new InputEventMouseButton { Position = at, ButtonIndex = button });
             await Frames(3);
         }
         async Task Press(Key key, long unicode = 0)
@@ -384,7 +389,13 @@ public partial class PluginDriver : Node
                 foreach (string spot in args[c + 1].Split(';'))
                 {
                     if (spot.StartsWith('=')) foreach (char letter in spot[1..]) await Press(Key.None, letter);
-                    else { float[] xy = spot.Split(',').Select(float.Parse).ToArray(); await Click(new Vector2(xy[0], xy[1]) / f); }
+                    else
+                    {
+                        // "r300,170" is a right-click.
+                        bool right = spot.StartsWith('r');
+                        float[] xy = spot.TrimStart('r').Split(',').Select(float.Parse).ToArray();
+                        await Click(new Vector2(xy[0], xy[1]) / f, right ? MouseButton.Right : MouseButton.Left);
+                    }
                     await Frames(20);
                 }
             await Frames(60);

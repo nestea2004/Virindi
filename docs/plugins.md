@@ -67,9 +67,16 @@ weapons in your pack when it makes a character's first profile; Add From Pack ad
 item, click it in your bags or on your paperdoll (it lights up), then press Add Selected. Monsters offers the
 weapons listed here.
 
-The Nav, Meta, Loot Editor, Lua and map windows its other buttons open are RynthCore's,
-and aren't in Virindi yet; chat says so when you press one. Choose its files in the drawer on its left
-edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
+Right-click the dashboard's Nav, Loot or Meta key, or type `/rc nav`, `/rc looteditor` or `/rc meta`
+(each takes `show`, `hide` or `toggle`), for RynthAi's own editors:
+
+- Nav: build a route step by step (waypoints where you stand, portals, recalls, waits, chat, jumps,
+  vendors, NPCs) or press Record and walk it; its Follow and Patrol tabs too.
+- Meta: the meta in use, its states and rules, each with its conditions and actions; Source shows it as text.
+- Loot Editor: the loot profile's rules, with Add selected item for the item picked in your bags.
+
+The Lua and map windows other buttons open are RynthCore's, and aren't in Virindi yet; chat says so when
+you press one. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.
 
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the
@@ -85,7 +92,9 @@ Each goes in a folder of its own beside `Virindi.exe`, with the DLLs it was buil
 `/plugins` in chat to see which are running, and why any isn't.
 
 The DLLs released for the original client are 32-bit and won't load. With RynthCore and RynthSuite
-cloned side by side, build a 64-bit one from the RynthSuite folder:
+cloned side by side, build a 64-bit one from the RynthSuite folder. Clone RynthSuite from
+`https://aelrynth.com/git/rynth/RynthSuite`, where its newest releases are (tested with 2026.12.23.1;
+the GitHub copy stops at 2026.12.12.2 and has no Nav or Meta windows):
 
 ```powershell
 dotnet build Plugins\RynthCore.Plugin.RynthChat -c Release -p:PublishAot=false -p:PlatformTarget=x64 -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:SelfContained=false --output out\RynthChat

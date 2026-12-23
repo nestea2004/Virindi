@@ -299,6 +299,32 @@ public static unsafe class RynthUi
     public static bool IsOpen(string panel) => ImGuiPanelHost.IsOpen(panel);
     /// <summary>Opens a closed panel, closes an open one.</summary>
     public static void Toggle(string panel) => PanelRouter.Toggle(panel);
+
+    /// <summary>
+    /// "/rc nav|meta|looteditor [show|hide|toggle]": RynthAi's Nav, Meta and Loot Editor windows, which take
+    /// RynthCore's panels of those names. The answer for chat, or null when the order wasn't one of them.
+    /// </summary>
+    public static string? EditorWindow(string verb, string mode)
+    {
+        string? title = verb.ToLowerInvariant() switch
+        {
+            "nav" => "Nav",
+            "meta" => "Meta",
+            "looteditor" or "loot" => "Loot Editor",
+            _ => null,
+        };
+        if (title is null) return null;
+        if (!_started || !ImGuiPanelHost.HasFace(title)) return $"The {title} window comes with RynthAi, and it isn't running.";
+        bool open = ImGuiPanelHost.IsOpen(title);
+        switch (mode.ToLowerInvariant())
+        {
+            case "" or "toggle": Toggle(title); break;
+            case "show" or "open": if (!open) Toggle(title); break;
+            case "hide" or "close": if (open) Toggle(title); break;
+            default: return $"Usage: /rc {verb.ToLowerInvariant()} [show|hide|toggle]";
+        }
+        return "";
+    }
     /// <summary>"/rc settings": the Settings window, opened or closed; on a tab by its name, or searching for words. The answer, if there is one.</summary>
     public static string? Settings(string words)
     {

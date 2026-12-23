@@ -1,8 +1,8 @@
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs b/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
-index 9eaa5f5..1b30bb8 100644
+index ca33dd7..924dd6e 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
-@@ -1939,7 +1939,7 @@ public partial class CombatManager : IDisposable
+@@ -1983,7 +1983,7 @@ public partial class CombatManager : IDisposable
          try
          {
              _raycastSystem = new MainLogic();
@@ -12,10 +12,10 @@ index 9eaa5f5..1b30bb8 100644
          }
          catch { RaycastInitialized = false; }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs b/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs
-index a3d99bc..12eac32 100644
+index bc78929..501a3c9 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Combat/ComponentDatabase.cs
-@@ -269,9 +269,10 @@ internal static class ComponentDatabase
+@@ -285,9 +285,10 @@ internal static class ComponentDatabase
          }
          catch { }
  
@@ -120,7 +120,7 @@ index 7cb1060..8521220 100644
              if (fel == IntPtr.Zero) return;
  
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs b/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs
-index c3bc7e0..9bfda55 100644
+index 1383afc..35302bb 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Dashboard/DashboardPrefs.cs
 @@ -36,7 +36,8 @@ internal sealed class DashboardPrefs
@@ -170,10 +170,10 @@ index 4dee0c0..5edb680 100644
      /// <summary>Tests: their own folder, never the PC's real layouts.</summary>
      internal static string? LayoutsFolderForTests;
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
-index 656b98f..252e4fe 100644
+index f4b6c5e..8abb0b7 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
-@@ -3497,6 +3497,7 @@ internal sealed partial class ExpressionEngine
+@@ -3524,6 +3524,7 @@ internal sealed partial class ExpressionEngine
              return 0;
          }
  
@@ -182,10 +182,10 @@ index 656b98f..252e4fe 100644
          return BitConverter.Int64BitsToDouble(raw);
      }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
-index a27676e..52f806a 100644
+index dc6b1a1..750cbca 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
-@@ -2258,6 +2258,7 @@ namespace RynthCore.Plugin.RynthAi.Raycasting
+@@ -2339,6 +2339,7 @@ namespace RynthCore.Plugin.RynthAi.Raycasting
          {
              string[] searchPaths = new string[]
              {
@@ -206,10 +206,10 @@ index 13b1e18..72d87a0 100644
          return DerethClock.IsUsable(raw) ? new DayNightView(true, DerethClock.At(raw), now) : DayNightView.NotReady;
      }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
-index 5cdfce0..d5f35a5 100644
+index ad3c2ec..d484a59 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
-@@ -237,6 +237,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
+@@ -248,6 +248,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
          // the settings store, sub-managers and the bridge those exports call; its
          // constructor does no ImGui work. (RynthAi no longer exports RynthPluginRender
          // and never reads Host.ImGuiContext.)
@@ -218,11 +218,11 @@ index 5cdfce0..d5f35a5 100644
          InitLocalDiagnostics();
          StartDataFolderCheck();   // RynthAiPlugin.DataFolders.cs: can metas/navs/settings be saved?
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj b/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
-index ad19630..cbbaca0 100644
+index 2a55e54..8f52567 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
 +++ b/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
-@@ -69,6 +69,7 @@
-     <Compile Include="..\Shared\SessionStats.cs" Link="Shared\SessionStats.cs" />
+@@ -73,6 +73,7 @@
+     <Compile Include="..\Shared\XpReport.cs" Link="Shared\XpReport.cs" />
      <Compile Include="..\Shared\SessionStatsTracker.cs" Link="Shared\SessionStatsTracker.cs" />
      <!-- ImGui.NET bound to the engine's cimgui (RynthILT links the same file). -->
 +    <Compile Include="..\Shared\HostWorld.cs" Link="Shared\HostWorld.cs" />
