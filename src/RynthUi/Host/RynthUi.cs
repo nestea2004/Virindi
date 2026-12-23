@@ -39,6 +39,12 @@ public static unsafe class RynthUi
     public static Func<UiIcon, uint, IntPtr>? Icon { get; set; }
     public static Action<string>? Command { get; set; }
     public static Action<string>? Write { get; set; }
+    /// <summary>
+    /// The host's own world map, which RynthCore's "World Map" panel name opens (the RynthAi dashboard's
+    /// World button): whether it is showing, and a toggle. Null: no world map, and the button is hidden.
+    /// </summary>
+    public static Func<bool>? WorldMapShown { get; set; }
+    public static Action? ToggleWorldMap { get; set; }
     public static string Character { get; set; } = "";
     public static string PluginFolder { get; set; } = "";
     /// <summary>The bar's reload button was pressed.</summary>
@@ -86,6 +92,7 @@ public static unsafe class RynthUi
         DamageFace.Register();
         DamageDetailFace.Register();
         ItemsFace.Register();
+        DungeonMapFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();

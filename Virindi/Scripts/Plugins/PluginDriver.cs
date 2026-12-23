@@ -361,6 +361,18 @@ public partial class PluginDriver : Node
         if (args.Contains("--as-player"))
         {
             var here = new Position(0xA9B40011, new(10, 10, 60), System.Numerics.Quaternion.Identity);
+            // The preview has no HUD: a pretend world map, so the dashboard's World button shows.
+            bool worldMap = false;
+            RynthUi.WorldMapShown ??= () => worldMap;
+            RynthUi.ToggleWorldMap ??= () => GD.Print($"world map: {((worldMap = !worldMap) ? "shown" : "hidden")}");
+            // "--at 0002": in that dungeon instead, in its first room.
+            if (Array.IndexOf(args, "--at") is >= 0 and var atArg && atArg + 1 < args.Length && main.Cells is { } cells)
+            {
+                uint block = Convert.ToUInt32(args[atArg + 1], 16);
+                if (cells.Library.GetCells((int)(block >> 8), (int)(block & 0xFF)).Select(c => c.Cell).FirstOrDefault() is { } room)
+                    here = new Position((block << 16) | (room.Id & 0xFFFF), new(room.Frame.Origin.X, room.Frame.Origin.Y, room.Frame.Origin.Z + 0.5f),
+                        System.Numerics.Quaternion.Identity);
+            }
             client.Sheet.Endurance = client.Sheet.Self = 100;
             for (int i = 0; i < 3; i++) client.Sheet.VitalCurrent[i] = 100;
             client.Pretend(new WorldObject(0x50000001) { Name = "Tester", Type = ItemType.Creature, Position = here },

@@ -149,6 +149,14 @@ internal static unsafe class UiKit
             string? title = Marshal.PtrToStringUTF8((IntPtr)key);
             if (string.IsNullOrWhiteSpace(title) || title.Length > MaxKeyLength) return -1;
             title = PanelRouter.Canonical(title.Trim());
+            if (title == "World Map" && !ImGuiPanelHost.HasFace(title) && RynthUi.WorldMapShown is { } shown && RynthUi.ToggleWorldMap is { } toggle)
+            {
+                // Virindi: its own world map, made from the dats.
+                bool showing = shown();
+                bool want = mode switch { 0 => false, 1 => true, 2 => !showing, _ => showing };
+                if (mode is >= 0 and <= 2 && want != showing) toggle();
+                return mode is >= -1 and <= 2 ? (want ? 1 : 0) : -1;
+            }
             if (!ImGuiPanelHost.HasFace(title)) return -1;
             bool open = ImGuiPanelHost.IsOpen(title);
             switch (mode)

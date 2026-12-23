@@ -361,6 +361,7 @@ public partial class Hud : CanvasLayer
 
     /// <summary>Shows or hides the world map window (M).</summary>
     public void ToggleWorldMap() => _worldMap.Toggle();
+    public bool WorldMapShown => _worldMap.Visible;
 
     // The map opens from its keybinding (Menu.Handlers[GameAction.OpenMap]), not a fixed M.
 

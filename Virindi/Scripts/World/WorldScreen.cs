@@ -98,6 +98,9 @@ public partial class WorldScreen : Node3D
         _hud.HideChatLine = line => hidden?.Invoke(line) == true | _plugins.Hides(line);
         _hud.Chat.Typed = _plugins.TakesTyped;
         _plugins.UiBlocked = () => _menu.IsOpen || _portal.IsActive || !_hud.Visible;
+        // RynthAi's World button opens Virindi's own world map.
+        RynthCore.Engine.RynthUi.WorldMapShown = () => _hud.WorldMapShown;
+        RynthCore.Engine.RynthUi.ToggleWorldMap = _hud.ToggleWorldMap;
         _hud.TypingElsewhere = () => _plugins.Typing;
         _hud.ChatReplaced = () => _plugins.ReplacesChat;
         AddChild(_plugins);

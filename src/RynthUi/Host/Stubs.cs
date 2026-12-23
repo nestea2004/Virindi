@@ -263,6 +263,7 @@ namespace RynthCore.Engine.UI.Data
         public static readonly MonsterRulesSource MonsterRules = new();
         public static readonly ItemsSource Items = new();
         public static readonly MonsterDetailSource MonsterDetail = new();
+        public static readonly RadarSource Radar = new();
 
         static UiSources()
         {
@@ -270,7 +271,7 @@ namespace RynthCore.Engine.UI.Data
             UiDataHub.Register(PluginStatus);
             UiDataHub.Register(Log);
             UiDataHub.Register(Tracker);
-            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items }) UiDataHub.Register(s);
+            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar }) UiDataHub.Register(s);
         }
     }
 
@@ -381,5 +382,34 @@ namespace RynthCore.Engine.ImGuiBackend.Hud
     {
         public static void EnsureLoadQueued() { }
         public static bool TryGetName(uint id, out string name) { name = RynthUi.SpellName?.Invoke(id) ?? ""; return name.Length > 0; }
+    }
+}
+
+namespace RynthCore.Engine.UI.Data
+{
+    /// <summary>
+    /// RynthNav's place names (NavData\locations.json in a RynthCore install). Virindi doesn't read that
+    /// install, so a dungeon is named by its landblock.
+    /// </summary>
+    internal static class RynthNavAtlas
+    {
+        public static void EnsureLoadedForNames() { }
+        public static string DungeonLabel(uint landblock) => $"Dungeon {landblock:X4}";
+    }
+}
+
+namespace RynthCore.Engine.ImGuiBackend.Panels
+{
+    /// <summary>RynthCore's Radar window isn't in Virindi yet; the Dungeon Map shares its list of marker kinds.</summary>
+    internal static class RadarFace
+    {
+        internal static readonly (byte Kind, string Label)[] KindRowsOrder =
+        {
+            (UI.Data.RadarKind.Monster, "Monsters"), (UI.Data.RadarKind.Player, "Players"), (UI.Data.RadarKind.Killer, "Player killers"),
+            (UI.Data.RadarKind.Ally, "Allegiance"), (UI.Data.RadarKind.Fellow, "Fellows"),
+            (UI.Data.RadarKind.Npc, "NPCs"), (UI.Data.RadarKind.Vendor, "Vendors"), (UI.Data.RadarKind.Pet, "Your pets"),
+            (UI.Data.RadarKind.Corpse, "Corpses"), (UI.Data.RadarKind.OwnCorpse, "Your corpses"), (UI.Data.RadarKind.Lifestone, "Lifestones"),
+            (UI.Data.RadarKind.Portal, "Portals"), (UI.Data.RadarKind.Door, "Doors"), (UI.Data.RadarKind.GroundItem, "Items on the ground"),
+        };
     }
 }
