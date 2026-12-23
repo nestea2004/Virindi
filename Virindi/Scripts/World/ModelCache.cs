@@ -165,11 +165,9 @@ public sealed class ModelCache
         if (!_materials.TryGetValue(surfaceId, out var material))
         {
             float hue = (surfaceId * 2654435761u % 360) / 360f;
-            _materials[surfaceId] = material = new StandardMaterial3D
-            {
-                AlbedoColor = Color.FromHsv(hue, 0.25f, 0.75f),
-                Roughness = 0.8f,
-            };
+            var plain = TextureCache.Lit();
+            plain.AlbedoColor = Color.FromHsv(hue, 0.25f, 0.75f);
+            _materials[surfaceId] = material = plain;
         }
         return material;
     }

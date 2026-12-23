@@ -114,7 +114,11 @@ public partial class DungeonViewer : Node3D
         AddChild(terrain);
         terrain.LoadAround(_x, _y);
         var camera = new Camera3D { Far = 2000, Near = 0.05f, Fov = 70 };
-        AddChild(new SkyController(main, null) { ShadowDistance = 200f, Underground = () => terrain.IsDungeon(_x, _y) ? camera.GlobalPosition + Vector3.Down * 1.7f : null });
+        // "--hour 0.5": the time of day (0..1, 0.5 = Midsong).
+        int hourAt = Array.IndexOf(OS.GetCmdlineUserArgs(), "--hour");
+        double hour = hourAt >= 0 && hourAt + 1 < OS.GetCmdlineUserArgs().Length
+            && double.TryParse(OS.GetCmdlineUserArgs()[hourAt + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double h) ? h : 0.55;
+        AddChild(new SkyController(main, null) { FixedDayFraction = hour, FixedDayGroup = 0, ShadowDistance = 200f, Underground = () => terrain.IsDungeon(_x, _y) ? camera.GlobalPosition + Vector3.Down * 1.7f : null });
         AddChild(camera);
         var args = OS.GetCmdlineUserArgs();
         // "--shot file.png": save one frame once it has loaded, and quit.

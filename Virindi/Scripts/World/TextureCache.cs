@@ -18,7 +18,9 @@ public sealed class TextureCache
     private readonly DatDatabase _portal;
     private readonly Dictionary<uint, Material> _materials = new();
     private readonly Dictionary<(uint Surface, uint Texture, PaletteSwap? Swap), Material> _dressed = new();
-    private readonly Material _missing = new StandardMaterial3D { AlbedoColor = new Color(0.6f, 0.6f, 0.6f), Roughness = 0.9f };
+    private readonly Material _missing = Missing();
+
+    private static Material Missing() { var m = Lit(); m.AlbedoColor = new Color(0.6f, 0.6f, 0.6f); return m; }
 
     public TextureCache(DatCollection dats)
     {
@@ -57,7 +59,7 @@ public sealed class TextureCache
         var image = info is null ? null : _library.GetSurface(surfaceId, textureOverride, swap);
         if (info is null || image is null) return _missing;
 
-        var material = new StandardMaterial3D { Roughness = 0.85f };
+        var material = Lit();
         if (info.IsSolid)
             material.AlbedoColor = new Color(image.Pixels[0] / 255f, image.Pixels[1] / 255f, image.Pixels[2] / 255f);
         else
@@ -75,9 +77,17 @@ public sealed class TextureCache
             material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
             material.AlphaScissorThreshold = 0.5f;
         }
-        if (info.IsLuminous) material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+        SkyLight.Shade(material, info.Luminosity, info.Diffuse, info.IsLuminous);
         return material;
     }
+
+    /// <summary>A material lit as the original client lit everything: no shine, plain diffuse light.</summary>
+    public static StandardMaterial3D Lit() => new()
+    {
+        DiffuseMode = BaseMaterial3D.DiffuseModeEnum.Lambert,
+        SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+        Roughness = 1f,
+    };
 
     /// <summary>
     /// All ground textures as one array (layer = terrain type, layer 32 = road), or null when the

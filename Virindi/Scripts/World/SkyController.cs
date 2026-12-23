@@ -21,8 +21,6 @@ namespace Virindi.World;
 /// </summary>
 public partial class SkyController : Node3D
 {
-    /// <summary>Godot light energy per unit of the dat's DirBright / AmbBright.</summary>
-    private const float SunEnergyScale = 1.5f, AmbientEnergyScale = 1.6f;
     /// <summary>The light never sinks below this (degrees) so shadows stay short at dawn, dusk and night.</summary>
     private const float MinLightPitch = 20f;
     /// <summary>Seconds between lighting/fog/object re-evaluations (objects still follow the camera every frame).</summary>
@@ -187,10 +185,16 @@ public partial class SkyController : Node3D
     private void ApplyLight(SkyState s)
     {
         var env = _environment.Environment;
-        var sunColor = ToColor(s.SunColor);
-        _light.LightColor = sunColor;
         float below = Math.Max(_below, 0), above = 1 - below, brightness = GameSettings.Current.DungeonBrightness;
-        _light.LightEnergy = s.SunBrightness * SunEnergyScale * above;
+        var (ambient, sun) = SkyLight.From(s);
+        var (sunColor, sunEnergy) = SkyLight.ColourAndEnergy(sun);
+        var (ambientColor, ambientEnergy) = SkyLight.ColourAndEnergy(ambient);
+        // The light is never lower than MinLightPitch, so shadows stay short; the ground still gets
+        // only as much as the real height of the sun or moon gives it.
+        float realPitch = Math.Max(s.SunPitch, 0.5f);
+        if (realPitch < MinLightPitch) sunEnergy *= Mathf.Sin(Mathf.DegToRad(realPitch)) / Mathf.Sin(Mathf.DegToRad(MinLightPitch));
+        _light.LightColor = sunColor;
+        _light.LightEnergy = sunEnergy * above;
         _light.Visible = above > 0;
         _weather.Visible = above > 0;
         _carried.Visible = below > 0;
@@ -206,8 +210,8 @@ public partial class SkyController : Node3D
         var up = Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Back : Vector3.Up;
         _light.Basis = Basis.LookingAt(-toSun, up);
 
-        env.AmbientLightColor = ToColor(s.AmbientColor).Lerp(new Color(DungeonLight.Ambient, DungeonLight.Ambient, DungeonLight.Ambient), below);
-        env.AmbientLightEnergy = Mathf.Lerp(s.AmbientBrightness * AmbientEnergyScale, brightness, below);
+        env.AmbientLightColor = ambientColor.Lerp(new Color(DungeonLight.Ambient, DungeonLight.Ambient, DungeonLight.Ambient), below);
+        env.AmbientLightEnergy = Mathf.Lerp(ambientEnergy, brightness, below);
 
         var fog = ToColor(s.FogColor);
         env.FogLightColor = fog;

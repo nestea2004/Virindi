@@ -2,7 +2,7 @@
 // blends those three textures by barycentric weight (COLOR), sharpened so the ground reads
 // as patches of grass, dirt and rock rather than a smear.
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
 
 uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float sharpness = 3.0;
@@ -24,5 +24,5 @@ void fragment() {
 	vec3 b = texture(layers, vec3(UV, types.y)).rgb;
 	vec3 c = texture(layers, vec3(UV, types.z)).rgb;
 	ALBEDO = a * w.x + b * w.y + c * w.z;
-	ROUGHNESS = 0.95;
+	ROUGHNESS = 1.0;
 }

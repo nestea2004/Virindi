@@ -97,6 +97,7 @@ public sealed class SkyPieces
                 : new StandardMaterial3D();
             var info = part is not null && s < part.SurfaceIds.Length ? _surfaceInfo(part.SurfaceIds[s]) : null;
             material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.EmissionEnabled = false; // the sky has its own brightness
             material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; // fades; clip maps become soft
             // The sun and moon glows add light: their black backgrounds must vanish.

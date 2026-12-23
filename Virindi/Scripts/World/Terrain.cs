@@ -74,7 +74,7 @@ public partial class Terrain : Node3D
         }
         else
         {
-            _material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            _material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, DiffuseMode = BaseMaterial3D.DiffuseModeEnum.Lambert, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         }
     }
 
