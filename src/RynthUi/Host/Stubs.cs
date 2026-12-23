@@ -95,6 +95,18 @@ namespace RynthCore.Engine.Plugins
     {
         public const int EmbedDrawn = 1, EmbedNotReady = 0, EmbedNoPlugin = -1, EmbedFailed = -2;
 
+        /// <summary>A plugin's remote command (RynthPluginApplyRemoteCommand), as RynthCore sends one. False: no such plugin or export.</summary>
+        public static bool SendPluginCommand(string plugin, string action, string value)
+        {
+            var apply = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)(RynthUi.Export?.Invoke(plugin, "RynthPluginApplyRemoteCommand") ?? IntPtr.Zero);
+            if (apply == null || string.IsNullOrEmpty(action)) return false;
+            IntPtr a = System.Runtime.InteropServices.Marshal.StringToHGlobalAnsi(action);
+            IntPtr v = System.Runtime.InteropServices.Marshal.StringToHGlobalAnsi(value ?? "");
+            try { apply(a, v); return true; }
+            catch { return false; }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(a); System.Runtime.InteropServices.Marshal.FreeHGlobal(v); }
+        }
+
         /// <summary>Has a plugin draw one of its windows' insides in the ImGui window begun now.</summary>
         public static int RenderEmbed(string plugin, ReadOnlySpan<byte> surface, Vector2 size, out Vector2 want)
         {
@@ -278,6 +290,7 @@ namespace RynthCore.Engine.UI.Data
         public static readonly ItemsSource Items = new();
         public static readonly MonsterDetailSource MonsterDetail = new();
         public static readonly RadarSource Radar = new();
+        public static readonly LuaSource Lua = new();
 
         static UiSources()
         {
@@ -285,7 +298,7 @@ namespace RynthCore.Engine.UI.Data
             UiDataHub.Register(PluginStatus);
             UiDataHub.Register(Log);
             UiDataHub.Register(Tracker);
-            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar }) UiDataHub.Register(s);
+            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar, Lua }) UiDataHub.Register(s);
         }
     }
 

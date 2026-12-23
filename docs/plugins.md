@@ -14,7 +14,7 @@ What works:
 
 - acting in the game: moving, fighting, casting, using and moving items, trading, shops
 
-RynthChat, RynthTracker, RynthInventory and RynthAi are the plugins tried so far.
+RynthChat, RynthTracker, RynthInventory, RynthAi and RynthLua are the plugins tried so far.
 
 ## The bar
 
@@ -82,8 +82,10 @@ the dots without RynthCore's map picture behind them.
 
 The dashboard's Map button (or `/rc dungeonmap`) opens the Dungeon Map: the dungeon you're in, floor by floor, from RynthAi's
 radar, with doors, creatures, portals and your route; it stays out of the way outdoors. World opens
-Virindi's own world map (M does the same). The Lua window isn't in Virindi yet; chat says so when you
-press it. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
+Virindi's own world map (M does the same). The dashboard's Lua button, the bar's Lua button or `/rc lua` opens RynthLua's
+window: its scripts with Run, Stop, Restart and Auto (start at login), each one's console, a line to run
+Lua inside a running script, and an editor. Scripts are in Virindi's data folder, under
+`rynth/suite/RynthLua/Scripts`; `/lua` in chat has RynthLua's own commands. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.
 
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the
@@ -106,3 +108,6 @@ the GitHub copy stops at 2026.12.12.2 and has no Nav or Meta windows):
 ```powershell
 dotnet build Plugins\RynthCore.Plugin.RynthChat -c Release -p:PublishAot=false -p:PlatformTarget=x64 -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:SelfContained=false --output out\RynthChat
 ```
+
+RynthLua also needs its Lua engine (MoonSharp, from NuGet) beside it: add
+`-p:CopyLocalLockFileAssemblies=true`, so `MoonSharp.Interpreter.dll` lands in its folder.

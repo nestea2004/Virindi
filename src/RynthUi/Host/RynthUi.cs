@@ -101,6 +101,7 @@ public static unsafe class RynthUi
         ItemsFace.Register();
         DungeonMapFace.Register();
         RadarFace.Register();
+        LuaFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();
@@ -115,6 +116,7 @@ public static unsafe class RynthUi
         if (Has("RynthChat")) OverlayHost.Panels.Add((ChatFace.Title, null));
         if (Has("RynthTracker")) OverlayHost.Panels.Add(("Tracker", null));
         if (Has("RynthAi")) OverlayHost.Panels.Add((RadarFace.Title, null)); // drawn from RynthAi's radar
+        if (Has("RynthLua")) OverlayHost.Panels.Add((LuaFace.Title, null));
         OverlayHost.Panels.Add(("Status", null));
         OverlayHost.Panels.Add(("Log", null));
         UI.Sections.PluginWindows.Changed();
@@ -329,10 +331,11 @@ public static unsafe class RynthUi
             "looteditor" or "loot" => "Loot Editor",
             "radar" => RadarFace.Title,
             "dungeonmap" => DungeonMapFace.Title,
+            "lua" => LuaFace.Title,
             _ => null,
         };
         if (title is null) return null;
-        if (!_started || !ImGuiPanelHost.HasFace(title)) return $"The {title} window comes with RynthAi, and it isn't running.";
+        if (!_started || !ImGuiPanelHost.HasFace(title)) return $"The {title} window comes with a plugin ({(title == LuaFace.Title ? "RynthLua" : "RynthAi")}), and it isn't running.";
         bool open = ImGuiPanelHost.IsOpen(title);
         switch (mode.ToLowerInvariant())
         {
