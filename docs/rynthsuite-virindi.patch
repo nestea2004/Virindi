@@ -279,6 +279,38 @@ index 81963d9..25baf54 100644
  
      public static NavDataConfig Resolve()
      {
+diff --git a/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs b/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
+index 25a46eb..6573121 100644
+--- a/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
++++ b/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
+@@ -46,7 +46,8 @@ public sealed partial class RynthVisionPlugin
+ 
+     internal MarkersView MarkersState => _markersView;
+ 
+-    private static string MarkersPath => Path.Combine(
++    // Virindi: beside the settings, in RYNTHCORE_DATA_DIR when the host gives one.
++    private static string MarkersPath => Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? Path.Combine(own, "rynthvision-markers.txt") : Path.Combine(
+         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "rynthvision-markers.txt");
+ 
+     private void LoadMarkers() => TakeInMarkerFile();
+diff --git a/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs b/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs
+index 48214b6..052b6c2 100644
+--- a/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs
++++ b/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs
+@@ -191,9 +191,10 @@ internal sealed class VisionSettings
+ 
+     // ── Persistence ───────────────────────────────────────────────────────────
+ 
+-    private static string FilePath => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+-        "RynthCore", "rynthvision.json");
++    // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps this file there.
++    private static string FilePath =>
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? Path.Combine(own, "rynthvision.json")
++        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "rynthvision.json");
+ 
+     public void Save()
+     {
 diff --git a/Plugins/Shared/HostWorld.cs b/Plugins/Shared/HostWorld.cs
 new file mode 100644
 index 0000000..50940c8

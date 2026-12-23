@@ -175,6 +175,7 @@ public partial class PluginDriver : Node
     {
         RynthUi.PluginsGone();
         _plugins.Dispose();
+        Virindi.World.DungeonLight.Floor = 0;
         _plugins = new RynthPlugins(_game);
         _plugins.LoadFolder(Folder);
         OpenUi();
@@ -418,6 +419,10 @@ public partial class PluginDriver : Node
             }
             client.Sheet.Endurance = client.Sheet.Self = 100;
             for (int i = 0; i < 3; i++) client.Sheet.VitalCurrent[i] = 100;
+            // A view for the plugins' marks and light floor (there's no 3D world here to draw them in).
+            var marks = new PluginView(() => here);
+            main.AddChild(marks);
+            driver.View = marks;
             client.Pretend(new WorldObject(0x50000001) { Name = "Tester", Type = ItemType.Creature, Position = here },
                 new WorldObject(0x80000010) { Name = "Drudge Prowler", WeenieClassId = 940, Type = ItemType.Creature, Position = here with { Local = new(14, 12, 60) },
                     DescriptionFlags = AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable },
@@ -430,7 +435,7 @@ public partial class PluginDriver : Node
             if (panel.StartsWith('/')) driver.Takes(panel);
             else if (!RynthUi.IsOpen(panel)) RynthUi.Toggle(panel);
             await main.ToSignal(main.GetTree().CreateTimer(2), SceneTreeTimer.SignalName.Timeout);
-            GD.Print($"{panel}: {(RynthUi.IsOpen(panel) ? "open" : "closed")}");
+            GD.Print($"{panel}: {(RynthUi.IsOpen(panel) ? "open" : "closed")}; light floor {Virindi.World.DungeonLight.Floor:X6}");
         }
         if (args.Contains("--plugin-files") || args.Contains("--as-player"))
         {

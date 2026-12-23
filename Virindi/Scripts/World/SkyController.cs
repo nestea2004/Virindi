@@ -210,8 +210,9 @@ public partial class SkyController : Node3D
         var up = Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Back : Vector3.Up;
         _light.Basis = Basis.LookingAt(-toSun, up);
 
-        env.AmbientLightColor = ambientColor.Lerp(new Color(DungeonLight.Ambient, DungeonLight.Ambient, DungeonLight.Ambient), below);
-        env.AmbientLightEnergy = Mathf.Lerp(ambientEnergy, brightness, below);
+        (env.AmbientLightColor, env.AmbientLightEnergy) = DungeonLight.WithFloor(
+            ambientColor.Lerp(new Color(DungeonLight.Ambient, DungeonLight.Ambient, DungeonLight.Ambient), below),
+            Mathf.Lerp(ambientEnergy, brightness, below));
 
         var fog = ToColor(s.FogColor);
         env.FogLightColor = fog;

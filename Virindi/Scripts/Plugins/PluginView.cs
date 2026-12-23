@@ -35,6 +35,12 @@ public partial class PluginView : MeshInstance3D, IRynthView
         };
     }
 
+    public uint LightFloor { get => DungeonLight.Floor; set => DungeonLight.Floor = value; }
+    public (uint Client, uint Applied) Ambient => (DungeonLight.Asked, DungeonLight.Drawn);
+
+    // The floor goes with the plugins that set it.
+    public override void _ExitTree() => DungeonLight.Floor = 0;
+
     private Vector3 Spot(SysVector3 local) =>
         _player() is { } me ? AcSpace.ToGodot(me.Global - me.Local + local) : Vector3.Zero;
 

@@ -191,4 +191,8 @@ public struct RynthApiTable
     public IntPtr CameraActionFn;
     public IntPtr GetPlayerPickFn;
     public IntPtr GetCreatureAttributesFn;
+    // v102: movement at a fraction of full speed (not in Virindi: empty).
+    public IntPtr SetMotionSpeedFn;
+    // v103: where the client's .dat files are.
+    public IntPtr GetClientDataFolderFn;
 }

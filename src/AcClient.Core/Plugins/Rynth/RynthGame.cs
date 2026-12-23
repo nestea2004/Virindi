@@ -30,6 +30,10 @@ public interface IRynthView
     void Ring(System.Numerics.Vector3 at, float radius, float thickness, float height, uint argb);
     void Line(System.Numerics.Vector3 from, System.Numerics.Vector3 to, float thickness, uint argb);
     void Triangle(System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 c, uint argb);
+    /// <summary>The least ambient light to draw, 0x00RRGGBB (0: none): RynthVision's Dungeon Light.</summary>
+    uint LightFloor { get => 0; set { } }
+    /// <summary>The ambient light the world asks for and the one drawn, 0xAARRGGBB (0 before the first frame).</summary>
+    (uint Client, uint Applied) Ambient => (0, 0);
 }
 
 /// <summary>What the plugins can see and do here: the game through <see cref="IBotHost"/>, and the screen's own parts.</summary>

@@ -18,7 +18,7 @@ namespace AcClient.Core.Plugins.Rynth;
 internal static unsafe partial class RynthCalls
 {
     /// <summary>The interface version these calls keep to. A call that isn't done yet is empty, which a plugin checks for.</summary>
-    public const uint Version = 93;
+    public const uint Version = 103;
 
     // Whose turn it is, on this thread only: a window belongs to the plugin whose call this is in.
     [ThreadStatic] private static RynthPlugin? _turn;

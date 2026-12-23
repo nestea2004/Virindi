@@ -50,6 +50,9 @@ internal static unsafe partial class RynthCalls
         t.WorldToScreenFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float*, float*, int>)&WorldToScreen;
         t.GetViewportSizeFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint*, uint*, int>)&GetViewportSize;
         t.Nav3DClearFn = (IntPtr)(delegate* unmanaged[Cdecl]<void>)&Nav3DClear;
+        t.SetAmbientLightFloorFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint, int>)&SetAmbientLightFloor;
+        t.GetAmbientLightFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint*, uint*, int>)&GetAmbientLight;
+        t.GetClientDataFolderFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&GetClientDataFolder;
         t.Nav3DAddRingFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, uint, void>)&Nav3DAddRing;
         t.Nav3DAddRingExFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, float, uint, void>)&Nav3DAddRingEx;
         t.Nav3DAddLineFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, float, float, uint, void>)&Nav3DAddLine;
@@ -440,6 +443,33 @@ internal static unsafe partial class RynthCalls
     private static int GetViewportSize(uint* width, uint* height) => Ask(g => g.View is { Size: var s } && Put(width, (uint)s.X) && Put(height, (uint)s.Y));
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Nav3DClear() => Mark(v => v.Clear());
+
+    // ---- the ambient light's floor (RynthVision's Dungeon Light) and the dat folder.
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int SetAmbientLightFloor(uint rgb) => Ask(g => { if (g.View is not { } v) return false; v.LightFloor = rgb & 0x00FFFFFFu; return true; });
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GetAmbientLight(uint* client, uint* applied) =>
+        Ask(g => g.View is { } v && v.Ambient is var (c, a) && Put(client, c) && Put(applied, a));
+
+    /// <summary>The folder Virindi reads the dats from (RYNTHCORE_AC_DIR, which Virindi sets): its UTF-8 bytes, and the count needed.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GetClientDataFolder(byte* utf8, int length)
+    {
+        try
+        {
+            string? dir = Environment.GetEnvironmentVariable("RYNTHCORE_AC_DIR");
+            if (string.IsNullOrEmpty(dir)) return 0;
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(dir);
+            if (utf8 != null && length > bytes.Length)
+            {
+                for (int i = 0; i < bytes.Length; i++) utf8[i] = bytes[i];
+                utf8[bytes.Length] = 0;
+            }
+            return bytes.Length;
+        }
+        catch { return 0; }
+    }
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Nav3DAddRing(float x, float y, float z, float radius, float thickness, uint argb) => Mark(v => v.Ring(At(x, y, z), radius, thickness, thickness, argb));
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

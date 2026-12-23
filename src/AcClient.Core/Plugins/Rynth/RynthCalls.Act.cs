@@ -203,7 +203,8 @@ internal static unsafe partial class RynthCalls
     // ---- the server's questions
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int ArmConfirmation(uint type, int least, int timeoutMs) => Ask(0, g => g.Acts?.Arm(type, least, timeoutMs) ?? 0);
+    // v97 sets 0x100 on the percent for a "sticky" arm; Virindi treats it as a plain one.
+    private static int ArmConfirmation(uint type, int least, int timeoutMs) => Ask(0, g => g.Acts?.Arm(type, least & 0xFF, timeoutMs) ?? 0);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetLastConfirmation(uint* type, uint* context, int* percent, int* outcome, int* age) => Ask(0, g =>
