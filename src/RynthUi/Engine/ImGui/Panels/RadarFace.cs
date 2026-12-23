@@ -466,9 +466,44 @@ internal sealed class RadarFace : IImGuiPanel
     // are 24 yards, so cell = yards / 24 on both axes, and the radar's zoom (px per yard) is 24x that
     // in px per cell. The rotation is the Mini Map's (the way you face is up).
 
-    // Virindi: RynthCore's World Map picture (a baked worldmap.rmap) isn't here, so there is no backdrop.
+    // Virindi: RynthCore's World Map picture (a baked worldmap.rmap) isn't here; Virindi's own map of the
+    // ground (made from the dats: a sharp patch round you, else the whole of Dereth) is drawn instead.
+    // The canvas (its rectangle, or the circle of a round radar) is drawn as quads whose corners take
+    // their picture positions from the radar's projection run backwards.
+    private const int BackdropSegments = 48;
+
     private static void DrawWorldMapBackdrop(ImDrawListPtr dl, RadarSnapshot live, Vector2 centre, Vector2 clipMin, Vector2 clipMax,
-        bool rotate) { }
+        bool rotate)
+    {
+        float zoom = MathF.Max(0.5f, RadarSettingsStore.Zoom);
+        RadarPlayer p = live.Player;
+        float reach = (clipMax - clipMin).Length() * 0.5f / zoom;
+        if (RynthUi.MapPicture?.Invoke(p.WorldX, p.WorldY, reach) is not { Texture: not 0 } map || map.Width <= 0 || map.Height <= 0) return;
+        float h = p.Heading * MathF.PI / 180f, sin = MathF.Sin(h), cos = MathF.Cos(h);
+        Vector2 Uv(Vector2 s)
+        {
+            float x = (s.X - centre.X) / zoom, y = -(s.Y - centre.Y) / zoom;   // right / up on the screen, in world units
+            float dx = x, dy = y;
+            if (rotate) { dx = sin * x + cos * y; dy = -cos * x + sin * y; }    // the Projection's turn, undone
+            return new Vector2((p.WorldX + dx - map.West) / map.Width, 1f - (p.WorldY + dy - map.South) / map.Height);
+        }
+        float alpha = Math.Clamp(RadarSettingsStore.WorldMapOpacity, 0.1f, 1f) * Math.Clamp(RadarSettingsStore.Opacity, 0f, 1f);
+        uint tint = ((uint)(alpha * 255f + 0.5f) << 24) | 0x00FFFFFFu;
+        if (_round)
+        {
+            Vector2 c = _mask.Centre, cu = Uv(c);
+            float r = _mask.Radius;
+            for (int i = 0; i < BackdropSegments; i++)
+            {
+                float a0 = i * MathF.Tau / BackdropSegments, a1 = (i + 1) * MathF.Tau / BackdropSegments;
+                Vector2 e0 = c + new Vector2(MathF.Cos(a0), MathF.Sin(a0)) * r, e1 = c + new Vector2(MathF.Cos(a1), MathF.Sin(a1)) * r;
+                dl.AddImageQuad(map.Texture, c, e0, e1, e1, cu, Uv(e0), Uv(e1), Uv(e1), tint);
+            }
+            return;
+        }
+        Vector2 b = new(clipMax.X, clipMin.Y), d = new(clipMin.X, clipMax.Y);
+        dl.AddImageQuad(map.Texture, clipMin, b, clipMax, d, Uv(clipMin), Uv(b), Uv(clipMax), Uv(d), tint);
+    }
 
     private static void DrawLayer(ImDrawListPtr dl, RadarView view, int layer, float a, bool current,
         in Projection proj, bool rotate, Vector2 clipMin, Vector2 clipMax)
@@ -897,11 +932,11 @@ internal sealed class RadarFace : IImGuiPanel
             changed |= Slider("Zoom", ref RadarSettingsStore.Zoom, 0.5f, 6.0f, "%.1f");
             changed |= Check("World map behind the radar (outdoors)", ref RadarSettingsStore.ShowWorldMap);
             if (ImGuiNET.ImGui.IsItemHovered())
-                ImGuiNET.ImGui.SetTooltip("Draws the World Map's picture of the ground behind the dots while you're outdoors.\nIts sharpness follows the World Map's Detail setting (the bigger map packs look best zoomed in).");
+                ImGuiNET.ImGui.SetTooltip("Draws the World Map's picture of the ground behind the dots while you're outdoors.\nIn Virindi: its own map, sharp round you and coarser further out.");
             if (RadarSettingsStore.ShowWorldMap)
             {
                 changed |= Slider("Map", ref RadarSettingsStore.WorldMapOpacity, 0.1f, 1.0f, "%.2f");
-                SafeImGui.TextDisabled("Not in Virindi: RynthCore's World Map picture.");
+                SafeImGui.TextDisabled("Virindi's map of the ground, made from the game's files.");
             }
             changed |= RangeRingRows();
             RetailRadarRow();

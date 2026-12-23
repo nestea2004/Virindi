@@ -77,8 +77,9 @@ Right-click the dashboard's Nav, Loot or Meta key, or type `/rc nav`, `/rc loote
 
 The compass on RynthCore's bar (or `/rc radar`) opens the Radar: the walls round you in a dungeon, with
 the floors above and below dimmed, and every monster, player, NPC, portal, door and corpse near you as a
-dot. Click a dot to select it; the wheel zooms; the gear has its settings and colours. Outdoors it shows
-the dots without RynthCore's map picture behind them.
+dot. Click a dot to select it; the wheel zooms; the gear has its settings and colours. Outdoors Virindi's own
+map of the ground is behind the dots (the minimap's: sharp round you, coarser further out), turned with
+the radar when it rotates; its gear has the switch and how strong it is.
 
 The dashboard's Map button (or `/rc dungeonmap`) opens the Dungeon Map: the dungeon you're in, floor by floor, from RynthAi's
 radar, with doors, creatures, portals and your route; it stays out of the way outdoors. World opens

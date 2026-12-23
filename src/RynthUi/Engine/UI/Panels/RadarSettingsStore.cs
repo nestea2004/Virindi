@@ -62,7 +62,7 @@ internal static class RadarSettingsStore
     public static uint SelectedColor = DefaultSelectedColor;
 
     /// <summary>ImGui face: the World Map's picture drawn behind the radar while you're outdoors (off by default).</summary>
-    public static bool ShowWorldMap;
+    public static bool ShowWorldMap = true;   // Virindi: on, with its own map of the ground
     /// <summary>How strongly that picture shows (the radar's own Opacity applies on top).</summary>
     public static float WorldMapOpacity = 0.8f;
 

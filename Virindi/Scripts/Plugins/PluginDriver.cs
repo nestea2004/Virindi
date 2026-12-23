@@ -125,6 +125,27 @@ public partial class PluginDriver : Node
         });
     }
 
+    /// <summary>
+    /// The Radar's backdrop outdoors: Virindi's own map of the ground (the minimap's), the sharp patch round
+    /// the player when it covers <paramref name="reach"/>, else the whole of Dereth. Asks for a new patch as
+    /// the player travels. Main thread (RynthUI draws there).
+    /// </summary>
+    private UiMapPicture? MapPicture(float x, float y, float reach)
+    {
+        if (_main.Dats is not { } dats) return null;
+        Virindi.Ui.Map.WorldMapService.Poll();
+        Virindi.Ui.Map.WorldMapService.RequestWorld(dats);
+        int blockX = (int)(x / 192f), blockY = (int)(y / 192f);
+        if (blockX is >= 0 and < 255 && blockY is >= 0 and < 255) Virindi.Ui.Map.WorldMapService.RequestLocal(dats, blockX, blockY);
+        static bool Covers(AcClient.Core.World.Map.MapImage m, float x, float y, float reach) =>
+            x - reach >= m.WestEdge && x + reach <= m.WestEdge + m.WidthMetres && y - reach >= m.SouthEdge && y + reach <= m.SouthEdge + m.HeightMetres;
+        var (map, texture) = Virindi.Ui.Map.WorldMapService.Local is { } local && Virindi.Ui.Map.WorldMapService.LocalTexture is { } lt && Covers(local, x, y, reach)
+            ? (local, lt)
+            : (Virindi.Ui.Map.WorldMapService.World, Virindi.Ui.Map.WorldMapService.WorldTexture);
+        if (map is null || texture is null) return null;
+        return new UiMapPicture(RynthUiLayer.Picture(texture), map.WestEdge, map.SouthEdge, map.WidthMetres, map.HeightMetres);
+    }
+
     private void OpenUi()
     {
         if (!_plugins.Any) return; // no plugins: no bar
@@ -140,6 +161,7 @@ public partial class PluginDriver : Node
         RynthUi.ObjectIds = () => _client.Objects.Keys.ToArray();
         RynthUi.ObjectPlace = id => _client.Objects.TryGetValue(id, out var o) && o.Position is { } p ? (p.Cell, p.Local) : null;
         RynthUi.HealthOf = _game.HealthRatio;
+        RynthUi.MapPicture = MapPicture;
         RynthUi.Write = text => Show(new ChatLine(ChatMessageType.System, "", text));
         RynthUi.PluginFolder = Path.GetFullPath(Folder);
         if (_ui is not null) { RynthUi.Buttons(); return; }
@@ -313,6 +335,12 @@ public partial class PluginDriver : Node
         var client = new GameClient();
         string folder = Path.Combine(Path.GetTempPath(), "virindi-rynth-preview");
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        // "--radar round=1;rotate=1": the Radar's settings to start with.
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--radar") is >= 0 and var radarArg && radarArg + 1 < OS.GetCmdlineUserArgs().Length)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "RynthCore"));
+            File.WriteAllLines(Path.Combine(folder, "RynthCore", "radar_settings.txt"), OS.GetCmdlineUserArgs()[radarArg + 1].Split(';'));
+        }
         if (OS.GetCmdlineUserArgs().Contains("--as-player")) // a little fight history for RynthAi's Monsters window
         {
             string past = Path.Combine(folder, "suite", "RynthAi", "SettingsProfiles", "ACEmulator", "Tester");
@@ -371,6 +399,9 @@ public partial class PluginDriver : Node
             bool worldMap = false;
             RynthUi.WorldMapShown ??= () => worldMap;
             RynthUi.ToggleWorldMap ??= () => GD.Print($"world map: {((worldMap = !worldMap) ? "shown" : "hidden")}");
+            // "--facing 30": turned that many degrees about the vertical.
+            if (Array.IndexOf(args, "--facing") is >= 0 and var faceArg && faceArg + 1 < args.Length)
+                here = here with { Rotation = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, float.Parse(args[faceArg + 1]) * MathF.PI / 180f) };
             // "--at 0002": in that dungeon instead, in its first room.
             if (Array.IndexOf(args, "--at") is >= 0 and var atArg && atArg + 1 < args.Length && main.Cells is { } cells)
             {

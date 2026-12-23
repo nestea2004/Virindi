@@ -14,6 +14,8 @@ namespace RynthCore.Engine;
 /// <summary>The selected object, with its item type as the game's flags.</summary>
 public readonly record struct UiSelection(uint Id, string Name, uint ItemType, uint Wcid = 0, uint Flags = 0, uint PetOwner = 0, bool Attackable = false);
 public readonly record struct UiPlugin(string Name, string State, bool Failed);
+/// <summary>A picture of the ground (a texture of the host's) and the world rectangle it covers, in AC units (192 a landblock).</summary>
+public readonly record struct UiMapPicture(IntPtr Texture, float West, float South, float Width, float Height);
 
 /// <summary>What an icon in a plugin's window is asked for by.</summary>
 public enum UiIcon { Icon, Object, Spell }
@@ -51,6 +53,11 @@ public static unsafe class RynthUi
     public static Func<uint, (uint Cell, Vector3 Local)?>? ObjectPlace { get; set; }
     /// <summary>A creature's last known health, 0 to 1 (null: not known).</summary>
     public static Func<uint, float?>? HealthOf { get; set; }
+    /// <summary>
+    /// The host's picture of the ground round a world point (x, y from the world's south-west corner), sharp
+    /// enough for <c>reach</c> units round it if it can be: the Radar's backdrop outdoors. Null: none yet.
+    /// </summary>
+    public static Func<float, float, float, UiMapPicture?>? MapPicture { get; set; }
     public static Action? ToggleWorldMap { get; set; }
     public static string Character { get; set; } = "";
     public static string PluginFolder { get; set; } = "";
