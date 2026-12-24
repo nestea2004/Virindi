@@ -54,6 +54,11 @@ public partial class QuestPreview : Control
         theme.AddChild(tracker);
         var args = OS.GetCmdlineUserArgs();
         if (args.Contains("done")) window.CallDeferred(nameof(QuestLogWindow.ShowTab), "Done");
+        if (args.Contains("available"))
+        {
+            _ = QuestJournal.Catalog; // starts reading the list
+            GetTree().CreateTimer(1.0).Timeout += () => window.SelectOffer("Death's Allure");
+        }
         if (args.Contains("realm")) window.CallDeferred(nameof(QuestLogWindow.Select), "difficulty-torment:lugianassaultstarted_0913");
         if (args.Contains("aetheria")) window.CallDeferred(nameof(QuestLogWindow.Select), "efllcentermanafieldused");
         // "--shot file.png": save a frame once the window has laid out, and quit.

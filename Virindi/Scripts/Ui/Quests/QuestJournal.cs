@@ -49,6 +49,27 @@ public partial class QuestJournal : Node
 
     private bool _wordsShown;
 
+    private static volatile QuestCatalog? _catalog;
+    private static int _catalogLoading;
+
+    /// <summary>
+    /// The quest list (Assets/quests/quests.csv, after Oracle of Dereth), read in the background the
+    /// first time it is asked for; null until it has been read.
+    /// </summary>
+    public static QuestCatalog? Catalog
+    {
+        get
+        {
+            if (_catalog is null && Interlocked.Exchange(ref _catalogLoading, 1) == 0)
+            {
+                string text;
+                using (var f = FileAccess.Open("res://Assets/quests/quests.csv", FileAccess.ModeFlags.Read)) text = f?.GetAsText() ?? "";
+                Task.Run(() => _catalog = QuestCatalog.Parse(text));
+            }
+            return _catalog;
+        }
+    }
+
     public QuestLog Log { get; private set; } = new();
 
     /// <summary>The log changed, or was replaced by the character's saved one.</summary>

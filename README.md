@@ -352,6 +352,9 @@ The protocol and game rules were checked against the
   (`src/AcClient.Core/Plugins/Rynth/LICENSE-RynthCore.txt`), and so are its **bar and panels** (`src/RynthUi`), drawn with
   [Dear ImGui](https://github.com/ocornut/imgui) through [ImGui.NET](https://github.com/ImGuiNET/ImGui.NET) (both MIT), with
   Phosphor icons (MIT) and the Barlow font (OFL). See [RynthSuite plugins](docs/plugins.md).
+- **Quest list** in `Virindi/Assets/quests/quests.csv` (the quest log's Available tab and quest
+  names) is the curated master list of [Oracle of Dereth](https://github.com/advis61/OracleOfDereth)
+  by Advis Eveldan, MIT licensed (`Virindi/Assets/quests/LICENSE-OracleOfDereth.txt`).
 - **LifeTank** is a C# port of [LifeTankX](https://github.com/nestea2004/LifeTankX).
 - **Mag-Tools** features follow [Mag-Tools by Mag-nus](https://github.com/Mag-nus/Mag-Plugins)
   (LGPL 2.1). Virindi's versions are written anew against its own model; no Mag-Tools code is

@@ -9,7 +9,8 @@ namespace Virindi.Ui.Quests;
 /// its timer, grey: finished for good) with a tag on the right; below it the selected quest on a
 /// parchment page (who gave it and where, what they said, progress and timers); Track, Refresh
 /// and Close along the bottom. Tabs split the list: Active (can be done now, or on its timer),
-/// Done (finished for good) and Talk (NPC conversations). Flags of the harder realms are grouped
+/// Available (quests in the quest list, after Oracle of Dereth, that you haven't picked up: where
+/// they start and how), Done (finished for good) and Talk (NPC conversations). Flags of the harder realms are grouped
 /// under their realm, closed until opened. Movable by its title bar.
 /// </summary>
 public partial class QuestLogWindow : PanelContainer
@@ -26,7 +27,9 @@ public partial class QuestLogWindow : PanelContainer
 
     private const string NoPlace = "Earlier quests";
 
-    private enum Tab { Active, Done, Talk }
+    private enum Tab { Active, Available, Done, Talk }
+    private const string Elsewhere = "Elsewhere";
+    private string? _selectedOffer;
     private Tab _tab = Tab.Active;
     private readonly Dictionary<Tab, Button> _tabs = [];
     /// <summary>Realm groups start closed: hundreds of flags repeat in every realm.</summary>
@@ -75,10 +78,16 @@ public partial class QuestLogWindow : PanelContainer
 
         var tabs = new HBoxContainer();
         tabs.AddThemeConstantOverride("separation", 4);
-        foreach (var (tab, tip) in new[] { (Tab.Active, "Quests you can do now, or that are on their timer"), (Tab.Done, "Quests finished for good"), (Tab.Talk, "What NPCs have said to you") })
+        foreach (var (tab, tip) in new[]
         {
-            var button = AcuiArt.LowButton(new Button { Text = tab.ToString(), ToggleMode = true, TooltipText = tip, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(84, 0) });
-            button.Pressed += () => { _tab = tab; _selectedQuest = null; _selectedSpeaker = null; Rebuild(); };
+            (Tab.Active, "Quests you can do now, or that are on their timer"),
+            (Tab.Available, "Quests you haven't picked up yet: where they start and how"),
+            (Tab.Done, "Quests finished for good"),
+            (Tab.Talk, "What NPCs have said to you"),
+        })
+        {
+            var button = AcuiArt.LowButton(new Button { Text = tab.ToString(), ToggleMode = true, TooltipText = tip, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            button.Pressed += () => { _tab = tab; _selectedQuest = null; _selectedSpeaker = null; _selectedOffer = null; Rebuild(); };
             _tabs[tab] = button;
             tabs.AddChild(button);
         }
@@ -164,7 +173,16 @@ public partial class QuestLogWindow : PanelContainer
         Rebuild();
     }
 
-    /// <summary>Shows a tab by name: Active, Done or Talk.</summary>
+    /// <summary>Shows a quest the character hasn't picked up, on the Available tab, its place opened.</summary>
+    public void SelectOffer(string questName)
+    {
+        _tab = Tab.Available;
+        _selectedOffer = questName;
+        if (Catalog?.Quests.FirstOrDefault(q => q.Name == questName) is { } quest) _opened.Add("available:" + Region(quest));
+        Rebuild();
+    }
+
+    /// <summary>Shows a tab by name: Active, Available, Done or Talk.</summary>
     public void ShowTab(string tab)
     {
         if (!Enum.TryParse(tab, true, out Tab t)) return;
@@ -199,7 +217,8 @@ public partial class QuestLogWindow : PanelContainer
         _tick = 1;
         var now = DateTimeOffset.Now;
         foreach (var (tag, quest) in _tags) SetTag(tag, quest, now);
-        if (_selectedQuest is not null && Log?.Find(_selectedQuest) is { } q) ShowQuest(q, now);
+        if (_tab is Tab.Active or Tab.Done && _selectedQuest is not null && Log?.Find(_selectedQuest) is { } q) ShowQuest(q, now);
+        if (_tab == Tab.Available && _offers is null && Catalog is not null) Rebuild(); // the list just loaded
         UpdateStatus(now);
     }
 
@@ -226,6 +245,13 @@ public partial class QuestLogWindow : PanelContainer
             _tabs[Tab.Active].Text = $"Active ({log.Quests.Count - done})";
             _tabs[Tab.Done].Text = $"Done ({done})";
             _tabs[Tab.Talk].Text = $"Talk ({log.Conversations.Count})";
+            _tabs[Tab.Available].Text = Catalog is null ? "Available" : $"Available ({Offers(log).Count})";
+        }
+
+        if (_tab == Tab.Available && log is not null)
+        {
+            RebuildAvailable(log, now);
+            return;
         }
 
         bool talk = _tab == Tab.Talk;
@@ -279,12 +305,105 @@ public partial class QuestLogWindow : PanelContainer
         UpdateStatus(now);
     }
 
+    /// <summary>The quest list, when Virindi has it (the journal loads it); the preview sets its own.</summary>
+    public QuestCatalog? Catalog { get => _catalog ?? QuestJournal.Catalog; set => _catalog = value; }
+    private QuestCatalog? _catalog;
+
+    private List<CatalogQuest>? _offers;
+    private int _offersFor = -1;
+
+    /// <summary>The quests not picked up yet, worked out again when the log's quests change.</summary>
+    private List<CatalogQuest> Offers(QuestLog log)
+    {
+        if (Catalog is null) return [];
+        int stamp = log.Quests.Count;
+        if (_offers is null || _offersFor != stamp)
+        {
+            _offers = Catalog?.NotPickedUp(log.Quests.Select(q => q.Name)).ToList() ?? [];
+            _offersFor = stamp;
+        }
+        return _offers;
+    }
+
+    private void RebuildAvailable(QuestLog log, DateTimeOffset now)
+    {
+        var offers = Offers(log);
+        if (offers.Count == 0)
+        {
+            var empty = Screen.Caption(Catalog is null ? "The quest list isn't loaded." : "You have picked up every quest the list knows.");
+            empty.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _list.AddChild(empty);
+            ShowNothing();
+            UpdateStatus(now);
+            return;
+        }
+        // By the town nearest where each starts, closed until opened; quests whose start isn't known last.
+        foreach (var group in offers.GroupBy(Region).OrderBy(g => g.Key == Elsewhere).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            string key = "available:" + group.Key;
+            bool open = _opened.Contains(key);
+            AddHeader(group.Key, group.Count(), open, realm: true, key: key);
+            if (!open) continue;
+            foreach (var quest in group.OrderBy(q => q.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var row = Row(quest.Name == _selectedOffer, () => { _selectedOffer = quest.Name; Rebuild(); });
+                var name = RowLabel(quest.Name, ReadyColour);
+                name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                name.ClipText = true;
+                var tag = RowLabel(quest.Repeatable ? "(Repeatable)" : "", ReadyColour);
+                var line = (HBoxContainer)row.GetChild(0);
+                line.AddChild(name);
+                line.AddChild(tag);
+                _list.AddChild(row);
+            }
+        }
+        if (offers.FirstOrDefault(q => q.Name == _selectedOffer) is { } chosen) ShowOffer(chosen);
+        else ShowNothing();
+        UpdateStatus(now);
+    }
+
+    /// <summary>"Near Holtburg": the town nearest the quest's start; else "Elsewhere".</summary>
+    private static string Region(CatalogQuest quest)
+    {
+        if (quest.Coordinates is { } c && AcClient.Core.World.Map.MapCoordinates.TryParse(c, out var at)
+            && AcClient.Core.World.Map.Towns.Near(at.Global.X, at.Global.Y, float.MaxValue) is { } town)
+            return "Near " + town.Name;
+        if (quest.Place is { } place && AcClient.Core.World.Map.Towns.All.FirstOrDefault(t => place.Contains(t.Name, StringComparison.OrdinalIgnoreCase)) is { } named)
+            return "Near " + named.Name;
+        return Elsewhere;
+    }
+
+    private void ShowOffer(CatalogQuest quest)
+    {
+        ClearPage();
+        _track.Disabled = true;
+        _track.Text = "Track";
+        PageTitle(quest.Name);
+        var where = new List<string>();
+        if (quest.Place is not null) where.Add(quest.Place);
+        if (quest.Coordinates is not null) where.Add(quest.Coordinates);
+        if (Region(quest) is var region && region != Elsewhere) where.Add(region.ToLowerInvariant()[..1] + region[1..]);
+        if (where.Count > 0) PageText("Starts at " + string.Join(", ", where), InkFaded, 13);
+        if (quest.Repeatable) PageText("Repeatable.", InkFaded, 13);
+        PageHeading("Description");
+        PageText(quest.Info.Length > 0 ? quest.Info : "The quest list says nothing more about it.", quest.Info.Length > 0 ? InkBrown : InkFaded);
+        if (quest.Steps.Count > 0)
+        {
+            PageHeading("How to do it");
+            for (int i = 0; i < quest.Steps.Count; i++) PageText($"{i + 1}. {quest.Steps[i]}", InkBrown);
+        }
+        PageHeading(quest.Flags.Count == 1 ? "Quest flag" : "Quest flags");
+        PageText(string.Join(", ", quest.Flags), InkFaded, 12);
+        PageText("From the quest list after Oracle of Dereth by Advis Eveldan. It may be out of date, or wrong for your server.", InkFaded, 11);
+    }
+
     /// <summary>0 for a place group, else the realm's place in <see cref="Titles.RealmOrder"/> (from 1).</summary>
     private static int RealmRank(string group) =>
         group.EndsWith(" realm", StringComparison.Ordinal) ? Array.IndexOf(Titles.RealmOrder, group[..^6]) + 2 : 0;
 
-    private void AddHeader(string text, int count, bool open, bool realm)
+    private void AddHeader(string text, int count, bool open, bool realm, string? key = null)
     {
+        key ??= text;
         var header = new Button
         {
             Text = $"{(open ? "–  " : "+  ")}{text}  ({count})",
@@ -300,7 +419,7 @@ public partial class QuestLogWindow : PanelContainer
         header.Pressed += () =>
         {
             var set = realm ? _opened : _collapsed;
-            if (!set.Remove(text)) set.Add(text);
+            if (!set.Remove(key)) set.Add(key);
             Rebuild();
         };
         _list.AddChild(header);
@@ -393,6 +512,8 @@ public partial class QuestLogWindow : PanelContainer
         _track.Text = quest.Tracked ? "Untrack" : "Track";
 
         PageTitle(quest.Title);
+        if (Catalog?.ForFlag(quest.Name) is { } part && !part.Name.Equals(quest.Title, StringComparison.OrdinalIgnoreCase))
+            PageText($"Part of {part.Name}", HeadingBrown, 13);
         if (quest.Realm is { } realmName) PageText($"{realmName} realm", HeadingBrown, 13);
         if (quest.Giver is not null || quest.Place is not null)
             PageText($"{(quest.Giver is not null ? $"From {quest.Giver}" : "Picked up")}{(quest.Place is not null ? $" in {quest.Place}" : "")}, {quest.FirstSeen.LocalDateTime:MMM d, yyyy}", InkFaded, 13);
