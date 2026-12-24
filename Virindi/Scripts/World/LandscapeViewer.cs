@@ -8,6 +8,8 @@ namespace Virindi.World;
 /// Extra arguments after <c>--landscape XXYY</c>: <c>--time 0.5</c> (time of day, 0..1),
 /// <c>--sky 3</c> (day group), and <c>--heading 90 --pitch 10</c> (and optionally <c>--x 40 --y 60 --up 2</c>) (degrees: look from the
 /// landblock's centre toward a compass heading instead of down at it, for viewing the sky).
+/// <c>--lighting Classic|Enhanced|Ultra</c> shows that level without changing the setting;
+/// <c>--shot file.png</c> saves a frame once the ground has loaded, and quits.
 /// </summary>
 public partial class LandscapeViewer : Node3D
 {
@@ -30,6 +32,22 @@ public partial class LandscapeViewer : Node3D
         float ground = terrain.HeightAt(AcSpace.Origin.X, AcSpace.Origin.Y) ?? 0;
 
         var args = OS.GetCmdlineUserArgs();
+        int shot = Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            double waited = 0;
+            var timer = new Godot.Timer { WaitTime = 0.5, Autostart = true };
+            timer.Timeout += () =>
+            {
+                waited += 0.5;
+                if (terrain.PendingBlocks > 0 && waited < 40) return;
+                timer.Stop();
+                // A few more seconds for the bounce light and the shafts to settle.
+                GetTree().CreateTimer(4.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+            };
+            AddChild(timer);
+        }
         var sky = new SkyController(_main, null) { ShadowDistance = 400f };
         if (Arg(args, "--time") is double time) sky.FixedDayFraction = time;
         if (Arg(args, "--sky") is double group) sky.FixedDayGroup = (int)group;

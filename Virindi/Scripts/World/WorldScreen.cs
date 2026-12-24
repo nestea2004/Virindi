@@ -942,6 +942,7 @@ public partial class WorldScreen : Node3D
     /// <summary>Dereth's sky, sun and fog, following the server's clock (see <see cref="SkyController"/>).</summary>
     private SkyController CreateEnvironment() => new(_main, () => _client.ServerTime)
     {
+        UseShadowSetting = true,
         Underground = () => _player?.PredictedPosition is { } at && IsUnderground(at.Cell) ? AcSpace.ToGodot(at.Global) : null,
     };
 

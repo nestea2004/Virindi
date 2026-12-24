@@ -97,6 +97,9 @@ public partial class SkyController : Node3D
 
     public override void _Ready()
     {
+        GameSettings.Changed += OnSettingChanged;
+        TreeExiting += () => GameSettings.Changed -= OnSettingChanged;
+        if (UseShadowSetting) GameSettings.Current.ApplyToLight(_light);
         AddChild(_environment);
         AddChild(_light);
         AddChild(_weather);
@@ -107,6 +110,7 @@ public partial class SkyController : Node3D
             _environment.Environment = FallbackEnvironment();
             _light.RotationDegrees = new Vector3(-50, -30, 0);
             _light.LightEnergy = 1.1f;
+            ApplyQuality();
             return;
         }
 
@@ -129,6 +133,87 @@ public partial class SkyController : Node3D
             FogSkyAffect = 0f,
             FogDepthCurve = 1f,
         };
+        ApplyQuality();
+    }
+
+    /// <summary>The game's sun follows Options' Shadows setting (dev viewers keep their own <see cref="ShadowDistance"/>).</summary>
+    public bool UseShadowSetting { get; init; }
+
+    private void OnSettingChanged(string name)
+    {
+        if (UseShadowSetting && name is nameof(GameSettings.Shadows) or "*") GameSettings.Current.ApplyToLight(_light);
+        if (name is not (nameof(GameSettings.Lighting) or "*")) return;
+        ApplyQuality();
+        if (State is { } now) ApplyLight(now);
+    }
+
+    private LightingSetting Quality => QualityOverride ?? GameSettings.Current.Lighting;
+
+    /// <summary>Dev viewers: a lighting level to show instead of the saved setting (never written back), from <c>--lighting Classic|Enhanced|Ultra</c>.</summary>
+    public static LightingSetting? QualityOverride { get; set; } = FromArgs();
+
+    private static LightingSetting? FromArgs()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        int at = Array.IndexOf(args, "--lighting");
+        return at >= 0 && at + 1 < args.Length && Enum.TryParse<LightingSetting>(args[at + 1], true, out var level) ? level : null;
+    }
+
+    /// <summary>
+    /// The Lighting setting's effects (see <see cref="LightingSetting"/>). Classic leaves the
+    /// environment as the retail look had it. Effects that only make sense under the sky
+    /// (bounce light, light shafts) are switched off below ground in <see cref="ApplyLight"/>.
+    /// </summary>
+    private void ApplyQuality()
+    {
+        var env = _environment.Environment;
+        if (env is null) return;
+        bool enhanced = Quality >= LightingSetting.Enhanced, ultra = Quality == LightingSetting.Ultra;
+
+        // Film-style colour: brighter highlights roll off instead of clipping. A little exposure
+        // keeps the midtones where the retail look had them.
+        env.TonemapMode = enhanced ? Godot.Environment.ToneMapper.Filmic : _sky is null ? Godot.Environment.ToneMapper.Filmic : Godot.Environment.ToneMapper.Linear;
+        env.TonemapExposure = enhanced ? 1.2f : 1f;
+        env.TonemapWhite = enhanced ? 4f : 1f;
+
+        // Soft shadows where things meet: under eaves, in doorways, round rocks and feet.
+        env.SsaoEnabled = enhanced;
+        env.SsaoRadius = 2f;
+        env.SsaoIntensity = 2.6f;
+        env.SsaoPower = 1.6f;
+        env.SsaoDetail = 0.6f;
+        env.SsaoLightAffect = 0.15f;
+
+        // Bright things (lifestones, portals, the sun's glare off water, spells) glow a little.
+        env.GlowEnabled = enhanced;
+        env.GlowIntensity = 0.45f;
+        env.GlowStrength = 1f;
+        env.GlowBloom = 0.02f;
+        env.GlowHdrThreshold = 0.9f;
+        env.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Screen;
+
+        // Light shafts in the haze, thin enough not to wash out the distance.
+        env.VolumetricFogEnabled = enhanced;
+        env.VolumetricFogDensity = 0.0012f;
+        env.VolumetricFogLength = 120f;
+        env.VolumetricFogAnisotropy = 0.6f;
+        env.VolumetricFogSkyAffect = 0f;
+        env.VolumetricFogGIInject = 0f;
+        _light.LightVolumetricFogEnergy = 1.2f;
+
+        // Ultra: light bounces off the ground and walls, onto the undersides of things.
+        env.SdfgiEnabled = ultra;
+        env.SdfgiUseOcclusion = true;
+        env.SdfgiCascades = 4;
+        env.SdfgiMinCellSize = 0.4f;
+        env.SdfgiEnergy = 0.45f;
+        env.SdfgiBounceFeedback = 0.35f;
+        env.SsilEnabled = ultra;
+        env.SsilRadius = 4f;
+        env.SsilIntensity = 0.5f;
+
+        // Softer edges to the sun's shadows (they blur with distance from what casts them).
+        _light.LightAngularDistance = enhanced ? 0.8f : 0f;
     }
 
     public override void _Process(double delta)
@@ -193,6 +278,9 @@ public partial class SkyController : Node3D
         // only as much as the real height of the sun or moon gives it.
         float realPitch = Math.Max(s.SunPitch, 0.5f);
         if (realPitch < MinLightPitch) sunEnergy *= Mathf.Sin(Mathf.DegToRad(realPitch)) / Mathf.Sin(Mathf.DegToRad(MinLightPitch));
+        // AC lights the world mostly with flat ambient, so buildings hardly cast a shadow. Enhanced
+        // moves some of it into the sun: about the same overall brightness, with shape and shadows.
+        if (Quality >= LightingSetting.Enhanced) { ambientEnergy *= Mathf.Lerp(0.7f, 1f, below); sunEnergy *= 1.35f; }
         _light.LightColor = sunColor;
         _light.LightEnergy = sunEnergy * above;
         _light.Visible = above > 0;
@@ -202,6 +290,15 @@ public partial class SkyController : Node3D
         env.BackgroundEnergyMultiplier = above; // the openings a dungeon has lead nowhere: black
         env.FogEnabled = above > 0;
         env.FogDensity = above;
+        // Below ground the dungeon lighting stays as tuned: no shafts of sunlight, no bounce from outside.
+        env.VolumetricFogEnabled = Quality >= LightingSetting.Enhanced && above > 0.5f;
+        bool filmic = (Quality >= LightingSetting.Enhanced && above > 0.5f) || _sky is null;
+        env.TonemapMode = filmic ? Godot.Environment.ToneMapper.Filmic : Godot.Environment.ToneMapper.Linear;
+        env.TonemapExposure = filmic && _sky is not null ? 1.2f : 1f;
+        env.TonemapWhite = filmic && _sky is not null ? 4f : 1f;
+        env.SdfgiEnabled = env.SsilEnabled = Quality == LightingSetting.Ultra && above > 0.5f;
+        // Bounce light already lifts the shadows: less flat ambient on top of it.
+        if (env.SdfgiEnabled) ambientEnergy *= 0.7f;
 
         // Toward the light in Godot axes, lifted so it never skims the ground; the light shines the other way.
         float pitch = Mathf.DegToRad(Math.Max(s.SunPitch, MinLightPitch));

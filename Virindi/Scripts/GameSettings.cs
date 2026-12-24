@@ -6,6 +6,14 @@ public enum WindowModeSetting { Windowed, Borderless, Fullscreen }
 public enum VSyncSetting { Off, On, Adaptive }
 public enum MsaaSetting { Off, X2, X4, X8 }
 public enum ShadowSetting { Off, Low, Medium, High }
+
+/// <summary>
+/// How the world is lit. Classic is the retail look as Virindi first drew it. Enhanced adds soft
+/// contact shadows (SSAO), glow on bright things, film-style colour, softer sun shadows and light
+/// shafts in the haze. Ultra adds light bouncing off the ground and walls (SDFGI and SSIL), which
+/// costs the most. Below ground the dungeon lighting stays as tuned.
+/// </summary>
+public enum LightingSetting { Classic, Enhanced, Ultra }
 /// <summary>What the unit frames print on their bars: "812 / 1000", "81%", both, or nothing.</summary>
 public enum BarTextSetting { Value, Percent, Both, None }
 
@@ -60,6 +68,7 @@ public sealed class GameSettings
     private MsaaSetting _msaa = MsaaSetting.Off;
     private bool _fxaa;
     private ShadowSetting _shadows = ShadowSetting.Medium;
+    private LightingSetting _lighting = LightingSetting.Enhanced;
     private int _viewDistance = 2;
     private float _fov = 60f;
     private float _dungeonBrightness = 1f;
@@ -75,6 +84,7 @@ public sealed class GameSettings
     public MsaaSetting Msaa { get => _msaa; set => Set(ref _msaa, value, nameof(Msaa)); }
     public bool Fxaa { get => _fxaa; set => Set(ref _fxaa, value, nameof(Fxaa)); }
     public ShadowSetting Shadows { get => _shadows; set => Set(ref _shadows, value, nameof(Shadows)); }
+    public LightingSetting Lighting { get => _lighting; set => Set(ref _lighting, value, nameof(Lighting)); }
     /// <summary>Landblocks loaded in each direction around the player (1-6; 2 is a 5x5 area).</summary>
     public int ViewDistance { get => _viewDistance; set => Set(ref _viewDistance, Math.Clamp(value, 1, 6), nameof(ViewDistance)); }
     /// <summary>Vertical field of view in degrees.</summary>
@@ -197,7 +207,7 @@ public sealed class GameSettings
         if (group is null or "video")
         {
             _windowMode = d._windowMode; _resolution = d._resolution; _vsync = d._vsync; _maxFps = d._maxFps;
-            _renderScale = d._renderScale; _msaa = d._msaa; _fxaa = d._fxaa; _shadows = d._shadows;
+            _renderScale = d._renderScale; _msaa = d._msaa; _fxaa = d._fxaa; _shadows = d._shadows; _lighting = d._lighting;
             _viewDistance = d._viewDistance; _fov = d._fov; _dungeonBrightness = d._dungeonBrightness;
         }
         if (group is null or "audio")
@@ -399,6 +409,7 @@ public sealed class GameSettings
         s._msaa = Enum<MsaaSetting>(c, "video", "msaa", s._msaa);
         s._fxaa = (bool)c.GetValue("video", "fxaa", s._fxaa);
         s._shadows = Enum<ShadowSetting>(c, "video", "shadows", s._shadows);
+        s._lighting = Enum<LightingSetting>(c, "video", "lighting", s._lighting);
         s._viewDistance = Math.Clamp((int)c.GetValue("video", "view_distance", s._viewDistance), 1, 6);
         s._fov = Mathf.Clamp((float)c.GetValue("video", "fov", s._fov), 45f, 100f);
         s._dungeonBrightness = Mathf.Clamp((float)c.GetValue("video", "dungeon_brightness", s._dungeonBrightness), 0.4f, 2.5f);
@@ -454,6 +465,7 @@ public sealed class GameSettings
         c.SetValue("video", "msaa", Msaa.ToString());
         c.SetValue("video", "fxaa", Fxaa);
         c.SetValue("video", "shadows", Shadows.ToString());
+        c.SetValue("video", "lighting", Lighting.ToString());
         c.SetValue("video", "view_distance", ViewDistance);
         c.SetValue("video", "fov", Fov);
         c.SetValue("video", "dungeon_brightness", DungeonBrightness);
