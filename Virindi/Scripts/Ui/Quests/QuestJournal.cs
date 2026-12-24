@@ -46,8 +46,29 @@ public partial class QuestJournal : Node
             Log.RecordSpeech(line.Sender, line.Text, place, now);
             ScheduleRefresh(AfterSpeechDelay); // a talking NPC may have just given (or finished) a quest
         }
-        return Log.Offer(line, now);
+        bool ours = Log.Offer(line, now);
+        // Note a /myquests list's lines for UbNotice: shown when someone else asked (a meta, the
+        // player); for the journal's own, plugins alone are told (a meta's request may have overlapped).
+        if (line.Type is ChatMessageType.Broadcast or ChatMessageType.System
+            && (QuestLog.ParseLine(line.Text) is not null || line.Text.Contains("Quest list is empty")))
+        {
+            _ubQuiet = 0;
+            _ubShown |= !ours;
+        }
+        return ours;
     }
+
+    /// <summary>UtilityBelt's line once a /myquests list has all arrived; metas written for UB wait for it.</summary>
+    public const string UbNotice = "[UB] Quest data updated";
+
+    /// <summary>
+    /// A /myquests list has finished arriving (a second with no more of it): say <see cref="UbNotice"/>,
+    /// as UtilityBelt does. True: show it in chat (someone else asked); false: tell plugins only.
+    /// </summary>
+    public event Action<bool>? QuestListArrived;
+
+    private double _ubQuiet = -1;
+    private bool _ubShown;
 
     /// <summary>Asks the server for the quest list now (unless it was asked a moment ago).</summary>
     public void Refresh()
@@ -66,6 +87,12 @@ public partial class QuestJournal : Node
     public override void _Process(double delta)
     {
         _sinceRefresh += delta;
+        if (_ubQuiet >= 0 && (_ubQuiet += delta) >= 1.0)
+        {
+            _ubQuiet = -1;
+            QuestListArrived?.Invoke(_ubShown);
+            _ubShown = false;
+        }
         if (_file is null) TryLoad();
         if (_refreshIn >= 0 && (_refreshIn -= delta) < 0) Refresh();
         if (_saveIn >= 0 && (_saveIn -= delta) < 0) Save();

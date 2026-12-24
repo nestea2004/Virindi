@@ -70,6 +70,12 @@ public partial class WorldScreen : Node3D
         AddChild(_camera);
 
         _quests = new Virindi.Ui.Quests.QuestJournal(_client);
+        _quests.QuestListArrived += shown =>
+        {
+            var notice = new ChatLine(ChatMessageType.System, "", Virindi.Ui.Quests.QuestJournal.UbNotice);
+            if (shown) _hud.OnChat(notice);
+            else _plugins.Hides(notice);
+        };
         AddChild(_quests);
         // LifeTank, the macro: its engine runs here, its window lives in the HUD (K).
         _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,
@@ -382,7 +388,13 @@ public partial class WorldScreen : Node3D
     private void OnObjectRemoved(uint guid) => _main.Post(this, () => Remove(guid));
     private void OnChat(ChatLine line) => _main.Post(this, () =>
     {
-        if (_quests.Offer(line)) return; // the quest journal's own @myquests answer
+        if (_quests.Offer(line))
+        {
+            // The quest journal's own @myquests answer: kept out of chat, but plugins still read it
+            // (RynthAi's getqueststatus[] is built from these lines).
+            _plugins.Hides(line);
+            return;
+        }
         _hud.OnChat(line);
     });
     private void OnSheetChanged(CharacterSheet sheet) => _main.Post(this, () => _hud.OnSheetChanged(sheet));
