@@ -638,6 +638,11 @@ public partial class WorldScreen : Node3D
     public override void _Process(double delta)
     {
         _terrain.Hurry = _portal.IsActive;
+        // The server may send our character before saying which one is us (PlayerCreate): it was
+        // then drawn as a stranger and nothing placed the world, which stayed black until the first
+        // step. Once we know who we are, draw it again as ourselves, which places the world.
+        if (!_placed && _client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) && me.IsInWorld && me.Position is not null)
+            Place(me);
         if ((_detailsIn -= delta) <= 0) { _detailsIn = 30; RememberDetails(); }
         _minimapTimer -= delta;
         if (_minimapTimer <= 0)
