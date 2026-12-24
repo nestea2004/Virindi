@@ -26,7 +26,28 @@ public partial class QuestJournal : Node
         _client = client;
         Name = "QuestJournal";
         Log.Changed += OnLogChanged;
+        LoadWords();
     }
+
+    /// <summary>
+    /// The word lists for reading run-together quest flags (user://quest-words.txt and
+    /// user://quest-names.txt, built by tools/quest-words.py from a data package the player has),
+    /// read in the background. Without them, flags read as they always did.
+    /// </summary>
+    public static void LoadWords()
+    {
+        if (QuestWords.Loaded) return;
+        string words = ProjectSettings.GlobalizePath("user://quest-words.txt");
+        string names = ProjectSettings.GlobalizePath("user://quest-names.txt");
+        if (!System.IO.File.Exists(words)) return;
+        Task.Run(() =>
+        {
+            try { QuestWords.Load(System.IO.File.ReadAllText(words), System.IO.File.Exists(names) ? System.IO.File.ReadAllText(names) : null); }
+            catch (System.IO.IOException e) { GD.PushWarning($"Quest words not read: {e.Message}"); }
+        });
+    }
+
+    private bool _wordsShown;
 
     public QuestLog Log { get; private set; } = new();
 
@@ -86,6 +107,12 @@ public partial class QuestJournal : Node
 
     public override void _Process(double delta)
     {
+        if (!_wordsShown && QuestWords.Loaded)
+        {
+            _wordsShown = true;
+            QuestWords.Describe(Log.Quests.Select(q => q.Message));
+            Changed?.Invoke(); // the titles read better now
+        }
         _sinceRefresh += delta;
         if (_ubQuiet >= 0 && (_ubQuiet += delta) >= 1.0)
         {
@@ -117,6 +144,7 @@ public partial class QuestJournal : Node
         Log.Changed -= OnLogChanged;
         Log = QuestLog.FromJson(json);
         Log.Changed += OnLogChanged;
+        QuestWords.Describe(Log.Quests.Select(q => q.Message));
         Changed?.Invoke();
         ScheduleRefresh(LoginDelay);
     }
@@ -130,6 +158,7 @@ public partial class QuestJournal : Node
     private void Save()
     {
         _saveIn = -1;
+        QuestWords.Describe(Log.Quests.Select(q => q.Message)); // descriptions the last refresh brought
         if (_file is null) return;
         DirAccess.MakeDirRecursiveAbsolute("user://quests");
         using var f = FileAccess.Open(_file, FileAccess.ModeFlags.Write);

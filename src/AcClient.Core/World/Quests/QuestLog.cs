@@ -314,7 +314,8 @@ public static class Titles
             if (text.Length > 48 && text.IndexOf(" - ", StringComparison.Ordinal) is > 0 and var dash && dash <= 48) text = text[..dash];
             if (text.Length is > 0 and <= 48) return text;
         }
-        return FromName(NameTail.Replace(BareName(name), "") is { Length: > 0 } bare ? bare : BareName(name));
+        string flag = NameTail.Replace(BareName(name), "") is { Length: > 0 } bare ? bare : BareName(name);
+        return QuestWords.Title(flag) ?? FromName(flag);
     }
 
     public static string FromName(string name)

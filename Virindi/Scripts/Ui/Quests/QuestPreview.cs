@@ -19,6 +19,8 @@ public partial class QuestPreview : Control
         theme.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(theme);
 
+        if (OS.GetCmdlineUserArgs().Contains("words") && System.IO.File.Exists(ProjectSettings.GlobalizePath("user://quest-words.txt")))
+            QuestWords.Load(System.IO.File.ReadAllText(ProjectSettings.GlobalizePath("user://quest-words.txt")), System.IO.File.ReadAllText(ProjectSettings.GlobalizePath("user://quest-names.txt")));
         var now = DateTimeOffset.Now;
         var log = new QuestLog();
         string Ace(string name, int solves, DateTimeOffset? last, string message, int max, int delta) =>
