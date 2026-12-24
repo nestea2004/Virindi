@@ -170,10 +170,21 @@ index 4dee0c0..5edb680 100644
      /// <summary>Tests: their own folder, never the PC's real layouts.</summary>
      internal static string? LayoutsFolderForTests;
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
-index 313b6c1..55176c5 100644
+index 313b6c1..fc7fd4f 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
-@@ -61,6 +61,37 @@ public sealed class NavPoint
+@@ -54,6 +54,10 @@ public sealed class NavPoint
+     // OpenVendor (5): the captured vendor object id from the route.
+     public uint VendorId { get; set; }
+ 
++    // Virindi: VTank's old portal point (type 1) names its portal only by object id. It loads as a
++    // PortalNPC with no name and this id, and is saved back as type 1 (2026-12-24).
++    public uint PortalObjectId { get; set; }
++
+     // Portal/Npc (6/7): the captured world location of the portal/NPC object,
+     // usable to disambiguate same-named objects. Stored in the legacy
+     // PortalExit* fields so existing references keep compiling.
+@@ -61,6 +65,37 @@ public sealed class NavPoint
      public double PortalExitEW { get; set; }
      public double PortalExitZ { get; set; }
  
@@ -211,7 +222,49 @@ index 313b6c1..55176c5 100644
      // Retained for source compatibility only; no longer read or written (real
      // VTank Portal waypoints carry one object location, not exit+land coords).
      public double PortalLandNS { get; set; }
-@@ -297,6 +328,8 @@ public sealed class NavRouteParser
+@@ -158,7 +193,7 @@ public sealed class NavRouteParser
+     };
+ 
+     public static bool IsKnownType(int t) =>
+-        t is 0 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9;
++        t is 0 or 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9;
+ 
+     /// <summary>A waypoint that is simply walked to (Point, Checkpoint).</summary>
+     public static bool IsPlainWaypoint(NavPointType t) => t is NavPointType.Point or NavPointType.Checkpoint;
+@@ -243,7 +278,7 @@ public sealed class NavRouteParser
+ 
+                 var pt = new NavPoint
+                 {
+-                    Type = (NavPointType)typeRaw,
++                    Type = typeRaw == 1 ? NavPointType.PortalNPC : (NavPointType)typeRaw,
+                     EW   = ParseNumber(lines[idx++]),
+                     NS   = ParseNumber(lines[idx++]),
+                     Z    = ParseNumber(lines[idx++])
+@@ -254,6 +289,14 @@ public sealed class NavRouteParser
+                 if (Math.Abs(pt.Z) > 5.0) pt.Z /= 240.0;
+                 idx++; // skip the flag / colour line
+ 
++                if (typeRaw == 1)
++                {
++                    pt.PortalObjectId = unchecked((uint)long.Parse(lines[idx++], CultureInfo.InvariantCulture));
++                    pt.ObjectClass = 14; // a portal
++                    route.Points.Add(pt);
++                    continue;
++                }
++
+                 switch (pt.Type)
+                 {
+                     case NavPointType.Recall:
+@@ -266,7 +309,7 @@ public sealed class NavRouteParser
+                         pt.ChatCommand = lines[idx++];
+                         break;
+                     case NavPointType.OpenVendor:
+-                        pt.VendorId   = uint.Parse(lines[idx++], CultureInfo.InvariantCulture);
++                        pt.VendorId   = unchecked((uint)long.Parse(lines[idx++], CultureInfo.InvariantCulture)); // Virindi: VTank may save the id signed
+                         pt.TargetName = lines[idx++];
+                         break;
+                     case NavPointType.Jump:
+@@ -297,6 +340,8 @@ public sealed class NavRouteParser
              }
          }
  
@@ -220,9 +273,20 @@ index 313b6c1..55176c5 100644
          return route;
      }
  
-@@ -364,9 +397,12 @@ public sealed class NavRouteParser
+@@ -363,10 +408,23 @@ public sealed class NavRouteParser
+ 
          foreach (NavPoint point in Points)
          {
++            if (point.Type == NavPointType.PortalNPC && point.PortalObjectId != 0 && string.IsNullOrEmpty(point.TargetName))
++            {
++                writer.WriteLine("1");
++                writer.WriteLine(point.EW.ToString(CultureInfo.InvariantCulture));
++                writer.WriteLine(point.NS.ToString(CultureInfo.InvariantCulture));
++                writer.WriteLine(point.Z.ToString(CultureInfo.InvariantCulture));
++                writer.WriteLine("0");
++                writer.WriteLine(point.PortalObjectId.ToString(CultureInfo.InvariantCulture));
++                continue;
++            }
              writer.WriteLine((int)point.Type);
 -            writer.WriteLine(point.EW.ToString(CultureInfo.InvariantCulture));
 -            writer.WriteLine(point.NS.ToString(CultureInfo.InvariantCulture));
@@ -237,10 +301,25 @@ index 313b6c1..55176c5 100644
  
              switch (point.Type)
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
-index f4b6c5e..8abb0b7 100644
+index f4b6c5e..7680d74 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
-@@ -3524,6 +3524,7 @@ internal sealed partial class ExpressionEngine
+@@ -288,6 +288,14 @@ internal sealed partial class ExpressionEngine
+ 
+         string funcName = expr.Substring(0, lb).Trim().ToLowerInvariant();
+         string argsStr  = expr.Substring(lb + 1, expr.Length - lb - 2);
++        // Virindi: spellings real metas use for functions RynthAi has (2026-12-24).
++        funcName = funcName switch
++        {
++            "getfellowstatus" => "getfellowshipstatus",
++            "wobjectfindallininventorybynamerx" => "wobjectfindallinventorybynamerx",
++            "getquestktrequires" => "getquestktrequired",
++            _ => funcName,
++        };
+ 
+         // ── Lazy (only the taken branch is evaluated) ─────────────────────────
+         if (funcName == "iif")
+@@ -3524,6 +3532,7 @@ internal sealed partial class ExpressionEngine
              return 0;
          }
  
@@ -248,6 +327,25 @@ index f4b6c5e..8abb0b7 100644
          long raw = System.Runtime.InteropServices.Marshal.ReadInt64(new IntPtr(unchecked((int)0x008379A8)));
          return BitConverter.Int64BitsToDouble(raw);
      }
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs
+index c919e5d..443cb62 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs
+@@ -2047,6 +2047,14 @@ internal sealed partial class NavigationEngine
+     private bool FirePortalNpcUse(NavPoint pt, string kind = "portal")
+     {
+         _settings.NavStatusLine = $"Nav: {kind} '{pt.TargetName}'...";
++        if (pt.PortalObjectId != 0 && string.IsNullOrWhiteSpace(pt.TargetName) && _host.HasUseObject)
++        {
++            // Virindi: VTank's old portal point gives only the portal's object id.
++            if (!_host.UseFor(pt.PortalObjectId, "Nav", $"portal waypoint 0x{pt.PortalObjectId:X8}")) return false;
++            _settings.ActivePortalObjId = pt.PortalObjectId;
++            _host.Log($"Nav: UseObject {kind} by id 0x{pt.PortalObjectId:X8}");
++            return true;
++        }
+         if (_objectCache == null || string.IsNullOrWhiteSpace(pt.TargetName) || !_host.HasUseObject)
+         {
+             _host.Log($"Nav: PortalNPC — cache/target/UseObject unavailable for '{pt.TargetName}'");
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
 index dc6b1a1..750cbca 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
@@ -260,6 +358,43 @@ index dc6b1a1..750cbca 100644
                  @"C:\Turbine\Asheron's Call",                    // User's known path
                  @"C:\Program Files\Turbine\Asheron's Call",
                  @"C:\Program Files (x86)\Turbine\Asheron's Call",
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs
+index 2cf0c69..fb9fbc8 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs
+@@ -1410,7 +1410,13 @@ public sealed partial class RynthAiPlugin
+         return route;
+     }
+ 
+-    private void HandleAddNavPointCommand()
++    // Virindi: VTank's "/vt addnavpt 12.3N, 45.6E" adds the point at those coordinates; metas
++    // build the text to walk to a target (2026-12-24). Without coordinates it is where you stand.
++    private static readonly System.Text.RegularExpressions.Regex AddNavPtCoords = new(
++        @"(?<ns>\d+(?:\.\d+)?)\s*(?<nsd>[ns])\s*,?\s*(?<ew>\d+(?:\.\d+)?)\s*(?<ewd>[ew])",
++        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
++
++    private void HandleAddNavPointCommand(string coords = "")
+     {
+         var settings = _dashboard?.Settings;
+         if (settings == null)
+@@ -1435,6 +1441,17 @@ public sealed partial class RynthAiPlugin
+             return;
+         }
+ 
++        if (AddNavPtCoords.Match(coords) is { Success: true } given)
++        {
++            ns = double.Parse(given.Groups["ns"].Value, System.Globalization.CultureInfo.InvariantCulture) * (char.ToUpperInvariant(given.Groups["nsd"].Value[0]) == 'S' ? -1 : 1);
++            ew = double.Parse(given.Groups["ew"].Value, System.Globalization.CultureInfo.InvariantCulture) * (char.ToUpperInvariant(given.Groups["ewd"].Value[0]) == 'W' ? -1 : 1);
++        }
++        else if (coords.Trim().Length > 0)
++        {
++            ReplyFail($"[RynthAi] /vt addnavpt: can't read coordinates '{coords.Trim()}' (like 12.3N, 45.6E).");
++            return;
++        }
++
+         var newPt = new NavPoint { NS = ns, EW = ew, Z = z / 240.0 };   // nav units, like NS/EW
+         settings.CurrentRoute.Points.Add(newPt);
+ 
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs
 index 13b1e18..72d87a0 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.DayNight.cs
@@ -273,7 +408,7 @@ index 13b1e18..72d87a0 100644
          return DerethClock.IsUsable(raw) ? new DayNightView(true, DerethClock.At(raw), now) : DayNightView.NotReady;
      }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
-index ad3c2ec..d484a59 100644
+index ad3c2ec..def3108 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
 @@ -248,6 +248,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
@@ -284,6 +419,15 @@ index ad3c2ec..d484a59 100644
          ComponentDatabase.SetLog(msg => Log(msg));
          InitLocalDiagnostics();
          StartDataFolderCheck();   // RynthAiPlugin.DataFolders.cs: can metas/navs/settings be saved?
+@@ -4389,7 +4390,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
+             case "buffprofile":  HandleBuffProfileCommand(parts); break;
+             case "buffitems":    HandleBuffItemsCommand(parts); break;
+             case "groundloot":   HandleGroundLootCommand(parts); break;
+-            case "addnavpt":     HandleAddNavPointCommand(); break;
++            case "addnavpt":     HandleAddNavPointCommand(string.Join(" ", parts.Skip(2))); break;
+             case "lootname":     HandleLootNameCommand(parts); break;
+             case "chests":       HandleNearbyChestsCommand(); break;
+             case "navheading":   HandleNavHeadingCommand(parts); break;
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj b/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
 index 2a55e54..8f52567 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthCore.Plugin.RynthAi.csproj
@@ -296,6 +440,26 @@ index 2a55e54..8f52567 100644
      <Compile Include="..\Shared\ImGuiNativeBinding.cs" Link="Shared\ImGuiNativeBinding.cs" />
      <!-- ImGui text calls for non-literal text ('%' escaped; RynthILT links the same file). -->
      <Compile Include="..\Shared\SafeImGui.cs" Link="Shared\SafeImGui.cs" />
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/UtilityBeltCommands.cs b/Plugins/RynthCore.Plugin.RynthAi/UtilityBeltCommands.cs
+index 40c7718..e1fa861 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/UtilityBeltCommands.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/UtilityBeltCommands.cs
+@@ -159,6 +159,15 @@ public sealed partial class RynthAiPlugin
+         // through to HandleMtCommand returning false → "Unrecognized /ub".
+         int sp = fullCommand.IndexOf(' ');
+ 
++        // Virindi: "/ub givei" and "/ub giveip" (give from inventory; 9 of one player's metas hand in
++        // quest items this way, 2026-12-24) are give and givep: those already give carried items.
++        if (sp > 0 && cmd is "givei" or "giveip")
++        {
++            string newVerb = cmd == "giveip" ? "givep" : "give";
++            fullCommand = fullCommand.Substring(0, sp + 1) + newVerb + fullCommand.Substring(sp + 1 + cmd.Length);
++            cmd = newVerb;
++        }
++
+         // /ub give[p] [count] <item> to <target>: UtilityBelt gives EVERY matching carried item
+         // (Tom, 2026-10-05: "/ub give ... should give every item that matches the name"), unless
+         // a count is given. It used to fall through to /mt give, which hands over only the first.
 diff --git a/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs b/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
 index 08a77b0..2ac0e37 100644
 --- a/Plugins/RynthCore.Plugin.RynthInventory/Data/InventoryStore.cs
