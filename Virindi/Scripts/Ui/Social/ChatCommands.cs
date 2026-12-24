@@ -33,6 +33,9 @@ public sealed class ChatCommands
     public Action<uint>? GestureRequested { get; set; }
     /// <summary>"@loc": where the player is, as text; null when not in the world.</summary>
     public Func<string?>? LocationText { get; set; }
+
+    /// <summary>@objinfo: what the client knows about the selected object and what it drew for it.</summary>
+    public Func<string?>? ObjectInfoText { get; set; }
     /// <summary>"@title text": rename the chat window's current tab.</summary>
     public event Action<string>? TitleRequested;
 
@@ -297,6 +300,7 @@ public sealed class ChatCommands
                 OpenLog(rest);
                 break;
             case "loadfile": LoadFile(rest); break;
+            case "objinfo": Say(ObjectInfoText?.Invoke() ?? "Select something first."); break;
             case "loc": Say(LocationText?.Invoke() is { } here ? "Your location is: " + here : "You are not in the world."); break;
             case "version":
                 Say($"Virindi {ProjectSettings.GetSetting("application/config/version", "").AsString()} (Godot {Engine.GetVersionInfo()["string"]})".Replace("  ", " "));
@@ -441,7 +445,7 @@ public sealed class ChatCommands
         "emote" or "emotes" => "Emotes: @emote text (@e, @em, ; text, : text) for text; *wave* and the other standard emotes (@emotes lists them) for actions.",
         "squelch" or "squelching" => "Squelch: @squelch [-account] [-message_type] name, @squelch -reply, @unsquelch the same, @squelch alone lists them, @messagetypes.",
         "text" => "Text: @clear, @title name, @filter -type|-all, @unfilter -type|-all, @log file, @loadfile file, @timestamps.",
-        "status" => "Status: @age, @birth, @loc, @version, @endurance.",
+        "status" => "Status: @age, @birth, @loc, @objinfo (the selected object), @version, @endurance.",
         "death" => "Death: @lifestone, @die, @corpse, @consent on|off|who|clear|remove name, @permit add|remove name.",
         "house" => "House: @house recall, mansion_recall, open, close, hooks on|off, boot name|-all, guest add|remove name, add_allegiance, "
             + "remove_allegiance, remove_all, list, storage add|remove name, add_allegiance, remove_allegiance, remove_all, abandon; @hslist type.",

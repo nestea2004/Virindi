@@ -148,7 +148,7 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
             case "commands": return Local("help", "commands");
             case "lt" or "lifetank": return new ChatCommand(ChatCommandKind.LifeTank, rest);
             case "chat" or "notell" or "filter" or "unfilter" or "messagetypes" or "join" or "leave" or "log" or "loadfile"
-                or "loc" or "version" or "emotes" or "endurance" or "title":
+                or "loc" or "objinfo" or "version" or "emotes" or "endurance" or "title":
                 return Local(verb, rest);
             // Not in Virindi: render and display settings, speaker, deaths, the retail UI layout files, @fillcomps.
             case "render" or "day" or "framerate" or "speaker" or "deaths" or "fillcomps" or "saveui" or "loadui"

@@ -392,6 +392,23 @@ public partial class ObjectMarker : Node3D
     }
 
     /// <summary>Part i's current transform relative to the marker (body scale included); the body's when absent.</summary>
+    /// <summary>For @objinfo: what was drawn (parts with a mesh, shown or hidden, or a placeholder) and where its top is.</summary>
+    public string Describe()
+    {
+        int meshes = _parts.Count(p => p?.Mesh is not null), shown = _parts.Count(p => p is { Mesh: not null } && p.IsVisibleInTree());
+        var box = new Aabb();
+        bool any = false;
+        foreach (var p in _parts)
+        {
+            if (p?.Mesh is not { } m) continue;
+            var b = _body.Transform * p.Transform * m.GetAabb();
+            box = any ? box.Merge(b) : b;
+            any = true;
+        }
+        string size = any ? $", bounds {box.Size.X:0.#} x {box.Size.Y:0.#} x {box.Size.Z:0.#} m from {box.Position.Y:0.#} m up" : "";
+        return _parts.Length == 0 ? "drawn as a placeholder (no model)" : $"{_parts.Length} parts, {meshes} with a mesh, {shown} shown{size}";
+    }
+
     public Transform3D PartTransform(int i) =>
         i >= 0 && i < _parts.Length && _parts[i] is { } p ? _body.Transform * p.Transform : _body.Transform;
 

@@ -255,6 +255,7 @@ public partial class WorldScreen : Node3D
             ? $"0x{at.Cell:X8} [{at.Local.X:F6} {at.Local.Y:F6} {at.Local.Z:F6}] {at.Rotation.W:F6} {at.Rotation.X:F6} {at.Rotation.Y:F6} {at.Rotation.Z:F6} ("
               + AcClient.Core.Automation.Nav.NavGeometry.Coords(at) + ")"
             : null;
+        _hud.Chat.Commands.ObjectInfoText = ObjectInfo;
         _lifeTank.SetSteering(new Virindi.Automation.PlayerSteering(_player)); // LifeTank moves the character through it
 
         _client.ObjectAdded += OnObjectAdded;
@@ -507,6 +508,27 @@ public partial class WorldScreen : Node3D
     }
 
     // ------------------------------------------------------------------ objects
+
+    /// <summary>@objinfo for the selected object: model ids, where it is and what was drawn.</summary>
+    private string? ObjectInfo()
+    {
+        if (_targetGuid is not { } guid || !_client.Objects.TryGetValue(guid, out var o)) return null;
+        var lines = new List<string>
+        {
+            $"{o.Name}: guid 0x{o.Guid:X8}, setup 0x{o.SetupId:X8}, scale {(o.Scale > 0 ? o.Scale : 1):0.##}, physics state 0x{(uint)o.PhysicsState:X8}, type {o.Type}",
+        };
+        if (o.Position is { } at)
+        {
+            string where = $"at 0x{at.Cell:X8} [{at.Local.X:0.##} {at.Local.Y:0.##} {at.Local.Z:0.##}]";
+            if (_player.PredictedPosition is { } me) where += $", {System.Numerics.Vector3.Distance(me.Global, at.Global):0.#} m from you";
+            lines.Add(where);
+        }
+        else lines.Add(o.IsInWorld ? "in the world but with no position" : "not in the world");
+        lines.Add(_markers.TryGetValue(guid, out var marker)
+            ? $"{marker.Describe()}{(marker.IsVisibleInTree() ? "" : ", hidden")}"
+            : "not drawn (no marker)");
+        return string.Join("\n", lines);
+    }
 
     private void Place(WorldObject obj)
     {
