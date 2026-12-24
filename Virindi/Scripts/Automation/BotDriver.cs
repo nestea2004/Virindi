@@ -31,6 +31,19 @@ public partial class BotDriver : Node
         Engine.Logged += WriteLog;
     }
 
+    public override void _Ready()
+    {
+        // RynthNav's navmesh tiles, for walking round walls: the folder the plugins were given
+        // (set as the plugins load, so read once everything is in the tree), else Virindi's own copy.
+        Callable.From(() =>
+        {
+            string folder = System.Environment.GetEnvironmentVariable("RYNTHNAV_NAVDATA") is { Length: > 0 } nav
+                ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
+            var paths = new AcClient.Core.Automation.Nav.NavMeshPaths(folder);
+            Host.NavPaths = paths.Available ? paths : null;
+        }).CallDeferred();
+    }
+
     private StreamWriter? _logFile;
     private string _logFor = "";
 

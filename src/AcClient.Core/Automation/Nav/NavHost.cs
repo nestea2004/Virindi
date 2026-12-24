@@ -26,6 +26,8 @@ namespace AcClient.Core.Automation
         /// "/lt ...") handled the way the chat box handles it (route chat waypoints).
         /// </summary>
         void NavChat(string text);
+        /// <summary>RynthNav's navmeshes, for walking round walls; null when there are none.</summary>
+        NavMeshPaths? NavPaths => null;
     }
 
     public sealed partial class GameClientBotHost
@@ -38,6 +40,9 @@ namespace AcClient.Core.Automation
         public void NavJump(float power) => NavSteering?.Jump(power);
         public void NavStrafe(int direction) => NavSteering?.Strafe(direction);
         public void NavHold(int forward, int turn) => NavSteering?.Hold(forward, turn);
+
+        /// <summary>RynthNav's navmeshes (set by the UI when its NavData folder is there).</summary>
+        public NavMeshPaths? NavPaths { get; set; }
 
         /// <summary>The chat box's own input handling (set by the UI); true when it took the line.</summary>
         public Func<string, bool>? NavChatInput { get; set; }

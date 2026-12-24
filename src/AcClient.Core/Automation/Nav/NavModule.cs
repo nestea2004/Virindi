@@ -26,6 +26,7 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
     private const float PortalSearchRadius = 25f;
 
     private readonly NavMover _mover = new();
+    private readonly NavDetour _detour = new();
     private DateTime _resumeAt;
     private float _lastDistance = float.MaxValue;
 
@@ -191,6 +192,7 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
         }
         _lastDistance = float.MaxValue;
         _mover.Reset(ctx);
+        _detour.Reset();
         if (Current is { } wp) ctx.Log(this, $"Heading for {wp.Name} ({wp.Coords})");
     }
 
@@ -213,7 +215,15 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
         _lastDistance = distance;
         if (reached) return Arrive(ctx, wp, pos);
 
-        switch (_mover.Step(ctx, pos, NavGeometry.HeadingTo(pos, wp.Position), Settings))
+        // Straight at the waypoint, or round a wall on the navmesh. A way round found after getting
+        // stuck gets a fair try: the recoveries start over (twice per waypoint at most).
+        float heading = _detour.Heading(ctx, this, pos, wp.Position, Settings, _stuck, out bool planned);
+        if (planned && _stuck) _mover.Reset(ctx);
+        _stuck = false;
+        int tries = _mover.Tries;
+        var step = _mover.Step(ctx, pos, heading, Settings);
+        if (_mover.Tries > tries) _stuck = true; // looked for a way round on the next tick
+        switch (step)
         {
             case NavMoveResult.GaveUp:
                 ctx.Log(this, $"Stuck on the way to {wp.Name}: skipping it", BotLogLevel.Warning);
@@ -224,9 +234,12 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
         return BotStatus.Running;
     }
 
+    private bool _stuck;
+
     public override void End(BotContext ctx, bool interrupted)
     {
         _mover.Stop(ctx);
+        _detour.Reset();
         // An interrupted action (portal, recall, NPC, jump) is tried again from scratch when navigation resumes.
         if (_acting && _actionKind == NavWaypointKind.Jump) ctx.Host.Steering.Stop();
         _acting = false;

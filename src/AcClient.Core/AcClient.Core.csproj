@@ -7,4 +7,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="AcClient.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- LifeTank's walking paths on RynthNav's navmeshes (Automation/Nav/NavMeshPaths.cs). -->
+    <PackageReference Include="DotRecast.Core" Version="2026.1.3" />
+    <PackageReference Include="DotRecast.Detour" Version="2026.1.3" />
+  </ItemGroup>
 </Project>

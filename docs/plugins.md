@@ -32,6 +32,10 @@ keeps its running session where it does under RynthCore, in `%LOCALAPPDATA%\Rynt
 The panels are RynthCore's own code (`src/RynthUi/Engine`), changed as little as possible;
 `src/RynthUi/Host` stands in for the parts that reached into the original client.
 
+LifeTank uses the same tiles to walk round walls: on a route, when the straight way to the next waypoint
+is blocked on the map, or the walk gets stuck, it follows the map's way round (Nav page: "Walk round
+walls"). Outdoors only: RynthCore's NavData has no dungeon maps.
+
 ## RynthInventory
 
 `/ginv` opens its window: every character's items, searched by name, spell or rating. It knows a

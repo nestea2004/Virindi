@@ -31,6 +31,12 @@ public sealed class NavSettings
     public string VTankFolder { get; set; } = DefaultVTankFolder;
     public const string DefaultVTankFolder = @"C:\Turbine\Plugins-Dev\VirindiTank";
 
+    /// <summary>
+    /// Walk round walls on RynthNav's navmesh (its NavData tiles) when the straight way to a
+    /// waypoint is blocked or the walk gets stuck. Without the tiles it walks straight, as LifeTank did.
+    /// </summary>
+    public bool UseNavMesh { get; set; } = true;
+
     // ---- stuck detection (not in LifeTank, which only retimed its run key)
     /// <summary>No progress (less than <see cref="StuckDistance"/> moved) for this long counts as stuck.</summary>
     public double StuckSeconds { get; set; } = 3;
