@@ -8,6 +8,9 @@ public sealed record SpellbookSnapshot(IReadOnlyList<uint> Known, IReadOnlyList<
     /// <summary>The spells in effect on the player at login (empty when none).</summary>
     public IReadOnlyList<Enchantment> Enchantments { get; init; } = Array.Empty<Enchantment>();
 
+    /// <summary>The character's first options word (CharacterOptions1), kept on the server.</summary>
+    public uint CharacterOptions1 { get; init; }
+
     /// <summary>The shortcut bar at login (empty when none).</summary>
     public IReadOnlyList<Shortcuts.Entry> Shortcuts { get; init; } = Array.Empty<Shortcuts.Entry>();
 }
@@ -69,7 +72,7 @@ public static class PlayerDescriptionSpells
         IReadOnlyList<Enchantment> enchantments = (vectors & Vectors.Enchantment) != 0 ? Enchantment.ReadRegistry(ref r) : Array.Empty<Enchantment>();
 
         var options = (Options)r.ReadUInt32();
-        r.ReadUInt32(); // character options 1
+        uint options1 = r.ReadUInt32();
         var shortcuts = new List<Shortcuts.Entry>();
         if ((options & Options.Shortcut) != 0)
         {
@@ -87,7 +90,7 @@ public static class PlayerDescriptionSpells
             for (int i = 0; i < count; i++) spells[i] = r.ReadUInt32();
             bars.Add(spells);
         }
-        return new SpellbookSnapshot(known, bars) { Enchantments = enchantments, Shortcuts = shortcuts };
+        return new SpellbookSnapshot(known, bars) { Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1 };
     }
 
     private static int TableCount(ref PacketReader r)

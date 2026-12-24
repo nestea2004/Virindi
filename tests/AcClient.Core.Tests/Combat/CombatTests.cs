@@ -263,6 +263,7 @@ public class PlayerDescriptionSpellTests
         Assert.Equal(withEnchantments ? new ushort[] { 2, 5, 666 } : Array.Empty<ushort>(), snapshot.Enchantments.Select(e => e.SpellId));
         if (withEnchantments) Assert.Equal(99u, snapshot.Enchantments[1].SpellSet);
         Assert.Equal(new[] { new Shortcuts.Entry(0, 0x80000010u, 0, 0) }, snapshot.Shortcuts);
+        Assert.Equal(0x1234u, snapshot.CharacterOptions1);
     }
 
     [Fact]

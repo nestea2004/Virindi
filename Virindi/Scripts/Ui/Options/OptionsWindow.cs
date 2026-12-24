@@ -19,6 +19,14 @@ public partial class OptionsWindow : MenuWindow
     private static readonly string[] Titles = { "Video", "Audio", "Interface", "Keybinds" };
 
     private KeybindingsTab _keys = null!;
+    private CheckBox? _craftDialog;
+
+    /// <summary>
+    /// "Ask before crafting": a character option kept on the server, so the world screen reads it
+    /// (null while not logged in) and sets it.
+    /// </summary>
+    public static Func<bool?>? CraftChanceDialog { get; set; }
+    public static Action<bool>? SetCraftChanceDialog { get; set; }
 
     public OptionsWindow() : base("Settings", "Close (Esc)")
     {
@@ -31,6 +39,24 @@ public partial class OptionsWindow : MenuWindow
         _keys.OffsetRight = _keys.OffsetBottom = -Padding;
         keys.AddChild(_keys);
         _keys.DefaultsPressed += () => AskDefaults(Page.Keybindings);
+        VisibilityChanged += () => { if (Visible) RefreshServerOptions(); };
+    }
+
+    /// <summary>Shows the server's current value of the character options (greyed out while not logged in).</summary>
+    public void RefreshServerOptions()
+    {
+        if (_craftDialog is null || !IsInstanceValid(_craftDialog)) return;
+        bool? on = CraftChanceDialog?.Invoke();
+        _craftDialog.SetPressedNoSignal(on ?? false);
+        _craftDialog.Disabled = on is null;
+    }
+
+    private void BuildCharacterOptions(Sheet grid)
+    {
+        grid.Group("Character Options");
+        _craftDialog = Check(grid, "Ask before crafting (show chance of success)", false, v => SetCraftChanceDialog?.Invoke(v));
+        _craftDialog.TooltipText = "Before tinkering, imbuing or another craft that can fail, the server asks first and the Tinkering window shows your chance. Off: it just goes ahead. Saved on the server with your character; change it while logged in.";
+        RefreshServerOptions();
     }
 
     /// <summary>True while the Keybindings tab waits for a key (Escape then cancels it, not the window).</summary>
@@ -79,7 +105,7 @@ public partial class OptionsWindow : MenuWindow
         {
             case Page.Video: BuildVideo(sheet, s); break;
             case Page.Audio: BuildAudio(sheet, s); break;
-            case Page.Interface: BuildInterface(sheet, s); break;
+            case Page.Interface: BuildInterface(sheet, s); BuildCharacterOptions(sheet); break;
         }
         var defaults = MenuKit.Button("Defaults", () => AskDefaults(page));
         defaults.TooltipText = "Restore this page's defaults";

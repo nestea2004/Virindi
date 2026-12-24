@@ -251,6 +251,7 @@ public sealed class GameClient : IAsyncDisposable
         _movementSequences.Clear();
         Appraisals.Clear();
         Questions.Clear();
+        CharacterOptions1 = null;
         PlayerGuid = null;
         _pendingCharacterId = null;
         _teleporting = false;
@@ -394,6 +395,24 @@ public sealed class GameClient : IAsyncDisposable
     }
 
     private volatile uint _lastUsed, _lastUnlockTarget, _lastUseSource;
+
+    /// <summary>The character's first options word (from the PlayerDescription), or null before one came.</summary>
+    public uint? CharacterOptions1 { get; private set; }
+
+    /// <summary>A character option changed (a PlayerDescription, or one set here).</summary>
+    public event Action? CharacterOptionsChanged;
+
+    /// <summary>"Use crafting chance of success dialog": the server asks first, with the chance, before a craft. Null before login.</summary>
+    public bool? CraftChanceDialog => CharacterOptions1 is uint o ? (o & World.Character.CharacterOptions.UseCraftSuccessDialog) != 0 : null;
+
+    /// <summary>Turns the crafting chance question on or off (kept on the server with the character).</summary>
+    public void SetCraftChanceDialog(bool on)
+    {
+        SendAction(seq => World.Character.CharacterOptions.SetSingle(seq, World.Character.CharacterOptions.UseCraftingChanceOfSuccessDialog, on));
+        uint o = CharacterOptions1 ?? 0;
+        CharacterOptions1 = on ? o | World.Character.CharacterOptions.UseCraftSuccessDialog : o & ~World.Character.CharacterOptions.UseCraftSuccessDialog;
+        CharacterOptionsChanged?.Invoke();
+    }
 
     /// <summary>The server's open yes/no questions (tinkering chances, fellowship invites...).</summary>
     public World.Interaction.ServerQuestions Questions { get; } = new();
@@ -1056,6 +1075,8 @@ public sealed class GameClient : IAsyncDisposable
             var snapshot = World.Combat.PlayerDescriptionSpells.Read(ref r);
             Spellbook.Reset(snapshot.Known, snapshot.Bars);
             SpellbookChanged?.Invoke();
+            CharacterOptions1 = snapshot.CharacterOptions1;
+            CharacterOptionsChanged?.Invoke();
             Shortcuts.Reset(snapshot.Shortcuts);
             Enchantments.Reset(snapshot.Enchantments);
             EnchantmentsChanged?.Invoke();

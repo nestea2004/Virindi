@@ -1050,6 +1050,13 @@ public partial class WorldScreen : Node3D
         _portal.Enter(DestinationReady);
 
         _menu = new EscapeMenu(_main) { CharacterSelect = LogOutToCharacterSelect };
+        // Character options kept on the server, shown on the options' Interface page.
+        Virindi.Ui.Options.OptionsWindow.CraftChanceDialog = () => _client.CraftChanceDialog;
+        Virindi.Ui.Options.OptionsWindow.SetCraftChanceDialog = on =>
+        {
+            try { _client.SetCraftChanceDialog(on); }
+            catch (InvalidOperationException) { /* not connected */ }
+        };
         root.AddChild(_menu);
         return layer;
     }

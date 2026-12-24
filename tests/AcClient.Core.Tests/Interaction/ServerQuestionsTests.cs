@@ -37,6 +37,17 @@ public class ServerQuestionsTests
     }
 
     [Fact]
+    public void The_crafting_question_option_is_set_by_number()
+    {
+        var m = AcClient.Core.World.Character.CharacterOptions.SetSingle(42, AcClient.Core.World.Character.CharacterOptions.UseCraftingChanceOfSuccessDialog, true);
+        Assert.Equal(AcClient.Core.Messages.Opcode.GameAction, m.Opcode);
+        var r = m.Reader();
+        Assert.Equal(42u, r.ReadUInt32());     // sequence
+        Assert.Equal((0x0005u, 0x1Au, 1u), (r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32()));
+        Assert.Equal(0, r.Remaining);
+    }
+
+    [Fact]
     public void A_question_stays_open_until_answered_or_withdrawn()
     {
         var questions = new ServerQuestions();
