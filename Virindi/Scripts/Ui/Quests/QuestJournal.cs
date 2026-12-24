@@ -143,6 +143,9 @@ public partial class QuestJournal : Node
         try
         {
             if (guid == _client.PlayerGuid || !_client.Objects.TryGetValue(guid, out var o) || o.IsPlayer) return false;
+            // A monster's taunts and emotes aren't quest talk: each asked for the quest list again,
+            // every 8 s through a fight (2026-12-24).
+            if (AcClient.Core.Automation.Combat.Targeting.IsMonster(o, _client.PlayerGuid)) return false;
             place = PlaceOf(o.Position ?? (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self) ? self.Position : null));
             return true;
         }
