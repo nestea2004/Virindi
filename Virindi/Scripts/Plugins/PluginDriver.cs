@@ -340,6 +340,9 @@ public partial class PluginDriver : Node
         finally { _writing = false; }
     }
 
+    /// <summary>One of RynthNav's commands, without its "/rnav". False: it is not running.</summary>
+    public bool AskNav(string command) => _plugins.Any && _plugins.ChatTyped("/rnav " + command);
+
     /// <summary>A line about to be shown. True: a plugin asks for it to be left out.</summary>
     public bool Hides(ChatLine line) => !_writing && _plugins.Any && _plugins.ChatShown(RynthPlugins.Wording(line), line.Type);
 

@@ -44,7 +44,7 @@ public partial class Main : Node
         var args = OS.GetCmdlineUserArgs();
         // Dev views are rendered offline (often with --write-movie): never take keyboard focus from
         // a game window the user is typing in.
-        if (args.Any(a => a is "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
+        if (args.Any(a => a is "--map-preview" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
             DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         int effects = Array.IndexOf(args, "--effects");
         if (effects >= 0 && effects + 1 < args.Length)
@@ -108,6 +108,12 @@ public partial class Main : Node
         {
             string page = housing + 1 < args.Length && !args[housing + 1].StartsWith("--") ? args[housing + 1] : "sale";
             Swap(new Virindi.Ui.Housing.HousingPreview(page));
+            return;
+        }
+        if (args.Contains("--map-preview")) // see MapPreview for its options
+        {
+            OpenDats();
+            Swap(new Virindi.Ui.Map.MapPreview(this));
             return;
         }
         if (args.Contains("--character-preview"))

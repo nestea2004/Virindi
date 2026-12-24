@@ -44,8 +44,7 @@ public partial class MapPreview : Control
             _minimaps.Add(m);
         }
 
-        _window = new WorldMapWindow { Dats = (_dats ?? _main.Dats), Position = new Vector2(20, 12), Visible = true };
-        if (!minimaps.Visible) _window.Position = new Vector2(360, 100);
+        _window = new WorldMapWindow { Dats = (_dats ?? _main.Dats), Visible = true };
         AddChild(_window);
 
         var args0 = OS.GetCmdlineUserArgs();
@@ -66,21 +65,91 @@ public partial class MapPreview : Control
         foreach (var m in _minimaps) m.SetObjects(Blips(player), 0x50000001);
 
         var args = OS.GetCmdlineUserArgs();
-        int zoom = Array.IndexOf(args, "--map-zoom"); // e.g. "--map-zoom 3" to look at Holtburg close up
-        if (zoom >= 0 && zoom + 1 < args.Length)
-            _window.SetView(float.Parse(args[zoom + 1], System.Globalization.CultureInfo.InvariantCulture), player.Global.X, player.Global.Y);
-        // "--shot file.png": save a frame once the maps have had a moment, and quit.
-        if (Array.IndexOf(args, "--shot") is >= 0 and var shot && shot + 1 < args.Length)
+        string? Arg(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
+        float Number(string text) => float.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        _window.WaitForWorld();
+        // "--map-at "42.1N, 33.6E"" and "--map-span 900": where to look, and the metres of ground up the picture.
+        var at = Arg("--map-at") is { } where && AcClient.Core.World.Map.MapPlaces.TryFindCoordinates(where, out var c) ? c.Global : new(player.Global.X, player.Global.Y);
+        if (Arg("--map-view") is { } look) _window.SetView(Enum.Parse<AtlasView>(look, true));
+        if (Arg("--map-search") is { } search) _window.SearchFor(search);
+        else _window.SetView(Number(Arg("--map-span") ?? "1400"), at.X, at.Y);
+        if (args.Contains("--map-lines") && _window.World3D is { } lines) lines.ShowGrid = lines.ShowContours = true;
+        // "--shot file.png": save a frame once the land in view is all there, and quit.
+        if (Arg("--shot") is { } file)
         {
-            string file = args[shot + 1];
-            GetTree().CreateTimer(3.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+            double waited = 0;
+            var timer = new Godot.Timer { WaitTime = 0.5, Autostart = true };
+            timer.Timeout += () =>
+            {
+                waited += 0.5;
+                if (waited < 3 || (_window.Waiting > 0 && waited < 40)) return;
+                if (args.Contains("--map-mouse") && _mouse is null) _mouse = MouseCheck();
+                if (_mouse is { IsCompleted: false }) return;
+                if (args.Contains("--map-fly") && _fly is null) { _fly = new(); return; }
+                if (_fly is { Count: < 360 }) return;
+                if (_fly is { } f)
+                {
+                    var sorted = f.Skip(2).OrderBy(x => x).ToList();
+                    GD.Print($"flight: median {sorted[sorted.Count / 2]:0.0} ms, 95% {sorted[(int)(sorted.Count * 0.95)]:0.0}, 99% {sorted[(int)(sorted.Count * 0.99)]:0.0}, worst {sorted[^1]:0.0}, managed memory {GC.GetTotalMemory(false) >> 20} MB");
+                }
+                GD.Print($"map ready after {waited} s, {Engine.GetFramesPerSecond()} fps, draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)}");
+                GetViewport().GetTexture().GetImage().SavePng(file);
+                GetTree().Quit();
+            };
+            AddChild(timer);
         }
         if (args.Contains("--map-place")) // a house for sale pointed out, as the housing window's Map button does
             _window.ShowPlace(player.Global.X + 900, player.Global.Y - 500, "Villa, 40.0N, 37.4E");
     }
 
+    private Task? _mouse;
+
+    /// <summary>"--map-mouse": the ground under the pointer must stay there through a drag and the wheel, and a click must pick.</summary>
+    private async Task MouseCheck()
+    {
+        var canvas = _window.Canvas;
+        var world = canvas.World!;
+        var at = canvas.GlobalPosition + canvas.Size * new Vector2(0.3f, 0.35f);
+        async Task Settle() { for (int i = 0; i < 90; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        void Button(MouseButton button, Vector2 p, bool down) => GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = button, Position = p, GlobalPosition = p, Pressed = down });
+        void Move(Vector2 p, Vector2 by) => GetViewport().PushInput(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = by });
+        System.Numerics.Vector3 Under(Vector2 p) => world.Pick(p - canvas.GlobalPosition) ?? default;
+        void Say(string what, System.Numerics.Vector3 a, System.Numerics.Vector3 b) => GD.Print($"mouse: {what} moved the ground under the pointer {System.Numerics.Vector3.Distance(a, b):0.0} m (picture {world.Span:0} m high)");
+
+        var was = Under(at);
+        for (int i = 0; i < 4; i++) { Button(MouseButton.WheelUp, at, true); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        await Settle();
+        Say("the wheel", was, Under(at));
+        was = Under(at);
+        Button(MouseButton.Left, at, true);
+        for (int i = 1; i <= 20; i++) { Move(at + new Vector2(10, 6) * i, new Vector2(10, 6)); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        Button(MouseButton.Left, at + new Vector2(200, 120), false);
+        await Settle();
+        Say("a drag", was, Under(at + new Vector2(200, 120)));
+        GD.Print($"mouse: picked after the drag: {canvas.Marked?.Name ?? "nothing"}");
+        if (canvas.PlateOf("Holtburg Dungeon") is { } plate)
+        {
+            plate += canvas.GlobalPosition;
+            Button(MouseButton.Left, plate, true);
+            Button(MouseButton.Left, plate, false);
+            await Settle();
+        }
+        GD.Print($"mouse: picked by a click: {canvas.Marked?.Name ?? "nothing"}");
+    }
+
+    private List<double>? _fly; // frame times, ms, of "--map-fly": a flight over the land, in and out
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+
     public override void _Process(double delta)
     {
+        if (_fly is not null && _fly.Count < 360 && _window.World3D is { } world)
+        {
+            if (_clock.IsRunning) _fly.Add(_clock.Elapsed.TotalMilliseconds);
+            _clock.Restart();
+            int n = _fly.Count;
+            world.GoTo(world.Target.X + 12, world.Target.Y - 9, n is > 120 and < 240 ? world.Span * 1.02f : n >= 240 ? world.Span / 1.02f : world.Span);
+            world.Turn(0.004f, 0);
+        }
         // A movie render runs faster than real time; hold the first frames until the maps exist.
         if (_frame++ < 3)
         {

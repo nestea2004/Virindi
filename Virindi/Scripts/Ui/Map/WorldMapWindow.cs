@@ -7,149 +7,544 @@ using AcVector3 = System.Numerics.Vector3;
 namespace Virindi.Ui.Map;
 
 /// <summary>
-/// The full map of Dereth, as AC++'s World section, Map page (ACUI layouts/windows/world/map):
-/// the Dereth heading with its gems on the line (zoom in, zoom out, centre on me), the map 500 by
-/// 538 in its 8-wide border, and a column 320 wide at the right: Position (the player's
-/// coordinates, landblock and heading), Cursor (the coordinates and nearest town under the
-/// pointer, where AC++ shows its Destination), Show (a name filter and what is drawn) and the
-/// towns as Waypoints (a click centres the map on one). Drag to pan, wheel to zoom about the
-/// cursor. Toggle with M (the HUD does this); the dats are found from <see cref="Main"/> unless
-/// <see cref="Dats"/> is set.
+/// The map of Dereth, in three dimensions and drawn from the game's own files: the land with its
+/// trees and buildings seen at a slant, from above, or freely (<see cref="AtlasWorld"/>), with towns,
+/// dungeons, portals, lifestones, vendors and people named on it. At the left a search (a name,
+/// coordinates or a map link), the lists and what is shown; over the picture its gems, and the card
+/// of the place picked. Toggle with M (the HUD does this).
 /// </summary>
-public partial class WorldMapWindow : MenuWindow
+public partial class WorldMapWindow : Control
 {
-    private const float ColumnX = 520, ColumnWidth = 320, ValueRight = 312;
+    private const int TitleHeight = 46, SideWidth = 300, StatusHeight = 28, Edge = 12;
 
-    private readonly MapCanvas _canvas;
-    private readonly Label _coords, _block, _facing, _cursor, _nearest;
-    private readonly MenuTable _waypoints;
-    private string _filter = "";
+    private readonly AtlasCanvas _canvas = new();
+    private readonly PlaceList _list = new();
+    private readonly LineEdit _search;
+    private readonly Label _status, _count, _you;
+    private readonly PanelContainer _card;
+    private readonly VBoxContainer _cardRows = new();
+    private readonly List<(Button Button, AtlasView View)> _views = new();
+    private readonly List<(Button Button, PlaceKind[] Kinds)> _tabs = new();
+    private readonly OptionButton _levels;
+    private readonly Control _side = new(), _frame, _gems;
+    private readonly List<Action> _layout = new();
+    private PlaceKind[] _tab = [PlaceKind.Town];
+    private bool _dragging, _compact, _opened, _asked;
+    private uint _dungeon;
+    private (float Span, float X, float Y)? _pendingView;
+    private Task<List<MapPlace>>? _loading;
+    private StyleBox? _shadowBox, _frameBox;
+    private StyleBoxTexture? _stone, _grain;
 
-    public WorldMapWindow() : base("World", "Close (M)")
+    public DatCollection? Dats { get; set; }
+
+    /// <summary>Runs one of RynthNav's commands ("go 42.1N, 33.6E"); null or false when no such plugin is running.</summary>
+    public Func<string, bool>? Navigate { get; set; }
+
+    public WorldMapWindow()
     {
         Name = "WorldMap";
-        var page = Content(AddPage("Map"));
+        Theme = MenuKit.Theme;
+        MouseFilter = MouseFilterEnum.Stop;
+        CustomMinimumSize = Size = new Vector2(1180, 760);
 
-        // Dereth: the heading over the map, its gems on the line ending 100 before its end.
-        var heading = MenuKit.Heading("Dereth");
-        heading.Tail = 100;
-        Place(page, heading, 0, 0, 500);
-        _canvas = new MapCanvas { ClipContents = true };
-        var gems = new (string Symbol, string Tip, Action Act)[]
+        var close = new AcuiButton("winbtn_close") { TooltipText = "Close (M)" };
+        close.Pressed += () => Visible = false;
+        AddChild(close);
+        var expand = new AcuiButton("winbtn_expand") { TooltipText = "Smaller or larger" };
+        expand.Pressed += () => { _compact = !_compact; Fill(); };
+        AddChild(expand);
+        _layout.Add(() => { close.Position = new Vector2(Size.X - 38, 12); expand.Position = new Vector2(Size.X - 66, 12); });
+
+        // The three ways to look, in the title row.
+        float x = 130;
+        foreach (var (text, view, tip) in new[]
         {
-            ("sym_zoom_in_sm", "Zoom in", () => _canvas.ZoomBy(1.25f)),
-            ("sym_zoom_out_sm", "Zoom out", () => _canvas.ZoomBy(0.8f)),
-            ("sym_center_on_character_sm", "Centre on your character", () => _canvas.CentreOnPlayer()),
-        };
-        for (int i = 0; i < gems.Length; i++)
+            ("Isometric", AtlasView.Isometric, "Seen at a slant, like a model of the land"), ("Top-Down", AtlasView.TopDown, "Straight down, north up"),
+            ("Orbit 3D", AtlasView.Orbit, "Low over the land; turn with the right mouse button"),
+        })
         {
-            var gem = new GemButton(gems[i].Symbol) { TooltipText = gems[i].Tip };
-            gem.Pressed += gems[i].Act;
-            Place(page, gem, 400 - (gems.Length - i) * 38, -4, 28);
-            gem.Size = new Vector2(28, 28);
+            var button = MenuKit.Button(text, () => { if (_canvas.World is { } w) { w.View = view; w.Redraw(); } MarkView(view); }, 92, low: true);
+            button.ToggleMode = true;
+            button.TooltipText = tip;
+            button.Position = new Vector2(x, 8);
+            button.Size = button.CustomMinimumSize;
+            x += button.CustomMinimumSize.X + 4;
+            AddChild(button);
+            _views.Add((button, view));
         }
+        MarkView(AtlasView.Isometric);
 
-        var frame = new MapFrame();
-        Place(page, frame, 0, 44, 500);
-        frame.Size = new Vector2(500, 538);
-        _canvas.Position = new Vector2(8, 8);
-        _canvas.Size = new Vector2(484, 522);
-        frame.AddChild(_canvas);
-
-        // The column: Position, Cursor, Show, Waypoints.
-        Place(page, MenuKit.Heading("Position"), ColumnX, 0, ColumnWidth);
-        _coords = Value(page, "Coordinates", 33, MenuKit.Value);
-        _block = Value(page, "Landblock", 61, MenuKit.Ink);
-        _facing = Value(page, "Heading", 89, MenuKit.Ink);
-        Place(page, MenuKit.Heading("Cursor"), ColumnX, 122, ColumnWidth);
-        _cursor = Value(page, "Coordinates", 155, MenuKit.Value);
-        _nearest = Value(page, "Nearest Town", 183, MenuKit.Ink);
-        _canvas.Hovered += (coords, block, town) =>
+        // The left column: search, lists, layers.
+        AddChild(_side);
+        _search = MenuKit.Field("Search a place or coordinates", SideWidth);
+        _search.ClearButtonEnabled = true;
+        _search.TextChanged += _ => FillList();
+        _search.TextSubmitted += _ => { Submit(); _search.ReleaseFocus(); };
+        _side.AddChild(_search);
+        var tabs = new HBoxContainer { Position = new Vector2(0, 38), Size = new Vector2(SideWidth, 30) };
+        tabs.AddThemeConstantOverride("separation", 2);
+        foreach (var (text, kinds) in new[]
         {
-            _cursor.Text = coords == "" ? "" : $"{coords}  [{block}]";
-            _nearest.Text = town;
-        };
-
-        Place(page, MenuKit.Heading("Show"), ColumnX, 216, ColumnWidth);
-        var filter = MenuKit.Field("Filter Map by Name", ColumnWidth);
-        filter.TextChanged += t => { _filter = t.Trim(); _canvas.Filter = _filter; _canvas.QueueRedraw(); FillWaypoints(); };
-        Place(page, filter, ColumnX, 246, ColumnWidth);
+            ("Towns", new[] { PlaceKind.Town }), ("Dungeons", [PlaceKind.Dungeon]), ("Portals", [PlaceKind.Portal, PlaceKind.Lifestone]), ("People", [PlaceKind.Vendor, PlaceKind.Npc]),
+        })
+        {
+            var button = MenuKit.Button(text, () => { _tab = kinds; FillList(); }, 40, low: true);
+            button.ToggleMode = true;
+            button.CustomMinimumSize = new Vector2(0, 30);
+            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            button.AddThemeFontSizeOverride("font_size", 13);
+            tabs.AddChild(button);
+            _tabs.Add((button, kinds));
+        }
+        _side.AddChild(tabs);
+        _levels = new OptionButton { Position = new Vector2(0, 72), Size = new Vector2(SideWidth, 30), FocusMode = FocusModeEnum.None };
+        foreach (string s in new[] { "All levels", "Up to level 50", "Level 50 to 150", "Level 150 and up", "Any level may enter" }) _levels.AddItem(s);
+        _levels.ItemSelected += _ => FillList();
+        _side.AddChild(_levels);
+        var box = MenuKit.ListBox(2);
+        box.AddThemeStyleboxOverride("panel", MenuKit.DarkListBox());
+        _side.AddChild(box);
+        _side.AddChild(_list);
+        _count = MenuKit.Text("", MenuKit.Muted, size: 12);
+        _side.AddChild(_count);
+        var layers = new Control { Size = new Vector2(SideWidth, 150) };
+        _side.AddChild(layers);
+        var heading = MenuKit.Heading("Show");
+        heading.Size = new Vector2(SideWidth, 20);
+        layers.AddChild(heading);
         var checks = new (string Label, bool On, Action<bool> Set)[]
         {
-            ("Towns", true, v => _canvas.ShowTowns = v),
-            ("Labels", true, v => _canvas.ShowLabels = v),
-            ("Grid", true, v => _canvas.ShowGrid = v),
-            ("Your Character", true, v => _canvas.ShowPlayer = v),
+            ("Towns", true, v => _canvas.SetLayer(PlaceKind.Town, v)), ("Vendors", true, v => _canvas.SetLayer(PlaceKind.Vendor, v)),
+            ("Dungeons", true, v => _canvas.SetLayer(PlaceKind.Dungeon, v)), ("People", false, v => _canvas.SetLayer(PlaceKind.Npc, v)),
+            ("Portals", true, v => _canvas.SetLayer(PlaceKind.Portal, v)), ("Landblock Grid", false, v => { if (_canvas.World is { } w) w.ShowGrid = v; }),
+            ("Lifestones", true, v => _canvas.SetLayer(PlaceKind.Lifestone, v)), ("Height Lines", false, v => { if (_canvas.World is { } w) w.ShowContours = v; }),
+            ("Trees", true, v => { if (_canvas.World is { } w) w.ShowTrees = v; }), ("Shadows", true, v => { if (_canvas.World is { } w) w.Shadows = v; }),
         };
         for (int i = 0; i < checks.Length; i++)
         {
-            var c = checks[i];
-            var box = MenuKit.Check(c.Label, c.On, v => { c.Set(v); _canvas.QueueRedraw(); });
-            Place(page, box, ColumnX + 8 + (i % 2) * 152, 290 + (i / 2) * 28, 150);
+            var check = MenuKit.Check(checks[i].Label, checks[i].On, checks[i].Set);
+            check.Position = new Vector2(8 + i % 2 * 148, 28 + i / 2 * 24);
+            layers.AddChild(check);
         }
-
-        Place(page, MenuKit.Heading("Waypoints"), ColumnX, 410, ColumnWidth);
-        _waypoints = new MenuTable(head: false, ("", 0)) { RowHeight = 29 };
-        Place(page, _waypoints, ColumnX, 437, ColumnWidth);
-        _waypoints.Size = new Vector2(ColumnWidth, 582 - 437);
-        _waypoints.Selected += tag => { if (tag is Town t) _canvas.CentreOn(t.Global.X, t.Global.Y); };
-        FillWaypoints();
-    }
-
-    private void FillWaypoints()
-    {
-        _waypoints.Clear();
-        foreach (var town in Towns.All.Where(t => _filter == "" || t.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase)).OrderBy(t => t.Name))
-            _waypoints.Add(town, (town.Name, MenuKit.Ink));
-    }
-
-    private static void Place(Control parent, Control child, float x, float y, float width = 0)
-    {
-        parent.AddChild(child);
-        child.Position = new Vector2(x, y);
-        var min = child.GetCombinedMinimumSize();
-        child.Size = new Vector2(width > 0 ? width : min.X, min.Y);
-    }
-
-    /// <summary>A value row 28 high: the label 8 in, the value bold at the right.</summary>
-    private static Label Value(Control page, string label, float y, Color colour)
-    {
-        Place(page, MenuKit.Text(label), ColumnX + 8, y, 150);
-        var value = MenuKit.Text("", colour, bold: true);
-        value.HorizontalAlignment = HorizontalAlignment.Right;
-        Place(page, value, ColumnX + 8, y, ValueRight - 8);
-        value.Size = new Vector2(ValueRight - 8, 17);
-        return value;
-    }
-
-    /// <summary>
-    /// The map's border, 8 wide: a #6A4A24 band between 1 px lines of #161412, with a 3 px mark
-    /// every 12 along it.
-    /// </summary>
-    private sealed partial class MapFrame : Control
-    {
-        private static readonly Color Band = Color.FromHtml("#6A4A24"), Edge = Color.FromHtml("#161412");
-
-        public MapFrame() => MouseFilter = MouseFilterEnum.Pass;
-
-        public override void _Draw()
+        _layout.Add(() =>
         {
-            var r = new Rect2(Vector2.Zero, Size);
-            DrawRect(r, Edge);
-            DrawRect(r.Grow(-1), Band);
-            DrawRect(r.Grow(-7), Edge);
-            DrawRect(r.Grow(-8), Color.FromHtml("#0D1118"));
-            for (float x = 12; x < Size.X - 8; x += 12)
-            {
-                DrawRect(new Rect2(x, 2, 1, 3), Edge);
-                DrawRect(new Rect2(x, Size.Y - 5, 1, 3), Edge);
-            }
-            for (float y = 12; y < Size.Y - 8; y += 12)
-            {
-                DrawRect(new Rect2(2, y, 3, 1), Edge);
-                DrawRect(new Rect2(Size.X - 5, y, 3, 1), Edge);
-            }
+            _side.Position = new Vector2(Edge, TitleHeight + 6);
+            float high = Size.Y - TitleHeight - 6 - StatusHeight - 8;
+            float top = _levels.Visible ? 106 : 72;
+            layers.Position = new Vector2(0, high - 150);
+            _count.Position = new Vector2(4, high - 174);
+            _count.Size = new Vector2(SideWidth - 8, 18);
+            box.Position = new Vector2(0, top);
+            box.Size = new Vector2(SideWidth, high - 178 - top);
+            _list.Position = box.Position + new Vector2(4, 4);
+            _list.Size = box.Size - new Vector2(8, 8);
+        });
+
+        // The picture, its gems and the card of the place picked.
+        _frame = new Panel { MouseFilter = MouseFilterEnum.Ignore };
+        var border = new StyleBoxFlat { BgColor = Color.FromHtml("#0B1B2C"), BorderColor = Color.FromHtml("#6A4A24") };
+        border.SetBorderWidthAll(2);
+        _frame.AddThemeStyleboxOverride("panel", border);
+        AddChild(_frame);
+        AddChild(_canvas);
+        _gems = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(_gems);
+        var gems = new (string Symbol, string Tip, Action Act)[]
+        {
+            ("sym_zoom_in_sm", "Zoom in", () => _canvas.World?.Zoom(0.6f)),
+            ("sym_zoom_out_sm", "Zoom out", () => _canvas.World?.Zoom(1.67f)),
+            ("sym_back_sm", "Turn left", () => _canvas.World?.Turn(-MathF.PI / 4, 0)),
+            ("sym_forward_sm", "Turn right", () => _canvas.World?.Turn(MathF.PI / 4, 0)),
+            ("sym_compass_sm", "North up", () => _canvas.World?.FaceNorth()),
+            ("sym_center_on_character_sm", "Centre on your character", () => CentreOnPlayer()),
+            ("sym_home_sm", "All of Dereth", () => _canvas.World?.GoTo(AtlasWorld.Half, AtlasWorld.Half, 52000)),
+        };
+        for (int i = 0; i < gems.Length; i++)
+        {
+            var gem = new GemButton(gems[i].Symbol) { TooltipText = gems[i].Tip, Position = new Vector2(0, i * 34), Size = new Vector2(28, 28) };
+            gem.Pressed += gems[i].Act;
+            _gems.AddChild(gem);
         }
+        _card = new PanelContainer { Visible = false, CustomMinimumSize = new Vector2(280, 0) };
+        _card.AddThemeStyleboxOverride("panel", Palette.ThinBox(new Color(0.05f, 0.045f, 0.04f, 0.93f), 12));
+        _cardRows.AddThemeConstantOverride("separation", 5);
+        _card.AddChild(_cardRows);
+        // Wrapped text knows its height only once it has its width: shrink to fit after that.
+        _cardRows.MinimumSizeChanged += () => _card.SetDeferred(Control.PropertyName.Size, new Vector2(280, 0));
+        AddChild(_card);
+        _status = MenuKit.Text("", MenuKit.Ink, size: 14);
+        AddChild(_status);
+        _you = MenuKit.Text("", MenuKit.Value, size: 14);
+        _you.HorizontalAlignment = HorizontalAlignment.Right;
+        AddChild(_you);
+        _layout.Add(() =>
+        {
+            var at = new Vector2(Edge + SideWidth + 10, TitleHeight + 6);
+            var size = Size - at - new Vector2(Edge, StatusHeight + 6);
+            (_frame.Position, _frame.Size) = (at, size);
+            (_canvas.Position, _canvas.Size) = (at + new Vector2(2, 2), size - new Vector2(4, 4));
+            _gems.Position = new Vector2(Size.X - Edge - 42, at.Y + 14);
+            _card.Position = new Vector2(Size.X - Edge - 56 - 280, at.Y + 12);
+            (_status.Position, _status.Size) = (new Vector2(at.X, Size.Y - StatusHeight - 1), new Vector2(size.X * 0.68f, 20));
+            (_you.Position, _you.Size) = (new Vector2(at.X + size.X * 0.68f, Size.Y - StatusHeight - 1), new Vector2(size.X * 0.32f, 20));
+        });
+
+        _list.Picked += p => Choose(p, new AcVector3(p.Global, 0), go: true);
+        _canvas.Picked += (p, at) => Choose(p, at, go: false);
+        _canvas.Hovered += Tell;
+        Resized += Arrange;
+        FillList();
+        Arrange();
+    }
+
+    private void Arrange() { foreach (var place in _layout) place(); QueueRedraw(); }
+
+    /// <summary>Fills most of the screen, or (compact) leaves room for a window beside it.</summary>
+    private void Fill()
+    {
+        if (!IsInsideTree()) return;
+        var screen = GetViewportRect().Size;
+        var size = _compact ? new Vector2(Math.Min(940, screen.X), Math.Min(700, screen.Y)) : new Vector2(MathF.Round(screen.X * 0.92f), MathF.Round(screen.Y * 0.9f));
+        SetAnchorsPreset(LayoutPreset.TopLeft);
+        CustomMinimumSize = Vector2.Zero;
+        Size = size;
+        Position = ((screen - size) / 2).Round();
+    }
+
+    public override void _Ready()
+    {
+        VisibilityChanged += OnVisibility;
+        if (Visible) CallDeferred(MethodName.OnVisibility);
+    }
+
+    private void OnVisibility()
+    {
+        if (!IsVisibleInTree())
+        {
+            if (Visible) return; // the whole HUD is hidden for a moment
+            _canvas.World?.Rest();
+            _search.ReleaseFocus();
+            return;
+        }
+        OpenWorld();
+        if (!_opened) Fill();
+        _opened = true;
+        if (_pendingView is null && _canvas.Marked is null) CentreOnPlayer(atOnce: true);
+    }
+
+    private void OpenWorld()
+    {
+        if (_canvas.World is not null) return;
+        Main? main = null;
+        for (Node? n = this; n is not null && main is null; n = n.GetParent()) main = n as Main;
+        Dats ??= main?.Dats;
+        if (Dats is null) { _status.Text = "The game files are not open."; return; }
+        _canvas.Open(Dats, main?.Models ?? new World.ModelCache(Dats), main?.GroundTextures);
+        string folder = System.Environment.GetEnvironmentVariable("RYNTHNAV_NAVDATA") is { Length: > 0 } nav ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
+        _loading = Task.Run(() =>
+        {
+            string file = Path.Combine(folder, "locations.json");
+            return File.Exists(file) ? MapPlaces.Parse(File.ReadAllText(file)) : MapPlaces.TownsOnly();
+        });
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Visible) return;
+        TakePlaces();
+        if (_pendingView is { } v && _canvas.World is { } world)
+        {
+            _pendingView = null;
+            world.GoTo(v.X, v.Y, v.Span, atOnce: true);
+        }
+    }
+
+    private void TakePlaces()
+    {
+        if (_loading is not { IsCompleted: true } done) return;
+        _loading = null;
+        if (done.IsCompletedSuccessfully) { _canvas.Places = done.Result; FillList(); NoteDungeon(); }
+        else GD.PushWarning($"The map's places could not be read: {done.Exception?.GetBaseException().Message}");
+    }
+
+    /// <summary>For previews: the land and the places are there now, not in a moment.</summary>
+    public void WaitForWorld()
+    {
+        OpenWorld();
+        _canvas.World?.WaitForGround();
+        try { _loading?.Wait(); } catch (AggregateException) { }
+        TakePlaces();
+    }
+
+    /// <summary>For previews: types a search and presses Enter; the 3D world, to move it about.</summary>
+    public void SearchFor(string text) { _search.Text = text; FillList(); Submit(); }
+    public AtlasWorld? World3D => _canvas.World;
+    public AtlasCanvas Canvas => _canvas;
+
+    /// <summary>Landblocks in view still without their trees and buildings.</summary>
+    public int Waiting => _canvas.World?.Waiting ?? 0;
+
+    public void Toggle()
+    {
+        if (!Visible && _asked) // last opened small, beside another window: full size again
+        {
+            _asked = _compact = _opened = false;
+            _canvas.Mark(null);
+        }
+        Visible = !Visible;
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (!Visible || e is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
+        Visible = false;
+        GetViewport().SetInputAsHandled();
+    }
+
+    // ------------------------------------------------------------------ your character
+
+    /// <summary>Moves the player marker. In a dungeon there is no spot on the map: its entrance is shown instead, when known.</summary>
+    public void SetPlayerPosition(AcClient.Core.World.Position position)
+    {
+        var g = position.Global;
+        bool inside = (position.Cell & 0xFFFF) >= 0x100;
+        uint block = position.Cell >> 16;
+        bool dungeon = inside && (_canvas.World is { Ready3D: true } w ? w.HeightAt(g.X, g.Y) <= 0.01f : _dungeon == block);
+        if (dungeon != (_dungeon != 0) || (dungeon && block != _dungeon))
+        {
+            _dungeon = dungeon ? block : 0;
+            NoteDungeon();
+        }
+        if (!dungeon)
+        {
+            bool same = _canvas.HasPlayer && (g - _canvas.Player).LengthSquared() < 0.01f && MathF.Abs(_canvas.Heading - position.Heading) < 0.01f;
+            if (same) return;
+            (_canvas.Player, _canvas.Heading, _canvas.HasPlayer) = (g, position.Heading, true);
+            _you.Text = Visible ? $"You: {MapCoordinates.FromGlobal(g.X, g.Y)}" : _you.Text;
+            if (Visible) _canvas.Repaint();
+        }
+    }
+
+    private void NoteDungeon()
+    {
+        if (_dungeon == 0) return;
+        _canvas.HasPlayer = false;
+        string name = DungeonNames.For(_dungeon);
+        _you.Text = name == "" ? "You: in a dungeon" : $"You: in {name}";
+        if (_canvas.Places.FirstOrDefault(p => p.Kind == PlaceKind.Dungeon && p.Landblock == _dungeon) is { } entrance)
+            (_canvas.Player, _canvas.Heading, _canvas.HasPlayer) = (new AcVector3(entrance.Global, 0), 0, true);
+        _canvas.Repaint();
+    }
+
+    private void CentreOnPlayer(bool atOnce = false)
+    {
+        if (_canvas.World is not { } world) return;
+        if (_canvas.HasPlayer) world.GoTo(_canvas.Player.X, _canvas.Player.Y, atOnce ? 1400 : Math.Min(world.Span, 1400), atOnce);
+        else if (atOnce) world.GoTo(AtlasWorld.Half, AtlasWorld.Half, 52000, true);
+    }
+
+    // ------------------------------------------------------------------ going to places
+
+    /// <summary>Metres of ground up the picture, and the point at its middle.</summary>
+    public void SetView(float span, float globalX, float globalY) => _pendingView = (span, globalX, globalY);
+
+    public void SetView(AtlasView view)
+    {
+        if (_canvas.World is { } world) world.View = view;
+        MarkView(view);
+    }
+
+    /// <summary>Opens the map on a place (global metres), marked, leaving room for the window that asked.</summary>
+    public void ShowPlace(float x, float y, string label)
+    {
+        _compact = _opened = _asked = true;
+        var place = new MapPlace(PlaceKind.Town, label, MapCoordinates.FromGlobal(x, y));
+        _canvas.Mark(place);
+        Visible = true;
+        Fill();
+        MoveToFront();
+        _card.Visible = false; // the window that asked tells about it
+        SetView(900, x, y);
+    }
+
+    private void Choose(MapPlace? place, AcVector3 at, bool go)
+    {
+        place ??= new MapPlace(PlaceKind.Town, MapCoordinates.FromGlobal(at.X, at.Y).ToString(), MapCoordinates.FromGlobal(at.X, at.Y), "A spot you picked.");
+        _canvas.Mark(place);
+        _list.Select(place);
+        Card(place, at);
+        if (go && _canvas.World is { } world)
+        {
+            float span = place.Kind switch { PlaceKind.Town => 1400, PlaceKind.Dungeon or PlaceKind.Portal => 700, _ => 400 };
+            world.GoTo(at.X, at.Y, span);
+        }
+    }
+
+    /// <summary>Enter in the search: coordinates go there; a name goes to the first found.</summary>
+    private void Submit()
+    {
+        if (MapPlaces.TryFindCoordinates(_search.Text, out var at))
+            Choose(null, new AcVector3(at.Global, 0), go: true);
+        else if (_search.Text.Trim().Length > 0 && Found().FirstOrDefault() is { } first)
+            Choose(first, new AcVector3(first.Global, 0), go: true);
+    }
+
+    private IEnumerable<MapPlace> Found()
+    {
+        string text = _search.Text.Trim();
+        // A search looks through everything; the tabs are for browsing.
+        if (text.Length > 0) return MapPlaces.TryFindCoordinates(text, out var at)
+            ? _canvas.Places.OrderBy(p => System.Numerics.Vector2.DistanceSquared(p.Global, at.Global)).Take(60)
+            : MapPlaces.Search(_canvas.Places, text);
+        var some = _canvas.Places.Where(p => _tab.Contains(p.Kind));
+        if (_tab[0] == PlaceKind.Dungeon)
+            some = _levels.Selected switch
+            {
+                1 => some.Where(p => p.MinLevel is > 0 and <= 50),
+                2 => some.Where(p => p.MinLevel is >= 50 and < 150),
+                3 => some.Where(p => p.MinLevel >= 150),
+                4 => some.Where(p => p.MinLevel <= 0),
+                _ => some,
+            };
+        return some.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void FillList()
+    {
+        bool searching = _search.Text.Trim().Length > 0, coordinates = searching && MapPlaces.TryFindCoordinates(_search.Text, out _);
+        foreach (var (button, kinds) in _tabs) button.SetPressedNoSignal(!searching && kinds[0] == _tab[0]);
+        bool levels = !searching && _tab[0] == PlaceKind.Dungeon;
+        if (_levels.Visible != levels) { _levels.Visible = levels; Arrange(); }
+        var found = Found().ToList();
+        _list.Nothing = _canvas.Places.Count <= Towns.All.Count
+            ? "Only towns are known. The rest come from RynthNav's place list (user://rynth/navdata/locations.json)." : "Nothing found.";
+        _list.Show(found);
+        _count.Text = coordinates ? "Nearest places. Enter goes to the coordinates." : $"{found.Count:N0} {(found.Count == 1 ? "place" : "places")}";
+    }
+
+    private void MarkView(AtlasView view) { foreach (var (button, v) in _views) button.SetPressedNoSignal(v == view); }
+
+    // ------------------------------------------------------------------ telling
+
+    private void Card(MapPlace p, AcVector3 at)
+    {
+        foreach (var child in _cardRows.GetChildren()) { _cardRows.RemoveChild(child); child.QueueFree(); }
+        var top = new HBoxContainer();
+        var name = MenuKit.Shadow(MenuKit.Text(p.Name, MenuKit.Gold, bold: true, size: 17));
+        name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        top.AddChild(name);
+        var close = new AcuiButton("winbtn_close") { TooltipText = "Close", SizeFlagsVertical = SizeFlags.ShrinkBegin };
+        close.Pressed += () => { _card.Visible = false; _canvas.Mark(null); _list.Select(null); };
+        top.AddChild(close);
+        _cardRows.AddChild(top);
+        void Row(string label, string value)
+        {
+            if (value.Length == 0) return;
+            var row = new HBoxContainer();
+            var l = MenuKit.Text(label, MenuKit.Muted, size: 14);
+            l.CustomMinimumSize = new Vector2(92, 0);
+            l.VerticalAlignment = VerticalAlignment.Top;
+            row.AddChild(l);
+            var v = MenuKit.Text(value, MenuKit.Ink, size: 14);
+            v.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            v.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            row.AddChild(v);
+            _cardRows.AddChild(row);
+        }
+        bool spot = p.Description == "A spot you picked.";
+        string where = p.Coordinates.ToString();
+        Row("What", spot ? "A spot on the map" : p.Kind switch { PlaceKind.Npc => "Person", PlaceKind.Town when !p.Major => "Landmark or camp", _ => p.Kind.ToString() });
+        if (!spot) Row("Where", where);
+        Row("Landblock", $"{(int)(at.X / 192):X2}{(int)(at.Y / 192):X2}");
+        Row("Leads to", p.Destination);
+        Row("Level", PlaceList.Level(p) is { Length: > 0 } level ? level.Replace("Level ", "") : "");
+        if (p.Quest) Row("Needs", "A quest");
+        if (p.Landblock != 0) Row("Inside", $"Landblock {p.Landblock:X4}");
+        if (!spot) Row("About", p.Description.StartsWith("Dungeon, landblock") ? "" : p.Description);
+        if (_canvas.HasPlayer && _dungeon == 0)
+        {
+            var d = p.Global - new System.Numerics.Vector2(_canvas.Player.X, _canvas.Player.Y);
+            string[] points = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+            Row("From you", $"{d.Length() / 240:0.0} units {points[((int)MathF.Round(MathF.Atan2(d.X, d.Y) / (MathF.PI / 4)) + 8) % 8]}");
+        }
+        var buttons = new HFlowContainer();
+        buttons.AddThemeConstantOverride("h_separation", 6);
+        buttons.AddThemeConstantOverride("v_separation", 6);
+        buttons.AddChild(MenuKit.Button("Copy", () => DisplayServer.ClipboardSet(where), 60, low: true));
+        if (Navigate is { } navigate)
+        {
+            void Ask(string command) => _status.Text = navigate(command) ? $"RynthNav: {command}" : "RynthNav is not running.";
+            var arrow = MenuKit.Button("Arrow", () => Ask($"arrow {where}"), 60, low: true);
+            arrow.TooltipText = "RynthNav's arrow points the way";
+            buttons.AddChild(arrow);
+            var walk = MenuKit.Button("Walk There", () => Ask($"go {where}"), 60, low: true);
+            walk.TooltipText = "RynthNav walks your character there, portals and recalls included";
+            buttons.AddChild(walk);
+        }
+        _cardRows.AddChild(buttons);
+        _card.Visible = true;
+        _card.Size = new Vector2(280, 0);
+    }
+
+    private void Tell(AcVector3? at)
+    {
+        if (at is not { } g || _canvas.World is not { } world) { _status.Text = ""; return; }
+        string near = Towns.Near(g.X, g.Y, 400f)?.Name is { } town ? $"   near {town}" : "";
+        _status.Text = $"{MapCoordinates.FromGlobal(g.X, g.Y)}   {Ground(world.TypeAt(g.X, g.Y))}   height {g.Z:0} m   landblock {(int)(g.X / 192):X2}{(int)(g.Y / 192):X2}{near}";
+    }
+
+    private static string Ground(TerrainType type) => type switch
+    {
+        TerrainType.BarrenRock => "Barren rock", TerrainType.Grassland => "Grassland", TerrainType.Ice => "Ice", TerrainType.LushGrass => "Lush grass",
+        TerrainType.MarshSparseSwamp => "Marsh", TerrainType.MudRichDirt => "Mud", TerrainType.ObsidianPlain => "Obsidian plain", TerrainType.PackedDirt => "Packed dirt",
+        TerrainType.PatchyDirt => "Patchy dirt", TerrainType.PatchyGrassland => "Patchy grass", TerrainType.SandYellow or TerrainType.SandGrey => "Sand",
+        TerrainType.SandRockStrewn => "Rocky sand", TerrainType.SedimentaryRock or TerrainType.SemiBarrenRock => "Rock", TerrainType.Snow => "Snow",
+        TerrainType.WaterRunning => "River", TerrainType.WaterStandingFresh => "Lake", TerrainType.WaterShallowSea or TerrainType.WaterShallowStillSea => "Shallow sea",
+        TerrainType.WaterDeepSea => "Deep sea", _ => "Land",
+    };
+
+    // ------------------------------------------------------------------ the window
+
+    public override void _GuiInput(InputEvent e)
+    {
+        switch (e)
+        {
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
+                _dragging = button.Pressed && button.Position.Y < TitleHeight;
+                if (button.Pressed) _search.ReleaseFocus();
+                AcceptEvent();
+                break;
+            case InputEventMouseButton: // the wheel over the window's edges must not zoom the game
+                AcceptEvent();
+                break;
+            case InputEventMouseMotion motion when _dragging:
+                var view = GetViewportRect().Size;
+                var at = Position + motion.Relative;
+                Position = new Vector2(Mathf.Clamp(at.X, 80 - Size.X, view.X - 80), Mathf.Clamp(at.Y, 0, view.Y - 40));
+                break;
+        }
+    }
+
+    public override void _Draw()
+    {
+        _shadowBox ??= AcuiArt.Nine("shadow_panel", 0);
+        _frameBox ??= AcuiArt.Nine("frame_thin", 0);
+        _stone ??= AcuiArt.Tile("tile_stone");
+        _grain ??= AcuiArt.Tile("tile_grain");
+        var rid = GetCanvasItem();
+        var all = new Rect2(4, 4, Size - new Vector2(8, 8));
+        _shadowBox.Draw(rid, new Rect2(Vector2.Zero, Size));
+        DrawRect(all, Palette.Ground);
+        _stone.Draw(rid, all);
+        _grain.Draw(rid, all);
+        DrawRect(all, new Color(0, 0, 0, 0.5f));
+        DrawRect(new Rect2(4, 4, Size.X - 8, TitleHeight - 4), new Color(0, 0, 0, 0.55f));
+        DrawRect(new Rect2(4, TitleHeight, Size.X - 8, 1), MenuKit.Line);
+        _frameBox.Draw(rid, new Rect2(-8, -8, Size + new Vector2(16, 16)));
+        DrawString(Palette.TitleFont, new Vector2(18, 32), "Dereth", HorizontalAlignment.Left, -1, 22, Colors.Black);
+        DrawString(Palette.TitleFont, new Vector2(18, 31), "Dereth", HorizontalAlignment.Left, -1, 22, MenuKit.Gold);
     }
 
     /// <summary>A small gem button (gem_sm with its symbol, 28 square) in its ready, hover and held looks.</summary>
@@ -174,259 +569,6 @@ public partial class WorldMapWindow : MenuWindow
             };
             if (AcuiArt.Get(gem) is { } g) DrawTexture(g, new Vector2(-14, -14));
             if (AcuiArt.Get(_symbol + (GetDrawMode() == DrawMode.Hover ? "_on" : "_off")) is { } s) DrawTexture(s, new Vector2(-4, -4));
-        }
-    }
-
-    public DatCollection? Dats { get; set; }
-
-    public override void _Ready()
-    {
-        Dats ??= WorldMapService.FindDats(this);
-        if (Dats is not null) WorldMapService.RequestWorld(Dats);
-        WorldMapService.Changed += _canvas.QueueRedraw;
-        VisibilityChanged += () => { if (Visible) _canvas.CentreOnPlayer(); else _canvas.Place = null; };
-        if (Position == Vector2.Zero && AnchorLeft == 0 && AnchorTop == 0) CallDeferred(MethodName.CentreOnScreen);
-    }
-
-    public override void _ExitTree() => WorldMapService.Changed -= _canvas.QueueRedraw;
-
-    private void CentreOnScreen() => Position = ((GetViewportRect().Size - Size) / 2).Round();
-
-    public override void _Process(double delta)
-    {
-        base._Process(delta);
-        if (Visible) WorldMapService.Poll();
-    }
-
-    public void Toggle() => Visible = !Visible;
-
-    /// <summary>Moves the player marker.</summary>
-    public void SetPlayerPosition(AcClient.Core.World.Position position)
-    {
-        _canvas.Player = position.Global;
-        _canvas.Heading = position.Heading;
-        _canvas.HasPlayer = true;
-        var g = position.Global;
-        _coords.Text = MapCoordinates.FromGlobal(g.X, g.Y).ToString();
-        _block.Text = $"{(int)(g.X / 192):X2}{(int)(g.Y / 192):X2}";
-        float degrees = (position.Heading * 180f / MathF.PI % 360 + 360) % 360;
-        string[] points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-        _facing.Text = $"{points[(int)MathF.Round(degrees / 45) % 8]} ({degrees:0}°)";
-        if (Visible) _canvas.QueueRedraw();
-    }
-
-    /// <summary>Zoom (screen pixels per map pixel) and the map point at the canvas centre, in global metres. For previews.</summary>
-    public void SetView(float zoom, float globalX, float globalY) => _canvas.SetView(zoom, globalX, globalY);
-
-    /// <summary>Opens the map on a place (global metres), marked and labelled until the map is closed.</summary>
-    public void ShowPlace(float x, float y, string label)
-    {
-        Visible = true;
-        MoveToFront();
-        _canvas.Place = (x, y, label);
-        _canvas.SetView(5f, x, y);
-    }
-
-    private partial class MapCanvas : Control
-    {
-        /// <summary>A place pointed out on the map, if any.</summary>
-        public (float X, float Y, string Label)? Place;
-        public AcVector3 Player;
-        public float Heading;
-        public bool HasPlayer;
-        public bool ShowTowns = true, ShowLabels = true, ShowGrid = true, ShowPlayer = true;
-        public string Filter = "";
-        /// <summary>Under the pointer: coordinates, landblock and nearest town (all "" off the map).</summary>
-        public event Action<string, string, string>? Hovered;
-
-        public void ZoomBy(float factor)
-        {
-            if (WorldMapService.World is not { } map) return;
-            if (_zoom < 0) Fit(map);
-            float min = MathF.Min(Size.X / map.Image.Width, Size.Y / map.Image.Height) * 0.8f;
-            _zoom = Math.Clamp(_zoom * factor, min, 24f);
-            QueueRedraw();
-        }
-
-        /// <summary>Centres the map on a global point (metres), zoomed in to at least 2.</summary>
-        public void CentreOn(float x, float y)
-        {
-            if (WorldMapService.World is not { } map) return;
-            var p = map.ToPixel(x, y);
-            _centre = new Vector2(p.X, p.Y);
-            if (_zoom < 0) Fit(map);
-            _zoom = MathF.Max(_zoom, 2f);
-            QueueRedraw();
-        }
-
-        private float _zoom = -1f;        // screen pixels per map pixel; < 0 until first fitted
-        private Vector2 _centre;          // map pixel at the middle of the canvas
-        private bool _dragging;
-        private (float Zoom, float X, float Y)? _pendingView;
-
-        public void SetView(float zoom, float x, float y)
-        {
-            _pendingView = (zoom, x, y);
-            QueueRedraw();
-        }
-
-        public void CentreOnPlayer()
-        {
-            if (WorldMapService.World is not { } map || !HasPlayer) return;
-            var p = map.ToPixel(Player.X, Player.Y);
-            _centre = new Vector2(p.X, p.Y);
-            if (_zoom < 0) Fit(map);
-            _zoom = MathF.Max(_zoom, 1.5f);
-            QueueRedraw();
-        }
-
-        private void Fit(MapImage map) => _zoom = MathF.Min(Size.X / map.Image.Width, Size.Y / map.Image.Height);
-
-        private Vector2 ToScreen(Vector2 mapPixel) => Size / 2f + (mapPixel - _centre) * _zoom;
-        private Vector2 ToMap(Vector2 screen) => _centre + (screen - Size / 2f) / _zoom;
-
-        public override void _GuiInput(InputEvent e)
-        {
-            if (WorldMapService.World is not { } map) return;
-            switch (e)
-            {
-                case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown, Pressed: true } wheel:
-                {
-                    var before = ToMap(wheel.Position);
-                    float min = MathF.Min(Size.X / map.Image.Width, Size.Y / map.Image.Height) * 0.8f;
-                    _zoom = Math.Clamp(_zoom * (wheel.ButtonIndex == MouseButton.WheelUp ? 1.25f : 0.8f), min, 24f);
-                    _centre += before - ToMap(wheel.Position); // keep the point under the cursor still
-                    AcceptEvent();
-                    QueueRedraw();
-                    break;
-                }
-                case InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } button:
-                    _dragging = button.Pressed;
-                    AcceptEvent();
-                    break;
-                case InputEventMouseMotion motion:
-                    if (_dragging)
-                    {
-                        _centre -= motion.Relative / _zoom;
-                        _centre = _centre.Clamp(Vector2.Zero, new Vector2(map.Image.Width, map.Image.Height));
-                        QueueRedraw();
-                    }
-                    var m = ToMap(motion.Position);
-                    var g = map.ToGlobal(m.X, m.Y);
-                    var town = Towns.Near(g.X, g.Y, 400f);
-                    int bx = (int)(g.X / 192), by = (int)(g.Y / 192);
-                    if (bx is >= 0 and < 256 && by is >= 0 and < 256)
-                        Hovered?.Invoke(MapCoordinates.FromGlobal(g.X, g.Y).ToString(), $"{bx:X2}{by:X2}", town?.Name ?? "");
-                    else Hovered?.Invoke("", "", "");
-                    AcceptEvent();
-                    break;
-            }
-        }
-
-        public override void _Notification(int what)
-        {
-            if (what == NotificationMouseExit) Hovered?.Invoke("", "", "");
-        }
-
-        public override void _Draw()
-        {
-            DrawRect(new Rect2(Vector2.Zero, Size), Color.FromHtml("#0D1118"));
-            var font = GetThemeDefaultFont();
-            if (WorldMapService.World is not { } map || WorldMapService.WorldTexture is not { } texture)
-            {
-                DrawString(font, new Vector2(0, Size.Y / 2), "Drawing the map of Dereth...", HorizontalAlignment.Center, Size.X, 18, Palette.Text);
-                return;
-            }
-            if (_pendingView is { } view)
-            {
-                _pendingView = null;
-                _zoom = view.Zoom;
-                var p = map.ToPixel(view.X, view.Y);
-                _centre = new Vector2(p.X, p.Y);
-            }
-            if (_zoom < 0)
-            {
-                Fit(map);
-                _centre = new Vector2(map.Image.Width, map.Image.Height) / 2f;
-            }
-
-            var topLeft = ToScreen(Vector2.Zero);
-            DrawTextureRect(texture, new Rect2(topLeft, new Vector2(map.Image.Width, map.Image.Height) * _zoom), false);
-            if (ShowGrid) DrawGrid(map, font);
-            if (ShowTowns) DrawTowns(map, Palette.SerifBold);
-            if (HasPlayer && ShowPlayer) DrawPlayer(map);
-            if (Place is { } place) DrawPlace(map, place.X, place.Y, place.Label);
-        }
-
-        /// <summary>The place pointed out: a green ring and dot with its label under it.</summary>
-        private void DrawPlace(MapImage map, float x, float y, string label)
-        {
-            var p = map.ToPixel(x, y);
-            var at = ToScreen(new Vector2(p.X, p.Y));
-            var green = Color.FromHtml("#79D279");
-            DrawArc(at, 10f, 0, Mathf.Tau, 32, Colors.Black, 5f, antialiased: true);
-            DrawArc(at, 10f, 0, Mathf.Tau, 32, green, 2.5f, antialiased: true);
-            DrawCircle(at, 3f, green);
-            var text = new Vector2(at.X - 120, at.Y + 27);
-            DrawStringOutline(Palette.SerifBold, text, label, HorizontalAlignment.Center, 240, 13, 4, Colors.Black);
-            DrawString(Palette.SerifBold, text, label, HorizontalAlignment.Center, 240, 13, green);
-        }
-
-        /// <summary>Faint lines every 10 map units, labelled along the top and left edges.</summary>
-        private void DrawGrid(MapImage map, Font font)
-        {
-            var line = new Color(1, 1, 1, 0.10f);
-            var label = new Color(Palette.Text, 0.7f);
-            for (int v = -100; v <= 100; v += 10)
-            {
-                var g = new MapCoordinates(v, v).Global;
-                var p = map.ToPixel(g.X, g.Y);
-                float x = ToScreen(new Vector2(p.X, 0)).X, y = ToScreen(new Vector2(0, p.Y)).Y;
-                if (x > 0 && x < Size.X)
-                {
-                    DrawLine(new Vector2(x, 0), new Vector2(x, Size.Y), line);
-                    DrawString(font, new Vector2(x + 2, 12), $"{Math.Abs(v)}{(v >= 0 ? "E" : "W")}", HorizontalAlignment.Left, -1, 10, label);
-                }
-                if (y > 0 && y < Size.Y)
-                {
-                    DrawLine(new Vector2(0, y), new Vector2(Size.X, y), line);
-                    DrawString(font, new Vector2(2, y - 2), $"{Math.Abs(v)}{(v >= 0 ? "N" : "S")}", HorizontalAlignment.Left, -1, 10, label);
-                }
-            }
-        }
-
-        private void DrawTowns(MapImage map, Font font)
-        {
-            // AC++'s map labels: bold 12 in #F4EEDC beside a gold diamond (#E8C45A).
-            int size = _zoom >= 2f ? 13 : 12;
-            var ink = Color.FromHtml("#F4EEDC");
-            var gold = Color.FromHtml("#E8C45A");
-            foreach (var town in Towns.All)
-            {
-                if (!town.Major && _zoom < 1.6f) continue;
-                if (Filter != "" && !town.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase)) continue;
-                var p = map.ToPixel(town.Global.X, town.Global.Y);
-                var at = ToScreen(new Vector2(p.X, p.Y));
-                if (at.X < -60 || at.Y < -20 || at.X > Size.X + 60 || at.Y > Size.Y + 20) continue;
-                DrawColoredPolygon([at + new Vector2(0, -5), at + new Vector2(5, 0), at + new Vector2(0, 5), at + new Vector2(-5, 0)], Colors.Black);
-                DrawColoredPolygon([at + new Vector2(0, -4), at + new Vector2(4, 0), at + new Vector2(0, 4), at + new Vector2(-4, 0)], gold);
-                if (!ShowLabels) continue;
-                var text = new Vector2(at.X - 80, at.Y - 8);
-                DrawStringOutline(font, text, town.Name, HorizontalAlignment.Center, 160, size, 4, Colors.Black);
-                DrawString(font, text, town.Name, HorizontalAlignment.Center, 160, size, ink);
-            }
-        }
-
-        private void DrawPlayer(MapImage map)
-        {
-            var p = map.ToPixel(Player.X, Player.Y);
-            var at = ToScreen(new Vector2(p.X, p.Y));
-            var forward = new Vector2(Mathf.Sin(Heading), -Mathf.Cos(Heading));
-            var right = new Vector2(-forward.Y, forward.X);
-            var points = new[] { at + forward * 11f, at - forward * 7f + right * 7f, at - forward * 3f, at - forward * 7f - right * 7f };
-            DrawCircle(at, 14f, new Color(1f, 0.82f, 0.3f, 0.18f));
-            DrawColoredPolygon(points, new Color(1f, 0.35f, 0.25f));
-            DrawPolyline([.. points, points[0]], Colors.White, 1.5f, antialiased: true);
         }
     }
 }

@@ -1,0 +1,109 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace AcClient.Core.World.Map;
+
+/// <summary>What a place on the map is, most important first (the order names get room in).</summary>
+public enum PlaceKind { Town, Dungeon, Lifestone, Portal, Vendor, Npc }
+
+/// <summary>A named place on the surface of Dereth.</summary>
+public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordinates, string Description = "",
+    string Destination = "", int MinLevel = 0, int MaxLevel = 0, bool Quest = false, uint Landblock = 0, bool Major = true)
+{
+    public Vector2 Global => Coordinates.Global;
+}
+
+/// <summary>
+/// The places the map shows: <see cref="Towns"/>, and RynthNav's own list when it is there
+/// (NavData's locations.json: dungeons, portals, lifestones, vendors and people). Only places on
+/// the surface have a spot on the map; those inside dungeons are left out.
+/// </summary>
+public static partial class MapPlaces
+{
+    public static List<MapPlace> TownsOnly() =>
+        Towns.All.Select(t => new MapPlace(PlaceKind.Town, t.Name, t.Coordinates, Major: t.Major)).ToList();
+
+    /// <summary>The towns and everything in the locations file's text.</summary>
+    public static List<MapPlace> Parse(string json)
+    {
+        var places = TownsOnly();
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("locations", out var list) || list.ValueKind != JsonValueKind.Array) return places;
+        var portals = new List<(MapPlace Place, uint To)>();
+        var entrances = new HashSet<(uint, int, int)>();
+        foreach (var e in list.EnumerateArray())
+        {
+            if (Number(e, "ns") is not { } ns || Number(e, "ew") is not { } ew || Text(e, "name") is not { Length: > 0 } name) continue;
+            PlaceKind? kind = Text(e, "type") switch
+            {
+                "Town" or "Landmark" => PlaceKind.Town,
+                "Dungeon" => PlaceKind.Dungeon,
+                "Lifestone" => PlaceKind.Lifestone,
+                "Portal" => PlaceKind.Portal,
+                "Vendor" => PlaceKind.Vendor,
+                "NPC" => PlaceKind.Npc,
+                _ => null,
+            };
+            if (kind is not { } k) continue;
+            if (k == PlaceKind.Lifestone && name == "Life Stone") name = "Lifestone";
+            var at = new MapCoordinates((float)ns, (float)ew);
+            // The game's own towns come from Towns; the file adds the rest as lesser ones.
+            if (k == PlaceKind.Town && places.Any(p => p.Kind == PlaceKind.Town
+                && (p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || Vector2.Distance(p.Global, at.Global) < 150))) continue;
+            string to = "";
+            uint lands = 0;
+            if (e.TryGetProperty("dest", out var dest) && dest.ValueKind == JsonValueKind.Object)
+            {
+                lands = Hex(Text(dest, "cell")) >> 16;
+                to = Text(dest, "name");
+                if (to.Length == 0 && Number(dest, "ns") is { } dns && Number(dest, "ew") is { } dew) to = new MapCoordinates((float)dns, (float)dew).ToString();
+            }
+            uint landblock = k == PlaceKind.Dungeon ? Hex(Text(e, "lb")) : 0;
+            var place = new MapPlace(k, name, at, Text(e, "desc"), to, (int)(Number(e, "minLevel") ?? 0), (int)(Number(e, "maxLevel") ?? 0),
+                e.TryGetProperty("quest", out var q) && q.ValueKind == JsonValueKind.True, landblock, Major: k != PlaceKind.Town);
+            if (k == PlaceKind.Portal) { portals.Add((place, lands)); continue; }
+            if (k == PlaceKind.Dungeon) entrances.Add(Spot(landblock, at));
+            places.Add(place);
+        }
+        // A dungeon and the portal into it are one place: the dungeon.
+        foreach (var (portal, to) in portals)
+            if (to == 0 || !entrances.Contains(Spot(to, portal.Coordinates))) places.Add(portal);
+        return places;
+    }
+
+    private static (uint, int, int) Spot(uint landblock, MapCoordinates at) =>
+        (landblock, (int)MathF.Round(at.NorthSouth * 10), (int)MathF.Round(at.EastWest * 10));
+
+    /// <summary>The places whose name has every word of <paramref name="text"/>: names that start with it first, then by kind and name.</summary>
+    public static IEnumerable<MapPlace> Search(IEnumerable<MapPlace> places, string text)
+    {
+        text = text.Trim();
+        string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return places.Where(p => words.All(w => p.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(p => p.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(p => p.Kind).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [GeneratedRegex(@"(\d+(?:\.\d+)?)\s*([NS])[\s,]*(\d+(?:\.\d+)?)\s*([EW])", RegexOptions.IgnoreCase)]
+    private static partial Regex Pair();
+
+    /// <summary>Finds coordinates in anything typed or pasted: "42.1N, 33.6E", "/loc" output, or a web map's link ("…?coords=42.1N%2C33.6E&amp;zoom=…").</summary>
+    public static bool TryFindCoordinates(string text, out MapCoordinates at)
+    {
+        at = default;
+        if (text.Contains('%')) text = Uri.UnescapeDataString(text);
+        var m = Pair().Match(text);
+        if (!m.Success) return false;
+        float ns = float.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), ew = float.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+        if (ns > 103 || ew > 103) return false; // off the world
+        at = new MapCoordinates(m.Groups[2].Value is "S" or "s" ? -ns : ns, m.Groups[4].Value is "W" or "w" ? -ew : ew);
+        return true;
+    }
+
+    private static string Text(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+    private static double? Number(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+    private static uint Hex(string s) => uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint v) ? v : 0;
+}

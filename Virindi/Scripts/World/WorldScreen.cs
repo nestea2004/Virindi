@@ -108,6 +108,7 @@ public partial class WorldScreen : Node3D
         // RynthAi's World button opens Virindi's own world map.
         RynthCore.Engine.RynthUi.WorldMapShown = () => _hud.WorldMapShown;
         RynthCore.Engine.RynthUi.ToggleWorldMap = _hud.ToggleWorldMap;
+        _hud.MapNavigate = _plugins.AskNav;
         _hud.TypingElsewhere = () => _plugins.Typing;
         _hud.ChatReplaced = () => _plugins.ReplacesChat;
         AddChild(_plugins);
