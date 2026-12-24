@@ -250,6 +250,7 @@ public sealed class GameClient : IAsyncDisposable
         lock (_sequenceLock) _sequences.Clear();
         _movementSequences.Clear();
         Appraisals.Clear();
+        Questions.Clear();
         PlayerGuid = null;
         _pendingCharacterId = null;
         _teleporting = false;
@@ -387,11 +388,23 @@ public sealed class GameClient : IAsyncDisposable
 
     public void UseWithTarget(uint source, uint target)
     {
+        _lastUseSource = source;
         _lastUnlockTarget = target;
         Net.Send(ClientMessages.UseWithTarget(NextAction(), source, target));
     }
 
-    private volatile uint _lastUsed, _lastUnlockTarget;
+    private volatile uint _lastUsed, _lastUnlockTarget, _lastUseSource;
+
+    /// <summary>The server's open yes/no questions (tinkering chances, fellowship invites...).</summary>
+    public World.Interaction.ServerQuestions Questions { get; } = new();
+
+    /// <summary>Answers a server question (ConfirmationResponse 0x0275: kind, context, yes) and closes it.</summary>
+    public void AnswerQuestion(uint kind, uint context, bool yes)
+    {
+        Questions.Close(kind, context);
+        SendAction(seq => ClientMessages.GameAction(seq, (GameActionType)World.Interaction.ServerQuestions.ResponseAction,
+            w => w.Write(kind).Write(context).Write(yes ? 1u : 0u)));
+    }
 
     /// <summary>Learns lock state from what the server says after a use ("The Door is locked!").</summary>
     private void NoteUseFeedback(string text)
@@ -987,6 +1000,22 @@ public sealed class GameClient : IAsyncDisposable
                 break;
             default:
                 if (Social.TryHandle(m, out var socialLine)) { if (socialLine is not null) Chat?.Invoke(socialLine); break; }
+                // Questions are tracked here and still passed on: the automations read them too.
+                if ((uint)header.Type == World.Interaction.ServerQuestions.RequestEvent)
+                {
+                    try
+                    {
+                        var q = World.Interaction.ServerQuestions.Read(ref r);
+                        if (q.Kind == World.Interaction.QuestionKind.Craft) q = q with { Tool = _lastUseSource, Target = _lastUnlockTarget };
+                        Questions.Ask(q);
+                    }
+                    catch (EndOfStreamException) { }
+                }
+                else if ((uint)header.Type == World.Interaction.ServerQuestions.DoneEvent && r.Remaining >= 8)
+                {
+                    uint kind = r.ReadUInt32();
+                    Questions.Close(kind, r.ReadUInt32());
+                }
                 UnhandledMessage?.Invoke(m);
                 break;
         }

@@ -720,6 +720,12 @@ public partial class WorldScreen : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (_inventory.Tinkering.Visible && Keybinds.Matches(e, GameAction.Menu))
+        {
+            _inventory.Tinkering.Cancel();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (_inventory.Salvage.Visible && Keybinds.Matches(e, GameAction.Menu))
         {
             _inventory.Salvage.Close();

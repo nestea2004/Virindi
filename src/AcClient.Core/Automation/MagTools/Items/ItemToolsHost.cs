@@ -151,9 +151,7 @@ public sealed partial class GameClientBotHost
         Client.SendAction(seq => ClientMessages.GameAction(seq, (GameActionType)ItemToolsMessages.AcceptTradeAction,
             w => w.Write(partner).Write(0u).Write(0u).Write(0u).Write(0u).Write(0u).Write(0u)));
 
-    public void ItemsConfirm(ConfirmationRequest request, bool yes) =>
-        Client.SendAction(seq => ClientMessages.GameAction(seq, (GameActionType)ItemToolsMessages.ConfirmationResponseAction,
-            w => w.Write(request.Type).Write(request.Context).Write(yes ? 1u : 0u)));
+    public void ItemsConfirm(ConfirmationRequest request, bool yes) => Client.AnswerQuestion(request.Type, request.Context, yes);
 
     public void ItemsMerge(uint from, uint to, int amount) => Client.MergeStacks(from, to, amount);
     public IReadOnlyList<WorldObject> ItemsSidePacks => Client.Inventory.SidePacks;

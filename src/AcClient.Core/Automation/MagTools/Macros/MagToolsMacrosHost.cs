@@ -45,7 +45,7 @@ namespace AcClient.Core.Automation
         }
 
         public void MagAnswerConfirmation(MagTools.Macros.ConfirmationRequest request, bool yes) =>
-            Client.SendAction(s => MagTools.Macros.ConfirmationRequest.Response(s, request, yes));
+            Client.AnswerQuestion((uint)request.Kind, request.Context, yes);
 
         public SkillTraining MagSkillTraining(uint skill) => Client.Character.FindSkill(skill)?.Training ?? SkillTraining.Untrained;
 

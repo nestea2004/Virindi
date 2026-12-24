@@ -2,6 +2,7 @@ using AcClient.Core.Dat;
 using AcClient.Core.Session;
 using AcClient.Core.World.Appraisal;
 using AcClient.Core.World.Character;
+using AcClient.Core.World.Interaction;
 using AcClient.Core.World.Inventory;
 using Godot;
 using Virindi.Ui.Hud;
@@ -37,6 +38,7 @@ public partial class InventoryUi : Node
         Vendor = new VendorWindow(_context);
         Trade = new TradeWindow(_context);
         Salvage = new SalvageWindow(_context);
+        Tinkering = new TinkeringWindow(_context);
         Salvage.ItemsChanged += _context.RaiseOfferedChanged;
         _context.SalvageRequested = OpenSalvage;
         // Items in the sell box or the trade are marked in your packs.
@@ -51,6 +53,50 @@ public partial class InventoryUi : Node
 
     /// <summary>The trade window (opens when a trade with another player starts).</summary>
     public TradeWindow Trade { get; }
+
+    /// <summary>The crafting question: tool, item and chance of success (opens when the server asks).</summary>
+    public TinkeringWindow Tinkering { get; }
+
+    private readonly Dictionary<ServerQuestion, Options.QuestionWindow> _asking = new();
+
+    /// <summary>
+    /// The server's yes/no questions: a craft question in the tinkering window, the rest in a
+    /// question window. Each waits a moment first, so one an automation answers at once (Mag-Tools'
+    /// auto-confirm, its tinkering minimum, a plugin) never shows.
+    /// </summary>
+    private static void BindQuestions(InventoryUi ui, GameClient client)
+    {
+        ui.Tinkering.Answer = (q, yes) => Send(client, q, yes);
+        client.Questions.Asked += q => Callable.From(() => ui.OnQuestion(client, q)).CallDeferred();
+        client.Questions.Closed += q => Callable.From(() => ui.OnQuestionClosed(q)).CallDeferred();
+    }
+
+    private static void Send(GameClient client, ServerQuestion q, bool yes)
+    {
+        try { client.AnswerQuestion((uint)q.Kind, q.Context, yes); }
+        catch (InvalidOperationException) { /* not connected */ }
+    }
+
+    private void OnQuestion(GameClient client, ServerQuestion q)
+    {
+        if (!IsInsideTree()) return;
+        GetTree().CreateTimer(0.4).Timeout += () =>
+        {
+            if (!IsInstanceValid(this) || !client.Questions.IsOpen(q)) return;
+            if (q.Kind == QuestionKind.Craft) { Tinkering.Show(q); return; }
+            var window = Options.QuestionWindow.Ask(_root, q.Title, q.Prompt,
+                (q.Kind is QuestionKind.SwearAllegiance or QuestionKind.Fellowship ? "Accept" : "Yes", () => { _asking.Remove(q); Send(client, q, true); }),
+                (q.Kind is QuestionKind.SwearAllegiance or QuestionKind.Fellowship ? "Decline" : "No", () => { _asking.Remove(q); Send(client, q, false); }));
+            window.Dismissed = () => { _asking.Remove(q); Send(client, q, false); };
+            _asking[q] = window;
+        };
+    }
+
+    private void OnQuestionClosed(ServerQuestion q)
+    {
+        Tinkering.Withdraw(q);
+        if (_asking.Remove(q, out var window) && IsInstanceValid(window)) window.Close();
+    }
 
     /// <summary>The Ust's window (opens when it is used).</summary>
     public SalvageWindow Salvage { get; }
@@ -129,6 +175,7 @@ public partial class InventoryUi : Node
         var context = ui.Context;
         BindTrade(ui.Trade, client);
         BindSalvage(ui, client);
+        BindQuestions(ui, client);
         context.Appraisal = guid => client.Appraisals.TryGetValue(guid, out var a) ? a : null;
         context.RequestAppraisal = client.Appraise;
         CharacterRules? rules = null;
@@ -189,6 +236,7 @@ public partial class InventoryUi : Node
         _root.AddChild(Vendor);
         _root.AddChild(Trade);
         _root.AddChild(Salvage);
+        _root.AddChild(Tinkering);
         // Shift-dragging a stack asks how many to take: above every window.
         var splitLayer = new CanvasLayer { Layer = 3 };
         AddChild(splitLayer);
@@ -212,6 +260,7 @@ public partial class InventoryUi : Node
         Trade.Position = new Vector2(Math.Max(0, (view.X - Trade.Size.X) / 2), Math.Max(0, (view.Y - Trade.Size.Y) / 2 - 80));
 
         Salvage.Position = new Vector2(Math.Max(0, (view.X - Salvage.Size.X) / 2), Math.Max(0, (view.Y - Salvage.Size.Y) / 2 - 60));
+        Tinkering.Position = new Vector2(Math.Max(0, (view.X - Tinkering.Size.X) / 2), Math.Max(0, (view.Y - Tinkering.Size.Y) / 2 - 40));
 
         _context.Model.Changed += MarkDirty;
         if (_bags is not null)

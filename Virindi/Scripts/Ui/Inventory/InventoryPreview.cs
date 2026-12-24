@@ -139,6 +139,17 @@ public partial class InventoryPreview : Node
                 for (int i = 0; i < materials.Length; i++) ui.Salvage.Offer(things[i].Guid);
                 ui.Salvage.Offer(things[7].Guid); // refused: no material
             }
+            // "--tinker N": the crafting question for a bag of iron on the axe, at N percent (67 when not given).
+            if (Arg("--tinker") is { } chance && model.AllCarried().FirstOrDefault(o => o.Name == "Battle Axe") is { } axe)
+            {
+                var bag = model.MainPack.First(o => o.Guid != axe.Guid);
+                (bag.Name, bag.Type, bag.Details.MaterialType, bag.Details.Workmanship, bag.Details.Structure) = ("Salvaged Iron", ItemType.TinkeringMaterial, 61, 7.5f, 100);
+                if (appraisals.TryGetValue(axe.Guid, out var a)) a.Ints[Prop.Int.NumTimesTinkered] = 3;
+                string extra = Arg("--tinker-note") ?? "";
+                ui.Tinkering.Answer = (q, yes) => GD.Print($"tinker answer: {(yes ? "yes" : "no")}");
+                ui.Tinkering.Show(new AcClient.Core.World.Interaction.ServerQuestion(AcClient.Core.World.Interaction.QuestionKind.Craft, 1,
+                    $"You determine that you have a {(chance.StartsWith("--") ? "67" : chance)} percent chance to succeed. {extra}".Trim(), bag.Guid, axe.Guid));
+            }
             // "--book read" or "--book write": a made-up journal.
             if (Arg("--book") is { } how) AddBook(how == "write");
             // "--trade": a trade with a made-up partner: two of yours in, one of theirs, and they have accepted.

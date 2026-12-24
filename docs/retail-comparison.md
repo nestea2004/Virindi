@@ -10,7 +10,6 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 
 | Retail feature | Notes |
 |---|---|
-| Tinkering panel | Retail shows the chance of success before you apply a salvage bag or tool. Only Mag-Tools' tinkering helper exists. |
 | Music | Retail's zone music. Sound effects and ambient sound work; there is no music player. |
 | Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
 | Society panel | Society rank, ribbons and standing. Society chat works. |
@@ -25,6 +24,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Fellowship | Social window page, party frames, LifeTank's Fellowship page. | Check the recruit, leave, disband and loot-sharing buttons in game. |
 | Vault and chests | Opened from the ground container window, with a quantity slider. | Check in game. |
 | Housing | My House (H): houses for sale by type with location, nearest town and map; upkeep, guests and storage, open house, allegiance access, boot, hooks, recalls, abandon. House sign window: price, requirements, Buy, Pay upkeep. | Not tried in game yet. Apartments aren't in the for-sale list, and your own house's location isn't shown. |
+| Tinkering and other server questions | When the server asks before a craft, the Tinkering window shows the tool and the item (workmanship, times tinkered), the chance of success and Apply or Cancel. Fellowship invites, allegiance oaths, augmentations and other yes/no questions get a question window. Ones Mag-Tools or a plugin answers at once don't show. | Not tried in game yet. The server only asks when your character's "use crafting chance of success dialog" option is on, and Virindi can't change that option yet. |
 | Spell components | Shown in packs. | Retail's components panel with buy/refill lists only exists through LifeTank. |
 
 ## Done

@@ -39,7 +39,7 @@ public partial class QuestionWindow : Control
             bar.AddChild(label);
             var close = AcuiArt.CloseButton();
             close.Position = new Vector2(Inside + 8 - 36 - 22, 7); // 9 from the inside's right, 7 down
-            close.Pressed += Dismiss;
+            close.Pressed += Cancel;
             bar.AddChild(close);
             stack.AddChild(bar);
         }
@@ -84,11 +84,23 @@ public partial class QuestionWindow : Control
 
     private void Dismiss() => QueueFree();
 
+    /// <summary>Runs when Escape or Close shut the window without an answer.</summary>
+    public Action? Dismissed { get; set; }
+
+    /// <summary>Closes the window without running anything (the question went away).</summary>
+    public void Close() { if (IsInstanceValid(this)) QueueFree(); }
+
+    private void Cancel()
+    {
+        Dismiss();
+        Dismissed?.Invoke();
+    }
+
     public override void _Input(InputEvent e)
     {
         if (e is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
         {
-            Dismiss();
+            Cancel();
             GetViewport().SetInputAsHandled();
         }
     }
