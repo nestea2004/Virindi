@@ -264,7 +264,7 @@ public class ParticleSimulationTests(EffectDatFixture dat, ITestOutputHelper out
         Assert.Equal(0f, east.X, 3);
         Assert.Equal(1f, east.Y, 3); // east now points north
         // A type without spin keeps the orientation it was born with.
-        var still = new ParticleSimulation(Synthetic(ParticleType.Still, birthrate: 100, max: 1, c: new Vector3(0, 0, 2)), rng: new Random(5));
+        var still = new ParticleSimulation(Synthetic(ParticleType.Still, birthrate: 100, lifespan: 5, max: 1, c: new Vector3(0, 0, 2)), rng: new Random(5));
         still.Update(0, EffectFrame.Identity);
         still.Update(1, EffectFrame.Identity);
         Assert.Equal(Quaternion.Identity, still.Particles[0].Orientation);
