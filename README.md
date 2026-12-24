@@ -204,8 +204,14 @@ Godot builds the C# on first launch. On the login screen:
 
 1. Pick a server with **Browse servers…**, or type your server's address and port (9000 is
    ACE's default).
-2. Enter your account and password. The password is never saved; the client remembers only the
-   server, account and dat folder.
+2. Enter your account and password. Tick **Remember password** to keep it: it is sealed by
+   Windows (DPAPI) so only your Windows sign-in on this computer can open it, in
+   `accounts.json` in Virindi's data folder. Without the tick, only the server, account and dat
+   folder are remembered. Every account that logs in is added to **Saved accounts** at the top,
+   to pick next time; **Forget** removes one and its password.
+   To run several accounts side by side, give each its own shortcut:
+   `Virindi.exe -- --account <name>` (or `<name>@<server>`) logs a saved account with a kept
+   password straight in.
 3. Point **Asheron's Call folder** at the folder that holds your `.dat` files.
 
 ### The console client

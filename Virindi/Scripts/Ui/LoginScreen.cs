@@ -1,9 +1,15 @@
 using AcClient.Core.Servers;
+using AcClient.Core.Session;
 using Godot;
 
 namespace Virindi.Ui;
 
-/// <summary>Server, account and password. Remembers everything but the password.</summary>
+/// <summary>
+/// Server, account and password, and the saved accounts to pick from. A password is kept only when
+/// "Remember password" is ticked, and then only sealed by Windows for this user (see
+/// <see cref="SavedAccounts"/>). "--account name[@server]" on the command line logs a saved account
+/// straight in, so each account can have its own shortcut and several can run side by side.
+/// </summary>
 public partial class LoginScreen : Control
 {
     private readonly Main _main;
@@ -14,6 +20,14 @@ public partial class LoginScreen : Control
     private OptionButton _quick = null!;
     private ServerBrowser _browser = null!;
     private IReadOnlyList<ServerEntry> _quickList = [];
+    private OptionButton _saved = null!;
+    private Button _forget = null!;
+    private CheckBox _remember = null!;
+    private SavedAccounts _accounts = null!;
+    private IReadOnlyList<SavedAccount> _savedList = [];
+    private const string AccountsFile = "user://accounts.json";
+    /// <summary>"--account" is acted on once a run, at the first login screen (not after a disconnect).</summary>
+    private static bool _autoTried;
 
     public LoginScreen(Main main, string? message)
     {
@@ -46,6 +60,19 @@ public partial class LoginScreen : Control
         stack.AddChild(AcuiArt.Rule());
 
         var s = _main.Settings;
+        _accounts = LoadAccounts();
+
+        // Saved accounts: pick one to fill in the server, account and (if kept) password.
+        stack.AddChild(Screen.Caption("Saved accounts"));
+        var savedRow = new HBoxContainer();
+        savedRow.AddThemeConstantOverride("separation", 8);
+        stack.AddChild(savedRow);
+        _saved = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FitToLongestItem = false };
+        _saved.ItemSelected += i => { if (i >= 1 && i <= _savedList.Count) UseAccount(_savedList[(int)i - 1]); };
+        savedRow.AddChild(_saved);
+        _forget = new Button { Text = "Forget", CustomMinimumSize = new Vector2(0, 34), TooltipText = "Forget the chosen account and its password" };
+        _forget.Pressed += ForgetChosen;
+        savedRow.AddChild(_forget);
 
         // Favourites at a click, and the full server list.
         stack.AddChild(Screen.Caption("Favourite servers"));
@@ -64,6 +91,11 @@ public partial class LoginScreen : Control
         _port = Screen.Field(stack, "Port", s.Port.ToString());
         _account = Screen.Field(stack, "Account", s.Account);
         _password = Screen.Field(stack, "Password", "", secret: true);
+        _remember = new CheckBox { Text = "Remember password", Disabled = !_accounts.CanKeepPasswords };
+        _remember.TooltipText = _accounts.CanKeepPasswords
+            ? "Keep the password, sealed by Windows so only your Windows sign-in on this computer can open it."
+            : "Passwords can only be kept on Windows.";
+        stack.AddChild(_remember);
         _folder = Screen.Field(stack, "Asheron's Call folder (for the .dat files)", s.AcFolder);
 
         _connect = new Button { Text = "Connect", CustomMinimumSize = new Vector2(0, 40) };
@@ -87,7 +119,91 @@ public partial class LoginScreen : Control
         foreach (var field in new[] { _host, _port, _account, _password })
             field.TextSubmitted += _ => Connect();
 
+        FillSaved();
+        if (Preview && _accounts.All.FirstOrDefault() is { } sample) UseAccount(sample, quiet: true);
+        else if (_accounts.Find(s.Account, s.Host, s.Port) is { } last) UseAccount(last, quiet: true);
+        if (Preview && Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot") is >= 0 and var shot && shot + 1 < OS.GetCmdlineUserArgs().Length)
+        {
+            string path = OS.GetCmdlineUserArgs()[shot + 1];
+            GetTree().CreateTimer(1.5).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(path); GetTree().Quit(); };
+        }
         (string.IsNullOrEmpty(s.Account) ? _account : _password).CallDeferred(Control.MethodName.GrabFocus);
+        AutoLogin();
+    }
+
+    private static bool Preview => OS.GetCmdlineUserArgs().Contains("--login-preview");
+
+    private static SavedAccounts LoadAccounts()
+    {
+        // Dev: "--login-preview [--shot file.png]" shows made-up accounts and never reads or writes the real file.
+        if (Preview)
+        {
+            var sample = new SavedAccounts(null);
+            sample.Remember("mainaccount", "play.example.org", 9000, "Example Server", "", false, DateTime.UtcNow);
+            sample.Remember("muleaccount", "play.example.org", 9000, "Example Server", "", false, DateTime.UtcNow.AddMinutes(-5));
+            return sample;
+        }
+        IPasswordSeal? seal = OperatingSystem.IsWindows() ? new WindowsPasswordSeal() : null;
+        string? json = Godot.FileAccess.FileExists(AccountsFile) ? Godot.FileAccess.GetFileAsString(AccountsFile) : null;
+        return SavedAccounts.FromJson(json, seal);
+    }
+
+    private void SaveAccounts()
+    {
+        if (Preview) return;
+        using var file = Godot.FileAccess.Open(AccountsFile, Godot.FileAccess.ModeFlags.Write);
+        file?.StoreString(_accounts.ToJson());
+    }
+
+    private void FillSaved()
+    {
+        _savedList = _accounts.All;
+        _saved.Clear();
+        _saved.AddItem(_savedList.Count == 0 ? "None yet (they're saved as you log in)" : "Choose an account...");
+        foreach (var a in _savedList) _saved.AddItem(a.Label + (a.HasPassword ? "" : "  (no password kept)"));
+        int at = _savedList.ToList().FindIndex(a => a.Is(_account.Text.Trim(), _host.Text.Trim(), int.TryParse(_port.Text, out int p) ? p : 0));
+        _saved.Selected = at + 1;
+        _forget.Disabled = at < 0;
+    }
+
+    private void UseAccount(SavedAccount a, bool quiet = false)
+    {
+        _host.Text = a.Host;
+        _port.Text = a.Port.ToString();
+        _account.Text = a.Account;
+        string? password = _accounts.Password(a);
+        _password.Text = password ?? "";
+        _remember.ButtonPressed = password is not null;
+        FillQuick();
+        FillSaved();
+        if (!quiet) Show(a.HasPassword && password is null ? $"{a.Label}: the kept password couldn't be opened here; type it again." : a.Label);
+        (password is null ? (Control)_password : _connect).GrabFocus();
+    }
+
+    private void ForgetChosen()
+    {
+        int i = _saved.Selected;
+        if (i < 1 || i > _savedList.Count) return;
+        var a = _savedList[i - 1];
+        _accounts.Forget(a);
+        SaveAccounts();
+        _password.Text = "";
+        _remember.ButtonPressed = false;
+        FillSaved();
+        Show($"Forgot {a.Label}.");
+    }
+
+    /// <summary>"--account name[@server]": fill in that saved account and connect, when its password is kept.</summary>
+    private void AutoLogin()
+    {
+        if (_autoTried) return;
+        _autoTried = true;
+        var args = OS.GetCmdlineUserArgs();
+        int at = Array.IndexOf(args, "--account");
+        if (at < 0 || at + 1 >= args.Length) return;
+        if (_accounts.Find(args[at + 1]) is not { } a) { Show($"There's no saved account \"{args[at + 1]}\".", error: true); return; }
+        UseAccount(a);
+        if (_password.Text.Length > 0) Callable.From(Connect).CallDeferred();
     }
 
     /// <summary>Refills the favourites drop-down, showing the current server when it is one of them.</summary>
@@ -139,6 +255,9 @@ public partial class LoginScreen : Control
         try
         {
             await _main.LoginAsync(s.Host, s.Port, s.Account, password);
+            // It worked: remember the account (and the password, sealed, if asked).
+            _accounts.Remember(s.Account, s.Host, s.Port, s.ServerName, password, _remember.ButtonPressed, DateTime.UtcNow);
+            SaveAccounts();
             _main.ShowCharacterSelect();
         }
         catch (Exception ex)

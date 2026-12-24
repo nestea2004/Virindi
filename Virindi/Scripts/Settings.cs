@@ -2,7 +2,7 @@ using Godot;
 
 namespace Virindi;
 
-/// <summary>What the client remembers between runs. The password is never stored.</summary>
+/// <summary>What the client remembers between runs. Passwords are not here: a kept one is sealed in user://accounts.json (SavedAccounts).</summary>
 public sealed class Settings
 {
     private const string FilePath = "user://settings.cfg";
