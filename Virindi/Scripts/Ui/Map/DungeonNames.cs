@@ -36,7 +36,58 @@ public static class DungeonNames
         try { folder = Folder(); } catch (Exception) { return; }
         try { ReadAtlas(Path.Combine(folder, "locations.json"), names); } catch (Exception) { /* no Atlas, or a bad one */ }
         try { ReadPortals(Path.Combine(folder, "custom-portals.txt"), names); } catch (Exception) { /* none seen yet */ }
-        _names = names;
+        lock (Learned)
+        {
+            try { ReadLearned(LearnedPath, names); } catch (Exception) { /* none learned yet */ }
+            foreach (var (lb, name) in Learned) names.TryAdd(lb, name);
+            _names = names;
+        }
+    }
+
+    // ------------------------------------------------------------------ learned from portals
+
+    private static readonly Dictionary<uint, string> Learned = new();
+    private static string LearnedPath = "";
+
+    /// <summary>Where names learned from portals are kept (Virindi's own file, not RynthNav's).</summary>
+    public static void UseLearnedFile(string path) => LearnedPath = path;
+
+    /// <summary>
+    /// Names the dungeon on <paramref name="lb"/> after the portal that led there ("Portal to the
+    /// Vault" gives "the Vault"), when nothing names it yet; kept for later sessions. Main thread.
+    /// </summary>
+    public static void Learn(uint lb, string portalName)
+    {
+        lb &= 0xFFFF;
+        string name = FromPortal(portalName);
+        if (name.Length == 0 || For(lb).Length > 0) return;
+        lock (Learned)
+        {
+            if (!Learned.TryAdd(lb, name)) return;
+            _names = new Dictionary<uint, string>(_names) { [lb] = name };
+            if (LearnedPath.Length == 0) return;
+            try { File.AppendAllText(LearnedPath, $"{lb:X4}\t{name}\n"); } catch (Exception) { /* read-only folder: kept for this session */ }
+        }
+    }
+
+    /// <summary>"Portal to Hebian-To" → "Hebian-To", "North Direlands Portal" → "North Direlands", others as they are.</summary>
+    internal static string FromPortal(string portal)
+    {
+        string name = portal.Trim();
+        if (name.StartsWith("Portal to ", StringComparison.OrdinalIgnoreCase)) name = name[10..].Trim();
+        if (name.EndsWith(" Portal", StringComparison.OrdinalIgnoreCase)) name = name[..^7].Trim();
+        return name.Equals("Portal", StringComparison.OrdinalIgnoreCase) ? "" : name;
+    }
+
+    private static void ReadLearned(string path, Dictionary<uint, string> names)
+    {
+        if (path.Length == 0 || !File.Exists(path)) return;
+        foreach (string line in File.ReadLines(path))
+        {
+            int tab = line.IndexOf('\t');
+            if (tab == 4 && uint.TryParse(line.AsSpan(0, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint lb) && line[(tab + 1)..].Trim() is { Length: > 0 } name)
+                Learned.TryAdd(lb, name);
+        }
     }
 
     /// <summary>The Atlas's dungeons: <c>{"locations":[{"type":"Dungeon","name":…,"lb":"5870"}…]}</c>.</summary>
@@ -45,12 +96,19 @@ public static class DungeonNames
         if (!File.Exists(path)) return;
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         if (!doc.RootElement.TryGetProperty("locations", out var list) || list.ValueKind != JsonValueKind.Array) return;
+        var inside = new Dictionary<uint, string>();
         foreach (var e in list.EnumerateArray())
         {
+            // A place inside a dungeon says which one: "Marriage Facilitator. In Hall of Unity."
+            if (Text(e, "place") == "dungeon" && Text(e, "cell") is { Length: 8 } cell
+                && uint.TryParse(cell.AsSpan(0, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint at)
+                && InDescription(Text(e, "desc")) is { Length: > 0 } where)
+                inside.TryAdd(at, where);
             if (Text(e, "type") != "Dungeon" || Text(e, "name") is not { Length: > 0 } name) continue;
             if (uint.TryParse(Text(e, "lb"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint lb))
                 names.TryAdd(lb, name);
         }
+        foreach (var (lb, name) in inside) names.TryAdd(lb, name);
     }
 
     /// <summary>
@@ -68,6 +126,15 @@ public static class DungeonNames
             if (f[12].Length == 8 && uint.TryParse(f[12].AsSpan(0, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint lb))
                 names.TryAdd(lb, name);
         }
+    }
+
+    /// <summary>The dungeon an Atlas description places something in ("… In Remote Empyrean Vault."), or "".</summary>
+    internal static string InDescription(string desc)
+    {
+        int at = desc.LastIndexOf("In ", StringComparison.Ordinal);
+        if (at < 0 || (at > 0 && desc[at - 1] != ' ')) return "";
+        string where = desc[(at + 3)..].TrimEnd('.', ' ');
+        return where.Length == 0 || where.StartsWith("a dungeon", StringComparison.OrdinalIgnoreCase) ? "" : where;
     }
 
     private static string Text(JsonElement e, string key) =>

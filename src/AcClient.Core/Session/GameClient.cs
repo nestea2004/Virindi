@@ -371,6 +371,7 @@ public sealed class GameClient : IAsyncDisposable
     public void Use(uint guid)
     {
         _lastUsed = guid;
+        _lastUsedAt = Environment.TickCount64;
         Net.Send(ClientMessages.Use(NextAction(), guid));
     }
 
@@ -398,6 +399,13 @@ public sealed class GameClient : IAsyncDisposable
     }
 
     private volatile uint _lastUsed, _lastUnlockTarget, _lastUseSource;
+    private long _lastUsedAt;
+
+    /// <summary>
+    /// The portal used for the teleport in progress or just ended (its name), or "" when the
+    /// teleport didn't come from using a portal (a recall, a gem, a summons).
+    /// </summary>
+    public string TeleportPortalName { get; private set; } = "";
 
     /// <summary>The character's first options word (from the PlayerDescription), or null before one came.</summary>
     public uint? CharacterOptions1 { get; private set; }
@@ -757,6 +765,9 @@ public sealed class GameClient : IAsyncDisposable
                 ushort teleport = MovementMessages.ReadPlayerTeleport(m);
                 if (PlayerGuid is { } player)
                     UpdateSequences(player, s => s with { Teleport = teleport });
+                if (!_teleporting)
+                    TeleportPortalName = Environment.TickCount64 - Interlocked.Read(ref _lastUsedAt) < 30_000
+                        && _objects.GetValueOrDefault(_lastUsed) is { } portal && (portal.Type & World.ItemType.Portal) != 0 ? portal.Name : "";
                 _teleporting = true;
                 PlayerTeleportStarted?.Invoke();
                 break;

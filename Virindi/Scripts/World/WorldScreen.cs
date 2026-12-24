@@ -283,6 +283,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectMoveToOrdered += OnMoveToOrdered;
         _client.PlayerTeleportStarted += OnTeleportStarted;
         _client.PlayerTeleportEnded += OnTeleportEnded;
+        Virindi.Ui.Map.DungeonNames.UseLearnedFile(ProjectSettings.GlobalizePath("user://dungeon-names.txt"));
         _client.CombatNotice += OnCombatNotice;
         _client.Appraised += OnAppraisedForTarget;
         _hud.CombatTextTargetAnchor = CombatTextAnchor;
@@ -1089,8 +1090,11 @@ public partial class WorldScreen : Node3D
     /// again, which it doesn't always do: the tunnel then gave up after 8 s ("no arrival") and the
     /// world stayed black until the first step. The landing itself places us now.
     /// </summary>
-    private void OnTeleportEnded(AcClient.Core.World.Position _) => _main.Post(this, () =>
+    private void OnTeleportEnded(AcClient.Core.World.Position landed) => _main.Post(this, () =>
     {
+        // Through a portal into a dungeon nothing names: name it after the portal (the minimap's plate).
+        if (landed.IsIndoors && _client.TeleportPortalName is { Length: > 0 } portal)
+            Virindi.Ui.Map.DungeonNames.Learn(landed.Cell >> 16, portal);
         if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self) && self.Position is not null)
             OnPlayerMoved(self, arrived: true);
     });
