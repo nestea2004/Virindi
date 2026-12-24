@@ -54,15 +54,21 @@ public sealed class EffectResources
         if (_textures.GetSurfaceInfo(surfaceId) is not { } info) return null;
         var image = _textures.GetSurface(surfaceId);
 
-        // The quad takes the GfxObj's two largest extents (particle GfxObjs are flat cards).
+        // The quad is the GfxObj's own card: upright ones as wide and tall as they are and as far
+        // off their origin (some stand on it, and centred they would sink half into the ground);
+        // ones lying flat are seen from above.
         var size = mesh.BoundsMax - mesh.BoundsMin;
-        float[] extents = [size.X, size.Y, size.Z];
-        Array.Sort(extents);
-        float w = extents[2] > 0.001f ? extents[2] : 1f, h = extents[1] > 0.001f ? extents[1] : w;
+        var centre = (mesh.BoundsMax + mesh.BoundsMin) / 2;
+        float thickness = Math.Min(size.X, Math.Min(size.Y, size.Z));
+        bool alongY = thickness == size.X, flat = !alongY && thickness == size.Z;
+        float w = alongY ? size.Y : size.X, h = flat ? size.Y : size.Z;
+        var offset = new Vector3(alongY ? centre.Y : centre.X, flat ? centre.Y : centre.Z, 0);
+        if (w <= 0.001f) w = h > 0.001f ? h : 1f;
+        if (h <= 0.001f) h = w;
 
         // Most particle GfxObjs are flat cards; a few are solid shapes (the ribbons that wind round
         // a healed or drained character, rings, shards), drawn as they are and turned as they spin.
-        bool solid = extents[0] > 0.01f;
+        bool solid = thickness > 0.01f;
         var material = new ShaderMaterial { Shader = ShaderFor(info.IsAdditive, solid) };
         float alpha = 1f - Math.Clamp(info.Translucency, 0f, 1f);
         if (image is null || info.IsSolid)
@@ -78,7 +84,7 @@ public sealed class EffectResources
         }
         if (solid && SolidMesh(mesh) is { } shape) return new ParticleVisual(shape, material, Solid: true);
         if (solid) material.Shader = ShaderFor(info.IsAdditive, false);
-        return new ParticleVisual(new QuadMesh { Size = new Vector2(w, h) }, material);
+        return new ParticleVisual(new QuadMesh { Size = new Vector2(w, h), CenterOffset = offset }, material);
     }
 
     /// <summary>A particle GfxObj's triangles in Godot axes (both sides drawn by the shader).</summary>
