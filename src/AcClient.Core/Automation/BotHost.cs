@@ -105,7 +105,24 @@ public sealed partial class GameClientBotHost : IBotHost
     public void Use(uint guid)
     {
         if (UseOfEquipment(guid)) return;
+        if (UseInOpenContainer(guid)) return;
         _client.Use(guid);
+    }
+
+    /// <summary>
+    /// "Use" on an item in the open corpse or chest (or a pack in it) is a pick-up into the main pack
+    /// in the retail client; ACE does nothing with a Use for it (RynthAi's and Mag-Tools' /mt loot).
+    /// </summary>
+    private bool UseInOpenContainer(uint guid)
+    {
+        if (_client.PlayerGuid is not { } me || Find(guid) is null) return false;
+        var open = _client.Inventory.OpenContainers.Select(c => c.Guid).ToHashSet();
+        if (open.Count == 0) return false;
+        uint ContainerOf(uint id) => Find(id) is { ContainerId: not 0 } o ? o.ContainerId : _client.Inventory.ContainerOf(id);
+        uint holder = ContainerOf(guid);
+        if (holder == 0 || (!open.Contains(holder) && !open.Contains(ContainerOf(holder)))) return false;
+        _client.MoveItem(guid, me, 0);
+        return true;
     }
 
     private bool UseOfEquipment(uint guid)
