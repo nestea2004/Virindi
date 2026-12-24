@@ -169,6 +169,73 @@ index 4dee0c0..5edb680 100644
  
      /// <summary>Tests: their own folder, never the PC's real layouts.</summary>
      internal static string? LayoutsFolderForTests;
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
+index 313b6c1..55176c5 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
+@@ -61,6 +61,37 @@ public sealed class NavPoint
+     public double PortalExitEW { get; set; }
+     public double PortalExitZ { get; set; }
+ 
++    /// <summary>
++    /// The route file's own spot for this point, when <see cref="StandAtObjectSpot"/> moved it; saving
++    /// writes this back, so walking a route never rewrites it.
++    /// </summary>
++    public (double EW, double NS, double Z)? SavedSpot { get; private set; }
++
++    /// <summary>
++    /// Virindi: an NPC point carries two spots, its own and the one recorded for the NPC. Sometimes its
++    /// own is far off (hundreds of metres, on 3 of the NPC points in one player's 101 navs and metas)
++    /// while the NPC's sits on the route; Dungeon Manor's talk to Kazarian is 76 m off and 30 m down, so RynthAi's recovery failed again
++    /// and again and the NPC was never used. When the two are more than 20 m apart (or 5 m up or down),
++    /// the point is walked to whichever is nearer its neighbours on the route.
++    /// </summary>
++    public void StandAtObjectSpot(NavPoint? previous, NavPoint? next)
++    {
++        // Not Portal points: their own spot is where the portal lands you, beside the next point.
++        if (Type != NavPointType.Npc) return;
++        if (PortalExitNS == 0 && PortalExitEW == 0) return;   // no spot recorded
++        if (previous is null && next is null) return;
++        double z = Math.Abs(PortalExitZ) > 5.0 ? PortalExitZ / 240.0 : PortalExitZ;
++        double Metres(double ns, double ew, NavPoint o) => Math.Sqrt((ns - o.NS) * (ns - o.NS) + (ew - o.EW) * (ew - o.EW)) * 240.0;
++        double across = Math.Sqrt((NS - PortalExitNS) * (NS - PortalExitNS) + (EW - PortalExitEW) * (EW - PortalExitEW)) * 240.0;
++        if (across <= 20.0 && Math.Abs(Z - z) * 240.0 <= 5.0) return;
++        double Near(double ns, double ew) => Math.Min(previous is null ? double.MaxValue : Metres(ns, ew, previous), next is null ? double.MaxValue : Metres(ns, ew, next));
++        if (Near(PortalExitNS, PortalExitEW) >= Near(NS, EW)) return;   // its own spot is the one on the route
++        SavedSpot = (EW, NS, Z);
++        NS = PortalExitNS;
++        EW = PortalExitEW;
++        Z = z;
++    }
++
+     // Retained for source compatibility only; no longer read or written (real
+     // VTank Portal waypoints carry one object location, not exit+land coords).
+     public double PortalLandNS { get; set; }
+@@ -297,6 +328,8 @@ public sealed class NavRouteParser
+             }
+         }
+ 
++        for (int p = 0; p < route.Points.Count; p++)
++            route.Points[p].StandAtObjectSpot(p > 0 ? route.Points[p - 1] : null, p + 1 < route.Points.Count ? route.Points[p + 1] : null);
+         return route;
+     }
+ 
+@@ -364,9 +397,12 @@ public sealed class NavRouteParser
+         foreach (NavPoint point in Points)
+         {
+             writer.WriteLine((int)point.Type);
+-            writer.WriteLine(point.EW.ToString(CultureInfo.InvariantCulture));
+-            writer.WriteLine(point.NS.ToString(CultureInfo.InvariantCulture));
+-            writer.WriteLine(point.Z.ToString(CultureInfo.InvariantCulture));
++            var (savedEw, savedNs, savedZ) = point.SavedSpot is { } saved && point.NS == point.PortalExitNS && point.EW == point.PortalExitEW
++
++                ? saved : (point.EW, point.NS, point.Z);   // moved in the editor since: what it shows now
++            writer.WriteLine(savedEw.ToString(CultureInfo.InvariantCulture));
++            writer.WriteLine(savedNs.ToString(CultureInfo.InvariantCulture));
++            writer.WriteLine(savedZ.ToString(CultureInfo.InvariantCulture));
+             writer.WriteLine("0");
+ 
+             switch (point.Type)
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
 index f4b6c5e..8abb0b7 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
