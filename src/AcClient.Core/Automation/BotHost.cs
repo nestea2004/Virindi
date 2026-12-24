@@ -96,7 +96,50 @@ public sealed partial class GameClientBotHost : IBotHost
     public void Attack(uint target, AttackHeight height, float power, bool missile) => _client.Attack(target, height, power, missile);
     public void CancelAttack() => _client.CancelAttack();
     public void Cast(uint spellId, uint? target = null) => _client.Cast(spellId, target);
-    public void Use(uint guid) => _client.Use(guid);
+    /// <summary>
+    /// Uses something the way the retail client does, which plugins rely on (RynthAi equips its wand
+    /// this way): equipment carried in a pack is wielded instead, after what is in the way is put
+    /// away, and equipment worn goes back into the pack. The server never sees a Use for those;
+    /// ACE answers one with "ActOnUse ... undefined". Everything else is a plain Use.
+    /// </summary>
+    public void Use(uint guid)
+    {
+        if (UseOfEquipment(guid)) return;
+        _client.Use(guid);
+    }
+
+    private bool UseOfEquipment(uint guid)
+    {
+        if (_client.PlayerGuid is not { } me || Find(guid) is not { } item || !item.Details.CanWield) return false;
+        if (item.WielderId == me)
+        {
+            _client.MoveItem(guid, me, 0);
+            return true;
+        }
+        bool carried = item.ContainerId == me || (item.ContainerId != 0 && Find(item.ContainerId)?.ContainerId == me);
+        if (!carried) return false;
+        var equipped = _client.Objects.Values
+            .Where(o => o.WielderId == me && o.Details.CurrentWieldedLocation != World.Inventory.EquipMask.None)
+            .Select(o => (o.Details.CurrentWieldedLocation, o)).ToList();
+        var location = WieldLocation(item.Details.ValidLocations, equipped.Aggregate(World.Inventory.EquipMask.None, (a, e) => a | e.Item1));
+        foreach (var other in World.Inventory.WieldConflicts.For(guid, location, equipped))
+            _client.MoveItem(other.Guid, me, 0);
+        _client.Wield(guid, location);
+        return true;
+    }
+
+    /// <summary>Where a wield goes: a free side of a ring or bracelet pair, else the item's whole mask.</summary>
+    internal static World.Inventory.EquipMask WieldLocation(World.Inventory.EquipMask valid, World.Inventory.EquipMask used)
+    {
+        foreach (var pair in new[] { World.Inventory.EquipMask.FingerWearLeft | World.Inventory.EquipMask.FingerWearRight, World.Inventory.EquipMask.WristWearLeft | World.Inventory.EquipMask.WristWearRight })
+        {
+            if ((valid & pair) != pair) continue;
+            var low = (World.Inventory.EquipMask)((uint)pair & (uint)-(int)(uint)pair);
+            var high = pair & ~low;
+            return (used & low) == 0 ? low : (used & high) == 0 ? high : low;
+        }
+        return valid;
+    }
     public void UseWithTarget(uint source, uint target) => _client.UseWithTarget(source, target);
     public void MoveItem(uint item, uint container, int placement = 0) => _client.MoveItem(item, container, placement);
     public void Wield(uint item, World.Inventory.EquipMask location) => _client.Wield(item, location);
