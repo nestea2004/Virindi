@@ -150,13 +150,18 @@ public partial class QuestLogWindow : PanelContainer
         Rebuild();
     }
 
-    private void OnChanged()
-    {
-        if (Visible) Rebuild();
-    }
+    private bool _dirty;
+
+    /// <summary>
+    /// The log changed: rebuilt once, on the next frame. /myquests brings hundreds of lines in one
+    /// frame; rebuilding the whole list for each made tens of thousands of controls at once and
+    /// crashed the game (twice, 2026-12-24).
+    /// </summary>
+    private void OnChanged() => _dirty = true;
 
     public override void _Process(double delta)
     {
+        if (_dirty && Visible) { _dirty = false; Rebuild(); }
         if (!Visible || (_tick -= delta) > 0) return;
         _tick = 1;
         var now = DateTimeOffset.Now;
