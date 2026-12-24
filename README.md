@@ -211,7 +211,9 @@ Godot builds the C# on first launch. On the login screen:
    to pick next time; **Forget** removes one and its password.
    To run several accounts side by side, give each its own shortcut:
    `Virindi.exe -- --account <name>` (or `<name>@<server>`) logs a saved account with a kept
-   password straight in.
+   password straight in. Tick **Allow dual logging** first: with it off, Virindi won't log in
+   while another Virindi is running. Either way, the same account can't be logged in on the
+   same server twice.
 3. Point **Asheron's Call folder** at the folder that holds your `.dat` files.
 
 ### The console client

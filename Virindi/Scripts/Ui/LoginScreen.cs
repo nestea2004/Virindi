@@ -22,7 +22,9 @@ public partial class LoginScreen : Control
     private IReadOnlyList<ServerEntry> _quickList = [];
     private OptionButton _saved = null!;
     private Button _forget = null!;
-    private CheckBox _remember = null!;
+    private CheckBox _remember = null!, _dualLog = null!;
+    private VBoxContainer _savedBox = null!;
+    private Label _folderLine = null!;
     private SavedAccounts _accounts = null!;
     private IReadOnlyList<SavedAccount> _savedList = [];
     private const string AccountsFile = "user://accounts.json";
@@ -47,64 +49,95 @@ public partial class LoginScreen : Control
         {
             Screen.Backdrop(this);
         }
-        var stack = Screen.CentredPanel(this, 420);
+        var stack = Screen.CentredPanel(this, 440);
+        stack.AddThemeConstantOverride("separation", 6);
 
+        // Title, then one line: what it is and which build.
         stack.AddChild(Screen.Title("Virindi"));
-        var subtitle = Screen.Caption("An Asheron's Call client");
-        subtitle.HorizontalAlignment = HorizontalAlignment.Center;
-        stack.AddChild(subtitle);
+        var about = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        about.AddThemeConstantOverride("separation", 6);
+        about.AddChild(Screen.Caption("An Asheron's Call client  ·"));
         var version = Screen.Caption(VersionInfo.Name);
-        version.HorizontalAlignment = HorizontalAlignment.Center;
         version.AddThemeColorOverride("font_color", Virindi.Ui.Hud.HudArt.Gold);
-        stack.AddChild(version);
+        about.AddChild(version);
+        stack.AddChild(about);
         stack.AddChild(AcuiArt.Rule());
 
         var s = _main.Settings;
+        // Back at the login screen: whatever account this client had is logged out.
+        ClientInstances.Release();
         _accounts = LoadAccounts();
 
-        // Saved accounts: pick one to fill in the server, account and (if kept) password.
-        stack.AddChild(Screen.Caption("Saved accounts"));
-        var savedRow = new HBoxContainer();
-        savedRow.AddThemeConstantOverride("separation", 8);
-        stack.AddChild(savedRow);
+        // Saved accounts first: one pick fills in everything below (shown once there are any).
+        _savedBox = new VBoxContainer();
+        _savedBox.AddThemeConstantOverride("separation", 4);
+        stack.AddChild(_savedBox);
+        _savedBox.AddChild(Screen.Caption("Saved account"));
+        var savedRow = Row(_savedBox);
         _saved = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FitToLongestItem = false };
         _saved.ItemSelected += i => { if (i >= 1 && i <= _savedList.Count) UseAccount(_savedList[(int)i - 1]); };
         savedRow.AddChild(_saved);
-        _forget = new Button { Text = "Forget", CustomMinimumSize = new Vector2(0, 34), TooltipText = "Forget the chosen account and its password" };
+        _forget = new Button { Text = "Forget", CustomMinimumSize = new Vector2(76, 34), TooltipText = "Forget this account and its kept password" };
         _forget.Pressed += ForgetChosen;
         savedRow.AddChild(_forget);
+        Gap(stack);
 
-        // Favourites at a click, and the full server list.
-        stack.AddChild(Screen.Caption("Favourite servers"));
-        var pick = new HBoxContainer();
-        pick.AddThemeConstantOverride("separation", 8);
-        stack.AddChild(pick);
+        // Server: a favourite or the full list, or typed; the port beside the address.
+        stack.AddChild(Screen.Caption("Server"));
+        var pick = Row(stack);
         _quick = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FitToLongestItem = false };
         _quick.ItemSelected += OnQuickPicked;
         pick.AddChild(_quick);
-        var browse = new Button { Text = "Browse servers...", CustomMinimumSize = new Vector2(0, 34) };
+        var browse = new Button { Text = "Browse...", CustomMinimumSize = new Vector2(76, 34), TooltipText = "The full server list" };
         browse.Pressed += () => { _browser.Visible = true; _browser.MoveToFront(); };
         pick.AddChild(browse);
+        var address = Row(stack);
+        _host = new LineEdit { Text = s.Host, PlaceholderText = "server address", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) };
+        address.AddChild(_host);
+        _port = new LineEdit { Text = s.Port.ToString(), PlaceholderText = "port", CustomMinimumSize = new Vector2(76, 34), TooltipText = "Port (ACE's default is 9000)" };
+        address.AddChild(_port);
+        Gap(stack);
 
-        _host = Screen.Field(stack, "Server", s.Host);
-        _host.PlaceholderText = "your.server.address (or Browse servers)";
-        _port = Screen.Field(stack, "Port", s.Port.ToString());
-        _account = Screen.Field(stack, "Account", s.Account);
-        _password = Screen.Field(stack, "Password", "", secret: true);
-        _remember = new CheckBox { Text = "Remember password", Disabled = !_accounts.CanKeepPasswords };
+        // Account and password, side by side under their names.
+        var login = Row(stack);
+        _account = Column(login, "Account", new LineEdit { Text = s.Account, PlaceholderText = "account name" });
+        _password = Column(login, "Password", new LineEdit { Secret = true, PlaceholderText = "password" });
+        var checks = Row(stack);
+        _remember = new CheckBox { Text = "Remember password", Disabled = !_accounts.CanKeepPasswords, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _remember.TooltipText = _accounts.CanKeepPasswords
             ? "Keep the password, sealed by Windows so only your Windows sign-in on this computer can open it."
             : "Passwords can only be kept on Windows.";
-        stack.AddChild(_remember);
-        _folder = Screen.Field(stack, "Asheron's Call folder (for the .dat files)", s.AcFolder);
+        checks.AddChild(_remember);
+        _dualLog = new CheckBox { Text = "Allow dual logging", ButtonPressed = s.AllowDualLog };
+        _dualLog.TooltipText = "More than one Virindi at once, each with its own account.\n"
+            + "Off: Virindi won't log in while another Virindi is running.\n"
+            + "Either way, the same account can't be logged in on the same server twice.";
+        _dualLog.Toggled += on => { _main.Settings.AllowDualLog = on; _main.Settings.Save(); };
+        checks.AddChild(_dualLog);
 
-        _connect = new Button { Text = "Connect", CustomMinimumSize = new Vector2(0, 40) };
+        _connect = new Button { Text = "Connect", CustomMinimumSize = new Vector2(0, 42) };
+        _connect.AddThemeFontSizeOverride("font_size", 18);
         _connect.Pressed += Connect;
         stack.AddChild(_connect);
 
         _status = new Label { Text = _message ?? "", HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _status.AddThemeColorOverride("font_color", _message is null ? Palette.TextDim : Palette.ChatCombat);
         stack.AddChild(_status);
+
+        // The dat folder is set once: a line to change it, opened by itself when the dats weren't found.
+        stack.AddChild(AcuiArt.Rule());
+        var folderRow = Row(stack);
+        _folderLine = Screen.Caption("");
+        _folderLine.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _folderLine.ClipText = true;
+        folderRow.AddChild(_folderLine);
+        var change = new Button { Text = "Change", Flat = true, TooltipText = "The Asheron's Call folder that holds the .dat files" };
+        folderRow.AddChild(change);
+        _folder = new LineEdit { Text = s.AcFolder, PlaceholderText = @"C:\Turbine\Asheron's Call", CustomMinimumSize = new Vector2(0, 34), Visible = _main.Dats is null };
+        _folder.TextChanged += _ => ShowFolder();
+        stack.AddChild(_folder);
+        change.Pressed += () => { _folder.Visible = !_folder.Visible; if (_folder.Visible) _folder.GrabFocus(); };
+        ShowFolder();
 
         var centre = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         centre.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -129,6 +162,46 @@ public partial class LoginScreen : Control
         }
         (string.IsNullOrEmpty(s.Account) ? _account : _password).CallDeferred(Control.MethodName.GrabFocus);
         AutoLogin();
+    }
+
+    private static HBoxContainer Row(Container parent)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        parent.AddChild(row);
+        return row;
+    }
+
+    /// <summary>A caption over a field, as one column of a row.</summary>
+    private static LineEdit Column(HBoxContainer row, string caption, LineEdit field)
+    {
+        var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        column.AddThemeConstantOverride("separation", 4);
+        column.AddChild(Screen.Caption(caption));
+        field.CustomMinimumSize = new Vector2(0, 34);
+        column.AddChild(field);
+        row.AddChild(column);
+        return field;
+    }
+
+    private static void Gap(Container parent) => parent.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
+
+    private void ShowFolder()
+    {
+        string folder = _folder.Text.Trim();
+        bool missing = _main.Dats is null;
+        _folderLine.Text = missing ? "Game files not found: set the Asheron's Call folder" : "Game files: " + (folder.Length > 0 ? folder : "(not set)");
+        _folderLine.AddThemeColorOverride("font_color", missing ? Palette.ChatCombat : Palette.TextDim);
+    }
+
+    /// <summary>Why this login mustn't go ahead (dual logging off with another Virindi running, or the account in use), or null.</summary>
+    private string? DualLogProblem(string account, string host, int port)
+    {
+        if (!_dualLog.ButtonPressed && ClientInstances.OthersRunning() is > 0 and var others)
+            return $"Another Virindi is already running{(others > 1 ? $" ({others} of them)" : "")}. Tick \"Allow dual logging\" to log in more than one.";
+        if (!ClientInstances.TryTake(account, host, port))
+            return "Same account can't be logged in on the same server twice: it's logged in from another Virindi.";
+        return null;
     }
 
     private static bool Preview => OS.GetCmdlineUserArgs().Contains("--login-preview");
@@ -159,11 +232,12 @@ public partial class LoginScreen : Control
     {
         _savedList = _accounts.All;
         _saved.Clear();
-        _saved.AddItem(_savedList.Count == 0 ? "None yet (they're saved as you log in)" : "Choose an account...");
+        _saved.AddItem(_savedList.Count == 0 ? "None yet (saved as you log in)" : "Choose an account...");
         foreach (var a in _savedList) _saved.AddItem(a.Label + (a.HasPassword ? "" : "  (no password kept)"));
         int at = _savedList.ToList().FindIndex(a => a.Is(_account.Text.Trim(), _host.Text.Trim(), int.TryParse(_port.Text, out int p) ? p : 0));
         _saved.Selected = at + 1;
         _forget.Disabled = at < 0;
+        _savedBox.Visible = _savedList.Count > 0;
     }
 
     private void UseAccount(SavedAccount a, bool quiet = false)
@@ -211,7 +285,7 @@ public partial class LoginScreen : Control
     {
         _quickList = _browser.Favorites;
         _quick.Clear();
-        _quick.AddItem(_quickList.Count == 0 ? "No favourites yet (Browse servers...)" : "Choose a favourite...");
+        _quick.AddItem(_quickList.Count == 0 ? "No favourites yet (Browse... to add some)" : "Favourite servers...");
         // Just the name, with (PvE) / (PvP) when the list says which; the address is in the fields below.
         foreach (var f in _quickList) _quick.AddItem(f.Type != "" ? $"{f.Name} ({f.Type})" : f.Name);
         string current = ServerEntry.KeyOf(_host.Text, int.TryParse(_port.Text, out int p) ? p : 0);
@@ -239,6 +313,8 @@ public partial class LoginScreen : Control
         if (!int.TryParse(_port.Text, out int port)) { Show("The port must be a number.", error: true); return; }
         if (_account.Text.Trim() == "" || _password.Text == "") { Show("Enter your account and password.", error: true); return; }
 
+        if (DualLogProblem(_account.Text.Trim(), _host.Text.Trim(), port) is { } problem) { Show(problem, error: true); return; }
+
         var s = _main.Settings;
         s.Host = _host.Text.Trim();
         s.Port = port;
@@ -263,6 +339,7 @@ public partial class LoginScreen : Control
         catch (Exception ex)
         {
             Show(ex.Message, error: true);
+            ClientInstances.Release(); // not logged in: the account is free again
             _connect.Disabled = false;
             _password.GrabFocus();
         }

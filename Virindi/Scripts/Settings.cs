@@ -15,6 +15,8 @@ public sealed class Settings
     public string ServerName { get; set; } = "";
     /// <summary>Favourite servers, as <see cref="AcClient.Core.Servers.ServerFavorites.Save"/> writes them.</summary>
     public string[] Favorites { get; set; } = [];
+    /// <summary>Dual logging: more than one Virindi may log in at once (each with its own account).</summary>
+    public bool AllowDualLog { get; set; }
 
     public static Settings Load()
     {
@@ -27,6 +29,7 @@ public sealed class Settings
         settings.AcFolder = (string)config.GetValue("client", "ac_folder", settings.AcFolder);
         settings.ServerName = (string)config.GetValue("server", "name", settings.ServerName);
         settings.Favorites = config.GetValue("server", "favorites", System.Array.Empty<string>()).AsStringArray();
+        settings.AllowDualLog = (bool)config.GetValue("client", "allow_dual_log", settings.AllowDualLog);
         return settings;
     }
 
@@ -40,6 +43,7 @@ public sealed class Settings
         config.SetValue("client", "ac_folder", AcFolder);
         config.SetValue("server", "name", ServerName);
         config.SetValue("server", "favorites", Favorites);
+        config.SetValue("client", "allow_dual_log", AllowDualLog);
         config.Save(FilePath);
     }
 }
