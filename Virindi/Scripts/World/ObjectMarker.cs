@@ -169,7 +169,7 @@ public partial class ObjectMarker : Node3D
         if (effects is not null)
         {
             Effects = EffectPlayer.AttachDefault(this, obj, models, effects, PartTransform);
-            if (Effects is not null) Effects.Sound = PlayScriptSound;
+            if (Effects is not null) { Effects.Sound = PlayScriptSound; Effects.ObjectHook = OnObjectHook; }
             // A portal also gets a turning vortex behind its swirl (see PortalVortex).
             if ((obj.Type & ItemType.Portal) != 0 && _setup is not null && GameSettings.Current.Lighting != LightingSetting.Classic)
                 Virindi.Effects.PortalVortex.Attach(this, _setup, effects, PartTransform);
@@ -452,11 +452,50 @@ public partial class ObjectMarker : Node3D
     }
 
     /// <summary>The effect player, created on first use.</summary>
+    private Tween? _scaleTween;
+    private readonly Dictionary<int, Tween> _fades = new();
+
+    /// <summary>
+    /// An effect hook that changes the object: Scale sets its scale to End over Time seconds (the
+    /// Launch scripts size spell projectiles so: a bolt at 2, a streak at 0.5); Transparent fades the whole object (Part -1) or one part from
+    /// Start to End (0 solid, 1 gone). Luminous and Diffuse fades aren't drawn.
+    /// </summary>
+    private void OnObjectHook(AcClient.Core.Dat.Effects.EffectHook hook)
+    {
+        switch (hook)
+        {
+            case AcClient.Core.Dat.Effects.ScaleHook scale:
+            {
+                var target = Vector3.One * Math.Max(scale.End, 0.001f);
+                _scaleTween?.Kill();
+                if (scale.Time <= 0) _body.Scale = target;
+                else (_scaleTween = CreateTween()).TweenProperty(_body, "scale", target, scale.Time);
+                break;
+            }
+            case AcClient.Core.Dat.Effects.FadeHook fade when fade.Type is AcClient.Core.Dat.Effects.HookType.Transparent or AcClient.Core.Dat.Effects.HookType.TransparentPart:
+            {
+                var targets = fade.Part < 0 || fade.Type == AcClient.Core.Dat.Effects.HookType.Transparent
+                    ? _body.GetChildren().OfType<GeometryInstance3D>().ToList()
+                    : fade.Part < _parts.Length && _parts[fade.Part] is { } one ? [one] : [];
+                if (targets.Count == 0) return;
+                int key = fade.Type == AcClient.Core.Dat.Effects.HookType.Transparent ? -1 : fade.Part;
+                if (_fades.Remove(key, out var running)) running.Kill();
+                float start = Math.Clamp(fade.Start, 0f, 1f), end = Math.Clamp(fade.End, 0f, 1f);
+                foreach (var t in targets) t.Transparency = start;
+                if (fade.Time <= 0) { foreach (var t in targets) t.Transparency = end; break; }
+                var tween = CreateTween().SetParallel();
+                foreach (var t in targets) tween.TweenProperty(t, "transparency", end, fade.Time);
+                _fades[key] = tween;
+                break;
+            }
+        }
+    }
+
     public EffectPlayer EnsureEffects(EffectResources resources)
     {
         if (Effects is null)
         {
-            Effects = new EffectPlayer(resources, PartTransform) { Sound = PlayScriptSound };
+            Effects = new EffectPlayer(resources, PartTransform) { Sound = PlayScriptSound, ObjectHook = OnObjectHook };
             AddChild(Effects);
         }
         return Effects;
