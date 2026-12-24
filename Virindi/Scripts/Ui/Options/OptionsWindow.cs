@@ -197,7 +197,7 @@ public partial class OptionsWindow : MenuWindow
         Check(grid, "Smooth edges (FXAA)", s.Fxaa, v => s.Fxaa = v);
         Choice(grid, "Shadows", new[] { "Off", "Low", "Medium", "High" }, (int)s.Shadows, i => s.Shadows = (ShadowSetting)i);
         Choice(grid, "Lighting", new[] { "Classic", "Enhanced", "Ultra" }, (int)s.Lighting, i => s.Lighting = (LightingSetting)i).TooltipText =
-            "Classic: the retail look.\nEnhanced: soft shadows in corners, glow, film-style colour, light shafts in the haze, turning portals that light the ground.\n"
+            "Classic: the retail look.\nEnhanced: soft shadows in corners, glow, film-style colour, light shafts in the haze, portals and lifestones that glow and light the ground.\n"
             + "Ultra: Enhanced, and light bouncing off the ground and walls (the heaviest).";
         Slider(grid, "Dungeon brightness", 40, 250, 10, s.DungeonBrightness * 100, v => $"{v:0}%", v => s.DungeonBrightness = (float)v / 100f);
         grid.Group("Camera Options", right: true);

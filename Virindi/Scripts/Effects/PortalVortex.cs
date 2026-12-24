@@ -67,7 +67,7 @@ public static class PortalVortex
     }
 
     /// <summary>The texture's colour, weighted by how bright and solid each pixel is, at full strength.</summary>
-    private static Color Tint(Texture2D texture)
+    internal static Color Tint(Texture2D texture)
     {
         var image = texture.GetImage();
         if (image is null) return new Color(0.75f, 0.3f, 1f);

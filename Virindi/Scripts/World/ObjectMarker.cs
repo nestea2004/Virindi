@@ -175,6 +175,9 @@ public partial class ObjectMarker : Node3D
             // A portal also gets a turning vortex behind its swirl (see PortalVortex).
             if ((obj.Type & ItemType.Portal) != 0 && _setup is not null && GameSettings.Current.Lighting != LightingSetting.Classic)
                 Virindi.Effects.PortalVortex.Attach(this, _setup, effects, PartTransform);
+            // A lifestone's crystal pulses, lights the ground and gives off motes (see LifestoneGlow).
+            if (IsLifeStone(obj) && GameSettings.Current.Lighting != LightingSetting.Classic)
+                LifestoneGlow.Attach(_body, _parts);
             _effectResources = effects;
             _effectHooks = new AcClient.Core.Dat.Effects.EffectHookTracker(effects.Library.GetAnimationHooks);
             // Even a pose that doesn't move has hooks (parts to hide): one step fires them, then it rests.

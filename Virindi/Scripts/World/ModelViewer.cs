@@ -65,10 +65,17 @@ public partial class ModelViewer : Node3D
         obj.Translucency = Number("--see");
         obj.Omega = new System.Numerics.Vector3(0, 0, Number("--turn"));
         uint act = Hex("--act", 0);
+        // "--lifestone": drawn as one in the world, with its glow, on a patch of ground.
+        bool lifestone = args.Contains("--lifestone");
+        if (lifestone)
+        {
+            obj.Type = ItemType.LifeStone;
+            AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(30, 30) }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.27f, 0.22f) } });
+        }
         _cast = Hex("--cast", 0);
         _effectType = Hex("--effect-type", 0);
         _effectTable = Hex("--table", 0x340000C9);
-        var effects = _cast != 0 || _effectType != 0 || act != 0 ? Virindi.Effects.EffectResources.For(_main.Dats!, _main.Models!) : null;
+        var effects = _cast != 0 || _effectType != 0 || act != 0 || lifestone ? Virindi.Effects.EffectResources.For(_main.Dats!, _main.Models!) : null;
         var marker = new ObjectMarker(obj, false, _main.Models!, effects);
         _resources = effects;
         _turntable.AddChild(marker);
