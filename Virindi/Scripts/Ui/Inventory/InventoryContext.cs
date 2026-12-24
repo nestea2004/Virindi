@@ -92,22 +92,33 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     public ItemTooltip TooltipFor(WorldObject item) =>
         ItemTooltips.Build(item, AppraisalFor(item.Guid), SpellName ?? (_ => null), Wielder);
 
+    private const EquipMask Weapons = EquipMask.MeleeWeapon | EquipMask.MissileWeapon | EquipMask.TwoHanded | EquipMask.Held;
+    private const EquipMask EitherSide = EquipMask.WristWearLeft | EquipMask.WristWearRight | EquipMask.FingerWearLeft | EquipMask.FingerWearRight;
+
     /// <summary>
-    /// What is worn where <paramref name="item"/> would go, for a "currently equipped" comparison:
-    /// nothing when the item is itself worn or can't be worn. Rings and bracelets give both sides.
+    /// The one worn item <paramref name="item"/> would replace, for a "currently equipped" comparison: none when the
+    /// item is itself worn, can't be worn, or would go on a free side (a ring or bracelet with a hand or wrist
+    /// empty). Armor that covers several places compares with the worn piece that shares the most of them
+    /// (a coat with the breastplate, not the pauldrons).
     /// </summary>
     public List<WorldObject> EquippedInstead(WorldObject item)
     {
-        var list = new List<WorldObject>();
         var valid = item.Details.ValidLocations;
-        if (valid == EquipMask.None || item.WielderId != 0 || item.Details.CurrentWieldedLocation != EquipMask.None) return list;
+        if (valid == EquipMask.None || item.WielderId != 0 || item.Details.CurrentWieldedLocation != EquipMask.None) return [];
         // Weapons compare against whatever weapon is in hand, whichever kind it is.
-        if ((valid & (EquipMask.MeleeWeapon | EquipMask.MissileWeapon | EquipMask.TwoHanded | EquipMask.Held)) != 0)
-            valid |= EquipMask.MeleeWeapon | EquipMask.MissileWeapon | EquipMask.TwoHanded | EquipMask.Held;
+        if ((valid & Weapons) != 0) valid |= Weapons;
+        // A ring or bracelet takes a free side first: then it replaces nothing.
+        if ((valid & EitherSide) != 0 && EquipSlots.Split(valid & EitherSide).Any(slot => Model.EquippedAt(slot) is null)) return [];
+        WorldObject? best = null;
+        int bestShared = 0;
         foreach (var slot in EquipSlots.Split(valid))
-            if (Model.EquippedAt(slot) is { } worn && worn.Guid != item.Guid && list.All(o => o.Guid != worn.Guid))
-                list.Add(worn);
-        return list.Take(2).ToList();
+        {
+            if (Model.EquippedAt(slot) is not { } worn || worn.Guid == item.Guid) continue;
+            // Where it is worn, as far as it overlaps; at least the slot it was found in.
+            int shared = Math.Max(1, System.Numerics.BitOperations.PopCount((uint)(worn.Details.CurrentWieldedLocation & valid)));
+            if (shared > bestShared) (best, bestShared) = (worn, shared);
+        }
+        return best is null ? [] : [best];
     }
 
     // ------------------------------------------------------------------ drag payload

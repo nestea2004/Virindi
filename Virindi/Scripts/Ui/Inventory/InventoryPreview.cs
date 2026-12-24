@@ -194,6 +194,8 @@ public partial class InventoryPreview : Node
         Carry(Make("Mug of Ale", ItemType.Food, 0x06001024, 3, 30));
         Carry(Make("Linen Shirt", ItemType.Clothing, 0x06001227, 30, 50));
         Carry(Make("Coin Pouch", ItemType.Money, 0x0600102C, 500, 0, d => { d.StackSize = 500; d.MaxStackSize = 25000; d.PluralName = "Pyreals"; }));
+        // Covers three places: its comparison is the worn piece sharing the most of them (the hauberk, not the bracers).
+        Carry(Make("Scale Coat", ItemType.Armor, 0x0600121A, 1200, 1100, d => d.ValidLocations = EquipMask.ChestArmor | EquipMask.UpperArmArmor | EquipMask.LowerArmArmor));
 
         var pack = Make("Leather Backpack", ItemType.Container, 0x0600127E, 250, 100, d => d.ItemsCapacity = 24);
         Carry(pack, ContainerType.Container);
@@ -204,6 +206,7 @@ public partial class InventoryPreview : Node
         void Wear(WorldObject o, EquipMask at) { o.WielderId = Player; o.Details.CurrentWieldedLocation = at; o.Details.ValidLocations = at; worn.Add(new(o.Guid, at, 0)); }
         Wear(Make("Studded Hauberk", ItemType.Armor, 0x0600121A, 900, 900), EquipMask.ChestArmor | EquipMask.UpperArmArmor);
         Wear(Make("Helm", ItemType.Armor, 0x06000FD3, 300, 250), EquipMask.HeadWear);
+        Wear(Make("Bracers", ItemType.Armor, 0x06000FAC, 200, 150), EquipMask.LowerArmArmor);
         Wear(Make("Leather Boots", ItemType.Armor, 0x06000FAE, 120, 200), EquipMask.FootWear);
         Wear(Make("Gauntlets", ItemType.Armor, 0x06000FAC, 220, 150), EquipMask.HandWear);
         Wear(Make("Round Shield", ItemType.Armor, 0x06000FE0, 330, 400), EquipMask.Shield);

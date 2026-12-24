@@ -181,7 +181,7 @@ public partial class ItemTooltipView : PanelContainer
 
 /// <summary>
 /// Shows the tooltip of whatever item slot the mouse is over, at once (no hover delay), beside
-/// the slot; with a "Currently equipped" card next to it when the item would replace something
+/// the slot; with one "Currently equipped" card next to it when the item would replace something
 /// worn. Polls each frame, so it fills in when the appraisal arrives and follows stack changes.
 /// Hidden while dragging. Lives on its own canvas layer above every window.
 /// </summary>
@@ -191,7 +191,7 @@ public partial class ItemTooltipHost : CanvasLayer
 
     private readonly InventoryContext _context;
     private readonly ItemTooltipView _main = new() { Visible = false };
-    private readonly ItemTooltipView[] _compare = { new() { Visible = false }, new() { Visible = false } };
+    private readonly ItemTooltipView[] _compare = { new() { Visible = false } };
     private string _shown = "";
 
     public ItemTooltipHost(InventoryContext context)
