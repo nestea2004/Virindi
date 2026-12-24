@@ -178,7 +178,14 @@ public class InteractionMessageTests
         Assert.StartsWith("Either you or one of the items involved does not pass", WeenieErrors.Describe(0x0437));
         Assert.Equal("You must own a house to use this command.", WeenieErrors.Describe(0x047F));
         Assert.Equal("You must be above level 20 to purchase this dwelling.", WeenieErrors.Describe(0x0488, "20"));
-        Assert.Null(WeenieErrors.Describe(0x0054, "shown as it came"));
+        // The retail client's wording, the word put in where it goes.
+        Assert.Equal("You fail to affect Bob because you are acting across a house boundary!", WeenieErrors.Describe(0x0054, "Bob"));
+        Assert.Equal("Bob is too busy to accept gifts right now.", WeenieErrors.Describe(0x001E, "Bob"));
+        Assert.Equal("Banned Characters: Bob", WeenieErrors.Describe(0x053B, "Bob"));
+        Assert.Equal("You fail to affect Bob because Bob is not a player killer!", WeenieErrors.Describe(0x0052, "Bob"));
+        Assert.Null(WeenieErrors.Describe(0x0054, "A sentence the server wrote itself."));
+        Assert.Null(WeenieErrors.Describe(0x055E, "Away"));
+        Assert.DoesNotContain("(error", WeenieErrors.Describe(0x0402));
     }
 
     /// <summary>

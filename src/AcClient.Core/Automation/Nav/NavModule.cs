@@ -440,7 +440,7 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
             case NavWaypointKind.NpcTalk or NavWaypointKind.OpenVendor:
                 if (_useDone && _useError != 0)
                 {
-                    ctx.Log(this, $"Using {wp.Target} failed (error 0x{_useError:X})", BotLogLevel.Warning);
+                    ctx.Log(this, $"Using {wp.Target} failed ({AcClient.Core.World.Interaction.WeenieErrors.Describe(_useError)})", BotLogLevel.Warning);
                     _useDone = false;
                     _actionDeadline = ctx.Now; // try again (or give up) below
                 }

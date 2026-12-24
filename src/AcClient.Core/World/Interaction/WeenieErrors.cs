@@ -12,8 +12,9 @@ public static class WeenieErrors
     public static readonly IReadOnlyList<uint> Notices = [0x051D, 0x0512, 0x0513];
 
     /// <summary>
-    /// The message for a code that comes with a word to fill in (WeenieErrorWithString), or null
-    /// for codes whose text is shown as it came.
+    /// The message for a code that comes with a word to fill in (WeenieErrorWithString): Virindi's
+    /// own wording for a few, the retail client's (<see cref="WeenieErrorText"/>) for the rest; null
+    /// for codes the client has no sentence for, whose text is shown as it came.
     /// </summary>
     public static string? Describe(uint code, string word) => code switch
     {
@@ -27,7 +28,7 @@ public static class WeenieErrors
         0x0510 => $"You can't hook any more {word} on your house.",
         0x0514 => $"You now have the maximum number of {word} hooked.",
         0x0515 => $"You may hook more {word} again.",
-        _ => null,
+        _ => WeenieErrorText.Fill(code, word),
     };
 
     /// <summary>The message for a code, or null for <see cref="None"/>; unknown codes show their number.</summary>
@@ -97,6 +98,7 @@ public static class WeenieErrors
         0x0564 => "Only the character who owns the house may use this command.",
         0x051D => "Turbine Chat is enabled.",
         0x058D => "You cannot use that item.",
+        _ when WeenieErrorText.Plain.TryGetValue(code, out var text) => text,
         _ => $"(error 0x{code:X4})",
     };
 }

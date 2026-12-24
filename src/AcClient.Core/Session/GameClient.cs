@@ -872,7 +872,7 @@ public sealed class GameClient : IAsyncDisposable
                 break;
 
             case Opcode.CharacterError:
-                Fail($"character error 0x{ServerMessages.ReadCharacterError(m):X4}");
+                Fail(ServerMessages.DescribeCharacterError(ServerMessages.ReadCharacterError(m)));
                 break;
 
             case Opcode.AccountBoot:

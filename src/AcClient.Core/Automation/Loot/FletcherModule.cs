@@ -118,7 +118,7 @@ public sealed class FletcherModule : BotModule<FletcherSettings>
                 if (_useResult is { } error and not 0)
                 {
                     ctx.Release();
-                    ctx.Log(this, $"Fletching failed (0x{error:X4}).", BotLogLevel.Warning);
+                    ctx.Log(this, $"Fletching failed: {AcClient.Core.World.Interaction.WeenieErrors.Describe(error)}", BotLogLevel.Warning);
                     if (++_failures > 2) return BotStatus.Done;
                     _step = Step.DoFletching;
                     _secureUntil = ctx.Now + TimeSpan.FromSeconds(SecureTime);

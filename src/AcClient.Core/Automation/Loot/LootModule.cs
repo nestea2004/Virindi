@@ -131,7 +131,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
     {
         // LifeTank's HandleActionFailure: can't reach, in use, can't be used, can't open.
         if (error == 0 || _step != Step.OpenCorpse || _corpse is null || _ctx.Engine.Current != this) return;
-        _ctx.Log(this, $"Can't open {Describe(_corpse.Guid)} (error 0x{error:X4}): ignoring it for a while.", BotLogLevel.Warning);
+        _ctx.Log(this, $"Can't open {Describe(_corpse.Guid)} ({AcClient.Core.World.Interaction.WeenieErrors.Describe(error)}): ignoring it for a while.", BotLogLevel.Warning);
         Ignore(_corpse);
         _corpse = null;
         _step = Step.Stop;

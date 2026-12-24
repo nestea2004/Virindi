@@ -49,6 +49,16 @@ public static class ServerMessages
 
     public static uint ReadCharacterError(GameMessage m) => m.Reader().ReadUInt32();
 
+    /// <summary>A CharacterError (0xF659) in words where its meaning is plain (ACE's CharacterError names), with its number kept.</summary>
+    public static string DescribeCharacterError(uint code) => code switch
+    {
+        0x0B => $"the server couldn't put the character into the world (character error 0x{code:X4})",
+        0x0D => $"that character is already in the world: wait a moment and try again (character error 0x{code:X4})",
+        0x0F => $"that character isn't on this account (character error 0x{code:X4})",
+        0x15 => $"the server is full (character error 0x{code:X4})",
+        _ => $"character error 0x{code:X4}",
+    };
+
     public static string ReadBootReason(GameMessage m)
     {
         var r = m.Reader();
