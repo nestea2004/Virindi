@@ -7,7 +7,8 @@ using Godot;
 namespace Virindi.Effects;
 
 /// <summary>What one particle looks like: a camera-facing quad and its material.</summary>
-public sealed record ParticleVisual(Mesh Mesh, Material Material);
+/// <summary>How a particle is drawn: a camera-facing card, or (Solid) its GfxObj's own shape, turned with the particle.</summary>
+public sealed record ParticleVisual(Mesh Mesh, Material Material, bool Solid = false);
 
 /// <summary>
 /// Shared effect data: parsed emitters/scripts/tables, and a billboard quad plus material per
@@ -21,7 +22,7 @@ public sealed class EffectResources
     private readonly ModelLibrary _models;
     private readonly TextureLibrary _textures;
     private readonly Dictionary<uint, ParticleVisual?> _visuals = new();
-    private readonly Dictionary<bool, Shader> _shaders = new();
+    private readonly Dictionary<(bool Additive, bool Solid), Shader> _shaders = new();
 
     public EffectResources(DatCollection dats, ModelLibrary models)
     {
@@ -59,7 +60,10 @@ public sealed class EffectResources
         Array.Sort(extents);
         float w = extents[2] > 0.001f ? extents[2] : 1f, h = extents[1] > 0.001f ? extents[1] : w;
 
-        var material = new ShaderMaterial { Shader = ShaderFor(info.IsAdditive) };
+        // Most particle GfxObjs are flat cards; a few are solid shapes (the ribbons that wind round
+        // a healed or drained character, rings, shards), drawn as they are and turned as they spin.
+        bool solid = extents[0] > 0.01f;
+        var material = new ShaderMaterial { Shader = ShaderFor(info.IsAdditive, solid) };
         float alpha = 1f - Math.Clamp(info.Translucency, 0f, 1f);
         if (image is null || info.IsSolid)
         {
@@ -72,14 +76,52 @@ public sealed class EffectResources
             material.SetShaderParameter("tint", new Color(1, 1, 1, alpha));
             material.SetShaderParameter("tex", ToTexture(image));
         }
+        if (solid && SolidMesh(mesh) is { } shape) return new ParticleVisual(shape, material, Solid: true);
+        if (solid) material.Shader = ShaderFor(info.IsAdditive, false);
         return new ParticleVisual(new QuadMesh { Size = new Vector2(w, h) }, material);
     }
 
-    private Shader ShaderFor(bool additive)
+    /// <summary>A particle GfxObj's triangles in Godot axes (both sides drawn by the shader).</summary>
+    private static ArrayMesh? SolidMesh(AcClient.Core.Dat.Models.ModelMesh model)
     {
-        if (_shaders.TryGetValue(additive, out var shader)) return shader;
-        return _shaders[additive] = new Shader { Code = ShaderCode(additive ? "blend_add" : "blend_mix") };
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        int added = 0;
+        foreach (var sub in model.Submeshes)
+            for (int i = 0; i + 2 < sub.Indices.Count; i += 3)
+                for (int k = 2; k >= 0; k--)
+                {
+                    int v = sub.Indices[i + k];
+                    st.SetUV(new Vector2(sub.UVs[v].X, sub.UVs[v].Y));
+                    st.AddVertex(World.ModelCache.ToGodot(sub.Positions[v]));
+                    added++;
+                }
+        if (added == 0) return null;
+        var mesh = new ArrayMesh();
+        st.Commit(mesh);
+        return mesh;
     }
+
+    private Shader ShaderFor(bool additive, bool solid)
+    {
+        var key = (additive, solid);
+        if (_shaders.TryGetValue(key, out var shader)) return shader;
+        string blend = additive ? "blend_add" : "blend_mix";
+        return _shaders[key] = new Shader { Code = solid ? SolidShaderCode(blend) : ShaderCode(blend) };
+    }
+
+    /// <summary>For solid particles: placed by the instance transform (no billboard), unlit, both sides.</summary>
+    private static string SolidShaderCode(string blend) => $$"""
+        shader_type spatial;
+        render_mode unshaded, {{blend}}, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+        uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+        uniform vec4 tint : source_color = vec4(1.0);
+        void fragment() {
+            vec4 c = texture(tex, UV) * tint * COLOR;
+            ALBEDO = c.rgb;
+            ALPHA = c.a;
+        }
+        """;
 
     /// <summary>
     /// Camera-facing (keeping the instance's scale), unlit, no depth writes; the instance colour's

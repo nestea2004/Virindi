@@ -19,6 +19,9 @@ public partial class Emitter : Node3D
     /// <summary>Floats per instance: a 3x4 transform, a colour, custom data.</summary>
     private const int Stride = 20;
     private float[] _buffer = [];
+    private readonly bool _solid;
+    /// <summary>The particle picture's reach from its centre at scale 1 (for the culling bounds).</summary>
+    private readonly float _reach = 1f;
 
     /// <param name="info">The emitter description (0x32…).</param>
     /// <param name="hookOffset">The CreateParticle hook's offset from the part, in AC part axes.</param>
@@ -29,6 +32,9 @@ public partial class Emitter : Node3D
         Name = $"Emitter {info.Id:X8}";
         _sim = new ParticleSimulation(info, hookOffset);
         if (visual is null) return;
+        _solid = visual.Solid;
+        var box = visual.Mesh.GetAabb();
+        _reach = Math.Max(1f, Math.Max(box.Position.Length(), box.End.Length()));
 
         _multimesh = new MultiMesh
         {
@@ -80,13 +86,25 @@ public partial class Emitter : Node3D
             var pos = new Vector3(p.Position.X, p.Position.Z, -p.Position.Y);
             float s = p.Scale * objectScale;
             int o = i * Stride;
-            _buffer[o + 0] = s; _buffer[o + 1] = 0; _buffer[o + 2] = 0; _buffer[o + 3] = pos.X;
-            _buffer[o + 4] = 0; _buffer[o + 5] = s; _buffer[o + 6] = 0; _buffer[o + 7] = pos.Y;
-            _buffer[o + 8] = 0; _buffer[o + 9] = 0; _buffer[o + 10] = s; _buffer[o + 11] = pos.Z;
+            if (_solid)
+            {
+                // A solid shape keeps its orientation (AC axes to Godot: x, z, -y).
+                var q = p.Orientation;
+                var b = new Basis(new Quaternion(q.X, q.Z, -q.Y, q.W).Normalized()).Scaled(Vector3.One * s);
+                _buffer[o + 0] = b.X.X; _buffer[o + 1] = b.Y.X; _buffer[o + 2] = b.Z.X; _buffer[o + 3] = pos.X;
+                _buffer[o + 4] = b.X.Y; _buffer[o + 5] = b.Y.Y; _buffer[o + 6] = b.Z.Y; _buffer[o + 7] = pos.Y;
+                _buffer[o + 8] = b.X.Z; _buffer[o + 9] = b.Y.Z; _buffer[o + 10] = b.Z.Z; _buffer[o + 11] = pos.Z;
+            }
+            else
+            {
+                _buffer[o + 0] = s; _buffer[o + 1] = 0; _buffer[o + 2] = 0; _buffer[o + 3] = pos.X;
+                _buffer[o + 4] = 0; _buffer[o + 5] = s; _buffer[o + 6] = 0; _buffer[o + 7] = pos.Y;
+                _buffer[o + 8] = 0; _buffer[o + 9] = 0; _buffer[o + 10] = s; _buffer[o + 11] = pos.Z;
+            }
             _buffer[o + 12] = 1; _buffer[o + 13] = 1; _buffer[o + 14] = 1; _buffer[o + 15] = 1f - p.Transparency;
             _buffer[o + 16] = p.Spin;
-            min = min.Min(pos - Vector3.One * s);
-            max = max.Max(pos + Vector3.One * s);
+            min = min.Min(pos - Vector3.One * (s * _reach));
+            max = max.Max(pos + Vector3.One * (s * _reach));
         }
         _multimesh.Buffer = _buffer;
         _multimesh.VisibleInstanceCount = n;

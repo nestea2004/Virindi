@@ -252,9 +252,27 @@ public class ParticleSimulationTests(EffectDatFixture dat, ITestOutputHelper out
         Assert.Equal(0.5f, p.Transparency, 3);
     }
 
+    [Fact]
+    public void Spinning_types_turn_a_solid_particle_about_C()
+    {
+        // The heal and drain ribbons: global rotation, C = 2 rad/s about up.
+        var info = Synthetic(ParticleType.ParabolicGVGAGR, birthrate: 100, lifespan: 5, max: 1, c: new Vector3(0, 0, 2));
+        var sim = new ParticleSimulation(info, rng: new Random(4));
+        sim.Update(0, EffectFrame.Identity);
+        sim.Update(MathF.PI / 4, EffectFrame.Identity); // a quarter turn
+        var east = Vector3.Transform(Vector3.UnitX, sim.Particles[0].Orientation);
+        Assert.Equal(0f, east.X, 3);
+        Assert.Equal(1f, east.Y, 3); // east now points north
+        // A type without spin keeps the orientation it was born with.
+        var still = new ParticleSimulation(Synthetic(ParticleType.Still, birthrate: 100, max: 1, c: new Vector3(0, 0, 2)), rng: new Random(5));
+        still.Update(0, EffectFrame.Identity);
+        still.Update(1, EffectFrame.Identity);
+        Assert.Equal(Quaternion.Identity, still.Particles[0].Orientation);
+    }
+
     /// <summary>Builds emitter bytes in dat layout and parses them, so the test also covers the field order.</summary>
     internal static ParticleEmitterInfo Synthetic(ParticleType type, Vector3 a = default, double birthrate = 0.1, double lifespan = 1, int max = 10,
-        float startScale = 1, float finalScale = 1, float startTrans = 0, float finalTrans = 0)
+        float startScale = 1, float finalScale = 1, float startTrans = 0, float finalTrans = 0, Vector3 c = default)
     {
         var d = new List<byte>();
         void U(uint v) => d.AddRange(BitConverter.GetBytes(v));
@@ -267,7 +285,7 @@ public class ParticleSimulationTests(EffectDatFixture dat, ITestOutputHelper out
         V(Vector3.UnitZ); F(0); F(0);       // offset
         V(a); F(1); F(1);                   // A
         V(Vector3.Zero); F(1); F(1);        // B
-        V(Vector3.Zero); F(1); F(1);        // C
+        V(c); F(1); F(1);                   // C
         F(startScale); F(finalScale); F(0);
         F(startTrans); F(finalTrans); F(0);
         I(0);

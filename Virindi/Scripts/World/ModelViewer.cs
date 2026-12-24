@@ -122,7 +122,7 @@ public partial class ModelViewer : Node3D
         if (shot >= 0 && shot + 1 < args.Length)
         {
             string file = args[shot + 1];
-            GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+            GetTree().CreateTimer(Array.IndexOf(args, "--shot-at") is >= 0 and var sa && sa + 1 < args.Length ? double.Parse(args[sa + 1], System.Globalization.CultureInfo.InvariantCulture) : 2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
         }
     }
 

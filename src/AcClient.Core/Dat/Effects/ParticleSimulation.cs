@@ -17,6 +17,12 @@ public struct Particle
     public float Transparency;
     /// <summary>Spin about the view axis in radians (the GR/LR types turn their card as it flies).</summary>
     public float Spin;
+    /// <summary>
+    /// Its orientation in AC world axes, for a particle drawn as a solid shape (a ribbon, a ring):
+    /// the part's at birth, turned about C by |C| radians a second for the GR/LR types, and
+    /// following the part for parent-local ones.
+    /// </summary>
+    public Quaternion Orientation;
 
     internal double Age, Lifespan;
     internal Vector3 Offset, A, B, C;
@@ -202,8 +208,14 @@ public sealed class ParticleSimulation
         float k = p.Lifespan > 0 ? Math.Min((float)(p.Age / p.Lifespan), 1f) : 1f;
         p.Scale = p.StartScale + (p.FinalScale - p.StartScale) * k;
         p.Transparency = p.StartTrans + (p.FinalTrans - p.StartTrans) * k;
+        var orientation = p.Birth.Rotation;
         if (Info.ParticleType is ParticleType.ParabolicLVGAGR or ParticleType.ParabolicLVLALR or ParticleType.ParabolicGVGAGR)
+        {
             p.Spin = t * (p.C.X + p.C.Y + p.C.Z); // a camera-facing card can only turn in its plane: the spin's signed rate
+            float rate = p.C.Length();
+            if (rate > 1e-6f) orientation = Quaternion.CreateFromAxisAngle(p.C / rate, rate * t) * orientation;
+        }
+        p.Orientation = Info.IsParentLocal ? part.Rotation * Quaternion.Conjugate(p.Birth.Rotation) * orientation : orientation;
     }
 
     /// <summary>A random offset perpendicular to OffsetDir, MinOffset..MaxOffset long.</summary>
