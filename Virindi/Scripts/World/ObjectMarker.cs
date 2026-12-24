@@ -130,6 +130,12 @@ public partial class ObjectMarker : Node3D
             float height = _setup is { Height: > 0.2f and < 60f } ? _setup.Height : Math.Min(BodyTop(), 3f);
             top = Math.Max(height * scale, 0.5f);
         }
+        else if (_setupParts.Count > 0 && !isSelf && !obj.IsPlayer && !obj.IsCreature)
+        {
+            // A model with nothing solid in it (a ring spell's bolts, an effect's carrier): only its
+            // particles show, as in retail, not a stand-in box.
+            top = 0.5f;
+        }
         else
         {
             _body.AddChild(new MeshInstance3D { Mesh = shape, MaterialOverride = MaterialFor(colour), Position = new Vector3(0, HeightOf(shape), 0) });
