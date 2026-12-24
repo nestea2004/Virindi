@@ -48,11 +48,17 @@ public sealed class QuestEntry
     public bool Tracked { get; set; }
 
     /// <summary>
-    /// A readable title: the quest's own short description when it has one, else its name made
-    /// readable ("pathwarden_finished" becomes "Pathwarden Finished").
+    /// A readable title: "Aetheria Quest" for the Aetheria flags, else the quest's own short
+    /// description when it says something, else its name made readable ("pathwarden_finished"
+    /// becomes "Pathwarden Finished"). The realm prefix ("difficulty-torment-iii:") is left out:
+    /// see <see cref="Realm"/>.
     /// </summary>
     [JsonIgnore]
-    public string Title => !string.IsNullOrWhiteSpace(Message) && Message.Length <= 48 ? Message.Trim() : Titles.FromName(Name);
+    public string Title => Titles.For(Name, Message);
+
+    /// <summary>The realm a "difficulty-...:" flag belongs to ("Torment III"), null for the normal realm.</summary>
+    [JsonIgnore]
+    public string? Realm => Titles.RealmOf(Name);
 
     public QuestStatus StatusAt(DateTimeOffset now) =>
         MaxSolves > 0 && Solves >= MaxSolves ? QuestStatus.Finished
@@ -262,6 +268,55 @@ public sealed class QuestLog
 /// <summary>Readable titles from ACE's run-together quest names.</summary>
 public static class Titles
 {
+    public const string Aetheria = "Aetheria Quest";
+
+    /// <summary>Realms in their order, for "difficulty-xxx:" flags.</summary>
+    public static readonly string[] RealmOrder =
+        ["Hard", "Expert", "Master", "Nightmare", "Torment", "Torment II", "Torment III", "Torment IV", "Torment V", "Torment VI"];
+
+    private static readonly Regex RealmPrefix = new(@"^difficulty-([a-z]+(?:-[ivx]+)?):", RegexOptions.IgnoreCase);
+    private static readonly Regex PortalFlag = new(@"^Player is flagged to use the (.+?) portal\.?$", RegexOptions.IgnoreCase);
+    private static readonly Regex Permanent = new(@"^PERMANENT\s*-\s*", RegexOptions.IgnoreCase);
+    // Flag endings that only say when or how the server made it: "_0612", "1110", "99800193", "_flag".
+    private static readonly Regex NameTail = new(@"(?:_flag|_?\d{3,})+$", RegexOptions.IgnoreCase);
+
+    /// <summary>Descriptions that say nothing about the quest.</summary>
+    public static bool SaysNothing(string message) =>
+        string.IsNullOrWhiteSpace(message) || message.Trim() is "quest timer" or "TBD" or "tbd" or "timer";
+
+    /// <summary>The Enlightened Fountain's Aetheria mana fields, and anything the server describes as Aetheria.</summary>
+    public static bool IsAetheria(string name, string message) =>
+        Regex.IsMatch(BareName(name), @"^ef[lmu]l(center|north|south|east|west)manafieldused$")
+        || message.Contains("Aetheria", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>"difficulty-torment-iii:x" -> "Torment III"; null when there is no realm prefix.</summary>
+    public static string? RealmOf(string name)
+    {
+        var m = RealmPrefix.Match(name);
+        if (!m.Success) return null;
+        var parts = m.Groups[1].Value.Split('-');
+        string realm = char.ToUpperInvariant(parts[0][0]) + parts[0][1..].ToLowerInvariant();
+        return parts.Length > 1 ? $"{realm} {parts[1].ToUpperInvariant()}" : realm;
+    }
+
+    /// <summary>The flag without its realm prefix.</summary>
+    public static string BareName(string name) => RealmPrefix.Replace(name, "");
+
+    public static string For(string name, string message)
+    {
+        if (IsAetheria(name, message)) return Aetheria;
+        if (!SaysNothing(message))
+        {
+            string text = Permanent.Replace(message.Trim(), "");
+            if (PortalFlag.Match(text) is { Success: true } portal) text = $"{portal.Groups[1].Value} Portal Access";
+            text = Regex.Replace(text, @"\s*\(NPC \d+\)", "").TrimEnd('.');
+            // "The Unbidden Door, Sanamar - repeatable every 20 hours.": the part before the dash.
+            if (text.Length > 48 && text.IndexOf(" - ", StringComparison.Ordinal) is > 0 and var dash && dash <= 48) text = text[..dash];
+            if (text.Length is > 0 and <= 48) return text;
+        }
+        return FromName(NameTail.Replace(BareName(name), "") is { Length: > 0 } bare ? bare : BareName(name));
+    }
+
     public static string FromName(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return "Unknown quest";

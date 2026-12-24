@@ -8,8 +8,9 @@ namespace Virindi.Ui.Quests;
 /// collapsible place headers and coloured by state (yellow: can be done now, green: done and on
 /// its timer, grey: finished for good) with a tag on the right; below it the selected quest on a
 /// parchment page (who gave it and where, what they said, progress and timers); Track, Refresh
-/// and Close along the bottom. NPC conversations are listed under their own header. Movable by
-/// its title bar.
+/// and Close along the bottom. Tabs split the list: Active (can be done now, or on its timer),
+/// Done (finished for good) and Talk (NPC conversations). Flags of the harder realms are grouped
+/// under their realm, closed until opened. Movable by its title bar.
 /// </summary>
 public partial class QuestLogWindow : PanelContainer
 {
@@ -23,8 +24,13 @@ public partial class QuestLogWindow : PanelContainer
     private static readonly Color HeadingBrown = Color.FromHtml("#5A3510");
     private static readonly Color InkFaded = Color.FromHtml("#6E5638");
 
-    private const string ConversationsGroup = "Conversations";
     private const string NoPlace = "Earlier quests";
+
+    private enum Tab { Active, Done, Talk }
+    private Tab _tab = Tab.Active;
+    private readonly Dictionary<Tab, Button> _tabs = [];
+    /// <summary>Realm groups start closed: hundreds of flags repeat in every realm.</summary>
+    private readonly HashSet<string> _opened = [];
 
     private readonly QuestJournal? _journal;
     private readonly VBoxContainer _list, _page;
@@ -66,6 +72,17 @@ public partial class QuestLogWindow : PanelContainer
         close.Pressed += () => Visible = false;
         title.AddChild(close);
         stack.AddChild(title);
+
+        var tabs = new HBoxContainer();
+        tabs.AddThemeConstantOverride("separation", 4);
+        foreach (var (tab, tip) in new[] { (Tab.Active, "Quests you can do now, or that are on their timer"), (Tab.Done, "Quests finished for good"), (Tab.Talk, "What NPCs have said to you") })
+        {
+            var button = AcuiArt.LowButton(new Button { Text = tab.ToString(), ToggleMode = true, TooltipText = tip, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(84, 0) });
+            button.Pressed += () => { _tab = tab; _selectedQuest = null; _selectedSpeaker = null; Rebuild(); };
+            _tabs[tab] = button;
+            tabs.AddChild(button);
+        }
+        stack.AddChild(tabs);
 
         // The list, in a dark inset.
         var listBox = new PanelContainer { CustomMinimumSize = new Vector2(0, 250) };
@@ -134,10 +151,25 @@ public partial class QuestLogWindow : PanelContainer
 
     public void Toggle() => Visible = !Visible;
 
-    /// <summary>Selects a quest (by its server name) and shows it.</summary>
+    /// <summary>Selects a quest (by its server name) and shows it, on its tab, its group opened.</summary>
     public void Select(string questName)
     {
         _selectedQuest = questName;
+        _selectedSpeaker = null;
+        if (Log?.Find(questName) is { } q)
+        {
+            _tab = q.StatusAt(DateTimeOffset.Now) == QuestStatus.Finished ? Tab.Done : Tab.Active;
+            if (q.Realm is { } realm) _opened.Add(realm + " realm");
+        }
+        Rebuild();
+    }
+
+    /// <summary>Shows a tab by name: Active, Done or Talk.</summary>
+    public void ShowTab(string tab)
+    {
+        if (!Enum.TryParse(tab, true, out Tab t)) return;
+        _tab = t;
+        _selectedQuest = null;
         _selectedSpeaker = null;
         Rebuild();
     }
@@ -145,6 +177,7 @@ public partial class QuestLogWindow : PanelContainer
     /// <summary>Shows an NPC's conversation.</summary>
     public void ShowSpeaker(string speaker)
     {
+        _tab = Tab.Talk;
         _selectedSpeaker = speaker;
         _selectedQuest = null;
         Rebuild();
@@ -176,11 +209,33 @@ public partial class QuestLogWindow : PanelContainer
     {
         foreach (var child in _list.GetChildren()) { _list.RemoveChild(child); child.QueueFree(); }
         _tags.Clear();
+        foreach (var (tab, button) in _tabs)
+        {
+            button.SetPressedNoSignal(tab == _tab);
+            var colour = tab == _tab ? Palette.TitleGold : Palette.TextDim;
+            foreach (var state in new[] { "font_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+                button.AddThemeColorOverride(state, colour);
+        }
         var log = Log;
         var now = DateTimeOffset.Now;
-        if (log is null || (log.Quests.Count == 0 && log.Conversations.Count == 0))
+        var shown = log is null ? [] : log.Quests.Where(q => _tab == Tab.Done ? q.StatusAt(now) == QuestStatus.Finished : q.StatusAt(now) != QuestStatus.Finished).ToList();
+        if (log is not null)
         {
-            var empty = Screen.Caption(log?.ServerDisabled == true ? "" : "No quests yet. Talk to people: what they ask of you appears here.");
+            int done = log.Quests.Count(q => q.StatusAt(now) == QuestStatus.Finished);
+            _count.Text = $"{log.Quests.Count - done} active · {done} done";
+            _tabs[Tab.Active].Text = $"Active ({log.Quests.Count - done})";
+            _tabs[Tab.Done].Text = $"Done ({done})";
+            _tabs[Tab.Talk].Text = $"Talk ({log.Conversations.Count})";
+        }
+
+        bool talk = _tab == Tab.Talk;
+        if (log is null || (talk ? log.Conversations.Count == 0 : shown.Count == 0))
+        {
+            string text = log?.ServerDisabled == true && !talk ? ""
+                : talk ? "No one has spoken to you yet."
+                : _tab == Tab.Done ? "Nothing finished for good yet."
+                : "No quests yet. Talk to people: what they ask of you appears here.";
+            var empty = Screen.Caption(text);
             empty.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _list.AddChild(empty);
             ShowNothing();
@@ -188,42 +243,51 @@ public partial class QuestLogWindow : PanelContainer
             return;
         }
 
-        if (_selectedQuest is null && _selectedSpeaker is null && log.Quests.Count > 0)
-            _selectedQuest = log.Quests.OrderBy(q => q.StatusAt(now)).ThenByDescending(q => q.LastSolved ?? q.FirstSeen).First().Name;
+        if (talk)
+        {
+            foreach (var (speaker, lines) in log.Conversations.OrderByDescending(kv => kv.Value.Count > 0 ? kv.Value[^1].At : default))
+                AddSpeakerRow(speaker, lines.Count);
+            if (_selectedSpeaker is null || !log.Conversations.ContainsKey(_selectedSpeaker))
+                _selectedSpeaker = log.Conversations.OrderByDescending(kv => kv.Value.Count > 0 ? kv.Value[^1].At : default).First().Key;
+            ShowConversation(_selectedSpeaker, log.Conversations[_selectedSpeaker]);
+            UpdateStatus(now);
+            return;
+        }
 
-        // Place groups, newest activity first; quests with no known place last.
-        var groups = log.Quests
-            .GroupBy(q => q.Place ?? NoPlace)
-            .OrderBy(g => g.Key == NoPlace)
+        if (_selectedQuest is null || !shown.Any(q => q.Name == _selectedQuest))
+            _selectedQuest = shown.Where(q => q.Realm is null).DefaultIfEmpty(shown[0])
+                .OrderBy(q => q.StatusAt(now)).ThenByDescending(q => q.LastSolved ?? q.FirstSeen).First().Name;
+
+        // Place groups, newest activity first; then quests with no known place; then the realms, in order.
+        var groups = shown
+            .GroupBy(q => q.Realm is { } realm ? realm + " realm" : q.Place ?? NoPlace)
+            .OrderBy(g => RealmRank(g.Key))
+            .ThenBy(g => g.Key == NoPlace)
             .ThenByDescending(g => g.Max(q => q.LastSolved ?? q.FirstSeen));
         foreach (var group in groups)
         {
-            AddHeader(group.Key);
-            if (_collapsed.Contains(group.Key)) continue;
+            bool realm = RealmRank(group.Key) > 0;
+            bool open = realm ? _opened.Contains(group.Key) : !_collapsed.Contains(group.Key);
+            AddHeader(group.Key, group.Count(), open, realm);
+            if (!open) continue;
             foreach (var quest in group.OrderBy(q => q.StatusAt(now)).ThenBy(q => q.Title, StringComparer.OrdinalIgnoreCase))
                 AddQuestRow(quest, now);
         }
-        if (log.Conversations.Count > 0)
-        {
-            AddHeader(ConversationsGroup);
-            if (!_collapsed.Contains(ConversationsGroup))
-                foreach (var (speaker, lines) in log.Conversations.OrderByDescending(kv => kv.Value.Count > 0 ? kv.Value[^1].At : default))
-                    AddSpeakerRow(speaker, lines.Count);
-        }
 
-        _count.Text = $"{log.Quests.Count} quests";
-        if (_selectedSpeaker is not null && log.Conversations.TryGetValue(_selectedSpeaker, out var said)) ShowConversation(_selectedSpeaker, said);
-        else if (_selectedQuest is not null && log.Find(_selectedQuest) is { } q) ShowQuest(q, now);
+        if (log.Find(_selectedQuest!) is { } q) ShowQuest(q, now);
         else ShowNothing();
         UpdateStatus(now);
     }
 
-    private void AddHeader(string text)
+    /// <summary>0 for a place group, else the realm's place in <see cref="Titles.RealmOrder"/> (from 1).</summary>
+    private static int RealmRank(string group) =>
+        group.EndsWith(" realm", StringComparison.Ordinal) ? Array.IndexOf(Titles.RealmOrder, group[..^6]) + 2 : 0;
+
+    private void AddHeader(string text, int count, bool open, bool realm)
     {
-        bool collapsed = _collapsed.Contains(text);
         var header = new Button
         {
-            Text = (collapsed ? "+  " : "–  ") + text,
+            Text = $"{(open ? "–  " : "+  ")}{text}  ({count})",
             Flat = true,
             Alignment = HorizontalAlignment.Left,
             FocusMode = FocusModeEnum.None,
@@ -235,7 +299,8 @@ public partial class QuestLogWindow : PanelContainer
             header.AddThemeColorOverride(state, state == "font_hover_color" ? Palette.TitleGold : HeaderColour);
         header.Pressed += () =>
         {
-            if (!_collapsed.Remove(text)) _collapsed.Add(text);
+            var set = realm ? _opened : _collapsed;
+            if (!set.Remove(text)) set.Add(text);
             Rebuild();
         };
         _list.AddChild(header);
@@ -328,13 +393,14 @@ public partial class QuestLogWindow : PanelContainer
         _track.Text = quest.Tracked ? "Untrack" : "Track";
 
         PageTitle(quest.Title);
+        if (quest.Realm is { } realmName) PageText($"{realmName} realm", HeadingBrown, 13);
         if (quest.Giver is not null || quest.Place is not null)
             PageText($"{(quest.Giver is not null ? $"From {quest.Giver}" : "Picked up")}{(quest.Place is not null ? $" in {quest.Place}" : "")}, {quest.FirstSeen.LocalDateTime:MMM d, yyyy}", InkFaded, 13);
 
         PageHeading("Description");
         if (quest.Notes.Count > 0)
             foreach (var note in quest.Notes) PageText($"“{note.Text}”", InkBrown);
-        else if (quest.Message.Length > 48) PageText(quest.Message, InkBrown);
+        else if (!Titles.SaysNothing(quest.Message) && quest.Message.Trim().TrimEnd('.') != quest.Title) PageText(quest.Message.Trim(), InkBrown);
         else PageText("No words were recorded for this quest. Whoever gave it to you can tell you more.", InkFaded);
 
         PageHeading("Progress");

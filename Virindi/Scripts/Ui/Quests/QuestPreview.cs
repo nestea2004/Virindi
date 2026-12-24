@@ -33,6 +33,14 @@ public partial class QuestPreview : Control
         log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("ellalocket", 0, null, "", 1, 0)), now.AddMinutes(-29));
         log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("pathwardenfinished", 1, now.AddDays(-2), "Pathwarden armor turned in", 1, 0)), now);
         log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("glendenwoodkill_0602", 7, now.AddHours(-5), "", -1, 72000)), now);
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("efllcentermanafieldused", 0, null, "Used Aligned Mana Stone in EF Lower Level Center Aetheria Mana Field", 1, 0)), now);
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace("sanamarunbiddendoor", 1, now.AddHours(-3), "The Unbidden Door, Sanamar - repeatable every 20 hours.", -1, 72000)), now);
+        foreach (var realm in new[] { "torment", "torment-iii" })
+        {
+            log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace($"difficulty-{realm}:fachubcolierportal_flag", 1, now.AddDays(-1), "Player is flagged to use the Colier portal", 1, 0)), now);
+            log.Offer(new ChatLine(ChatMessageType.Broadcast, "", Ace($"difficulty-{realm}:lugianassaultstarted_0913", 1, now.AddHours(-2), "quest timer", -1, 72000)), now);
+        }
+        log.Tick(now.AddSeconds(5));
         log.SetTracked("arwicpillagerbounty", true);
         log.SetTracked("ellalocket", true);
 
@@ -42,6 +50,16 @@ public partial class QuestPreview : Control
         else window.CallDeferred(nameof(QuestLogWindow.Select), "arwicpillagerbounty");
         var tracker = new QuestTracker(null) { PreviewLog = log, Position = new Vector2(1300, 300) };
         theme.AddChild(tracker);
+        var args = OS.GetCmdlineUserArgs();
+        if (args.Contains("done")) window.CallDeferred(nameof(QuestLogWindow.ShowTab), "Done");
+        if (args.Contains("realm")) window.CallDeferred(nameof(QuestLogWindow.Select), "difficulty-torment:lugianassaultstarted_0913");
+        if (args.Contains("aetheria")) window.CallDeferred(nameof(QuestLogWindow.Select), "efllcentermanafieldused");
+        // "--shot file.png": save a frame once the window has laid out, and quit.
+        if (Array.IndexOf(args, "--shot") is >= 0 and var shot && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
     }
 }
 

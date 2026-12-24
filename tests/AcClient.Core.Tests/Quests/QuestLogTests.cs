@@ -78,4 +78,20 @@ public class QuestLogTests
         Assert.Single(back.Conversations["Ella"]);
         Assert.Empty(QuestLog.FromJson("not json").Quests);
     }
+
+    [Theory]
+    [InlineData("efllcentermanafieldused", "Used Aligned Mana Stone in EF Lower Level Center Aetheria Mana Field", "Aetheria Quest", null)]
+    [InlineData("difficulty-torment-iii:fachubcolierportal_flag", "Player is flagged to use the Colier portal", "Colier Portal Access", "Torment III")]
+    [InlineData("difficulty-expert:lugianassaultstarted_0913", "quest timer", "Lugianassaultstarted", "Expert")]
+    [InlineData("fachubmitemaze", "PERMANENT - FC Branith's Stolen Possessions Quest", "FC Branith's Stolen Possessions Quest", null)]
+    [InlineData("killtaskumbraldrudgecompleted99800193", "", "Killtaskumbraldrudgecompleted", null)]
+    [InlineData("spokenbrighteyes", "TBD", "Spokenbrighteyes", null)]
+    [InlineData("sanamarunbiddendoor", "The Unbidden Door, Sanamar - repeatable every 20 hours.", "The Unbidden Door, Sanamar", null)]
+    [InlineData("killtaskbrassgromniecompleted99800041", "Brass Gromnie Kill Task (NPC 99800041)", "Brass Gromnie Kill Task", null)]
+    public void Titles_are_readable(string name, string message, string title, string? realm)
+    {
+        var q = new QuestEntry { Name = name, Message = message };
+        Assert.Equal(title, q.Title);
+        Assert.Equal(realm, q.Realm);
+    }
 }
