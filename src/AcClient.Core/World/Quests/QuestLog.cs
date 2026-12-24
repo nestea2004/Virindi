@@ -275,14 +275,26 @@ public static class Titles
         ["Hard", "Expert", "Master", "Nightmare", "Torment", "Torment II", "Torment III", "Torment IV", "Torment V", "Torment VI"];
 
     private static readonly Regex RealmPrefix = new(@"^difficulty-([a-z]+(?:-[ivx]+)?):", RegexOptions.IgnoreCase);
-    private static readonly Regex PortalFlag = new(@"^Player is flagged to use the (.+?) portal\.?$", RegexOptions.IgnoreCase);
+    private static readonly Regex PortalFlag = new(@"^Player is flagged to use (?:the )?(.+?) portals?\.?$", RegexOptions.IgnoreCase);
+    private static readonly Regex StartedQuest = new(@"^(?:Player has )?start(?:ed?)? (?:the )?(.+?)(?: quest)?\.?$", RegexOptions.IgnoreCase);
+    private static readonly Regex OnQuest = new(@"^Player is on (?:the )?(.+?)(?: quest)?\.?$", RegexOptions.IgnoreCase);
+    // "Player has picked up X", "You have turned in X": the deed alone.
+    private static readonly Regex Doer = new(@"^(?:Player|You) (?:has|have) (?=been given|picked up|received|turned in|obtained|met|heard|put down|forced|found)", RegexOptions.IgnoreCase);
+    private static readonly Regex Facility = new(@"^FC\s+", RegexOptions.None);
+    /// <summary>Misspellings in the server's quest descriptions.</summary>
+    private static readonly (Regex Wrong, string Right)[] Typos =
+    [
+        (new(@"\bRetreive", RegexOptions.IgnoreCase), "Retrieve"), (new(@"\bDepature\b"), "Departure"),
+        (new(@"\bFacilty\b"), "Facility"), (new(@"\bstarte\b"), "started"),
+    ];
     private static readonly Regex Permanent = new(@"^PERMANENT\s*-\s*", RegexOptions.IgnoreCase);
     // Flag endings that only say when or how the server made it: "_0612", "1110", "99800193", "_flag".
     private static readonly Regex NameTail = new(@"(?:_flag|_?\d{3,})+$", RegexOptions.IgnoreCase);
 
     /// <summary>Descriptions that say nothing about the quest.</summary>
     public static bool SaysNothing(string message) =>
-        string.IsNullOrWhiteSpace(message) || message.Trim() is "quest timer" or "TBD" or "tbd" or "timer";
+        string.IsNullOrWhiteSpace(message) || message.Trim().ToLowerInvariant() is "quest timer" or "tbd" or "timer" or "kill counter" or "quest counter" or "counter"
+        || !message.Trim().Contains(' '); // "LoyalToShadeOfLadyAdja", "ACCOUNT_Holiday_Envelope": the flag reads better
 
     /// <summary>The Enlightened Fountain's Aetheria mana fields, and anything the server describes as Aetheria.</summary>
     public static bool IsAetheria(string name, string message) =>
@@ -307,8 +319,13 @@ public static class Titles
         if (IsAetheria(name, message)) return Aetheria;
         if (!SaysNothing(message))
         {
-            string text = Permanent.Replace(message.Trim(), "");
+            string text = Facility.Replace(Permanent.Replace(message.Trim(), ""), "");
+            foreach (var (wrong, right) in Typos) text = wrong.Replace(text, right);
             if (PortalFlag.Match(text) is { Success: true } portal) text = $"{portal.Groups[1].Value} Portal Access";
+            else if (OnQuest.Match(text) is { Success: true } on) text = $"{on.Groups[1].Value} (In Progress)";
+            else if (StartedQuest.Match(text) is { Success: true } started) text = $"{started.Groups[1].Value} (Started)";
+            else text = Doer.Replace(text, "").Replace("been given", "given", StringComparison.OrdinalIgnoreCase);
+            if (text.Length > 0) text = char.ToUpperInvariant(text[0]) + text[1..];
             text = Regex.Replace(text, @"\s*\(NPC \d+\)", "").TrimEnd('.');
             // "The Unbidden Door, Sanamar - repeatable every 20 hours.": the part before the dash.
             if (text.Length > 48 && text.IndexOf(" - ", StringComparison.Ordinal) is > 0 and var dash && dash <= 48) text = text[..dash];

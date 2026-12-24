@@ -32,6 +32,9 @@ public static class QuestWords
     private static readonly Dictionary<string, string> Spelled = new(StringComparer.Ordinal)
     {
         ["fachub"] = "Facility Hub", ["killtask"] = "Kill Task", ["killtasks"] = "Kill Tasks",
+        ["assayrow"] = "Assay Row", ["hurler"] = "Hurler", ["afrin"] = "Alfrin", ["dyn"] = "Dynamic",
+        ["huntcount"] = "Hunt Count",
+        ["aacc"] = "", // a prefix on some pickup flags that says nothing
     };
     private static readonly HashSet<string> Small = ["of", "the", "to", "in", "a", "and", "on", "at", "for", "from", "by"];
     private static readonly HashSet<string> ShortWords = ["of", "to", "in", "at", "on", "up", "an", "by"];
@@ -179,14 +182,21 @@ public static class QuestWords
 
     private static string Case(List<string> words, bool first)
     {
+        var v = _vocab;
         var parts = new List<string>();
         foreach (var w in words)
-            foreach (var piece in (Spelled.TryGetValue(w, out var full) ? full : w).Split(' '))
+        {
+            // A lone "s" after a name is its possessive: "riketura s bounty" -> "Riketura's Bounty".
+            if (w == "s" && parts.Count > 0) { parts[^1] += "'s"; continue; }
+            foreach (var piece in (Spelled.TryGetValue(w, out var full) ? full : w).Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 bool small = !first && Small.Contains(piece.ToLowerInvariant());
-                parts.Add(small || piece.Length == 0 ? piece.ToLowerInvariant() : char.ToUpperInvariant(piece[0]) + piece[1..]);
+                // A short word it doesn't know is most likely initials: "eod" -> "EOD".
+                bool initials = piece.Length <= 3 && !piece.Any(char.IsDigit) && !Spelled.ContainsKey(w) && v is not null && !v.Cost.ContainsKey(piece) && !Small.Contains(piece);
+                parts.Add(small ? piece.ToLowerInvariant() : initials ? piece.ToUpperInvariant() : char.ToUpperInvariant(piece[0]) + piece[1..]);
                 first = false;
             }
+        }
         return string.Join(' ', parts);
     }
 

@@ -84,9 +84,18 @@ public class QuestLogTests
     [InlineData("efllcentermanafieldused", "Used Aligned Mana Stone in EF Lower Level Center Aetheria Mana Field", "Aetheria Quest", null)]
     [InlineData("difficulty-torment-iii:fachubcolierportal_flag", "Player is flagged to use the Colier portal", "Colier Portal Access", "Torment III")]
     [InlineData("difficulty-expert:lugianassaultstarted_0913", "quest timer", "Lugianassaultstarted", "Expert")]
-    [InlineData("fachubmitemaze", "PERMANENT - FC Branith's Stolen Possessions Quest", "FC Branith's Stolen Possessions Quest", null)]
+    [InlineData("fachubmitemaze", "PERMANENT - FC Branith's Stolen Possessions Quest", "Branith's Stolen Possessions Quest", null)]
     [InlineData("killtaskumbraldrudgecompleted99800193", "", "Killtaskumbraldrudgecompleted", null)]
     [InlineData("spokenbrighteyes", "TBD", "Spokenbrighteyes", null)]
+    [InlineData("drudgeplan_start", "Player has started Drudge Plan Quest", "Drudge Plan (Started)", null)]
+    [InlineData("lostlorestarted_0712", "Player has starte The Lost Lore Quest", "Lost Lore (Started)", null)]
+    [InlineData("oncowtipquest", "Player is on the Cow Tipping quest", "Cow Tipping (In Progress)", null)]
+    [InlineData("fachubmosswartcampportal_flag", "Player is flagged to use Mosswart Camp portal", "Mosswart Camp Portal Access", null)]
+    [InlineData("ancientgobletpickup", "You have picked up an Ancient Goblet.", "Picked up an Ancient Goblet", null)]
+    [InlineData("orbenergycrystal", "Player has been given the new Energy Crystal", "Given the new Energy Crystal", null)]
+    [InlineData("fachubcolier", "PERMANENT - FC Colier Mines Quest", "Colier Mines Quest", null)]
+    [InlineData("holtburgafrincorn1204", "Retreive Alfrin's Bag of Corn Seed", "Retrieve Alfrin's Bag of Corn Seed", null)]
+    [InlineData("loyaltoshade", "LoyalToShade", "Loyaltoshade", null)]
     [InlineData("sanamarunbiddendoor", "The Unbidden Door, Sanamar - repeatable every 20 hours.", "The Unbidden Door, Sanamar", null)]
     [InlineData("killtaskbrassgromniecompleted99800041", "Brass Gromnie Kill Task (NPC 99800041)", "Brass Gromnie Kill Task", null)]
     public void Titles_are_readable(string name, string message, string title, string? realm)
@@ -101,11 +110,13 @@ public class QuestLogTests
     {
         try
         {
-            QuestWords.Load("serpent\t50\nburial\t40\ngrounds\t60\nstarted\t900\nhunt\t300\ncount\t400\nsouth\t500\ngolem\t200\ntask\t700\n",
+            QuestWords.Load("serpent\t50\nburial\t40\ngrounds\t60\nstarted\t900\nbluespire\t30\nriketura\t20\nbounty\t80\ns\t100\nhunt\t300\ncount\t400\nsouth\t500\ngolem\t200\ntask\t700\n",
                             "# names\nSerpent Burial Grounds\n");
             Assert.Equal("Serpent Burial Grounds (Started)", new QuestEntry { Name = "difficulty-hard:serpentburialgroundsstarted_0612", Message = "quest timer" }.Title);
             Assert.Equal("Hunt Count South Golem Task", new QuestEntry { Name = "huntcount_southgolemtask" }.Title);
             Assert.Equal("Facility Hub Golem", new QuestEntry { Name = "fachubgolem" }.Title);
+            Assert.Equal("Bluespire Riketura's Bounty", new QuestEntry { Name = "bluespireriketurasbounty" }.Title);
+            Assert.Equal("EOD Started", new QuestEntry { Name = "eodstarted_1013" }.Title);
             QuestWords.Describe(["Opened a ChestQuestUnlockedLow."]);
             Assert.Equal("Chest Quest Unlocked Low", new QuestEntry { Name = "chestquestunlockedlow" }.Title);
             Assert.Equal("A good description", new QuestEntry { Name = "goldenwhatever", Message = "A good description" }.Title);
