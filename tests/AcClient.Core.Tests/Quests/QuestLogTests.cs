@@ -110,13 +110,15 @@ public class QuestLogTests
     {
         try
         {
-            QuestWords.Load("serpent\t50\nburial\t40\ngrounds\t60\nstarted\t900\nbluespire\t30\nriketura\t20\nbounty\t80\ns\t100\nhunt\t300\ncount\t400\nsouth\t500\ngolem\t200\ntask\t700\n",
+            QuestWords.Load("serpent\t50\nburial\t40\ngrounds\t60\nstarted\t900\nbluespire\t30\nriketura\t20\nbounty\t80\ns\t100\ncompleted\t500\nhunt\t300\ncount\t400\nsouth\t500\ngolem\t200\ntask\t700\n",
                             "# names\nSerpent Burial Grounds\n");
             Assert.Equal("Serpent Burial Grounds (Started)", new QuestEntry { Name = "difficulty-hard:serpentburialgroundsstarted_0612", Message = "quest timer" }.Title);
             Assert.Equal("Hunt Count South Golem Task", new QuestEntry { Name = "huntcount_southgolemtask" }.Title);
             Assert.Equal("Facility Hub Golem", new QuestEntry { Name = "fachubgolem" }.Title);
             Assert.Equal("Bluespire Riketura's Bounty", new QuestEntry { Name = "bluespireriketurasbounty" }.Title);
-            Assert.Equal("EOD Started", new QuestEntry { Name = "eodstarted_1013" }.Title);
+            Assert.Equal("End of Days Started", new QuestEntry { Name = "eodstarted_1013" }.Title);
+            Assert.Equal("Rynthid Tentacle Weapons Completed", new QuestEntry { Name = "rtwcompleted_1013" }.Title);
+            Assert.Equal("ABC Started", new QuestEntry { Name = "abcstarted" }.Title);
             QuestWords.Describe(["Opened a ChestQuestUnlockedLow."]);
             Assert.Equal("Chest Quest Unlocked Low", new QuestEntry { Name = "chestquestunlockedlow" }.Title);
             Assert.Equal("A good description", new QuestEntry { Name = "goldenwhatever", Message = "A good description" }.Title);

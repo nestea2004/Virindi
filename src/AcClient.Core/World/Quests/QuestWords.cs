@@ -34,6 +34,7 @@ public static class QuestWords
         ["fachub"] = "Facility Hub", ["killtask"] = "Kill Task", ["killtasks"] = "Kill Tasks",
         ["assayrow"] = "Assay Row", ["hurler"] = "Hurler", ["afrin"] = "Alfrin", ["dyn"] = "Dynamic",
         ["huntcount"] = "Hunt Count",
+        ["eod"] = "End of Days", ["rtw"] = "Rynthid Tentacle Weapons",
         ["aacc"] = "", // a prefix on some pickup flags that says nothing
     };
     private static readonly HashSet<string> Small = ["of", "the", "to", "in", "a", "and", "on", "at", "for", "from", "by"];
