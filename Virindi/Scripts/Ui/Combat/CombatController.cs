@@ -305,8 +305,11 @@ public partial class CombatController : Node
         {
             if (!Keybinds.Matches(e, GameAction.ActionBar(slot + 1))) continue;
             // The keys are bound to bar places: 1 is always the bar's first spell, however far the
-            // slots are scrolled, and pressing one doesn't scroll the bar.
-            _hud.ActionBar.FlashSlot(_hud.ActionBar.SlotOf(slot));
+            // slots are scrolled. Spells 1-12 are the bar's first view, so a key whose spell is
+            // scrolled away takes the bar back to the start.
+            var ui = _hud.ActionBar;
+            if (ui.SlotOf(slot) < 0) ui.Offset = 0;
+            ui.FlashSlot(ui.SlotOf(slot));
             CastIndex(slot);
             GetViewport().SetInputAsHandled();
             return;
