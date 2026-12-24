@@ -13,8 +13,12 @@ namespace AcClient.Core.World.Combat;
 /// </summary>
 public sealed class TabTargeting
 {
-    /// <summary>How far away an enemy can be targeted (about WoW's 40 yards).</summary>
-    public const float Range = 40f;
+    /// <summary>
+    /// How far away an enemy can be targeted. AC fights start farther out than WoW's 40 yards
+    /// (archers and casters pull from well past it), so this reaches about as far as the server
+    /// shows monsters on the radar.
+    /// </summary>
+    public const float Range = 100f;
 
     /// <summary>Half the width of the "in front" cone, in radians (150 degrees across).</summary>
     public const float FrontHalfAngle = 75f * MathF.PI / 180f;

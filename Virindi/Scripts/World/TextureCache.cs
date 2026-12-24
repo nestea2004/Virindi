@@ -53,6 +53,37 @@ public sealed class TextureCache
 
     public uint SurfaceTextureId(uint surfaceId) => _library.GetSurfaceInfo(surfaceId)?.TextureId ?? 0;
 
+    /// <summary>
+    /// Shadow figures: translucent surfaces whose texture is all black (the Statue of Bael'Zharon).
+    /// Drawn as the dat says, they vanish against dark ground at night; this keeps them a dark,
+    /// nearly solid shape with a faint violet glow along the outline, so they read in any light.
+    /// </summary>
+    private static readonly Material ShadowFigure = new ShaderMaterial
+    {
+        Shader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode blend_mix, cull_back, depth_draw_always, unshaded;
+                void fragment() {
+                    float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0);
+                    ALBEDO = vec3(0.02, 0.015, 0.03) + vec3(0.45, 0.28, 0.72) * edge;
+                    ALPHA = 0.88;
+                }
+                """,
+        },
+    };
+
+    /// <summary>True when (a sample of) the image is almost all black: average brightness under 4%.</summary>
+    private static bool IsNearlyBlack(RgbaImage image)
+    {
+        var px = image.Pixels;
+        int step = Math.Max(4, px.Length / 4 / 1024 * 4), n = 0;
+        long sum = 0;
+        for (int i = 0; i + 2 < px.Length; i += step) { sum += px[i] + px[i + 1] + px[i + 2]; n++; }
+        return n > 0 && sum / (3.0 * n) < 10;
+    }
+
     private Material Build(uint surfaceId, uint textureOverride, PaletteSwap? swap)
     {
         var info = _library.GetSurfaceInfo(surfaceId);
@@ -70,6 +101,8 @@ public sealed class TextureCache
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             material.AlbedoColor = material.AlbedoColor with { A = 1f - Math.Clamp(info.Translucency, 0f, 0.95f) };
             if (info.IsAdditive) material.BlendMode = BaseMaterial3D.BlendModeEnum.Add;
+            else if (IsNearlyBlack(image))
+                return ShadowFigure; // see ShadowFigure
         }
         else if (image.HasAlpha)
         {
