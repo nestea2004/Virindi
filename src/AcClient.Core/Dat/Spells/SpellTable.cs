@@ -91,6 +91,13 @@ public sealed record SpellInfo(
 
     public bool IsBeneficial => (Flags & SpellFlags.Beneficial) != 0;
 
+    /// <summary>
+    /// True for spells that take you somewhere: the recalls (Lifestone Recall and Sending, Portal
+    /// Recall, Primary and Secondary Portal Recall) and the sendings (town recalls such as Aerlinthe
+    /// Recall, quest sendings, the fellowship ones). Not the ties or portal summons.
+    /// </summary>
+    public bool IsRecall => Type is SpellType.PortalRecall or SpellType.PortalSending or SpellType.FellowPortalSending;
+
     public override string ToString() => $"{Name} ({School} {Level}, {Id})";
 }
 

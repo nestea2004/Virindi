@@ -303,6 +303,19 @@ public class SpellTableTests
     public SpellTableTests(ITestOutputHelper output) => _out = output;
 
     [Fact]
+    public void Recalls_are_the_spells_that_take_you_somewhere()
+    {
+        if (!File.Exists(Portal)) return;
+        using var dat = new DatDatabase(Portal);
+        var table = SpellTable.Load(dat)!;
+        SpellInfo Named(string name) => table.Spells.Values.First(s => s.Name == name);
+        foreach (string name in new[] { "Lifestone Recall", "Lifestone Sending", "Portal Recall", "Primary Portal Recall", "Aerlinthe Recall" })
+            Assert.True(Named(name).IsRecall, name);
+        foreach (string name in new[] { "Lifestone Tie", "Summon Primary Portal I", "Strength Self I", "Heal Self I" })
+            Assert.False(Named(name).IsRecall, name);
+    }
+
+    [Fact]
     public void ParsesEverySpell()
     {
         if (!File.Exists(Portal)) return;

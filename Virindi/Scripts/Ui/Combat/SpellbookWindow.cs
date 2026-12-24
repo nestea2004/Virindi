@@ -8,7 +8,8 @@ namespace Virindi.Ui.Combat;
 /// The spellbook, built as AC++'s Spells section, Spellbook page (layouts/windows/spells): 880 by
 /// 700; the learned spells in a list at the left (32 high rows on the row pieces, the spell's icon
 /// 28, the name 15); at the right the Schools and Levels check boxes that filter it (Self and
-/// Other, Harmful and Beneficial narrow it when one of a pair is ticked) and the selected spell's
+/// Other, Harmful and Beneficial narrow it when one of a pair is ticked; Recalls shows only the
+/// spells that take you somewhere) and the selected spell's
 /// description. Virindi's own: the count beside the Spells heading, Sort by Name, the spell's card
 /// on hover, double-click casts (<see cref="CastRequested"/>), and dragging a row carries
 /// <c>{"spell": id}</c>, which the action bar accepts. Drag it by its upper row; embedded in the
@@ -26,7 +27,7 @@ public partial class SpellbookWindow : Control
     private readonly AcppRowList _list = new(icons: true);
     private readonly Dictionary<MagicSchool, CheckBox> _schoolChecks = new();
     private readonly Dictionary<int, CheckBox> _levelChecks = new();
-    private CheckBox _self = null!, _other = null!, _harmful = null!, _beneficial = null!, _byName = null!;
+    private CheckBox _self = null!, _other = null!, _harmful = null!, _beneficial = null!, _recalls = null!, _byName = null!;
     private readonly Details _details;
     private IReadOnlyList<uint> _known = Array.Empty<uint>();
     private bool _embedded, _dragging, _quiet;
@@ -72,6 +73,7 @@ public partial class SpellbookWindow : Control
         _other = Check("Other", 2, 159, false, "Only spells cast on others");
         _harmful = Check("Harmful", 3, 130, false, "Only harmful spells (tick one of Harmful and Beneficial)");
         _beneficial = Check("Beneficial", 3, 159, false, "Only beneficial spells");
+        _recalls = Check("Recalls", 1, 188, false, "Only recall spells: Lifestone Recall and Sending, portal recalls, town and quest sendings");
         _byName = Check("Sort by Name", 2, 188, false, "Sort by name, else by level, highest first");
         for (int level = 1; level <= 8; level++)
             _levelChecks[level] = Check(level.ToString(), (level - 1) % 4, level <= 4 ? 261 : 290, true, $"Show level {Roman(level)} spells");
@@ -124,6 +126,9 @@ public partial class SpellbookWindow : Control
 
     public void SetSortByName(bool byName) => _byName.ButtonPressed = byName;
 
+    /// <summary>Shows only the recall spells (Lifestone Recall and Sending, portal recalls, sendings), or all.</summary>
+    public void SetRecallsOnly(bool on) => _recalls.ButtonPressed = on;
+
     /// <summary>
     /// For a page of another window (the character window): no frame, tabs or close button, no
     /// dragging; the page keeps its place in window coordinates.
@@ -149,6 +154,7 @@ public partial class SpellbookWindow : Control
             .Where(s => !onlyOther || (s.Flags & SpellFlags.SelfTargeted) == 0)
             .Where(s => !onlyHarmful || !s.IsBeneficial)
             .Where(s => !onlyGood || s.IsBeneficial)
+            .Where(s => !_recalls.ButtonPressed || s.IsRecall)
             .ToList();
         var sorted = _byName.ButtonPressed
             ? spells.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
