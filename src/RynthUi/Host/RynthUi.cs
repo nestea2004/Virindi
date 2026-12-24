@@ -113,6 +113,7 @@ public static unsafe class RynthUi
         LuaFace.Register();
         RynthNavFace.Register();
         RynthNavArrowFace.Register();
+        SkillsFace.Register();
         Buttons();
         ChatModel.EnsureSettingsLoaded();
         ChatModel.InstallInput();
@@ -151,6 +152,8 @@ public static unsafe class RynthUi
     public static void Step()
     {
         UiDataHub.Step();
+        Compatibility.PlayerProgressHooks.Prefetch();
+        ImGuiBackend.Panels.OracleSkillsEmbed.Sweep(Environment.TickCount64);
         if (!_started || Character.Length == 0 || Environment.TickCount64 < _nextManifests) return;
         _nextManifests = Environment.TickCount64 + 2000; // as often as RynthCore reads them
         var manifests = new List<UI.Sections.SectionManifest>();
@@ -168,6 +171,8 @@ public static unsafe class RynthUi
     public static void PluginsGone()
     {
         Export = null;
+        Compatibility.PlayerProgressHooks.Reset();
+        OracleSkillsEmbed.Clear();
         if (_started) UI.Sections.PluginWindows.Sync([], []);
         UI.ScriptWindows.ScriptWindowRegistry.Reset();
         Owners.Clear();
@@ -334,15 +339,30 @@ public static unsafe class RynthUi
     /// "/rc nav|meta|looteditor|radar|dungeonmap [show|hide|toggle]": RynthAi's Nav, Meta and Loot Editor
     /// windows, which take RynthCore's panels of those names, and RynthCore's Radar and Dungeon Map. The answer for chat, or null when the order wasn't one of them.
     /// </summary>
+    /// <summary>Fills the Skills panel's snapshot from the character sheet; false when not in the world. Main thread.</summary>
+    public static Func<RynthCore.Engine.Compatibility.PlayerProgress, bool>? ReadProgress { get; set; }
+    /// <summary>A whole file of the portal dat by id (the Skills panel's skill and XP tables), or null.</summary>
+    public static Func<uint, byte[]?>? PortalFile { get; set; }
+    /// <summary>Spends XP (kind 1 attribute, 2 vital, 3 skill) or skill credits (4, training) on stat id; true when sent.</summary>
+    public static Func<int, uint, uint, bool>? Train { get; set; }
+
     /// <summary>Opens Virindi's character window at a page: 0 skills, 1 attributes, 2 progress.</summary>
     public static Action<int>? OpenCharacter { get; set; }
 
     public static string? EditorWindow(string verb, string mode)
     {
-        // RynthOracle says which of its Skills / Attributes / Progress tabs is showing.
+        // RynthOracle says which of its Skills / Attributes / Progress tabs is showing: the Skills panel draws in it.
         if (verb.Equals("oracle-skills", StringComparison.OrdinalIgnoreCase))
         {
-            OracleTabs.Active = mode.Trim().ToLowerInvariant() switch { "skills" => 0, "attrs" => 1, "progress" => 2, _ => -1 };
+            int tab = mode.Trim().ToLowerInvariant() switch { "skills" => 0, "attrs" => 1, "progress" => 2, "off" => -1, _ => -2 };
+            if (tab == -2) return "Usage: /rc oracle-skills <skills|attrs|progress|off>";
+            OracleSkillsEmbed.Announce();
+            if (tab < 0) OracleSkillsEmbed.Clear(); else OracleSkillsEmbed.SetActiveTab(tab);
+            return "";
+        }
+        if (verb.Equals("skills", StringComparison.OrdinalIgnoreCase))
+        {
+            SkillsRouting.Open(0);
             return "";
         }
         string? title = verb.ToLowerInvariant() switch

@@ -19,6 +19,7 @@ namespace RynthCore.Engine
     internal static class RynthLog
     {
         public static void UI(string text) => EntryPoint.Note(text);
+        public static void Compat(string text) => EntryPoint.Note(text);
         public static void Info(string text) => EntryPoint.Note(text);
         public static void Warn(string text) => EntryPoint.Note(text);
         public static void Plugin(string text) => EntryPoint.Note(text);
@@ -317,6 +318,7 @@ namespace RynthCore.Engine.UI.Data
         public static readonly RynthNavAtlasSource RynthNavAtlas = new();
         public static readonly MobLocationSource MobLocations = new();
         public static readonly RynthNavArrowWatch RynthNavArrowWatch = new();
+        public static readonly ProgressionSource Progression = new();
 
         static UiSources()
         {
@@ -324,7 +326,7 @@ namespace RynthCore.Engine.UI.Data
             UiDataHub.Register(PluginStatus);
             UiDataHub.Register(Log);
             UiDataHub.Register(Tracker);
-            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar, Lua, RynthNav, RynthNavAtlas, MobLocations, RynthNavArrowWatch }) UiDataHub.Register(s);
+            foreach (UiSource s in new UiSource[] { Settings, RynthAi, Nav, Patrol, Damage, MonsterRules, MonsterDetail, Items, Radar, Lua, RynthNav, RynthNavAtlas, MobLocations, RynthNavArrowWatch, Progression }) UiDataHub.Register(s);
         }
     }
 
@@ -410,8 +412,6 @@ namespace RynthCore.Engine.ImGuiBackend.Panels
 {
     internal sealed partial class RynthAiFace { public const string Title = "RynthAi"; }
     internal static class InventoryFace { public const string Title = "Inventory"; }
-    internal static class SkillsFace { public const string Title = "Skills"; }
-    internal static class SkillsRouting { public static bool ShowSkillsBarIcon => false; }
     internal static class SenseFace { public const string Title = "Sense"; }
     internal static class MiniRemoteFace { public const string Title = "Mini Remote"; }
     internal static class ItemToolFace { public const string Title = "Item Tool"; }
@@ -439,7 +439,18 @@ namespace RynthCore.Engine.ImGuiBackend.Hud
     {
         public static void EnsureLoadQueued() { }
         public static bool TryGetName(uint id, out string name) { name = RynthUi.SpellName?.Invoke(id) ?? ""; return name.Length > 0; }
+        public static bool Ready => RynthUi.SpellName != null;
+        /// <summary>The spell's icon id: Virindi doesn't give it here, so the panel draws its own mark.</summary>
+        public static bool TryGetIcon(uint id, out uint iconId) { iconId = 0; return false; }
     }
+
+    /// <summary>Portal space and the seconds after landing. Virindi sends a raise at once, so nothing is held.</summary>
+    internal static class PlayerLifecycleLog { public static bool InWorldTransition => false; }
+    internal static class WorldTransitionState
+    {
+        public static long HoldDeadline(long deadline, long now, bool inTransition, long waitMs) => inTransition ? now + waitMs : deadline;
+    }
+
 }
 
 namespace RynthCore.Engine.ImGuiBackend.Panels
@@ -447,4 +458,10 @@ namespace RynthCore.Engine.ImGuiBackend.Panels
     /// <summary>RynthCore's World Map and Mini Map windows aren't in Virindi (it has its own); RynthNav's buttons for them stay hidden.</summary>
     internal static class WorldMapFace { public const string Title = "World Map"; }
     internal static class MiniMapFace { public const string Title = "Mini Map"; }
+}
+
+namespace RynthCore.Engine.UI
+{
+    /// <summary>A command as the player would type it (the Skills icon's "/ro ..." to Oracle's tabs).</summary>
+    internal static class ServerMenus { public static void Run(string command) => RynthUi.Command?.Invoke(command); }
 }

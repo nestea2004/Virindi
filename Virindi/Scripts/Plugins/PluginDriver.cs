@@ -130,6 +130,84 @@ public partial class PluginDriver : Node
     /// the player when it covers <paramref name="reach"/>, else the whole of Dereth. Asks for a new patch as
     /// the player travels. Main thread (RynthUI draws there).
     /// </summary>
+    /// <summary>The Skills panel's snapshot, from Virindi's character sheet and the spells on the player.</summary>
+    private bool ReadProgress(RynthCore.Engine.Compatibility.PlayerProgress p)
+    {
+        var c = _client.Character;
+        if (_client.PlayerGuid is not { } me || !c.Loaded) return false;
+        var rules = _main.Dats is { } dats ? Virindi.Ui.Character.CharacterData.For(dats).Rules : null;
+        lock (c.SyncRoot)
+        {
+            p.PlayerId = me;
+            p.Level = c.Level;
+            p.SkillCredits = c.SkillCredits;
+            p.TotalXp = c.TotalXp;
+            p.UnassignedXp = c.UnassignedXp;
+            p.SkillTableRead = true;
+            foreach (var s in c.Skills.Values)
+            {
+                if (s.Id is 0 or > RynthCore.Engine.Compatibility.PlayerProgress.MaxSkill) continue;
+                var info = rules?.Skill(s.Id);
+                p.SkillInTable[s.Id] = true;
+                p.SkillClass[s.Id] = (uint)s.Training;
+                p.SkillXpSpent[s.Id] = s.XpSpent;
+                p.SkillRanks[s.Id] = s.Ranks;
+                p.SkillInit[s.Id] = s.InitLevel;
+                p.SkillLevelKnown[s.Id] = true;
+                p.SkillBase[s.Id] = (int)c.SkillBase(s.Id, info);
+                p.SkillBuffed[s.Id] = (int)c.SkillBuffed(s.Id, info);
+            }
+            p.AttributeCacheRead = true;
+            foreach (var a in c.Attributes)
+            {
+                int i = (int)a.Id;
+                (p.AttrRanks[i], p.AttrInit[i], p.AttrXpSpent[i], p.AttrBase[i]) = (a.Ranks, a.Start, a.XpSpent, a.Base);
+                p.AttrBuffed[i] = c.AttributeCurrent(a.Id);
+            }
+            foreach (var v in c.Vitals)
+            {
+                int i = ((int)v.Id + 1) / 2; // 1 health, 2 stamina, 3 mana
+                (p.VitalRanks[i], p.VitalInit[i], p.VitalXpSpent[i]) = (v.Ranks, v.Start, v.XpSpent);
+                p.VitalBase[i] = p.VitalBuffed[i] = c.VitalMax(v.Id); // Virindi has no buffed maximum of its own
+            }
+        }
+        // The spells that change a stat, ending this many seconds from now on the panel's clock.
+        double now = System.Environment.TickCount64 / 1000.0;
+        foreach (var e in _client.Enchantments.Snapshot())
+        {
+            var spell = e.Spell;
+            if (spell.IsVitae) { p.Vitae = spell.StatModValue; continue; }
+            if ((spell.StatModType & 0x13) == 0 || p.BuffCount >= RynthCore.Engine.Compatibility.PlayerProgress.MaxBuffs) continue;
+            int k = p.BuffCount++;
+            p.BuffSpell[k] = spell.SpellId;
+            p.BuffExpiry[k] = double.IsInfinity(e.Remaining) ? double.MaxValue : now + e.Remaining;
+            p.BuffType[k] = spell.StatModType;
+            p.BuffKey[k] = spell.StatModKey;
+            p.BuffVal[k] = spell.StatModValue;
+            p.BuffCategory[k] = spell.Category;
+        }
+        return true;
+    }
+
+    /// <summary>The Skills panel's raises (kind 1 attribute, 2 vital, 3 skill) and training (4, with skill credits).</summary>
+    private bool Train(int kind, uint stat, uint amount)
+    {
+        if (_client.PlayerGuid is null) return false;
+        try
+        {
+            switch (kind)
+            {
+                case 1: _client.RaiseAttribute((AcClient.Core.World.Character.AttributeId)stat, amount); break;
+                case 2: _client.RaiseVital((AcClient.Core.World.Character.VitalId)stat, amount); break;
+                case 3: _client.RaiseSkill(stat, amount); break;
+                case 4: _client.TrainSkill(stat, (int)amount); break;
+                default: return false;
+            }
+            return true;
+        }
+        catch (InvalidOperationException) { return false; } // not connected
+    }
+
     private UiMapPicture? MapPicture(float x, float y, float reach)
     {
         if (_main.Dats is not { } dats) return null;
@@ -162,6 +240,9 @@ public partial class PluginDriver : Node
         RynthUi.ObjectPlace = id => _client.Objects.TryGetValue(id, out var o) && o.Position is { } p ? (p.Cell, p.Local) : null;
         RynthUi.HealthOf = _game.HealthRatio;
         RynthUi.MapPicture = MapPicture;
+        RynthUi.ReadProgress = ReadProgress;
+        RynthUi.Train = Train;
+        RynthUi.PortalFile = id => _main.Dats?.Portal.Read(id);
         RynthUi.PlayerPose = () => _client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var o) && o.Position is { } p ? (p.Cell, p.Local, p.Rotation) : null;
         RynthUi.Write = text => Show(new ChatLine(ChatMessageType.System, "", text));
         RynthUi.PluginFolder = Path.GetFullPath(Folder);
@@ -419,6 +500,18 @@ public partial class PluginDriver : Node
             }
             client.Sheet.Endurance = client.Sheet.Self = 100;
             for (int i = 0; i < 3; i++) client.Sheet.VitalCurrent[i] = 100;
+            // A character sheet for the Skills panel: level 50, XP to spend, a few skills.
+            var sheet = client.Character;
+            sheet.Level = 50; sheet.TotalXp = 40_000_000; sheet.UnassignedXp = 6_000_000; sheet.SkillCredits = 6;
+            foreach (var a in Enum.GetValues<AcClient.Core.World.Character.AttributeId>()) sheet.SetAttribute(a, 60, 100, 2_000_000);
+            foreach (uint v in new uint[] { 1, 3, 5 }) sheet.SetVital(v, 40, 0, 500_000, 100);
+            sheet.SetSkill(6, 120, AcClient.Core.World.Character.SkillTraining.Specialized, 8_000_000, 10, 0, 0);   // melee defence
+            sheet.SetSkill(45, 90, AcClient.Core.World.Character.SkillTraining.Trained, 0, 5, 0, 0);       // light weapons
+            sheet.SetSkill(31, 70, AcClient.Core.World.Character.SkillTraining.Trained, 1_500_000, 5, 0, 0);       // creature enchantment
+            sheet.SetSkill(15, 0, AcClient.Core.World.Character.SkillTraining.Untrained, 0, 0, 0, 0);              // magic defence
+            sheet.SetSkill(37, 0, AcClient.Core.World.Character.SkillTraining.Untrained, 0, 0, 0, 0);              // healing
+            sheet.Loaded = true;
+            RynthUi.Train = (kind, stat, amount) => { GD.Print($"train: kind {kind} stat {stat} amount {amount}"); return true; };
             // A view for the plugins' marks and light floor (there's no 3D world here to draw them in).
             var marks = new PluginView(() => here);
             main.AddChild(marks);
