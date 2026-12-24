@@ -556,7 +556,9 @@ public partial class WorldScreen : Node3D
         var marker = new ObjectMarker(obj, isSelf, _main.Models!, _effects) { Targeted = obj.Guid == _targetGuid, Hovered = obj.Guid == _hoverNameGuid };
         _markers[obj.Guid] = marker;
         _objectRoot.AddChild(marker);
-        if ((obj.PhysicsState & AcClient.Core.World.Interaction.PhysicsState.LightingOn) != 0 && obj.Position is { } spot && IsUnderground(spot.Cell)) marker.AddLights();
+        // Lit objects light their surroundings below ground; a portal glows on the ground around it everywhere.
+        if ((obj.PhysicsState & AcClient.Core.World.Interaction.PhysicsState.LightingOn) != 0 && obj.Position is { } spot
+            && (IsUnderground(spot.Cell) || ((obj.Type & ItemType.Portal) != 0 && GameSettings.Current.Lighting != LightingSetting.Classic))) marker.AddLights();
 
         if (_client.Motions.TryGetValue(obj.Guid, out var motion) && !isSelf) marker.SetMotion(motion);
         if (isSelf)

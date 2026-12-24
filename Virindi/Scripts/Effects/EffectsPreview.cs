@@ -7,7 +7,8 @@ namespace Virindi.Effects;
 /// Development aid: shows an effect against a dark backdrop. The id may be a physics script
 /// (0x33…), an emitter (0x32…, run on its own) or a Setup (0x02…: the model, at rest, with its
 /// default script). "--loop" restarts a script every few seconds once it has finished;
-/// "--distance 6" sets the camera distance.
+/// "--distance 6" sets the camera distance; "--portal" draws a Setup as a portal in the world
+/// (vortex, light, ground); "--shot file.png" saves a frame and quits.
 /// </summary>
 public partial class EffectsPreview : Node3D
 {
@@ -59,6 +60,13 @@ public partial class EffectsPreview : Node3D
                     centre = box.GetCenter();
                 }
                 _player.PartTransform = EffectPlayer.RestPose(setup);
+                // "--portal": as a portal is drawn in the world, with its vortex and light.
+                if (Array.IndexOf(args, "--portal") >= 0)
+                {
+                    PortalVortex.Attach(anchor, setup, resources, _player.PartTransform);
+                    foreach (var light in setup.Lights) anchor.AddChild(World.DungeonLight.Make(light));
+                    anchor.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20, 20) }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.27f, 0.22f) } });
+                }
                 bool played = setup.DefaultScript != 0 && _player.Play(setup.DefaultScript);
                 what = $"setup 0x{_id:X8}, default script " + (played ? $"0x{setup.DefaultScript:X8}" : "none");
                 break;
@@ -81,6 +89,13 @@ public partial class EffectsPreview : Node3D
         var camera = new Camera3D { Fov = 45 };
         AddChild(camera);
         camera.LookAtFromPosition(centre + new Vector3(0, height * 0.35f, dist), centre, Vector3.Up);
+        // "--shot file.png": save one frame after a moment and quit.
+        int shot = Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(3.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
     }
 
     /// <summary>(Re)starts the lone emitter under the anchor.</summary>

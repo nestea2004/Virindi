@@ -170,6 +170,9 @@ public partial class ObjectMarker : Node3D
         {
             Effects = EffectPlayer.AttachDefault(this, obj, models, effects, PartTransform);
             if (Effects is not null) Effects.Sound = PlayScriptSound;
+            // A portal also gets a turning vortex behind its swirl (see PortalVortex).
+            if ((obj.Type & ItemType.Portal) != 0 && _setup is not null && GameSettings.Current.Lighting != LightingSetting.Classic)
+                Virindi.Effects.PortalVortex.Attach(this, _setup, effects, PartTransform);
             _effectResources = effects;
             _effectHooks = new AcClient.Core.Dat.Effects.EffectHookTracker(effects.Library.GetAnimationHooks);
         }
