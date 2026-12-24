@@ -169,6 +169,23 @@ index 4dee0c0..5edb680 100644
  
      /// <summary>Tests: their own folder, never the PC's real layouts.</summary>
      internal static string? LayoutsFolderForTests;
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavOverlaySettings.cs b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavOverlaySettings.cs
+index 84c3e8d..0bfbf0d 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavOverlaySettings.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavOverlaySettings.cs
+@@ -40,8 +40,11 @@ public sealed class NavOverlaySettings
+     /// <summary>
+     /// Record where the character walks, independent of any route (Nav panel "Breadcrumbs").
+     /// While off, the trail is neither extended nor drawn.
++    /// Virindi: off unless asked for, and saved under a new name, so profiles that only carry the old
++    /// default (on) start without the trail too.
+     /// </summary>
+-    public bool TrackBreadcrumbs = true;
++    [System.Text.Json.Serialization.JsonPropertyName("BreadcrumbTrail")]
++    public bool TrackBreadcrumbs;
+     /// <summary>Draw the recorded trail on the ground.</summary>
+     public bool ShowBreadcrumbs = true;
+     /// <summary>Minimum distance between trail samples, yards.</summary>
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
 index 313b6c1..fc7fd4f 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/NavRouteParser.cs
@@ -626,10 +643,38 @@ index 25a46eb..6573121 100644
  
      private void LoadMarkers() => TakeInMarkerFile();
 diff --git a/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs b/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs
-index 48214b6..052b6c2 100644
+index 48214b6..2b7cee7 100644
 --- a/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs
 +++ b/Plugins/RynthCore.Plugin.RynthVision/VisionSettings.cs
-@@ -191,9 +191,10 @@ internal sealed class VisionSettings
+@@ -17,7 +17,8 @@ namespace RynthCore.Plugin.RynthVision;
+ /// </summary>
+ internal sealed class VisionSettings
+ {
+-    public bool ShowRadarRing = true;
++    // Virindi: off unless asked for, and saved as "radarRing", so files that only carry the old default (on) start without it.
++    public bool ShowRadarRing;
+     public bool ShowUnclimbableSlopes = false;
+     public bool ShowImpassableWater = false;
+ 
+@@ -110,7 +111,7 @@ internal sealed class VisionSettings
+     {
+         var ci = CultureInfo.InvariantCulture;
+         return "{"
+-            + $"\"radar\":{(ShowRadarRing ? 1 : 0)},"
++            + $"\"radarRing\":{(ShowRadarRing ? 1 : 0)},"
+             + $"\"slopes\":{(ShowUnclimbableSlopes ? 1 : 0)},"
+             + $"\"water\":{(ShowImpassableWater ? 1 : 0)},"
+             + $"\"slopeColor\":{SlopeColorArgb},"
+@@ -139,7 +140,7 @@ internal sealed class VisionSettings
+     {
+         using var doc = JsonDocument.Parse(json);
+         var r = doc.RootElement;
+-        if (r.TryGetProperty("radar", out var v))   ShowRadarRing = v.GetInt32() != 0;
++        if (r.TryGetProperty("radarRing", out var v))   ShowRadarRing = v.GetInt32() != 0;
+         if (r.TryGetProperty("slopes", out v))      ShowUnclimbableSlopes = v.GetInt32() != 0;
+         if (r.TryGetProperty("water", out v))       ShowImpassableWater = v.GetInt32() != 0;
+         if (r.TryGetProperty("slopeColor", out v))  SlopeColorArgb = v.GetUInt32();
+@@ -191,9 +192,10 @@ internal sealed class VisionSettings
  
      // ── Persistence ───────────────────────────────────────────────────────────
  
