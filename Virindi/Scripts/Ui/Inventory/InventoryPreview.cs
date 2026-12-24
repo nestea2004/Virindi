@@ -150,6 +150,15 @@ public partial class InventoryPreview : Node
                 ui.Tinkering.Show(new AcClient.Core.World.Interaction.ServerQuestion(AcClient.Core.World.Interaction.QuestionKind.Craft, 1,
                     $"You determine that you have a {(chance.StartsWith("--") ? "67" : chance)} percent chance to succeed. {extra}".Trim(), bag.Guid, axe.Guid));
             }
+            // "--armed N": backpack slot N made a salvage bag and picked up to use, the ring at (700, 420).
+            if (Arg("--armed") is { } ar && int.TryParse(ar, out int armedAt) && ui.Backpack.GridSlot(armedAt) is { Item: { } toArm })
+            {
+                (toArm.Name, toArm.Type, toArm.Details.MaterialType) = ("Salvaged Iron", ItemType.TinkeringMaterial, 61);
+                var layer = new CanvasLayer { Layer = 120 };
+                layer.AddChild(new ArmedCursor(ui.Context) { At = new Vector2(700, 420) });
+                AddChild(layer);
+                ui.Context.Arm(toArm);
+            }
             // "--book read" or "--book write": a made-up journal.
             if (Arg("--book") is { } how) AddBook(how == "write");
             // "--trade": a trade with a made-up partner: two of yours in, one of theirs, and they have accepted.

@@ -131,11 +131,15 @@ public partial class WorldScreen : Node3D
             OpenMainPack = () => { if (_client.PlayerGuid is { } me) inventory.Backpack.Open(me); },
         });
         _inventory = inventory;
-        // Kits and mana stones picked up to use on a target: say so, and show a crosshair cursor.
+        // Kits, mana stones and salvage picked up to use on a target: say so, and show a crosshair cursor
         // Dropping an item on someone hands it to them.
         inventory.Context.WorldTarget = () => Pick(GetViewport().GetMousePosition());
         inventory.Context.Notice = text => _hud.Alert(text, AcClient.Core.World.Combat.AlertSeverity.Notice);
         inventory.Context.ArmedChanged += armed => Input.SetDefaultCursorShape(armed is null ? Input.CursorShape.Arrow : Input.CursorShape.Cross);
+        // ...and the item itself at the mouse, in a ring, above every window.
+        var armedLayer = new CanvasLayer { Layer = 120 };
+        armedLayer.AddChild(new Virindi.Ui.Inventory.ArmedCursor(inventory.Context));
+        AddChild(armedLayer);
         inventory.Context.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.Salvaging, "", text));
         AddChild(Virindi.Ui.Books.BookUi.ForClient(_client));
         // The corner window buttons call the windows directly (they listen for real key presses).
