@@ -275,6 +275,7 @@ public partial class WorldScreen : Node3D
         _client.EffectPlayed += OnEffectPlayed;
         _client.ObjectMoveToOrdered += OnMoveToOrdered;
         _client.PlayerTeleportStarted += OnTeleportStarted;
+        _client.PlayerTeleportEnded += OnTeleportEnded;
         _client.CombatNotice += OnCombatNotice;
         _client.Appraised += OnAppraisedForTarget;
         _hud.CombatTextTargetAnchor = CombatTextAnchor;
@@ -313,6 +314,7 @@ public partial class WorldScreen : Node3D
         _client.EffectPlayed -= OnEffectPlayed;
         _client.ObjectMoveToOrdered -= OnMoveToOrdered;
         _client.PlayerTeleportStarted -= OnTeleportStarted;
+        _client.PlayerTeleportEnded -= OnTeleportEnded;
         _client.CombatNotice -= OnCombatNotice;
         _client.Appraised -= OnAppraisedForTarget;
         _audio.StopAll();
@@ -1045,6 +1047,17 @@ public partial class WorldScreen : Node3D
         // The lifestone recall (or a portal's) animation is cut off by the teleport: its glow must not come along.
         if (_client.PlayerGuid is { } me && _markers.TryGetValue(me, out var marker)) marker.Effects?.EndTemporaryEffects();
         _portal.Enter(DestinationReady);
+    });
+
+    /// <summary>
+    /// Landed after a recall or portal. Arrival used to wait for the server to send our character
+    /// again, which it doesn't always do: the tunnel then gave up after 8 s ("no arrival") and the
+    /// world stayed black until the first step. The landing itself places us now.
+    /// </summary>
+    private void OnTeleportEnded(AcClient.Core.World.Position _) => _main.Post(this, () =>
+    {
+        if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self) && self.Position is not null)
+            OnPlayerMoved(self, arrived: true);
     });
 
     private CanvasLayer CreateOverlay()
