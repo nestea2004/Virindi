@@ -542,6 +542,13 @@ public partial class WorldScreen : Node3D
         lines.Add(_markers.TryGetValue(guid, out var marker)
             ? $"{marker.Describe()}{(marker.IsVisibleInTree() ? "" : ", hidden")}"
             : "not drawn (no marker)");
+        // Whether it has wandered from where the server has it, and what could have moved it.
+        if (marker is not null && o.Position is { } server)
+        {
+            var off = marker.Position - AcSpace.ToGodot(server);
+            lines.Add($"drawn {new Vector2(off.X, off.Z).Length():0.##} m aside and {off.Y:+0.##;-0.##;0} m up from the server's position; "
+                + $"velocity [{o.Velocity.X:0.##} {o.Velocity.Y:0.##} {o.Velocity.Z:0.##}], motion table 0x{o.MotionTableId:X8}");
+        }
         return string.Join("\n", lines);
     }
 

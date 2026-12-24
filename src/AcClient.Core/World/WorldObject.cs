@@ -42,6 +42,14 @@ public sealed class WorldObject
     /// </summary>
     public System.Numerics.Vector3 Velocity { get; set; }
 
+    /// <summary>
+    /// The velocity to carry it along at between server updates. Only missiles fall: anything else
+    /// sent with a downward velocity is settling on the ground, where the server's position already
+    /// has it, and following that would sink it through the floor.
+    /// </summary>
+    public System.Numerics.Vector3 FlightVelocity =>
+        Velocity.Z < 0 && (PhysicsState & Interaction.PhysicsState.Missile) == 0 ? Velocity with { Z = 0 } : Velocity;
+
     /// <summary>How see-through the server made it: 0 solid to 1 invisible.</summary>
     public float Translucency { get; set; }
 

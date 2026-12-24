@@ -142,7 +142,7 @@ public partial class ObjectMarker : Node3D
             top = HeightOf(shape) * 2;
         }
         PickHeight = top;
-        SetProcess(_sequencer is { IsPlaying: true } || obj.Velocity != default);
+        SetProcess(_sequencer is { IsPlaying: true } || obj.FlightVelocity != default);
         Spin(obj.Omega);
         if (obj.Translucency > 0) ShowAllFades();
 
@@ -406,7 +406,7 @@ public partial class ObjectMarker : Node3D
         _sinceSync = 0;
         _floorGap = null;
         _measureGap = true;
-        if (Object.Velocity != default) SetProcess(true);
+        if (Object.FlightVelocity != default) SetProcess(true);
     }
 
     /// <summary>Part i's current transform relative to the marker (body scale included); the body's when absent.</summary>
@@ -657,10 +657,10 @@ public partial class ObjectMarker : Node3D
             else Rotation = new Vector3(0, -(current + Mathf.Sign(error) * step), 0);
         }
         // Free flight: a projectile (a fireball, an arrow) moves at the velocity the server gave it.
-        if (!_isSelf && Object.Velocity != default && _sinceSync < 10.0)
+        if (!_isSelf && Object.FlightVelocity != default && _sinceSync < 10.0)
         {
             _sinceSync += delta;
-            var v = Object.Velocity;
+            var v = Object.FlightVelocity;
             Position += new Vector3(v.X, v.Z, -v.Y) * (float)delta;
         }
         // Dead reckoning: carry a running/turning remote object along between server updates.
@@ -715,7 +715,7 @@ public partial class ObjectMarker : Node3D
             WatchGestureFade(fired, s.CurrentAnimation);
         }
         ApplyPose(_sequencer.Pose);
-        if (_sequencer.IsStill && Object.Velocity == default && _spin == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
+        if (_sequencer.IsStill && Object.FlightVelocity == default && _spin == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
     }
 
     // ------------------------------------------------------------------ floor
