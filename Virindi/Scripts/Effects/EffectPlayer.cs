@@ -37,7 +37,7 @@ public partial class EffectPlayer : Node3D
     /// </summary>
     public Action<EffectHook>? Sound { get; set; }
 
-    /// <summary>Called for the hooks that change the object itself: Scale, and the Transparent fades (whole object or one part).</summary>
+    /// <summary>Called for the hooks that change the object itself: Scale, SetOmega (spin), and the Transparent fades (whole object or one part).</summary>
     public Action<EffectHook>? ObjectHook { get; set; }
 
     /// <summary>Running emitters (for tests and the preview).</summary>
@@ -153,7 +153,7 @@ public partial class EffectPlayer : Node3D
             case SoundHook or SoundTableHook when names == 0:
                 Sound?.Invoke(hook);
                 break;
-            case ScaleHook or FadeHook:
+            case ScaleHook or FadeHook or SpinHook:
                 ObjectHook?.Invoke(hook);
                 break;
         }

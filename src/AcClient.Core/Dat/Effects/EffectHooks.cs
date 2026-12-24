@@ -38,6 +38,9 @@ public sealed record FadeHook(HookType Type, int Direction, int Part, float Star
 /// <summary>Scales the object to End over Time seconds.</summary>
 public sealed record ScaleHook(HookType Type, int Direction, float End, float Time) : EffectHook(Type, Direction);
 
+/// <summary>SetOmega: the object spins about a world axis at this rate (AC axes, radians a second).</summary>
+public sealed record SpinHook(HookType Type, int Direction, System.Numerics.Vector3 Omega) : EffectHook(Type, Direction);
+
 /// <summary>Reads hooks. Every known type is decoded or stepped over; unknown types throw.</summary>
 public static class EffectHooks
 {
@@ -77,7 +80,9 @@ public static class EffectHooks
                 r.Skip(4); return new EffectHook(type, dir);
             case HookType.TextureVelocity:
                 r.Skip(8); return new EffectHook(type, dir);
-            case HookType.SetOmega or HookType.TextureVelocityPart:
+            case HookType.SetOmega:
+                return new SpinHook(type, dir, new System.Numerics.Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+            case HookType.TextureVelocityPart:
                 r.Skip(12); return new EffectHook(type, dir);
             case HookType.Attack:
                 r.Skip(28); return new EffectHook(type, dir);

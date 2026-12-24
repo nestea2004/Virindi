@@ -3,18 +3,19 @@ using AcClient.Core.Net;
 
 namespace AcClient.Core.Dat.Effects;
 
-/// <summary>A particle or script hook on one keyframe of an Animation (0x03): spell-casting sparks, weapon trails.</summary>
+/// <summary>An effect hook on one keyframe of an Animation (0x03): spell-casting sparks, weapon trails, a body fading out.</summary>
 public readonly record struct FrameEffectHook(int Frame, EffectHook Hook);
 
-/// <summary>Reads the particle hooks (create, stop, destroy particle; call script) out of an Animation file.</summary>
+/// <summary>Reads the effect hooks out of an Animation file: particles, called scripts, fades, scaling and spin.</summary>
 public static class AnimationEffectHooks
 {
     private const uint HasPosFrames = 0x1;
 
-    public static bool IsParticleHook(EffectHook h) => h.Type is HookType.CreateParticle or HookType.CreateBlockingParticle
-        or HookType.DestroyParticle or HookType.StopParticle or HookType.CallPES;
+    public static bool IsEffectHook(EffectHook h) => h.Type is HookType.CreateParticle or HookType.CreateBlockingParticle
+        or HookType.DestroyParticle or HookType.StopParticle or HookType.CallPES
+        or HookType.Transparent or HookType.TransparentPart or HookType.Scale or HookType.SetOmega;
 
-    /// <summary>The animation's particle hooks in frame order. Throws <see cref="InvalidDataException"/> on bad data.</summary>
+    /// <summary>The animation's effect hooks in frame order. Throws <see cref="InvalidDataException"/> on bad data.</summary>
     public static FrameEffectHook[] Read(byte[] animation)
     {
         var r = new PacketReader(animation);
@@ -33,7 +34,7 @@ public static class AnimationEffectHooks
             for (uint h = 0; h < count; h++)
             {
                 var hook = EffectHooks.Read(ref r);
-                if (IsParticleHook(hook)) hooks.Add(new FrameEffectHook(f, hook));
+                if (IsEffectHook(hook)) hooks.Add(new FrameEffectHook(f, hook));
             }
         }
         return hooks.ToArray();

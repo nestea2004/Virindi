@@ -283,6 +283,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectMoveToOrdered += OnMoveToOrdered;
         _client.PlayerTeleportStarted += OnTeleportStarted;
         _client.PlayerTeleportEnded += OnTeleportEnded;
+        _client.ObjectVectorChanged += OnVectorChanged;
         Virindi.Ui.Map.DungeonNames.UseLearnedFile(ProjectSettings.GlobalizePath("user://dungeon-names.txt"));
         _client.CombatNotice += OnCombatNotice;
         _client.Appraised += OnAppraisedForTarget;
@@ -323,6 +324,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectMoveToOrdered -= OnMoveToOrdered;
         _client.PlayerTeleportStarted -= OnTeleportStarted;
         _client.PlayerTeleportEnded -= OnTeleportEnded;
+        _client.ObjectVectorChanged -= OnVectorChanged;
         _client.CombatNotice -= OnCombatNotice;
         _client.Appraised -= OnAppraisedForTarget;
         _audio.StopAll();
@@ -613,6 +615,12 @@ public partial class WorldScreen : Node3D
         }
         marker.Sync();
     }
+
+    /// <summary>The server set an object spinning (or stopped it).</summary>
+    private void OnVectorChanged(uint guid, System.Numerics.Vector3 velocity, System.Numerics.Vector3 omega) => _main.Post(this, () =>
+    {
+        if (_markers.TryGetValue(guid, out var marker)) marker.Spin(omega);
+    });
 
     private void Remove(uint guid)
     {
@@ -1097,6 +1105,8 @@ public partial class WorldScreen : Node3D
         // Through a portal into a dungeon nothing names: name it after the portal (the minimap's plate).
         if (landed.IsIndoors && _client.TeleportPortalName is { Length: > 0 } portal)
             Virindi.Ui.Map.DungeonNames.Learn(landed.Cell >> 16, portal);
+        // A recall's gesture fades the body out: it is back on landing.
+        if (_client.PlayerGuid is { } mine && _markers.TryGetValue(mine, out var own)) own.ClearFades();
         if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self) && self.Position is not null)
             OnPlayerMoved(self, arrived: true);
     });

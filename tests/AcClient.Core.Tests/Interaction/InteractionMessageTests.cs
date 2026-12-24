@@ -80,6 +80,26 @@ public class InteractionMessageTests
     }
 
     [Fact]
+    public void ObjectCreate_reads_how_see_through_it_is_and_its_spin()
+    {
+        var w = new PacketWriter();
+        w.Write(0x80000043u);
+        w.Write((byte)0x11).Write((byte)0).Write((byte)0).Write((byte)0);
+        w.Write(0x40000u | 0x10).Write(0u);                      // translucency, omega; state 0
+        w.Write(0.25f).Write(0f).Write(0f).Write(1.5f);
+        for (int i = 0; i < 9; i++) w.Write((ushort)0);
+        w.Align();
+        w.Write(0u);                                             // no optional weenie fields
+        w.WriteString16L("Ghostly Orb").Write((ushort)0x1234).Write((ushort)0x1036).Write((uint)ItemType.Misc);
+        w.Write(0u).Align();
+
+        var orb = WorldMessages.ReadObjectCreate(new GameMessage(Opcode.ObjectCreate, w.ToArray()));
+        Assert.Equal("Ghostly Orb", orb.Name); // the fields after are still read from the right place
+        Assert.Equal(0.25f, orb.Translucency);
+        Assert.Equal(new System.Numerics.Vector3(0, 0, 1.5f), orb.Omega);
+    }
+
+    [Fact]
     public void ObjectCreate_reads_where_a_carried_item_is()
     {
         var w = new PacketWriter();

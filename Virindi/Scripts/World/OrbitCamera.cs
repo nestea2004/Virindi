@@ -225,6 +225,8 @@ public partial class OrbitCamera : Camera3D
         if (fade < 0.01f && _fade < 0.01f) return;
         _fade = fade;
         if (Subject?.Invoke() is not { } subject) return;
+        // An object keeps its own fades (a recall's fade-out) as well: it combines them with ours.
+        if (subject is ObjectMarker marker) { marker.CameraFade = fade < 0.01f ? 0f : fade; return; }
         // Parts are rebuilt when the appearance changes, so set every frame while fading.
         foreach (var node in subject.FindChildren("*", nameof(MeshInstance3D), owned: false))
             if (node is MeshInstance3D mesh) mesh.Transparency = fade < 0.01f ? 0f : fade;

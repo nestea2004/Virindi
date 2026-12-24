@@ -30,6 +30,27 @@ public class CastGestureTests(RetailDatFixture dats) : IClassFixture<RetailDatFi
     }
 
     [Fact]
+    public void A_recall_gesture_fades_every_part_out()
+    {
+        if (dats.Portal is null) return;
+        var setup = new ModelLibrary(dats.Portal).GetSetup(0x02000001)!;
+        var lib = new AnimationLibrary(dats.Portal);
+        var effects = new EffectLibrary(dats.Portal);
+        var seq = new AnimationSequencer(lib.GetMotionTable(0x09000001), lib.GetAnimation, setup.DefaultFrames);
+        var tracker = new EffectHookTracker(effects.GetAnimationHooks);
+        seq.SetMotion(MotionState.Idle, immediate: true);
+        Assert.True(seq.PlayOnce(seq.Style, 0x1000011E));
+        var fades = new List<FadeHook>();
+        for (int i = 0; i < 80; i++)
+        {
+            fades.AddRange(tracker.Update(seq.SegmentSerial, seq.CurrentAnimation, seq.CurrentFrame, seq.PlayingForward, seq.SegmentStartFrame, seq.SegmentEndFrame).OfType<FadeHook>());
+            seq.Advance(1 / 10.0);
+        }
+        Assert.All(fades, f => Assert.Equal((HookType.TransparentPart, 0f, 1f), (f.Type, f.Start, f.End)));
+        Assert.Equal(setup.Parts.Count, fades.Select(f => f.Part).Distinct().Count(p => p < setup.Parts.Count));
+    }
+
+    [Fact]
     public void A_magic_gesture_fires_its_particle_hooks()
     {
         if (dats.Portal is null) return;

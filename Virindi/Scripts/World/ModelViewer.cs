@@ -55,19 +55,27 @@ public partial class ModelViewer : Node3D
         _turntable = new Node3D();
         AddChild(_turntable);
 
-        var obj = new WorldObject(0x80000001) { Name = "viewer", SetupId = _id, MotionTableId = table };
+        var obj = new WorldObject(args.Contains("--player") ? 0x50000001u : 0x80000001u) { Name = "viewer", SetupId = _id, MotionTableId = table };
         if (palette != 0)
             obj.Appearance = new ObjDesc { PaletteBase = palette, SubPalettes = [new SubPalette(palette, 0, 0)] };
+        // "--see 0.5" makes it see-through, "--turn 2" spins it (radians a second), as the server can;
+        // "--act 1000011E" acts a gesture out once with its effects (this one fades the body out);
+        // "--player" makes it a player.
+        float Number(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? float.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture) : 0f;
+        obj.Translucency = Number("--see");
+        obj.Omega = new System.Numerics.Vector3(0, 0, Number("--turn"));
+        uint act = Hex("--act", 0);
         _cast = Hex("--cast", 0);
         _effectType = Hex("--effect-type", 0);
         _effectTable = Hex("--table", 0x340000C9);
-        var effects = _cast != 0 || _effectType != 0 ? Virindi.Effects.EffectResources.For(_main.Dats!, _main.Models!) : null;
+        var effects = _cast != 0 || _effectType != 0 || act != 0 ? Virindi.Effects.EffectResources.For(_main.Dats!, _main.Models!) : null;
         var marker = new ObjectMarker(obj, false, _main.Models!, effects);
         _resources = effects;
         _turntable.AddChild(marker);
         if (_cast != 0) marker.SetMotion(MotionState.Idle with { Stance = 0x80000049 });
         else if (motion != 0) marker.SetMotion(MotionState.Idle with { ForwardCommand = motion, ForwardSpeed = 1f });
         _marker = marker;
+        if (act != 0) marker.ActGesture(act);
         _then = Hex("--then", 0);
         // "--hold 0200xxxx --at 2": another model held in a hand (1 right, 2 left, 3 shield),
         // "--placement N" choosing its layout, to check held weapons line up.

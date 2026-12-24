@@ -42,6 +42,12 @@ public sealed class WorldObject
     /// </summary>
     public System.Numerics.Vector3 Velocity { get; set; }
 
+    /// <summary>How see-through the server made it: 0 solid to 1 invisible.</summary>
+    public float Translucency { get; set; }
+
+    /// <summary>Spin about a world axis (AC axes, radians a second), from the physics description or a vector update.</summary>
+    public System.Numerics.Vector3 Omega { get; set; }
+
     /// <summary>Physics script table (0x34…) from the physics description; 0 means use the Setup's default.</summary>
     public uint PhysicsScriptTableId { get; set; }
 

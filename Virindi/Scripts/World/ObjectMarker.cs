@@ -143,6 +143,8 @@ public partial class ObjectMarker : Node3D
         }
         PickHeight = top;
         SetProcess(_sequencer is { IsPlaying: true } || obj.Velocity != default);
+        Spin(obj.Omega);
+        if (obj.Translucency > 0) ShowAllFades();
 
         if (showName)
         {
@@ -175,6 +177,8 @@ public partial class ObjectMarker : Node3D
                 Virindi.Effects.PortalVortex.Attach(this, _setup, effects, PartTransform);
             _effectResources = effects;
             _effectHooks = new AcClient.Core.Dat.Effects.EffectHookTracker(effects.Library.GetAnimationHooks);
+            // Even a pose that doesn't move has hooks (parts to hide): one step fires them, then it rests.
+            if (_sequencer is not null) SetProcess(true);
         }
     }
 
@@ -196,6 +200,7 @@ public partial class ObjectMarker : Node3D
         _held[item.Object.Guid] = (item, at);
         AddChild(item);
         PlaceHeld();
+        if (_fades.Count > 0 || Object.Translucency > 0) ShowAllFades();
         return true;
     }
 
@@ -294,7 +299,7 @@ public partial class ObjectMarker : Node3D
             _turnRate = -w.Z;
         }
         if (_sequencer.IsStill) ApplyPose(_sequencer.Pose);
-        SetProcess(_sequencer.IsPlaying);
+        SetProcess(_sequencer.IsPlaying || _spin != default || _effectHooks is not null); // a still pose rests after one step
     }
 
     /// <summary>Plays the state's one-shot actions (a spell gesture, an attack swing) over its current motion.</summary>
@@ -394,6 +399,7 @@ public partial class ObjectMarker : Node3D
         if (Object.Position is not { } p) return;
         Position = AcSpace.ToGodot(p);
         if (_faceHeading is null) Rotation = new Vector3(0, -p.Heading, 0);
+        if (_spin != default) _body.Quaternion = Quaternion.Identity; // the server's heading has the spin so far
         _sinceSync = 0;
         _floorGap = null;
         _measureGap = true;
@@ -451,14 +457,13 @@ public partial class ObjectMarker : Node3D
         }
     }
 
-    /// <summary>The effect player, created on first use.</summary>
     private Tween? _scaleTween;
-    private readonly Dictionary<int, Tween> _fades = new();
 
     /// <summary>
     /// An effect hook that changes the object: Scale sets its scale to End over Time seconds (the
-    /// Launch scripts size spell projectiles so: a bolt at 2, a streak at 0.5); Transparent fades the whole object (Part -1) or one part from
-    /// Start to End (0 solid, 1 gone). Luminous and Diffuse fades aren't drawn.
+    /// Launch scripts size spell projectiles so: a bolt at 2, a streak at 0.5); Transparent fades
+    /// the whole object or one part from Start to End (0 solid, 1 gone); SetOmega spins it.
+    /// Luminous and Diffuse fades, which the game's data never uses, aren't drawn.
     /// </summary>
     private void OnObjectHook(AcClient.Core.Dat.Effects.EffectHook hook)
     {
@@ -472,25 +477,138 @@ public partial class ObjectMarker : Node3D
                 else (_scaleTween = CreateTween()).TweenProperty(_body, "scale", target, scale.Time);
                 break;
             }
-            case AcClient.Core.Dat.Effects.FadeHook fade when fade.Type is AcClient.Core.Dat.Effects.HookType.Transparent or AcClient.Core.Dat.Effects.HookType.TransparentPart:
-            {
-                var targets = fade.Part < 0 || fade.Type == AcClient.Core.Dat.Effects.HookType.Transparent
-                    ? _body.GetChildren().OfType<GeometryInstance3D>().ToList()
-                    : fade.Part < _parts.Length && _parts[fade.Part] is { } one ? [one] : [];
-                if (targets.Count == 0) return;
-                int key = fade.Type == AcClient.Core.Dat.Effects.HookType.Transparent ? -1 : fade.Part;
-                if (_fades.Remove(key, out var running)) running.Kill();
-                float start = Math.Clamp(fade.Start, 0f, 1f), end = Math.Clamp(fade.End, 0f, 1f);
-                foreach (var t in targets) t.Transparency = start;
-                if (fade.Time <= 0) { foreach (var t in targets) t.Transparency = end; break; }
-                var tween = CreateTween().SetParallel();
-                foreach (var t in targets) tween.TweenProperty(t, "transparency", end, fade.Time);
-                _fades[key] = tween;
+            case AcClient.Core.Dat.Effects.SpinHook spin:
+                Spin(spin.Omega);
                 break;
-            }
+            case AcClient.Core.Dat.Effects.FadeHook { Type: AcClient.Core.Dat.Effects.HookType.Transparent } fade:
+                for (int i = 0; i < _parts.Length; i++) FadePart(i, fade);
+                break;
+            case AcClient.Core.Dat.Effects.FadeHook { Type: AcClient.Core.Dat.Effects.HookType.TransparentPart } fade:
+                FadePart(fade.Part, fade);
+                break;
         }
     }
 
+    // ------------------------------------------------------------------ see-through
+
+    /// <summary>Each part's fade (0 solid, 1 gone) and the tween moving it. As in retail, a part stays as its last fade left it.</summary>
+    private readonly Dictionary<int, (float Fade, Tween? Tween)> _fades = new();
+    private Tween? _restore;
+    private bool _gestureFaded;
+    private float _cameraFade;
+
+    /// <summary>How far the camera, close to our head, fades the whole model (0 not at all).</summary>
+    public float CameraFade
+    {
+        get => _cameraFade;
+        set
+        {
+            _cameraFade = value;
+            ShowAllFades(); // every frame while fading: parts and held things may be new
+        }
+    }
+
+    private void FadePart(int part, AcClient.Core.Dat.Effects.FadeHook fade)
+    {
+        if (part < 0 || part >= _parts.Length) return;
+        if (_fades.TryGetValue(part, out var running)) running.Tween?.Kill();
+        float start = Math.Clamp(fade.Start, 0f, 1f), end = Math.Clamp(fade.End, 0f, 1f);
+        Tween? tween = null;
+        if (fade.Time > 0 && start != end)
+        {
+            tween = CreateTween();
+            tween.TweenMethod(Callable.From((float f) =>
+            {
+                _fades[part] = (f, tween);
+                ShowFade(part);
+            }), start, end, fade.Time);
+        }
+        _fades[part] = (tween is null ? end : start, tween);
+        ShowFade(part);
+    }
+
+    /// <summary>Makes every part solid again (as solid as the server has it).</summary>
+    public void ClearFades()
+    {
+        _restore?.Kill();
+        _restore = null;
+        _gestureFaded = false;
+        foreach (var (_, tween) in _fades.Values) tween?.Kill();
+        _fades.Clear();
+        ShowAllFades();
+    }
+
+    /// <summary>
+    /// A recall gesture leaves a player faded out, for the teleport that follows. If none comes
+    /// (it was interrupted), the player comes back a moment after the next animation starts.
+    /// </summary>
+    private void WatchGestureFade(IReadOnlyList<AcClient.Core.Dat.Effects.EffectHook> fired, uint animation)
+    {
+        if (!Object.IsPlayer || (fired.Count == 0 && !_gestureFaded)) return;
+        if (fired.OfType<AcClient.Core.Dat.Effects.FadeHook>().Any())
+        {
+            _gestureFaded = true;
+            _restore?.Kill();
+            _restore = null;
+        }
+        if (!_gestureFaded || _restore is not null || _effectResources is null) return;
+        if (_effectResources.Library.GetAnimationHooks(animation).Any(h => h.Hook is AcClient.Core.Dat.Effects.FadeHook)) return;
+        _restore = CreateTween();
+        _restore.TweenInterval(1.5);
+        _restore.TweenCallback(Callable.From(ClearFades));
+    }
+
+    /// <summary>A part's transparency: the server's or its fade, whichever hides more, with the camera's on top.</summary>
+    private float TransparencyOf(int part)
+    {
+        float own = Math.Max(Math.Clamp(Object.Translucency, 0f, 1f), _fades.TryGetValue(part, out var f) ? f.Fade : 0f);
+        return 1f - (1f - own) * (1f - _cameraFade);
+    }
+
+    private void ShowFade(int part)
+    {
+        float t = TransparencyOf(part);
+        if (part < _parts.Length && _parts[part] is { } mesh && IsInstanceValid(mesh)) SetTransparency(mesh, t);
+        // What a hand holds goes with the hand.
+        foreach (var (item, at) in _held.Values)
+            if (at.Part == part && IsInstanceValid(item)) item.CameraFade = t;
+    }
+
+    private void ShowAllFades()
+    {
+        for (int i = 0; i < _parts.Length; i++) ShowFade(i);
+    }
+
+    private static void SetTransparency(GeometryInstance3D mesh, float t)
+    {
+        mesh.Transparency = t;
+        mesh.CastShadow = t > 0.5f ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+    }
+
+    // ------------------------------------------------------------------ spin
+
+    private Vector3 _spin; // world axis times radians a second
+
+    /// <summary>
+    /// Spins the model about a world axis (AC axes, radians a second; zero stops it). Not people
+    /// and creatures: their turning comes with their movement.
+    /// </summary>
+    public void Spin(System.Numerics.Vector3 omega)
+    {
+        if (Object.IsPlayer || Object.IsCreature) return;
+        _spin = ModelCache.ToGodot(omega);
+        if (_spin != default) SetProcess(true);
+    }
+
+    private void StepSpin(double delta)
+    {
+        float rate = _spin.Length();
+        if (rate < 1e-6f) return;
+        var axis = (Quaternion.Inverse() * _spin / rate).Normalized(); // the marker may be turned; the axis is the world's
+        _body.Quaternion = (new Quaternion(axis, rate * (float)delta) * _body.Quaternion).Normalized();
+    }
+
+    /// <summary>The effect player, created on first use.</summary>
     public EffectPlayer EnsureEffects(EffectResources resources)
     {
         if (Effects is null)
@@ -522,6 +640,7 @@ public partial class ObjectMarker : Node3D
 
     public override void _Process(double delta)
     {
+        StepSpin(delta);
         if (_faceHeading is { } wanted)
         {
             float current = -Rotation.Y;
@@ -590,9 +709,10 @@ public partial class ObjectMarker : Node3D
                 var player = EnsureEffects(_effectResources);
                 foreach (var hook in fired) player.FireAnimationHook(hook);
             }
+            WatchGestureFade(fired, s.CurrentAnimation);
         }
         ApplyPose(_sequencer.Pose);
-        if (_sequencer.IsStill && Object.Velocity == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
+        if (_sequencer.IsStill && Object.Velocity == default && _spin == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
     }
 
     // ------------------------------------------------------------------ floor
@@ -658,6 +778,7 @@ public partial class ObjectMarker : Node3D
             any = true;
         }
         _parts = parts;
+        if (_fades.Count > 0 || _cameraFade > 0 || Object.Translucency > 0) ShowAllFades();
         return any;
     }
 

@@ -748,6 +748,7 @@ public sealed class GameClient : IAsyncDisposable
             case Opcode.VectorUpdate:
             {
                 var (guid, velocity, omega, _) = MovementMessages.ReadVectorUpdate(m);
+                if (Objects.TryGetValue(guid, out var spun)) spun.Omega = omega;
                 ObjectVectorChanged?.Invoke(guid, velocity, omega);
                 break;
             }

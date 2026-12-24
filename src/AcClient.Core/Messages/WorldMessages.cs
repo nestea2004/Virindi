@@ -140,10 +140,10 @@ public static class WorldMessages
         if ((flags & PhysicsFlags.ObjScale) != 0) obj.Scale = r.ReadSingle();
         if ((flags & PhysicsFlags.Friction) != 0) r.ReadSingle();
         if ((flags & PhysicsFlags.Elasticity) != 0) r.ReadSingle();
-        if ((flags & PhysicsFlags.Translucency) != 0) r.ReadSingle();
+        if ((flags & PhysicsFlags.Translucency) != 0) obj.Translucency = r.ReadSingle();
         if ((flags & PhysicsFlags.Velocity) != 0) obj.Velocity = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         if ((flags & PhysicsFlags.Acceleration) != 0) r.Skip(12);
-        if ((flags & PhysicsFlags.Omega) != 0) r.Skip(12);
+        if ((flags & PhysicsFlags.Omega) != 0) obj.Omega = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         if ((flags & PhysicsFlags.DefaultScript) != 0) obj.DefaultScriptType = r.ReadUInt32();
         if ((flags & PhysicsFlags.DefaultScriptIntensity) != 0) obj.DefaultScriptIntensity = r.ReadSingle();
 
