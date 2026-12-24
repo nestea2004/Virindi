@@ -74,6 +74,17 @@ public partial class Minimap : VBoxContainer
     }
 
     /// <summary>A coordinate plate: near black, a thin line, corners rounded by 4, a bold 15 line.</summary>
+    /// <summary>Sets a plate's text, shrinking the type (15 down to 11) so a long dungeon name fits.</summary>
+    private static void SetPlateText(Label label, string text)
+    {
+        if (label.Text == text) return;
+        label.Text = text;
+        int size = 15;
+        float room = PlateSize.X - 12;
+        while (size > 11 && Palette.SerifBold.GetStringSize(text, HorizontalAlignment.Left, -1, size).X > room) size--;
+        label.AddThemeFontSizeOverride("font_size", size);
+    }
+
     private Label Plate(string text, Color colour)
     {
         var box = new StyleBoxFlat { BgColor = PlateGround, BorderColor = WindowArt.BorderLine, AntiAliasing = true };
@@ -152,8 +163,11 @@ public partial class Minimap : VBoxContainer
         // A dungeon's place on the world grid means nothing: no coordinates, town or land there.
         bool dungeon = position.IsIndoors && plan?.SeesOutside(position.Cell) != true;
         var town = dungeon ? null : Towns.Near(global.X, global.Y);
-        _coordinates.Text = dungeon ? "Dungeon" : MapCoordinates.FromGlobal(global).ToString();
+        // In a dungeon the upper plate names it (RynthNav's Atlas, or a portal seen leading there) and the lower one goes.
+        string dungeonName = dungeon ? DungeonNames.For(position.Cell >> 16) : "";
+        SetPlateText(_coordinates, dungeon ? (dungeonName.Length > 0 ? dungeonName : "Dungeon") : MapCoordinates.FromGlobal(global).ToString());
         _place.Text = town?.Name ?? (position.IsIndoors && !dungeon ? $"Indoors ({position.Cell >> 16:X4})" : $"Landblock {position.Cell >> 16:X4}");
+        if (_place.GetParent() is Control lower) lower.Visible = dungeonName.Length == 0;
         _radar.Plan = position.IsIndoors ? plan : null;
         if (_radar.InDungeon != dungeon)
         {
