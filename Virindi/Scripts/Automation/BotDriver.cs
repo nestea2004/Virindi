@@ -12,12 +12,14 @@ namespace Virindi.Automation;
 public partial class BotDriver : Node
 {
     private readonly GameClient _client;
+    private readonly AcClient.Core.Dat.DatCollection? _dats;
     private string _profileName = "";
     private double _saveIn = 30;
 
     public BotDriver(GameClient client, Main main, ISteering? steering, Action<string> notify)
     {
         _client = client;
+        _dats = main.Dats;
         Name = "LifeTank";
         Host = new GameClientBotHost(client, steering, notify, main.Post);
         // Spell names, families and levels from the dat, for casting by family (combat, buffs).
@@ -41,6 +43,8 @@ public partial class BotDriver : Node
                 ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
             var paths = new AcClient.Core.Automation.Nav.NavMeshPaths(folder);
             Host.NavPaths = paths.Available ? paths : null;
+            // Dungeons and buildings: their rooms and doorways, straight from the dat.
+            if (_dats is { } dats) Host.CellPaths = new AcClient.Core.Automation.Nav.CellPaths(new AcClient.Core.Dat.Cells.CellLibrary(dats));
         }).CallDeferred();
     }
 

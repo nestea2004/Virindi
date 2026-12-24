@@ -32,8 +32,9 @@ public sealed class NavSettings
     public const string DefaultVTankFolder = @"C:\Turbine\Plugins-Dev\VirindiTank";
 
     /// <summary>
-    /// Walk round walls on RynthNav's navmesh (its NavData tiles) when the straight way to a
-    /// waypoint is blocked or the walk gets stuck. Without the tiles it walks straight, as LifeTank did.
+    /// Walk round walls when the straight way to a waypoint is blocked or the walk gets stuck:
+    /// through the game's rooms indoors, on RynthNav's navmesh (its NavData tiles) outdoors.
+    /// Off, it walks straight, as LifeTank did.
     /// </summary>
     public bool UseNavMesh { get; set; } = true;
 

@@ -3,7 +3,8 @@ using AcClient.Core.World;
 namespace AcClient.Core.Automation.Nav;
 
 /// <summary>
-/// The way round a wall, on RynthNav's navmesh (<see cref="NavMeshPaths"/>). When a target is
+/// The way round a wall: through the game's own rooms indoors (<see cref="CellPaths"/>), on
+/// RynthNav's navmesh outdoors (<see cref="NavMeshPaths"/>). When a target is
 /// new and the straight walk to it leaves the navmesh (a wall, a corner, a drop), the navmesh's
 /// path is walked corner by corner instead; when the walk gets stuck, a path is asked for from
 /// where the character stands. Where the straight walk is clear, or there is no navmesh, it is
@@ -40,7 +41,10 @@ public sealed class NavDetour
     public float Heading(BotContext ctx, BotModule module, Position pos, Position target, NavSettings s, bool stuck, out bool planned)
     {
         planned = false;
-        var paths = s.UseNavMesh ? ctx.Host.NavPaths : null;
+        // Indoors (a dungeon, a building) the game's own rooms are walked; outdoors RynthNav's navmesh.
+        IWalkPaths? paths = !s.UseNavMesh ? null
+            : pos.IsIndoors && ctx.Host.CellPaths is { } rooms && rooms.Covers(pos, target) ? rooms
+            : ctx.Host.NavPaths;
         if (paths is null) return NavGeometry.HeadingTo(pos, target);
 
         if (_goal != target)
@@ -64,7 +68,7 @@ public sealed class NavDetour
         return NavGeometry.HeadingTo(pos, target);
     }
 
-    private bool Plan(BotContext ctx, BotModule module, NavMeshPaths paths, Position pos, Position target, string why)
+    private bool Plan(BotContext ctx, BotModule module, IWalkPaths paths, Position pos, Position target, string why)
     {
         var path = paths.FindPath(pos, target);
         // The last corner is the goal itself (or the reachable spot nearest it): the target is walked to after the turns.
@@ -73,11 +77,11 @@ public sealed class NavDetour
             path.RemoveAt(path.Count - 1);
             _corners = path;
             _next = 0;
-            ctx.Log(module, $"Going round ({why}): {path.Count} turn{(path.Count == 1 ? "" : "s")} on the navmesh", BotLogLevel.Info);
+            ctx.Log(module, $"Going round ({why}): {path.Count} turn{(path.Count == 1 ? "" : "s")} {paths.Source}", BotLogLevel.Info);
             return true;
         }
         _corners = null;
-        if (path is null && paths.LastNote != "") ctx.Log(module, $"No navmesh path ({why}): {paths.LastNote}", BotLogLevel.Info);
+        if (path is null && paths.LastNote != "") ctx.Log(module, $"No way round ({why}): {paths.LastNote}", BotLogLevel.Info);
         return false;
     }
 }

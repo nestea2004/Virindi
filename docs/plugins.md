@@ -34,7 +34,9 @@ The panels are RynthCore's own code (`src/RynthUi/Engine`), changed as little as
 
 LifeTank uses the same tiles to walk round walls: on a route, when the straight way to the next waypoint
 is blocked on the map, or the walk gets stuck, it follows the map's way round (Nav page: "Walk round
-walls"). Outdoors only: RynthCore's NavData has no dungeon maps.
+walls"). Indoors, in dungeons and buildings, it doesn't need the tiles (RynthCore's NavData has no
+dungeon maps): it goes doorway to doorway through the game's own rooms, read from the dat, and cuts
+straight across wherever a body-wide line stays off the walls.
 
 ## RynthInventory
 

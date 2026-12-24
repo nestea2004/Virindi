@@ -14,7 +14,7 @@ namespace AcClient.Core.Automation.Nav;
 /// Detour's frame is x east, y up, z north. Only read; tiles are loaded as asked for and the
 /// farthest dropped past <see cref="MaxTiles"/>. Not thread-safe: one caller (the macro's thread).
 /// </summary>
-public sealed class NavMeshPaths
+public sealed class NavMeshPaths : IWalkPaths
 {
     public const int MaxTiles = 48;
     /// <summary>A path this many landblocks across at most (each way from the start).</summary>
@@ -46,6 +46,8 @@ public sealed class NavMeshPaths
 
     /// <summary>Why the last request gave no path (for the log).</summary>
     public string LastNote { get; private set; } = "";
+
+    public string Source => "on the navmesh";
 
     /// <summary>
     /// The corners of a walk from <paramref name="from"/> to <paramref name="to"/>, the last one the

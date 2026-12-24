@@ -79,9 +79,10 @@ public partial class NavPage : LifeTankPage
         left.AddChild(Slider("Waypoint radius", 0.5, 10, 0.5, _nav.Settings.WaypointHitRadius, v => $"{v:0.0} m", v => _nav.Settings.WaypointHitRadius = (float)v));
         left.AddChild(Slider("Wait at each waypoint", 0, 30, 1, _nav.Settings.WaypointDelay, v => v == 0 ? "No" : $"{v:0} s", v => _nav.Settings.WaypointDelay = v));
         left.AddChild(Slider("Record a waypoint every", 2, 50, 1, _nav.Settings.RecordDistance, v => $"{v:0} m", v => _nav.Settings.RecordDistance = (float)v));
-        var round = MenuKit.Check("Walk round walls (RynthNav's maps)", _nav.Settings.UseNavMesh, on => { _nav.Settings.UseNavMesh = on; Changed(); });
-        round.TooltipText = "When the straight way to a waypoint is blocked, or the walk gets stuck, find a way round on RynthNav's walking maps "
-            + "(its NavData tiles in Virindi's rynth/navdata folder). Outdoors only for now. Off, or without the tiles: straight at each waypoint.";
+        var round = MenuKit.Check("Walk round walls", _nav.Settings.UseNavMesh, on => { _nav.Settings.UseNavMesh = on; Changed(); });
+        round.TooltipText = "When the straight way to a waypoint is blocked, or the walk gets stuck, find a way round: indoors (dungeons, buildings) "
+            + "through the game's own rooms and doorways; outdoors on RynthNav's walking maps (its NavData tiles in Virindi's rynth/navdata folder). "
+            + "Off: straight at each waypoint.";
         left.AddChild(round);
 
         left.AddChild(MenuKit.Heading("Sticky and follow"));

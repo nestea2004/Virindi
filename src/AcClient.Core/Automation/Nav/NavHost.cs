@@ -28,6 +28,8 @@ namespace AcClient.Core.Automation
         void NavChat(string text);
         /// <summary>RynthNav's navmeshes, for walking round walls; null when there are none.</summary>
         NavMeshPaths? NavPaths => null;
+        /// <summary>Ways through dungeons and buildings from the game's own rooms; null without the dat.</summary>
+        CellPaths? CellPaths => null;
     }
 
     public sealed partial class GameClientBotHost
@@ -43,6 +45,9 @@ namespace AcClient.Core.Automation
 
         /// <summary>RynthNav's navmeshes (set by the UI when its NavData folder is there).</summary>
         public NavMeshPaths? NavPaths { get; set; }
+
+        /// <summary>Ways through dungeons and buildings (set by the UI once the dat is open).</summary>
+        public CellPaths? CellPaths { get; set; }
 
         /// <summary>The chat box's own input handling (set by the UI); true when it took the line.</summary>
         public Func<string, bool>? NavChatInput { get; set; }
