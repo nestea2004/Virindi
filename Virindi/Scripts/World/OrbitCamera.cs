@@ -23,6 +23,13 @@ public partial class OrbitCamera : Camera3D
 
     public Vector3 Target { get; set; }
 
+    /// <summary>
+    /// The game's camera (not a dev viewer's): it starts at Options' Camera distance and follows the
+    /// slider, and turns with Options' Mouse sensitivity and Invert mouse Y. The wheel still zooms
+    /// in and out from there for the session.
+    /// </summary>
+    public bool UseSettings { get; init; }
+
     /// <summary>The right button was pressed and released without turning the camera: a click, at that point on screen.</summary>
     public event Action<Vector2>? RightClicked;
 
@@ -52,7 +59,21 @@ public partial class OrbitCamera : Camera3D
         Far = 2000f;
         Fov = 60f;
         _focus = Target;
+        if (UseSettings)
+        {
+            _distance = GameSettings.Current.CameraDistance;
+            GameSettings.Changed += OnSettingChanged;
+            TreeExiting += () => GameSettings.Changed -= OnSettingChanged;
+        }
     }
+
+    private void OnSettingChanged(string name)
+    {
+        if (name is nameof(GameSettings.CameraDistance) or "*") _distance = GameSettings.Current.CameraDistance;
+    }
+
+    private float Turn => UseSettings ? 0.005f * GameSettings.Current.MouseSensitivity : 0.005f;
+    private float Tilt => UseSettings && GameSettings.Current.InvertY ? -Turn : Turn;
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -95,8 +116,8 @@ public partial class OrbitCamera : Camera3D
                 break;
             case InputEventMouseMotion m when _dragging:
                 if (m.Relative.LengthSquared() > 0) _follow = false; // an angle of the player's own: hold it
-                _yaw -= m.Relative.X * 0.005f;
-                _pitch = Mathf.Clamp(_pitch - m.Relative.Y * 0.005f, -1.4f, 0.3f);
+                _yaw -= m.Relative.X * Turn;
+                _pitch = Mathf.Clamp(_pitch - m.Relative.Y * Tilt, -1.4f, 0.3f);
                 break;
         }
     }

@@ -64,6 +64,7 @@ public partial class WorldScreen : Node3D
         AddChild(_targetRing);
         _camera = new OrbitCamera
         {
+            UseSettings = true,
             Subject = () => _client.PlayerGuid is { } self && _markers.TryGetValue(self, out var own) ? own : null,
         };
         AddChild(_camera);
