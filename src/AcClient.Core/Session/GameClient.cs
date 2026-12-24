@@ -426,6 +426,9 @@ public sealed class GameClient : IAsyncDisposable
     }
 
     /// <summary>Learns lock state from what the server says after a use ("The Door is locked!").</summary>
+    /// <summary>When the server last sent a chat line of its own (Environment.TickCount64).</summary>
+    private long _serverLineAt = long.MinValue / 2;
+
     private void NoteUseFeedback(string text)
     {
         var used = _objects.GetValueOrDefault(_lastUsed);
@@ -888,6 +891,7 @@ public sealed class GameClient : IAsyncDisposable
             case Opcode.ServerMessage:
             {
                 var line = ServerMessages.ReadServerMessage(m);
+                _serverLineAt = Environment.TickCount64;
                 NoteUseFeedback(line.Text);
                 Chat?.Invoke(line);
                 break;
@@ -937,7 +941,10 @@ public sealed class GameClient : IAsyncDisposable
             case GameEventType.UseDone:
             {
                 uint error = r.ReadUInt32();
-                if (World.Interaction.WeenieErrors.Describe(error) is { } message)
+                // A craft the server has just explained in its own words ("... because the sigil is
+                // already visible") needs no general "you do not pass the requirements" after it.
+                bool explained = error is >= 0x0435 and <= 0x0439 && Environment.TickCount64 - _serverLineAt < 1500;
+                if (!explained && error != 0x0436 && World.Interaction.WeenieErrors.Describe(error) is { } message)
                     Chat?.Invoke(new ChatLine(ChatMessageType.System, "", message));
                 UseDone?.Invoke(error);
                 break;
@@ -978,8 +985,13 @@ public sealed class GameClient : IAsyncDisposable
                 break;
             }
             case GameEventType.WeenieError:
-                Chat?.Invoke(new ChatLine(ChatMessageType.System, "", DescribeWeenieError(r.ReadUInt32())));
+            {
+                uint code = r.ReadUInt32();
+                // CraftGeneralErrorNoUiMsg: a craft that ended without a word to show (the server said why already).
+                bool explained = code is >= 0x0435 and <= 0x0439 && Environment.TickCount64 - _serverLineAt < 1500;
+                if (code != 0x0436 && !explained) Chat?.Invoke(new ChatLine(ChatMessageType.System, "", DescribeWeenieError(code)));
                 break;
+            }
             case GameEventType.WeenieErrorWithString:
             {
                 // An error the server words itself ("You fail to affect X because ..."): code, then the text.
