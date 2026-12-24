@@ -30,6 +30,9 @@ public partial class BotDriver : Node
             Host.BuffsSpells = table;
         }
         Engine = new BotEngine(Host);
+        // Travel, then hunt: RynthNav's Go takes the character there; saved routes come from the route files.
+        Host.Travel = new RynthNavTravel();
+        if (Engine.TryModule<AcClient.Core.Automation.Nav.TravelModule>() is { } travel) travel.SavedRoute = Virindi.Ui.LifeTank.NavRouteFiles.Load;
         Engine.Logged += WriteLog;
     }
 

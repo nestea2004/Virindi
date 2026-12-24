@@ -38,6 +38,12 @@ walls"). Indoors, in dungeons and buildings, it doesn't need the tiles (RynthCor
 dungeon maps): it goes doorway to doorway through the game's own rooms, read from the dat, and cuts
 straight across wherever a body-wide line stays off the walls.
 
+LifeTank's Travel tab joins the two: type a place, pick the route to hunt on, then Go and hunt.
+RynthNav takes the character there (portals, recalls, walking) while LifeTank holds off fighting and
+the route (healing still steps in). On arrival the route is loaded and the macro hunts; if the trip
+ends anywhere else the macro stops. `/lt travel <place> then <route>` does the same from chat or a
+meta's chat command; `/lt travel stop` stops it.
+
 ## RynthInventory
 
 `/ginv` opens its window: every character's items, searched by name, spell or rating. It knows a

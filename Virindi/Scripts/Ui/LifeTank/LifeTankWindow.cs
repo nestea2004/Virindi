@@ -15,7 +15,7 @@ public partial class LifeTankWindow : MenuWindow
     public LifeTankWindow(Automation.BotDriver driver) : base("LifeTank")
     {
         Visible = false;
-        PageTabSides = 6; // thirteen pages: AC++'s 16 a side would run past the window
+        PageTabSides = 4; // fifteen pages: AC++'s 16 a side would run past the window
         var types = typeof(LifeTankPage).Assembly.GetTypes()
             .Where(t => !t.IsAbstract && typeof(LifeTankPage).IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null);
         foreach (var page in types.Select(t => (LifeTankPage)Activator.CreateInstance(t)!).OrderBy(p => p.Order))
