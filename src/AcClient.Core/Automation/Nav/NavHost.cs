@@ -38,7 +38,11 @@ namespace AcClient.Core.Automation
 
         public Position? NavPosition => NavSteering?.Position ?? Player?.Position;
         public bool NavPlayerControlling => NavSteering?.PlayerControlling ?? false;
-        public bool NavTeleporting => Client.IsTeleporting;
+        /// <summary>
+        /// In portal space, as bots and plugins see it: from the teleport until a moment after
+        /// landing (see <see cref="PortalSpace.SeenAsPortaling"/>).
+        /// </summary>
+        public bool NavTeleporting => PortalSpace.SeenAsPortaling(Client.IsTeleporting, Client.TeleportEndedAt, Environment.TickCount64);
         public void NavJump(float power) => NavSteering?.Jump(power);
         public void NavStrafe(int direction) => NavSteering?.Strafe(direction);
         public void NavHold(int forward, int turn) => NavSteering?.Hold(forward, turn);
@@ -76,5 +80,23 @@ namespace AcClient.Core.Automation.Nav
         void Jump(float power);
         void Strafe(int direction);
         void Hold(int forward, int turn);
+    }
+}
+
+namespace AcClient.Core.Automation.Nav
+{
+    /// <summary>
+    /// ACE sends the new position right behind the teleport, so the client is in portal space for
+    /// only a moment; metas and plugins that look once a tick ("Portalspace Exited", isportaling[])
+    /// never saw it, and a recall loop used its gem forever. They see portal space until
+    /// <see cref="Linger"/> after landing, about as long as the retail client's portal tunnel lasts at least.
+    /// </summary>
+    public static class PortalSpace
+    {
+        public const long Linger = 1500;
+
+        /// <param name="endedAt">Environment.TickCount64 when the last teleport landed (0: none yet).</param>
+        public static bool SeenAsPortaling(bool teleporting, long endedAt, long now) =>
+            teleporting || (endedAt != 0 && now - endedAt < Linger);
     }
 }

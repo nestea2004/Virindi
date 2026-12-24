@@ -108,6 +108,9 @@ public sealed class GameClient : IAsyncDisposable
     /// </summary>
     public bool IsTeleporting => _teleporting;
 
+    /// <summary>Environment.TickCount64 when the last teleport landed; 0 before any.</summary>
+    public long TeleportEndedAt { get; private set; }
+
     public event Action<ClientStage>? StageChanged;
     public event Action<ChatLine>? Chat;
 
@@ -723,6 +726,7 @@ public sealed class GameClient : IAsyncDisposable
                 {
                     // Landed: tell the server we have left portal space, as after login.
                     _teleporting = false;
+                    TeleportEndedAt = Math.Max(1, Environment.TickCount64);
                     Net.Send(ClientMessages.LoginComplete(NextAction()));
                     PlayerTeleportEnded?.Invoke(position);
                 }
