@@ -11,7 +11,8 @@ namespace Virindi.World;
 /// the motion table, "--palette 0400xxxx" swaps the whole palette of indexed textures,
 /// "--still" stops the turntable, "--then 4000000B" switches to a second motion after a second
 /// (to watch a transition, e.g. a door swinging open from 4000000C). "--cast 1000006F" stands in
-/// the magic stance and repeats that spell gesture, with its particle effects.
+/// the magic stance and repeats that spell gesture, with its particle effects. "--shot file.png"
+/// saves a frame and quits.
 /// </summary>
 public partial class ModelViewer : Node3D
 {
@@ -97,6 +98,32 @@ public partial class ModelViewer : Node3D
             return;
         }
         camera.LookAtFromPosition(centre + new Vector3(0, height * 0.3f, height * 2.2f), centre, Vector3.Up);
+        // "--surfaces": print each part's surfaces (flags, translucency, luminosity, diffuse).
+        if (args.Contains("--surfaces") && _main.Models!.Textures is { } textures)
+        {
+            var setup = _id >> 24 == 0x02 ? _main.Models.Library.GetSetup(_id) : null;
+            foreach (uint part in setup?.Parts ?? [_id])
+                foreach (var sub in _main.Models.Library.GetGfxObj(part)?.Submeshes ?? [])
+                    if (textures.Library.GetSurfaceInfo(sub.SurfaceId) is { } info)
+                    {
+                        GD.Print($"part 0x{part:X8} surface 0x{sub.SurfaceId:X8}: {info.Flags} colour 0x{info.ColorArgb:X8} texture 0x{info.TextureId:X8} translucency {info.Translucency:0.###} luminosity {info.Luminosity:0.###} diffuse {info.Diffuse:0.###}, {sub.TriangleCount} triangles");
+                        if (textures.Library.GetSurface(sub.SurfaceId) is { } image)
+                        {
+                            double r = 0, g = 0, b = 0, a = 0; int n = image.Pixels.Length / 4;
+                            for (int i = 0; i < image.Pixels.Length; i += 4) { r += image.Pixels[i]; g += image.Pixels[i + 1]; b += image.Pixels[i + 2]; a += image.Pixels[i + 3]; }
+                            GD.Print($"  texture {image.Width}x{image.Height}, average rgba {r / n:0} {g / n:0} {b / n:0} {a / n:0}");
+                            if (textures.Library.ResolveRenderSurfaceId(info.TextureId) is uint rs && textures.Library.GetRenderSurface(rs) is { } tex)
+                                GD.Print($"  render surface 0x{rs:X8}: {tex.Format}, default palette 0x{tex.DefaultPaletteId:X8}, surface palette 0x{info.PaletteId:X8}");
+                        }
+                    }
+        }
+        // "--shot file.png": save a frame after a moment, and quit.
+        int shot = Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
     }
 
     public override void _Process(double delta)
