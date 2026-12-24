@@ -70,7 +70,8 @@ public partial class Minimap
         /// </summary>
         private void DrawBlip(Vector2 at, Blip blip)
         {
-            float r = blip.Radius, up = blip.Up - Centre.Z;
+            // Indoors the marks are a size up: rooms are small and the plan is busy behind them.
+            float r = Plan is null ? blip.Radius : blip.Radius * 1.3f, up = blip.Up - Centre.Z;
             bool level = Plan is null || MathF.Abs(up) <= LevelGap;
             var colour = level ? blip.Colour : blip.Colour with { A = blip.Colour.A * 0.5f };
             var edge = new Color(0, 0, 0, level ? 0.85f : 0.5f);
@@ -132,8 +133,9 @@ public partial class Minimap
         /// </summary>
         private partial class PlanView(Radar radar) : Control
         {
-            private static readonly Color Floor = new("#5B5142"), Wall = new("#D9C48C");
-            private const float WallPixels = 1.6f, SameLevel = 1.5f, NearLevel = 9f;
+            // Dark floors under bright walls, so rooms read by their outlines; other levels only as faint walls.
+            private static readonly Color Floor = new("#2F2A22"), Wall = new("#E6CB82"), OtherWall = new("#BFA772");
+            private const float WallPixels = 2.1f, SameLevel = 1.5f, NearLevel = 9f, OtherShare = 0.3f;
             private FloorPlan? _built;
             private float _builtScale;
             private List<(PlanLevel Level, ArrayMesh Floor, ArrayMesh? Walls)> _meshes = new();
@@ -149,11 +151,13 @@ public partial class Minimap
                     Size / 2f + radar.ToScreen(plan.BlockX * 192f - radar.Centre.X, plan.BlockY * 192f - radar.Centre.Y, scale));
                 // Furthest level first; the player's own last, on top.
                 float Off(PlanLevel level) => MathF.Abs(level.HeightOff(radar.Centre.Z));
-                foreach (var (level, floor, walls) in _meshes.Where(m => Off(m.Level) <= NearLevel).OrderByDescending(m => Off(m.Level)))
+                var near = _meshes.Where(m => Off(m.Level) <= NearLevel).ToList();
+                foreach (var (level, _, walls) in near.Where(m => Off(m.Level) > SameLevel).OrderByDescending(m => Off(m.Level)))
+                    if (walls is not null) DrawMesh(walls, null, place, OtherWall with { A = OtherShare });
+                foreach (var (level, floor, walls) in near.Where(m => Off(m.Level) <= SameLevel))
                 {
-                    float share = Off(level) <= SameLevel ? 1f : 0.28f;
-                    DrawMesh(floor, null, place, Floor with { A = share });
-                    if (walls is not null) DrawMesh(walls, null, place, Wall with { A = share });
+                    DrawMesh(floor, null, place, Floor);
+                    if (walls is not null) DrawMesh(walls, null, place, Wall);
                 }
             }
 

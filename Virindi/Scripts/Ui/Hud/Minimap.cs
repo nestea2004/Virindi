@@ -32,7 +32,7 @@ public partial class Minimap : VBoxContainer
     /// <summary>Default radius of the radar, in AC units (metres).</summary>
     public const float Range = 120f;
     /// <summary>The radar's radius in dungeons, kept apart from the one outdoors.</summary>
-    public const float DungeonRange = 45f;
+    public const float DungeonRange = 35f;
     public const float MinRange = 15f;
     public const float MaxRange = 4000f;
     private const float Diameter = 180f;
@@ -163,11 +163,11 @@ public partial class Minimap : VBoxContainer
         // A dungeon's place on the world grid means nothing: no coordinates, town or land there.
         bool dungeon = position.IsIndoors && plan?.SeesOutside(position.Cell) != true;
         var town = dungeon ? null : Towns.Near(global.X, global.Y);
-        // In a dungeon the upper plate names it (RynthNav's Atlas, or a portal seen leading there) and the lower one goes.
+        // In a dungeon the upper plate names it (RynthNav's Atlas, or a portal seen leading there), else says Dungeon; the lower one goes.
         string dungeonName = dungeon ? DungeonNames.For(position.Cell >> 16) : "";
         SetPlateText(_coordinates, dungeon ? (dungeonName.Length > 0 ? dungeonName : "Dungeon") : MapCoordinates.FromGlobal(global).ToString());
         _place.Text = town?.Name ?? (position.IsIndoors && !dungeon ? $"Indoors ({position.Cell >> 16:X4})" : $"Landblock {position.Cell >> 16:X4}");
-        if (_place.GetParent() is Control lower) lower.Visible = dungeonName.Length == 0;
+        if (_place.GetParent() is Control lower) lower.Visible = !dungeon; // a dungeon's landblock number means nothing to read
         _radar.Plan = position.IsIndoors ? plan : null;
         if (_radar.InDungeon != dungeon)
         {
@@ -361,7 +361,7 @@ public partial class Minimap : VBoxContainer
             PlaceGems();
         }
 
-        private static readonly Color PlateGroundColour = new("#020203");
+        private static readonly Color PlateGroundColour = new("#020203"), ConeColour = new(1f, 0.86f, 0.5f, 0.22f);
 
         /// <summary>A unit vector on screen for a compass bearing (degrees clockwise from north), turned with the map.</summary>
         private Vector2 Direction(float degrees)
@@ -509,6 +509,17 @@ public partial class Minimap : VBoxContainer
             float angle = Heading - ViewRotation; // 0 = up, clockwise
             var forward = new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle));
             var right = new Vector2(-forward.Y, forward.X);
+            // A faint cone ahead, the way the camera looks, so facing reads at a glance in tight rooms.
+            float cone = MapRadius * 0.55f, spread = Mathf.DegToRad(30f);
+            var fan = new List<Vector2> { middle };
+            for (int i = 0; i <= 8; i++)
+            {
+                float a = angle - spread + 2 * spread * i / 8f;
+                fan.Add(middle + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * cone);
+            }
+            var shades = fan.Select((_, i) => i == 0 ? ConeColour : ConeColour with { A = 0f }).ToArray();
+            DrawPolygon([.. fan], shades);
+
             var tip = middle + forward * 12f;
             var tail = middle - forward * 10f;
             var points = new[] { tip, tail + right * 8.5f, middle - forward * 4f, tail - right * 8.5f };

@@ -69,6 +69,12 @@ public partial class MapPreview : Control
         int zoom = Array.IndexOf(args, "--map-zoom"); // e.g. "--map-zoom 3" to look at Holtburg close up
         if (zoom >= 0 && zoom + 1 < args.Length)
             _window.SetView(float.Parse(args[zoom + 1], System.Globalization.CultureInfo.InvariantCulture), player.Global.X, player.Global.Y);
+        // "--shot file.png": save a frame once the maps have had a moment, and quit.
+        if (Array.IndexOf(args, "--shot") is >= 0 and var shot && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(3.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
         if (args.Contains("--map-place")) // a house for sale pointed out, as the housing window's Map button does
             _window.ShowPlace(player.Global.X + 900, player.Global.Y - 500, "Villa, 40.0N, 37.4E");
     }
