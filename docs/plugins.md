@@ -14,7 +14,7 @@ What works:
 
 - acting in the game: moving, fighting, casting, using and moving items, trading, shops
 
-RynthChat, RynthTracker, RynthInventory, RynthAi, RynthLua, RynthNav and RynthVision are the plugins tried so far.
+RynthChat, RynthTracker, RynthInventory, RynthAi, RynthLua, RynthNav, RynthVision and RynthOracle are the plugins tried so far.
 
 ## The bar
 
@@ -96,7 +96,12 @@ own files (recalls it learns, portals, saved routes) in that folder too, and its
 ring round you, unclimbable slopes in red and water you can't cross in blue (marked on the ground in the 3D
 view, from the dat files Virindi reads), its markers, and its Dungeon Light, which lifts the light in a
 dungeon to at least the strength you choose (off until you switch it on). `/rv` in chat has its commands
-(`/rv light help`, `/rv mark help`). Its settings and markers are in `rynth/plugins`. Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
+(`/rv light help`, `/rv mark help`). Its settings and markers are in `rynth/plugins`. RynthOracle (after
+Oracle of Dereth by Advis Eveldan) opens from its bar button or `/ro`: your quest flags against its quest list
+(read with `/myquests`), quest timers, character status, augmentations and luminance, society, titles,
+cantrips, Void timers and the fellowship. Its Skills, Attributes and Progress tabs hold RynthCore's own Skills
+panel there; in Virindi they open Virindi's character window instead. Its quest-list update, wiki feed and Ask
+AI stay off until you switch them on. Its files are in `rynth/plugins` (`rynthoracle.json`, `RynthOracle`). Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.
 
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the

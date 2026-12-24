@@ -157,6 +157,12 @@ public partial class WorldScreen : Node3D
         if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } characterLayer)
         {
             _hud.Menu.Handlers[GameAction.OpenCharacter] = characterLayer.Toggle;
+            // RynthOracle's Skills / Attributes / Progress tabs open it at the page.
+            RynthCore.Engine.RynthUi.OpenCharacter = tab =>
+            {
+                var page = tab == 0 ? Virindi.Ui.Character.CharacterWindow.Page.Skills : Virindi.Ui.Character.CharacterWindow.Page.Character;
+                if (characterLayer.Window.Visible) characterLayer.Window.ShowPage(page); else characterLayer.Window.Open(page);
+            };
             // The Info tab shows the burden too.
             (int, int)? lastBurden = null;
             characterLayer.Window.Burden = () => lastBurden;

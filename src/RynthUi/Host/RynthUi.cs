@@ -334,8 +334,17 @@ public static unsafe class RynthUi
     /// "/rc nav|meta|looteditor|radar|dungeonmap [show|hide|toggle]": RynthAi's Nav, Meta and Loot Editor
     /// windows, which take RynthCore's panels of those names, and RynthCore's Radar and Dungeon Map. The answer for chat, or null when the order wasn't one of them.
     /// </summary>
+    /// <summary>Opens Virindi's character window at a page: 0 skills, 1 attributes, 2 progress.</summary>
+    public static Action<int>? OpenCharacter { get; set; }
+
     public static string? EditorWindow(string verb, string mode)
     {
+        // RynthOracle says which of its Skills / Attributes / Progress tabs is showing.
+        if (verb.Equals("oracle-skills", StringComparison.OrdinalIgnoreCase))
+        {
+            OracleTabs.Active = mode.Trim().ToLowerInvariant() switch { "skills" => 0, "attrs" => 1, "progress" => 2, _ => -1 };
+            return "";
+        }
         string? title = verb.ToLowerInvariant() switch
         {
             "nav" => "Nav",

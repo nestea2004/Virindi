@@ -38,6 +38,7 @@ internal sealed unsafe class ScriptWindowFace : IImGuiPanel
     /// <summary>Closed: as OnShown; a close the owner didn't ask for is the player's X unless the bar said otherwise.</summary>
     public void OnHidden()
     {
+        if (OracleTabs.IsOracle(_window.PanelKey)) OracleTabs.Active = -1;
         NoteVisibility(visible: false);
     }
 
@@ -63,6 +64,8 @@ internal sealed unsafe class ScriptWindowFace : IImGuiPanel
             ScriptWindowMetrics.Refresh();
             ReportGeometry();
             ScriptWindowReplay.Draw(_window);
+            // Virindi: Oracle's Skills / Attributes / Progress tabs, which RynthCore fills with its Skills panel.
+            if (OracleTabs.IsOracle(_window.PanelKey) && OracleTabs.Active >= 0) OracleTabs.Draw();
         }
         finally
         {

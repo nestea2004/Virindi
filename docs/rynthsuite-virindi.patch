@@ -279,6 +279,107 @@ index 81963d9..25baf54 100644
  
      public static NavDataConfig Resolve()
      {
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs b/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
+index a22bd43..8020e5a 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
+@@ -50,7 +50,7 @@ internal sealed class CommunityWikiFeed
+     internal static string? PathOverride;
+ 
+     public static string DefaultPath => PathOverride ?? Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "RynthOracle", "community-wiki-guide.json");
++        OracleHome.Dir, "RynthOracle", "community-wiki-guide.json");
+ 
+     private readonly string _path;
+     private CancellationTokenSource? _cts;
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs b/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs
+index d1d182e..c58d6b1 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs
+@@ -50,7 +50,7 @@ internal sealed class QuestBook
+     public string RewardText(string flag) => _rewards.TryGetValue(flag, out QuestReward? r) ? r.ShortSummary() : "";
+ 
+     private string Root => RootOverride ?? Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "RynthOracle", "characters");
++        OracleHome.Dir, "RynthOracle", "characters");
+ 
+     private string UbRoot => UbRootOverride ?? Path.Combine(
+         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Decal Plugins", "UtilityBelt");
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestCatalog.cs b/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestCatalog.cs
+index a5e80b2..7273ae7 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestCatalog.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestCatalog.cs
+@@ -147,11 +147,11 @@ internal sealed class QuestCatalog
+     public int Revision { get; private set; }
+ 
+     public static string DownloadedPath => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "RynthOracle", "quests.csv");
++        OracleHome.Dir, "RynthOracle", "quests.csv");
+ 
+     /// <summary>The file that replaces a server's pack: packs\quests.&lt;server id&gt;.csv.</summary>
+     public static string PackOverridePath(string serverId) => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "RynthOracle", "packs",
++        OracleHome.Dir, "RynthOracle", "packs",
+         $"quests.{SafeFileName(serverId)}.csv");
+ 
+     /// <summary>A server id as a file name part (RynthCore ids are a-z, 0-9 and '-'; anything else becomes '_').</summary>
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/OracleHome.cs b/Plugins/RynthCore.Plugin.RynthOracle/OracleHome.cs
+new file mode 100644
+index 0000000..e0f7b61
+--- /dev/null
++++ b/Plugins/RynthCore.Plugin.RynthOracle/OracleHome.cs
+@@ -0,0 +1,13 @@
++// Virindi: where RynthOracle keeps its files. A host that gives plugins a data folder of their own
++// (RYNTHCORE_DATA_DIR) has them there; else %APPDATA%\RynthCore, as before.
++using System;
++using System.IO;
++
++namespace RynthCore.Plugin.RynthOracle;
++
++internal static class OracleHome
++{
++    public static string Dir =>
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore");
++}
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/OracleSettings.cs b/Plugins/RynthCore.Plugin.RynthOracle/OracleSettings.cs
+index d0ee74c..4f4b4a9 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/OracleSettings.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/OracleSettings.cs
+@@ -55,7 +55,7 @@ internal sealed class OracleSettings
+     internal static string? PathOverride;
+ 
+     internal static string FilePath => PathOverride ?? Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "rynthoracle.json");
++        OracleHome.Dir, "rynthoracle.json");
+ 
+     /// <summary>The names this version reads and writes; any other value in the file is kept as it was.</summary>
+     private static readonly string[] KnownNames =
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/RynthCore.Plugin.RynthOracle.csproj b/Plugins/RynthCore.Plugin.RynthOracle/RynthCore.Plugin.RynthOracle.csproj
+index ef49cc0..b512e0b 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/RynthCore.Plugin.RynthOracle.csproj
++++ b/Plugins/RynthCore.Plugin.RynthOracle/RynthCore.Plugin.RynthOracle.csproj
+@@ -54,6 +54,8 @@
+     <Compile Include="..\RynthCore.Plugin.RynthAi\Combat\FellowshipTracker.cs" Link="Shared\FellowshipTracker.cs" />
+     <!-- Its timing clock (RynthClock: intervals that don't jump when the clocks change, 2026-10-21). -->
+     <Compile Include="..\RynthCore.Plugin.RynthAi\RynthClock.cs" Link="Shared\RynthClock.cs" />
++    <!-- Virindi: the fellowship from the host, not acclient.exe's memory (FellowshipTracker asks it). -->
++    <Compile Include="..\Shared\HostWorld.cs" Link="Shared\HostWorld.cs" />
+     <!-- RynthAi's session stats ("RynthAi.Hub" SessionStats): the Character tab's session rates
+          count the same session as the Mini Remote's Session Stats. -->
+     <Compile Include="..\Shared\RynthAiHubApi.cs" Link="Shared\RynthAiHubApi.cs" />
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs b/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs
+index ef884b1..d3e7a59 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs
+@@ -72,6 +72,7 @@ public sealed class RynthOraclePlugin : RynthPluginBase
+     public override int Initialize()
+     {
+         _c.Host = Host;
++        RynthCore.Plugin.Shared.HostWorld.Init(Host); // Virindi: the fellowship from the host where it offers one
+         _c.Reply = new CommandReply("[RynthOracle]", (t, c) => Host.WriteToChat(t, c), t => Host.Log(t));
+         _c.Settings.Load();
+         _c.RequestQuests = RequestQuests;
 diff --git a/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs b/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
 index 25a46eb..6573121 100644
 --- a/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
