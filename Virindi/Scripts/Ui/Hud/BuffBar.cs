@@ -149,7 +149,7 @@ public partial class BuffBar : Control
         _auras.Clear();
         _tabs.Clear();
 
-        var (buffs, debuffs) = BuffList.Group(BuffList.Visible(_source(), ShowItemSpells));
+        var (buffs, debuffs) = BuffList.Group(BuffList.Visible(_source(), ShowItemSpells), id => Spells?.Spell(id)?.IsBeneficial);
         float y = 0;
         y = Place(Buffs, buffs, y);
         if (buffs.Count > 0 && debuffs.Count > 0) y += RowGap;

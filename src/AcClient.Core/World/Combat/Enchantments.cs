@@ -223,21 +223,27 @@ public static class BuffList
     public static IEnumerable<ActiveEnchantment> Visible(IEnumerable<ActiveEnchantment> all, bool showItemSpells) =>
         showItemSpells ? all : all.Where(a => !a.Spell.IsItemSpell);
 
-    /// <summary>Buffs and debuffs (vitae last among debuffs), cooldowns left out, in the order first cast.</summary>
-    public static (IReadOnlyList<Buff> Buffs, IReadOnlyList<Buff> Debuffs) Group(IEnumerable<ActiveEnchantment> all)
+    /// <summary>
+    /// Buffs and debuffs (vitae first among debuffs), cooldowns left out, in the order first cast.
+    /// <paramref name="beneficial"/> says from the spell table whether a spell is a buff (null when
+    /// it isn't known there): servers don't always set the beneficial bit in the stat mod type, and
+    /// the retail client goes by the spell table too. Without it, the stat mod type decides.
+    /// </summary>
+    public static (IReadOnlyList<Buff> Buffs, IReadOnlyList<Buff> Debuffs) Group(IEnumerable<ActiveEnchantment> all, Func<ushort, bool?>? beneficial = null)
     {
+        bool Good(Enchantment e) => !e.IsVitae && (beneficial?.Invoke(e.SpellId) ?? e.IsBeneficial);
         var groups = all
             .Where(a => !a.Spell.IsCooldown)
-            .GroupBy(a => (a.Spell.IsBeneficial, a.Spell.Category == 0 ? (uint)a.Spell.SpellId << 16 : a.Spell.Category))
+            .GroupBy(a => (Good(a.Spell), a.Spell.Category == 0 ? (uint)a.Spell.SpellId << 16 : a.Spell.Category))
             .Select(g =>
             {
                 var ranked = g.OrderByDescending(a => a.Spell.Power).ThenByDescending(a => a.Order).ToList();
                 return new Buff(ranked[0], ranked.Skip(1).ToList());
             })
             .ToList();
-        var buffs = groups.Where(b => b.Spell.IsBeneficial)
+        var buffs = groups.Where(b => Good(b.Spell))
             .OrderBy(b => b.Spell.IsPermanent).ThenBy(b => b.Top.Order).ToList();
-        var debuffs = groups.Where(b => !b.Spell.IsBeneficial)
+        var debuffs = groups.Where(b => !Good(b.Spell))
             .OrderByDescending(b => b.Spell.IsVitae).ThenBy(b => b.Top.Order).ToList(); // vitae first: the death penalty in plain sight
         return (buffs, debuffs);
     }

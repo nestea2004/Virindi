@@ -28,6 +28,19 @@ public class BuffBarFilterTests
     }
 
     [Fact]
+    public void TheSpellTableDecidesBuffOrDebuffWhenTheServerLeavesTheBitOff()
+    {
+        // Spell 2 arrives without the beneficial bit, but the spell table calls it a buff;
+        // spell 5 isn't in the table, so its own bit decides. Vitae stays a debuff.
+        var all = new[] { Active(2, 7, 1800, good: false), Active(4, 9, 600, good: false), Active(5, 10, 300, good: true), Vitae(0.9f) };
+        bool? table(ushort id) => id switch { 2 => true, 4 => false, Enchantment.VitaeSpell => true, _ => null };
+
+        var (buffs, debuffs) = BuffList.Group(all, table);
+        Assert.Equal(new ushort[] { 2, 5 }, buffs.Select(b => b.Spell.SpellId).OrderBy(i => i).ToArray());
+        Assert.Equal(new ushort[] { Enchantment.VitaeSpell, 4 }, debuffs.Select(b => b.Spell.SpellId).ToArray());
+    }
+
+    [Fact]
     public void VitaeIsNeverFoldedAway()
     {
         var all = new[] { Active(4, 9, 600, good: false), Active(5, 10, 300, good: false), Active(6, 11, 60, good: false), Vitae(0.85f) };
