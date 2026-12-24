@@ -597,6 +597,7 @@ public partial class SocialWindow : MenuWindow
         _status = MenuKit.Text("", MenuKit.Muted);
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Place(_allegiance, _status, 0, y + 44, LeftWidth);
+        if (a.IsMember) AllegianceProfile(a, me, y + 84);
 
         // Vassals: rows of 32, who is online first; the count of those online on the heading's line.
         var vassals = MenuKit.Heading("Vassals");
@@ -628,6 +629,118 @@ public partial class SocialWindow : MenuWindow
         foreach (var v in a.Vassals.OrderByDescending(v => v.Online).ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase))
             list.AddChild(VassalRow(v));
         _ = me;
+    }
+
+    /// <summary>
+    /// The allegiance-wide part under the buttons: the message of the day (which the monarch and
+    /// officers can change), the officers and their titles, and the hometown recall and lock state.
+    /// </summary>
+    private void AllegianceProfile(Allegiance a, uint me, float y)
+    {
+        bool canEdit = a.IsMonarch || a.OfficerLevel(me) > 0;
+        Place(_allegiance, MenuKit.Heading("Message of the Day"), 0, y, LeftWidth);
+        y += 30;
+        string motd = a.Motd.Trim();
+        var text = MenuKit.Text(motd == "" ? "No message set." : motd, motd == "" ? MenuKit.Muted : MenuKit.Ink);
+        text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        text.MaxLinesVisible = 3;
+        text.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        text.MouseFilter = MouseFilterEnum.Pass;
+        if (motd != "") text.TooltipText = motd + (a.MotdSetBy != "" ? $"\n\nSet by {a.MotdSetBy}" : "");
+        Place(_allegiance, text, 8, y, LeftWidth - 8);
+        y += Math.Min(text.Size.Y, 3 * 21f) + 2;
+        if (motd != "" && a.MotdSetBy != "")
+        {
+            Place(_allegiance, MenuKit.Text($"— {a.MotdSetBy}", MenuKit.Muted), 8, y, LeftWidth - 8);
+            y += 21;
+        }
+        if (canEdit)
+        {
+            y += 4;
+            var field = MenuKit.Field("New message of the day", 222, 250);
+            Place(_allegiance, field, 0, y);
+            void SetMotd()
+            {
+                string m = field.Text.Trim();
+                if (m == "") return;
+                if (Command("motd set " + m)) Status("Setting the message of the day...");
+                field.Clear();
+                field.ReleaseFocus();
+            }
+            var set = MenuKit.Button("Set", SetMotd, low: true);
+            set.TooltipText = "Set the message every member sees at login";
+            field.TextSubmitted += _ => SetMotd();
+            Place(_allegiance, set, 230, y);
+            y += 36;
+        }
+
+        // Officers: highest first, each with its title; a name only when the update or the world knows it.
+        y += 8;
+        var heading = MenuKit.Heading("Officers");
+        Place(_allegiance, heading, 0, y, LeftWidth - 72);
+        var list = MenuKit.Button("List", () => { if (Command("officer list")) Status("The officer list is in chat."); }, min: 64, low: true);
+        list.TooltipText = "Ask the server for every officer's name (shown in chat)";
+        Place(_allegiance, list, LeftWidth - 64, y - 3);
+        y += 30;
+        var officers = a.Officers.OrderByDescending(o => o.Value).ToList();
+        if (officers.Count == 0)
+        {
+            Place(_allegiance, MenuKit.Text("No officers.", MenuKit.Muted), 8, y, LeftWidth - 8);
+            y += 21;
+        }
+        const int Shown = 4;
+        foreach (var (guid, level) in officers.Take(Shown))
+        {
+            string name = OfficerName(a, guid);
+            var row = MenuKit.Text(name, name.StartsWith('(') ? MenuKit.Muted : MenuKit.Ink);
+            row.ClipText = true;
+            row.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            Place(_allegiance, row, 8, y, 200);
+            var title = MenuKit.Text(a.OfficerTitle(level), MenuKit.Value, bold: true);
+            title.HorizontalAlignment = HorizontalAlignment.Right;
+            Place(_allegiance, title, 208, y, LeftWidth - 208);
+            y += 21;
+        }
+        if (officers.Count > Shown)
+        {
+            var more = MenuKit.Text($"and {officers.Count - Shown} more", MenuKit.Muted);
+            more.MouseFilter = MouseFilterEnum.Pass;
+            more.TooltipText = string.Join("\n", officers.Skip(Shown).Select(o => $"{OfficerName(a, o.Key)}: {a.OfficerTitle(o.Value)}"));
+            Place(_allegiance, more, 8, y, LeftWidth - 8);
+            y += 21;
+        }
+
+        // Hometown recall and whether new vassals may swear.
+        y += 10;
+        var hometown = MenuKit.Button("Hometown", () => { if (Command("hometown")) Status("Recalling to the allegiance hometown..."); });
+        hometown.TooltipText = a.HometownCell != 0 ? "Recall to the allegiance hometown" : "The monarch hasn't set a hometown";
+        hometown.Disabled = a.HometownCell == 0;
+        Place(_allegiance, hometown, 0, y);
+        var locked = MenuKit.Text(a.Locked ? "Locked: no new vassals" : "Open to new vassals", a.Locked ? MenuKit.Gold : MenuKit.Muted);
+        locked.HorizontalAlignment = HorizontalAlignment.Right;
+        locked.MouseFilter = MouseFilterEnum.Pass;
+        locked.TooltipText = a.Locked ? "The monarch has locked the allegiance: only an approved vassal can swear in." : "Anyone may swear allegiance to a member.";
+        Place(_allegiance, locked, 104, y + 6, LeftWidth - 104);
+    }
+
+    /// <summary>An officer's name: from the allegiance update, else a player in view, else a note that it isn't known here.</summary>
+    private string OfficerName(Allegiance a, uint guid)
+    {
+        if (a.Known.FirstOrDefault(m => m.Guid == guid) is { } known) return known.Name;
+        try
+        {
+            if (_client?.Objects.TryGetValue(guid, out var o) == true && o.Name != "") return o.Name;
+        }
+        catch (InvalidOperationException) { /* changed on the network thread mid-read */ }
+        return "(not in view: use List)";
+    }
+
+    /// <summary>Sends an @allegiance sub-command as the chat line would.</summary>
+    private bool Command(string allegianceArgs)
+    {
+        if (GameCommands.Parse("allegiance", allegianceArgs)?.Message is not { } message) return false;
+        Send(message);
+        return true;
     }
 
     private static string MemberTip(AllegianceMember m) =>

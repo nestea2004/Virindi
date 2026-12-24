@@ -23,6 +23,32 @@ public sealed record Allegiance(
 
     public static Allegiance None { get; } = new("", 0, 0, 0, null, null, null, Array.Empty<AllegianceMember>());
 
+    /// <summary>The message of the day, and who set it ("" when none).</summary>
+    public string Motd { get; init; } = "";
+    public string MotdSetBy { get; init; } = "";
+    /// <summary>Officers by guid: their level, 1 to 3.</summary>
+    public IReadOnlyDictionary<uint, uint> Officers { get; init; } = new Dictionary<uint, uint>();
+    /// <summary>The monarch's own names for the three officer levels, where set.</summary>
+    public IReadOnlyList<string> OfficerTitles { get; init; } = Array.Empty<string>();
+    /// <summary>True when the allegiance takes no new vassals (but the approved one).</summary>
+    public bool Locked { get; init; }
+    /// <summary>The cell of the allegiance hometown, 0 when the monarch hasn't set one.</summary>
+    public uint HometownCell { get; init; }
+
+    /// <summary>AC's names for the officer levels, used when the monarch hasn't named them.</summary>
+    public static readonly string[] DefaultOfficerTitles = ["Speaker", "Seneschal", "Castellan"];
+
+    /// <summary>The title of officer level <paramref name="level"/> (1 to 3).</summary>
+    public string OfficerTitle(uint level)
+    {
+        if (level is < 1 or > 3) return "Officer";
+        int i = (int)level - 1;
+        return i < OfficerTitles.Count && OfficerTitles[i].Trim() is { Length: > 0 } custom ? custom : DefaultOfficerTitles[i];
+    }
+
+    /// <summary>The officer level of <paramref name="guid"/>, 0 when not an officer.</summary>
+    public uint OfficerLevel(uint guid) => Officers.TryGetValue(guid, out uint level) ? level : 0;
+
     public bool IsMember => Monarch is not null;
 
     public bool IsMonarch => Monarch is not null && Self is not null && Monarch.Guid == Self.Guid;
@@ -87,20 +113,25 @@ public sealed record Allegiance(
         uint totalMembers = r.ReadUInt32(), followers = r.ReadUInt32();
         int records = r.ReadUInt16();
         r.ReadUInt16(); // version
-        int officers = r.ReadUInt16();
+        int officerCount = r.ReadUInt16();
         r.ReadUInt16(); // buckets
-        for (int i = 0; i < officers; i++) { r.ReadUInt32(); r.ReadUInt32(); }
-        int titles = r.ReadInt32();
-        for (int i = 0; i < titles; i++) r.ReadString16L();
+        var officers = new Dictionary<uint, uint>();
+        for (int i = 0; i < officerCount; i++) { uint guid = r.ReadUInt32(); officers[guid] = r.ReadUInt32(); }
+        int titleCount = r.ReadInt32();
+        var titles = new List<string>();
+        for (int i = 0; i < titleCount; i++) titles.Add(r.ReadString16L());
         for (int i = 0; i < 4; i++) r.ReadUInt32(); // broadcast times and counts
-        r.ReadString16L(); // message of the day
-        r.ReadString16L(); // set by
+        string motd = r.ReadString16L();
+        string motdSetBy = r.ReadString16L();
         r.ReadUInt32(); // chat room
-        r.ReadUInt32(); // bind point: cell, position, rotation
+        uint hometown = r.ReadUInt32(); // bind point: cell, position, rotation
         for (int i = 0; i < 7; i++) r.ReadSingle();
         string name = r.ReadString16L();
-        r.ReadUInt32(); r.ReadUInt32(); r.ReadInt32(); // name set time, locked, approved vassal
-        if (records == 0) return None with { Rank = rank };
+        r.ReadUInt32(); // name set time
+        bool locked = r.ReadUInt32() != 0;
+        r.ReadInt32(); // approved vassal
+        var extra = (Motd: motd, SetBy: motdSetBy, Officers: officers, Titles: titles, Locked: locked, Hometown: hometown);
+        if (records == 0) return None with { Rank = rank, Motd = motd, MotdSetBy = motdSetBy, Officers = officers, OfficerTitles = titles, Locked = locked, HometownCell = hometown };
 
         var monarch = ReadMember(ref r);
         var list = new List<(uint Parent, AllegianceMember Member)>();
@@ -117,7 +148,11 @@ public sealed record Allegiance(
             patron = parentOfSelf == monarch.Guid ? monarch : list.FirstOrDefault(m => m.Member.Guid == parentOfSelf).Member;
         }
         var vassals = self is null ? new List<AllegianceMember>() : list.Where(m => m.Parent == self.Guid && m.Member.Guid != self.Guid).Select(m => m.Member).ToList();
-        return new Allegiance(name, rank, totalMembers, followers, monarch, patron, self, vassals);
+        return new Allegiance(name, rank, totalMembers, followers, monarch, patron, self, vassals)
+        {
+            Motd = extra.Motd, MotdSetBy = extra.SetBy, Officers = extra.Officers, OfficerTitles = extra.Titles,
+            Locked = extra.Locked, HometownCell = extra.Hometown,
+        };
     }
 
     /// <summary>AllegianceData: guid, cached and tithed xp, flags, gender, heritage, rank, [level], loyalty, leadership, [times], name.</summary>

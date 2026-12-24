@@ -60,7 +60,21 @@ public partial class SocialPreview : Control
         var self = new AcClient.Core.World.Social.AllegianceMember(Me, "Aerin", 42, 3, 1, 1, 80, 90, true, 0, 0);
         friends.ShowAllegiance(new AcClient.Core.World.Social.Allegiance("Order of the Golden Drudge", 3, 412, 6,
             monarch, monarch, self,
-            [new(Bob, "Bob the Bold", 38, 2, 1, 1, 40, 30, true, 0, 0), new(0x50000020, "Quiet Quinn", 22, 1, 2, 3, 10, 5, false, 0, 0)]));
+            [new(Bob, "Bob the Bold", 38, 2, 1, 1, 40, 30, true, 0, 0), new(0x50000020, "Quiet Quinn", 22, 1, 2, 3, 10, 5, false, 0, 0)])
+        {
+            Motd = "Allegiance meeting at the Hall tonight. Bring your spare trade notes for the new members.",
+            MotdSetBy = "Aerlinthe",
+            Officers = new Dictionary<uint, uint> { [Me] = 2, [Bob] = 1, [0x50000099] = 3 },
+            OfficerTitles = ["Herald"],
+            HometownCell = 0xA9B40019,
+        });
+        // "--shot file.png": save a frame once the window has laid out, and quit.
+        var args = OS.GetCmdlineUserArgs();
+        if (Array.IndexOf(args, "--shot") is >= 0 and var shot && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(2.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
         if (_editor) { chat.Commands.TryHandle("/timestamps"); chat.CallDeferred("ShowFilterEditor"); CallDeferred(MethodName.TickBoxes); }
     }
 

@@ -13,14 +13,13 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Music | Retail's zone music. Sound effects and ambient sound work; there is no music player. |
 | Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
 | Society panel | Society rank, ribbons and standing. Society chat works. |
-| Allegiance message of the day / name and officers panel | Only through chat commands. |
 
 ## Partial
 
 | Retail feature | What's there | What's missing |
 |---|---|---|
 | Character sheet | Attributes, vitals, skills, raising, credits, XP, titles, spellbook, vassals, Info tab (birth, played, deaths, enlightenment, endurance grades, innates, masteries, augmentations, auras). | The endurance grades follow ACE's numbers as summarised; check them against your own character. |
-| Allegiance | Patron and vassals tree, swear and break. | The officer and allegiance-name panel; see above. |
+| Allegiance | Patron and vassals tree, swear and break. Message of the day (monarch and officers can set it), officers with their titles, hometown recall, lock state. | Officers not in the update or in view show by name only through List (in chat). Not tried in game yet. |
 | Fellowship | Social window page, party frames, LifeTank's Fellowship page. | Check the recruit, leave, disband and loot-sharing buttons in game. |
 | Vault and chests | Opened from the ground container window, with a quantity slider. | Check in game. |
 | Housing | My House (H): houses for sale by type with location, nearest town and map; upkeep, guests and storage, open house, allegiance access, boot, hooks, recalls, abandon. House sign window: price, requirements, Buy, Pay upkeep. | Not tried in game yet. Apartments aren't in the for-sale list, and your own house's location isn't shown. |
