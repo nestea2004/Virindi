@@ -154,6 +154,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         var host = _game.Host;
         if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; foreach (var p in _plugins) if (p.Running) Welcome(p); }
 
+        _game.View?.BeginFrame(); // as RynthCore's Nav3D: marks last one tick, the plugins give them again
         _acts.Tick();
         if (_acts.Busy != _busy) Each((_busy = !_busy) ? "RynthPluginOnBusyCountIncremented" : "RynthPluginOnBusyCountDecremented");
 
@@ -187,6 +188,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         }
         if (_loggedIn && host.Enchantments.Version != _spellsVersion) SpellsChanged();
         Each("RynthPluginTick");
+        _game.View?.CommitFrame();
     }
 
     // The spells that came and went since the last look. Both are told by spell, as RynthCore tells them.

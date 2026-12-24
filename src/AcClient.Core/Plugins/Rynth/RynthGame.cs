@@ -27,6 +27,14 @@ public interface IRynthView
     bool Project(System.Numerics.Vector3 at, out System.Numerics.Vector2 screen);
     System.Numerics.Vector2 Size { get; }
     void Clear();
+    /// <summary>
+    /// Once a tick, before the plugins' turns: what they marked last tick goes. RynthCore clears its
+    /// Nav3D buffer each tick itself, so plugins (RynthVision's radar ring) mark again every tick and
+    /// never clear; without this their marks piled up.
+    /// </summary>
+    void BeginFrame() => Clear();
+    /// <summary>Once a tick, after the plugins' turns: what they marked is what's drawn.</summary>
+    void CommitFrame() { }
     void Ring(System.Numerics.Vector3 at, float radius, float thickness, float height, uint argb);
     void Line(System.Numerics.Vector3 from, System.Numerics.Vector3 to, float thickness, uint argb);
     void Triangle(System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 c, uint argb);

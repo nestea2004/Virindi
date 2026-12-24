@@ -8,8 +8,9 @@ using SysVector3 = System.Numerics.Vector3;
 namespace Virindi.Plugins;
 
 /// <summary>
-/// The rings, lines and triangles plugins mark the world with (RynthAi's route). A plugin clears them and
-/// gives them all again when they change, so they are kept and redrawn only then.
+/// The rings, lines and triangles plugins mark the world with (RynthAi's route, RynthVision's radar
+/// ring). As in RynthCore, the marks last one tick: they're wiped before the plugins' turns and the
+/// plugins give them again. The mesh is rebuilt only when this tick's marks differ from the last.
 /// </summary>
 public partial class PluginView : MeshInstance3D, IRynthView
 {
@@ -17,10 +18,11 @@ public partial class PluginView : MeshInstance3D, IRynthView
     private const int RingSides = 32, Most = 60_000;
 
     private readonly Func<AcPosition?> _player;
-    private readonly List<Corner> _corners = new();
+    private readonly List<Corner> _corners = new();  // this tick's, as the plugins give them
+    private readonly List<Corner> _shown = new();    // the last committed tick's, in the mesh
     private readonly ImmediateMesh _mesh = new();
     private bool _changed;
-    private System.Numerics.Vector3 _origin;
+    private System.Numerics.Vector3 _origin, _shownOrigin;
 
     public PluginView(Func<AcPosition?> player)
     {
@@ -59,7 +61,18 @@ public partial class PluginView : MeshInstance3D, IRynthView
         return true;
     }
 
-    public void Clear() { if (_corners.Count == 0) return; _corners.Clear(); _changed = true; }
+    public void Clear() => _corners.Clear();
+
+    public void BeginFrame() => _corners.Clear();
+
+    public void CommitFrame()
+    {
+        if (_origin == _shownOrigin && _corners.Count == _shown.Count && System.Linq.Enumerable.SequenceEqual(_corners, _shown)) return;
+        _shown.Clear();
+        _shown.AddRange(_corners);
+        _shownOrigin = _origin;
+        _changed = true;
+    }
 
     private void Add(Vector3 a, Vector3 b, Vector3 c, Color colour)
     {
@@ -68,7 +81,6 @@ public partial class PluginView : MeshInstance3D, IRynthView
         _corners.Add(new(a, colour));
         _corners.Add(new(b, colour));
         _corners.Add(new(c, colour));
-        _changed = true;
     }
 
     private void Four(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color colour) { Add(a, b, c, colour); Add(a, c, d, colour); }
@@ -104,13 +116,13 @@ public partial class PluginView : MeshInstance3D, IRynthView
     public override void _Process(double delta)
     {
         // The world is laid out again around a new origin now and then: what was marked moves with it.
-        Position = AcSpace.ToGodot(_origin);
+        Position = AcSpace.ToGodot(_shownOrigin);
         if (!_changed) return;
         _changed = false;
         _mesh.ClearSurfaces();
-        if (_corners.Count == 0) return;
+        if (_shown.Count == 0) return;
         _mesh.SurfaceBegin(Godot.Mesh.PrimitiveType.Triangles);
-        foreach (var c in _corners) { _mesh.SurfaceSetColor(c.Colour); _mesh.SurfaceAddVertex(c.At); }
+        foreach (var c in _shown) { _mesh.SurfaceSetColor(c.Colour); _mesh.SurfaceAddVertex(c.At); }
         _mesh.SurfaceEnd();
     }
 }
