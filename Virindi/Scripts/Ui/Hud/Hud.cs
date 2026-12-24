@@ -287,10 +287,12 @@ public partial class Hud : CanvasLayer
     {
         _player.SetUnitName(sheet.Name);
         _player.SetBadge(sheet.Level > 0 ? sheet.Level.ToString() : "");
-        _player.SetBar(0, sheet.Health);
-        _player.SetBar(1, sheet.Stamina);
-        _player.SetBar(2, sheet.Mana);
-        var health = sheet.Health;
+        // The maximums with the spells on the player (an Endurance buff raises stamina and health).
+        var vitals = AcClient.Core.World.Combat.BuffedVitals.Of(sheet, _client.Enchantments);
+        _player.SetBar(0, vitals[0]);
+        _player.SetBar(1, vitals[1]);
+        _player.SetBar(2, vitals[2]);
+        var health = vitals[0];
         if (CombatText.Heal(_lastHealth, health) is { } heal) _combatText.Add(heal);
         _lastHealth = health;
         _lowHealth.SetHealth(health.Max == 0 ? 1f : health.Fraction);

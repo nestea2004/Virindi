@@ -54,7 +54,7 @@ public partial class InteractionController : Node
     /// <summary>Uses the current target, if any. Returns false when there is nothing to use.</summary>
     public bool UseTarget() => _target is not null && Use(_target);
 
-    /// <summary>Asks the server to use <paramref name="obj"/>; warns (but still asks) when it looks out of reach.</summary>
+    /// <summary>Asks the server to use <paramref name="obj"/>. Out of reach is fine: the server walks the player there first.</summary>
     public bool Use(WorldObject obj)
     {
         if (!Interactions.CanUse(obj))
@@ -62,8 +62,6 @@ public partial class InteractionController : Node
             Say(obj.IsPlayer ? "" : $"You can't use the {obj.Name}.");
             return false;
         }
-        if (DistanceTo(obj) is { } distance && distance > Interactions.UseDistance(obj))
-            Say($"The {obj.Name} is {distance:0} m away; walk closer to use it.");
         _client.Use(obj.Guid);
         return true;
     }

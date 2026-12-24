@@ -136,6 +136,7 @@ public partial class PluginDriver : Node
         var c = _client.Character;
         if (_client.PlayerGuid is not { } me || !c.Loaded) return false;
         var rules = _main.Dats is { } dats ? Virindi.Ui.Character.CharacterData.For(dats).Rules : null;
+        var buffedVitals = AcClient.Core.World.Combat.BuffedVitals.Of(_client.Sheet, _client.Enchantments);
         lock (c.SyncRoot)
         {
             p.PlayerId = me;
@@ -155,20 +156,21 @@ public partial class PluginDriver : Node
                 p.SkillInit[s.Id] = s.InitLevel;
                 p.SkillLevelKnown[s.Id] = true;
                 p.SkillBase[s.Id] = (int)c.SkillBase(s.Id, info);
-                p.SkillBuffed[s.Id] = (int)c.SkillBuffed(s.Id, info);
+                p.SkillBuffed[s.Id] = (int)AcClient.Core.World.Combat.BuffedSkills.Skill(c, s.Id, info, _client.Enchantments);
             }
             p.AttributeCacheRead = true;
             foreach (var a in c.Attributes)
             {
                 int i = (int)a.Id;
                 (p.AttrRanks[i], p.AttrInit[i], p.AttrXpSpent[i], p.AttrBase[i]) = (a.Ranks, a.Start, a.XpSpent, a.Base);
-                p.AttrBuffed[i] = c.AttributeCurrent(a.Id);
+                p.AttrBuffed[i] = AcClient.Core.World.Combat.BuffedSkills.Attribute(c, a.Id, _client.Enchantments);
             }
             foreach (var v in c.Vitals)
             {
                 int i = ((int)v.Id + 1) / 2; // 1 health, 2 stamina, 3 mana
                 (p.VitalRanks[i], p.VitalInit[i], p.VitalXpSpent[i]) = (v.Ranks, v.Start, v.XpSpent);
-                p.VitalBase[i] = p.VitalBuffed[i] = c.VitalMax(v.Id); // Virindi has no buffed maximum of its own
+                p.VitalBase[i] = c.VitalMax(v.Id);
+                p.VitalBuffed[i] = buffedVitals[i - 1].Max;
             }
         }
         // The spells that change a stat, ending this many seconds from now on the panel's clock.

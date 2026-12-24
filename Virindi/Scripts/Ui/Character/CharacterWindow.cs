@@ -59,6 +59,18 @@ public partial class CharacterWindow : PanelContainer
 
     private void MarkDirty() => _dirty = true;
 
+    /// <summary>The spells on the player, and the sheet the vitals come from: buffed values with them, base values without.</summary>
+    public Func<(AcClient.Core.World.Combat.EnchantmentRegistry Spells, AcClient.Core.World.CharacterSheet Sheet)>? Buffs { get; set; }
+
+    /// <summary>A buff began or ended: the buffed values change. Any thread.</summary>
+    public void SpellsChanged() => _dirty = true;
+
+    private uint AttributeNow(AttributeId id) =>
+        Buffs?.Invoke() is { } b ? AcClient.Core.World.Combat.BuffedSkills.Attribute(_stats, id, b.Spells) : _stats.AttributeCurrent(id);
+
+    private uint SkillNow(uint id, SkillInfo? info) =>
+        Buffs?.Invoke() is { } b ? AcClient.Core.World.Combat.BuffedSkills.Skill(_stats, id, info, b.Spells) : _stats.SkillBuffed(id, info);
+
     /// <summary>The sheet's tabs, down its right edge.</summary>
     public enum Page { Character, Skills, Untrained, Spellbook, Vassals, Info }
 
@@ -523,17 +535,18 @@ public partial class CharacterWindow : PanelContainer
         foreach (var (id, row) in _attributeRows)
         {
             var a = s.Attribute(id);
-            uint current = s.AttributeCurrent(id);
+            uint current = AttributeNow(id);
             row.SetValue(current == a.Base ? $"{a.Base}" : $"{current} / {a.Base}", current > a.Base ? BuffColour : current < a.Base ? DebuffColour : Acpp.Ink);
             row.Tooltip = $"{id}: {a.Base} base ({a.Start} innate + {a.Ranks} raised)" +
                 (current != a.Base ? $", {current} with enchantments" : "") +
                 $"\n{a.XpSpent:N0} XP spent.\n{AttributeHelp(id)}";
             SetRaise(row, Rules?.AttributeCost(a, 1), Rules?.AttributeCost(a, 10), a.Ranks, Rules?.AttributeMaxRank ?? 0);
         }
+        var buffedVitals = Buffs?.Invoke() is { } spells ? AcClient.Core.World.Combat.BuffedVitals.Of(spells.Sheet, spells.Spells) : null;
         foreach (var (id, row) in _vitalRows)
         {
             var v = s.Vital(id);
-            uint max = s.VitalMax(id);
+            uint max = buffedVitals?[((int)id - 1) / 2].Max ?? s.VitalMax(id);
             row.SetValue($"{v.Current} / {max}", Acpp.Ink);
             row.Tooltip = $"{id}: {v.Current} of {max} ({VitalHelp(id)} + {v.Start} innate + {v.Ranks} raised)\n{v.XpSpent:N0} XP spent.";
             SetRaise(row, Rules?.VitalCost(v, 1), Rules?.VitalCost(v, 10), v.Ranks, Rules?.VitalMaxRank ?? 0);
@@ -610,7 +623,7 @@ public partial class CharacterWindow : PanelContainer
     {
         var s = _stats;
         uint baseLevel = s.SkillBase(skill.Id, info);
-        uint buffed = s.SkillBuffed(skill.Id, info);
+        uint buffed = SkillNow(skill.Id, info);
         bool usable = skill.Training != SkillTraining.Untrained || (info?.UsableUntrained ?? true);
         row.SetLevel(usable ? buffed.ToString() : "-",
             !usable ? Acpp.DisabledText : buffed > baseLevel ? BuffColour : buffed < baseLevel ? DebuffColour : Acpp.Ink);

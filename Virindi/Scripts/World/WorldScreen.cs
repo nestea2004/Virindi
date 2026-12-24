@@ -157,6 +157,7 @@ public partial class WorldScreen : Node3D
         if (GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault() is { } characterLayer)
         {
             _hud.Menu.Handlers[GameAction.OpenCharacter] = characterLayer.Toggle;
+            characterLayer.Window.Buffs = () => (_client.Enchantments, _client.Sheet); // the registry is new at each login
             // RynthOracle's Skills / Attributes / Progress tabs open it at the page.
             RynthCore.Engine.RynthUi.OpenCharacter = tab =>
             {
@@ -256,6 +257,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectRemoved += OnObjectRemoved;
         _client.Chat += OnChat;
         _client.SheetChanged += OnSheetChanged;
+        _client.EnchantmentsChanged += OnSpellsChanged;
         _client.ObjectMotionChanged += OnMotionChanged;
         _client.ObjectAppearanceChanged += OnAppearanceChanged;
         _client.ObjectHeldChanged += OnObjectAdded;
@@ -294,6 +296,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectRemoved -= OnObjectRemoved;
         _client.Chat -= OnChat;
         _client.SheetChanged -= OnSheetChanged;
+        _client.EnchantmentsChanged -= OnSpellsChanged;
         _client.ObjectMotionChanged -= OnMotionChanged;
         _client.ObjectAppearanceChanged -= OnAppearanceChanged;
         _client.ObjectHeldChanged -= OnObjectAdded;
@@ -375,6 +378,15 @@ public partial class WorldScreen : Node3D
         _hud.OnChat(line);
     });
     private void OnSheetChanged(CharacterSheet sheet) => _main.Post(this, () => _hud.OnSheetChanged(sheet));
+    // A buff or its end changes the vitals' maximums.
+    private void OnSpellsChanged()
+    {
+        _main.Post(this, () =>
+        {
+            _hud.OnSheetChanged(_client.Sheet);
+            GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault()?.Window.SpellsChanged();
+        });
+    }
     private void OnCombatNotice(AcClient.Core.World.Combat.CombatNotice notice) => _main.Post(this, () => _hud.OnCombatNotice(notice));
 
     /// <summary>An assess of the current target reveals its level for the target frame.</summary>
