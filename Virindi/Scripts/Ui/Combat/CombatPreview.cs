@@ -83,6 +83,12 @@ public partial class CombatPreview : Node
             layer.AddChild(card);
         }
         if (longBar) hud.ActionBar.SelectedIndex = 20; // scrolls the slots to spells 10-21
+        int shot = System.Array.IndexOf(args, "--shot");
+        if (shot >= 0 && shot + 1 < args.Length)
+        {
+            string file = args[shot + 1];
+            GetTree().CreateTimer(3.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+        }
         else if (!casting) combat.ToggleSpellbook();
         var power = combat.PowerBar;
         power.Height = AttackHeight.Medium;

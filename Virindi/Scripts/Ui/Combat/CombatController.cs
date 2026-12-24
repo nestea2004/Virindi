@@ -304,8 +304,10 @@ public partial class CombatController : Node
         for (int slot = 0; slot < ActionBar.SlotCount && _hud.ActionBar.Visible; slot++)
         {
             if (!Keybinds.Matches(e, GameAction.ActionBar(slot + 1))) continue;
-            _hud.ActionBar.FlashSlot(slot);
-            CastIndex(_hud.ActionBar.Offset + slot); // the number keys cast what the slots show
+            // The keys are bound to bar places: 1 is always the bar's first spell, however far the
+            // slots are scrolled, and pressing one doesn't scroll the bar.
+            _hud.ActionBar.FlashSlot(_hud.ActionBar.SlotOf(slot));
+            CastIndex(slot);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -522,7 +524,7 @@ public partial class CombatController : Node
         for (int i = 0; i < ActionBar.SlotCount; i++)
         {
             int index = ui.Offset + i;
-            int slot = i;
+            int key = index; // the number keys go by bar position, not by slot
             if (index >= bar.Count)
             {
                 _slotSpells[i] = null;
@@ -537,7 +539,7 @@ public partial class CombatController : Node
             string name = spell?.Name ?? $"Spell {id}";
             string tip = spell is null ? name : $"{name}\n{SpellData.SchoolName(spell.School)}, level {SpellText.Roman(spell.Level)}, {spell.BaseMana} mana";
             ui.SetSlot(i, _data?.Tile(id), name, tip);
-            ui.SetSlotTooltip(i, spell is null ? null : () => SpellTooltip.Build(spell, _data?.Icon(id), ActionBar.KeyHintOf(slot), Usability(id),
+            ui.SetSlotTooltip(i, spell is null ? null : () => SpellTooltip.Build(spell, _data?.Icon(id), ActionBar.KeyHintOf(key), Usability(id),
                 "Click to select · right-click to take off the bar"));
         }
         ui.SetActive(_castingIndex >= 0 ? ui.SlotOf(_castingIndex) : -1);

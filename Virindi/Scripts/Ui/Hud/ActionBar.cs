@@ -82,10 +82,13 @@ public partial class ActionBar : PanelContainer
 
     public override void _ExitTree() => Keybinds.Changed -= UpdateKeyHints;
 
-    /// <summary>Relabels the slots from the current bindings of the action bar keys.</summary>
+    /// <summary>
+    /// Relabels the slots from the current bindings of the action bar keys. The keys go by bar
+    /// position (1 is the bar's first spell), so a scrolled slot shows its spell's key, or none.
+    /// </summary>
     private void UpdateKeyHints()
     {
-        for (int i = 0; i < SlotCount; i++) _slots[i].KeyHint = KeyHintOf(i);
+        for (int i = 0; i < SlotCount; i++) _slots[i].KeyHint = _offset + i < SlotCount ? KeyHintOf(_offset + i) : "";
     }
 
     /// <summary>
@@ -144,6 +147,7 @@ public partial class ActionBar : PanelContainer
         UpdateRange();
         if (changed)
         {
+            UpdateKeyHints();
             UpdateSelection();
             if (notify) ViewChanged?.Invoke();
         }
