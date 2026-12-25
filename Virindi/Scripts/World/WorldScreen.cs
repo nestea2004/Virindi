@@ -999,8 +999,8 @@ public partial class WorldScreen : Node3D
             }
             var shape = IsBodyPick(marker.Object) ? PickShape.Body : IsWholeShapePick(marker.Object) ? PickShape.Outline : PickShape.Point;
             (float, float, float, float)? box = null;
-            if (shape != PickShape.Point && marker.TryScreenRect(_camera, out var rect)) box = (rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
-            candidates.Add(new PickCandidate(marker.Object.Guid, shape, at.X, at.Y, box));
+            if (marker.TryScreenRect(_camera, out var rect)) box = (rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
+            candidates.Add(new PickCandidate(marker.Object.Guid, shape, at.X, at.Y, box, _camera.GlobalPosition.DistanceTo(middle)));
         }
         var chosen = ScreenPick.Choose(screen.X, screen.Y, candidates,
             guid => _client.Objects.TryGetValue(guid, out var o) && AcClient.Core.World.Interaction.Interactions.Classify(o) == AcClient.Core.World.Interaction.InteractionKind.Corpse);

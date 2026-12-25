@@ -58,4 +58,36 @@ public class ScreenPickTests
         Assert.Equal(9u, ScreenPick.Choose(152, 282, new[] { monster, item }));
         Assert.Equal(8u, ScreenPick.Choose(200, 200, new[] { monster, item }));
     }
+
+    private static PickCandidate Item(uint guid, float x, float y, float w, float h, float depth = 0) =>
+        new(guid, PickShape.Point, x + w / 2, y - 60, (x, y, w, h), depth); // the middle given is well above it, as for a flat token
+
+    [Fact]
+    public void A_small_item_is_picked_anywhere_on_it_and_a_little_way_off()
+    {
+        var token = Item(10, 500, 300, 60, 20);
+        foreach (var (x, y) in new[] { (501f, 301f), (559f, 319f), (530f, 310f), (530f, 335f), (580f, 310f) })
+            Assert.Equal(10u, ScreenPick.Choose(x, y, new[] { token }));
+        Assert.Null(ScreenPick.Choose(530, 250, new[] { token }));
+        Assert.Null(ScreenPick.Choose(600, 310, new[] { token }));
+    }
+
+    [Fact]
+    public void In_a_row_of_tokens_the_one_pointed_at_is_picked()
+    {
+        var row = Enumerable.Range(0, 4).Select(i => Item((uint)(20 + i), 700 + i * 65, 340, 58, 22)).ToArray();
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal((uint)(20 + i), ScreenPick.Choose(702 + i * 65, 342, row));
+            Assert.Equal((uint)(20 + i), ScreenPick.Choose(756 + i * 65, 361, row));
+        }
+    }
+
+    [Fact]
+    public void An_item_behind_a_monster_does_not_take_its_click()
+    {
+        var monster = Body(8, 100, 100, 200, 200) with { Depth = 5 };
+        Assert.Equal(8u, ScreenPick.Choose(150, 200, new[] { monster, Item(9, 140, 190, 40, 20, depth: 9) }));
+        Assert.Equal(9u, ScreenPick.Choose(150, 200, new[] { monster, Item(9, 140, 190, 40, 20, depth: 4) }));
+    }
 }
