@@ -142,7 +142,7 @@ public static class MenuKit
             button.AddThemeStyleboxOverride("hover", AcuiArt.Nine("button_red_low_hover", 10, 6, 10, 6));
             button.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("button_red_low_pressed", 10, 7, 10, 5));
             button.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("button_red_low_pressed", 10, 7, 10, 5));
-            button.AddThemeStyleboxOverride("disabled", AcuiArt.Nine("button_grey_disabled", 10, 6, 10, 6));
+            button.AddThemeStyleboxOverride("disabled", AcuiArt.Nine("button_red_low_disabled", 10, 6, 10, 6));
         }
         Shadow(button);
         float width = Palette.Serif.GetStringSize(text, HorizontalAlignment.Left, -1, BodySize).X + 38;

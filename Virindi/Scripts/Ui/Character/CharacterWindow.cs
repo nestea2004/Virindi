@@ -755,7 +755,7 @@ public partial class CharacterWindow : PanelContainer
         theme.SetStylebox("hover", "Button", AcuiArt.Nine("button_red_low_hover", 6, 2, 6, 2));
         theme.SetStylebox("pressed", "Button", AcuiArt.Nine("button_red_low_pressed", 6, 3, 6, 1));
         theme.SetStylebox("hover_pressed", "Button", AcuiArt.Nine("button_red_low_pressed", 6, 3, 6, 1));
-        theme.SetStylebox("disabled", "Button", AcuiArt.Nine("button_grey_disabled", 6, 2, 6, 2));
+        theme.SetStylebox("disabled", "Button", AcuiArt.Nine("button_red_low_disabled", 6, 2, 6, 2));
         theme.SetFontSize("font_size", "Button", 13);
         theme.SetFont("font", "Button", Acpp.Regular);
         return theme;

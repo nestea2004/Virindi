@@ -136,7 +136,7 @@ public partial class KeybindingsTab : Control
             button.AddThemeStyleboxOverride("hover", AcuiArt.Nine("button_red_low_hover", 6, 2, 6, 2));
             button.AddThemeStyleboxOverride("pressed", AcuiArt.Nine("button_red_low_pressed", 6, 3, 6, 1));
             button.AddThemeStyleboxOverride("hover_pressed", AcuiArt.Nine("button_red_low_pressed", 6, 3, 6, 1));
-            button.AddThemeStyleboxOverride("disabled", AcuiArt.Nine("button_grey_disabled", 6, 2, 6, 2));
+            button.AddThemeStyleboxOverride("disabled", AcuiArt.Nine("button_red_low_disabled", 6, 2, 6, 2));
             button.AddThemeFontSizeOverride("font_size", 13);
             button.AnchorLeft = button.AnchorRight = 1;
             button.OffsetLeft = -14 - (Keybinds.Slots - s) * KeyColumn + 4; // the scrollbar's 14 kept clear

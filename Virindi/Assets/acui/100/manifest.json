@@ -110,6 +110,15 @@
       "family": "button_red_low",
       "state": "pressed"
     },
+    "button_red_low_disabled": {
+      "file": "button_red_low_disabled.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_red_low",
+      "state": "disabled"
+    },
     "button_grey": {
       "file": "button_grey.png",
       "draw": "nine-slice",
@@ -214,6 +223,15 @@
       "design": { "pad": 12, "margins": [8, 6, 8, 6] },
       "family": "button_grey_low",
       "state": "pressed"
+    },
+    "button_grey_low_disabled": {
+      "file": "button_grey_low_disabled.png",
+      "draw": "nine-slice",
+      "w": 144, "h": 56,
+      "margins": [20, 18, 20, 18],
+      "design": { "pad": 12, "margins": [8, 6, 8, 6] },
+      "family": "button_grey_low",
+      "state": "disabled"
     },
     "button_grey_low_hover": {
       "file": "button_grey_low_hover.png",

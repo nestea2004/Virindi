@@ -415,7 +415,8 @@ public static class AcuiArt
         button.AddThemeStyleboxOverride("hover", Nine("button_red_low_hover", sides, 2, sides, 2));
         button.AddThemeStyleboxOverride("pressed", Nine("button_red_low_pressed", sides, 3, sides, 1));
         button.AddThemeStyleboxOverride("hover_pressed", Nine("button_red_low_pressed", sides, 3, sides, 1));
-        button.AddThemeStyleboxOverride("disabled", Nine("button_grey_disabled", sides, 2, sides, 2));
+        button.AddThemeStyleboxOverride("disabled", Nine("button_red_low_disabled", sides, 2, sides, 2));
+        button.AddThemeColorOverride("font_disabled_color", Color.FromHtml("#7D7A73"));
         button.AddThemeFontSizeOverride("font_size", fontSize);
         return button;
     }
