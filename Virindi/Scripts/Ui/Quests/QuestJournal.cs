@@ -76,8 +76,8 @@ public partial class QuestJournal : Node
     public event Action? Changed;
 
     /// <summary>
-    /// Reads a chat line (on the main thread). Returns true when the chat should not show it: an
-    /// answer to the journal's own refresh.
+    /// Reads a chat line (on the main thread). Returns true when the chat should not show it: a
+    /// quest stamp the player didn't ask to see (see <see cref="Stamps"/>).
     /// </summary>
     public bool Offer(ChatLine line)
     {
@@ -89,13 +89,15 @@ public partial class QuestJournal : Node
             ScheduleRefresh(AfterSpeechDelay); // a talking NPC may have just given (or finished) a quest
         }
         bool ours = Log.Offer(line, now);
-        // Note a /myquests list's lines for UbNotice: shown when someone else asked (a meta, the
-        // player); for the journal's own, plugins alone are told (a meta's request may have overlapped).
+        // Note a /myquests list's lines for UbNotice: shown when the lines are; else plugins alone
+        // are told (metas wait for it).
         if (line.Type is ChatMessageType.Broadcast or ChatMessageType.System
             && (QuestLog.ParseLine(line.Text) is not null || line.Text.Contains("Quest list is empty")))
         {
             _ubQuiet = 0;
-            _ubShown |= !ours;
+            bool hide = Stamps.Hides(ours, GameSettings.Current.ShowQuestStamps, now);
+            _ubShown |= !hide;
+            return hide;
         }
         return ours;
     }
@@ -105,9 +107,12 @@ public partial class QuestJournal : Node
 
     /// <summary>
     /// A /myquests list has finished arriving (a second with no more of it): say <see cref="UbNotice"/>,
-    /// as UtilityBelt does. True: show it in chat (someone else asked); false: tell plugins only.
+    /// as UtilityBelt does. True: show it in chat (the stamps were shown); false: tell plugins only.
     /// </summary>
     public event Action<bool>? QuestListArrived;
+
+    /// <summary>Which quest stamp lines chat shows; the chat box tells it what the player types.</summary>
+    public QuestStampFilter Stamps { get; } = new();
 
     private double _ubQuiet = -1;
     private bool _ubShown;

@@ -120,6 +120,7 @@ public sealed class GameSettings
 
     private float _uiScale = 1f;
     private bool _chatTimestamps;
+    private bool _showQuestStamps;
     private bool _showNames = true;
     private bool _showNpcNames; // off: only the target's name (and players')
     private string _screenshotFolder = ""; // "": the game's own folder (user://screenshots)
@@ -146,6 +147,8 @@ public sealed class GameSettings
     /// <summary>Multiplies the whole 2D UI (0.75-1.5).</summary>
     public float UiScale { get => _uiScale; set => Set(ref _uiScale, Mathf.Clamp(value, 0.75f, 1.5f), nameof(UiScale)); }
     public bool ChatTimestamps { get => _chatTimestamps; set => Set(ref _chatTimestamps, value, nameof(ChatTimestamps)); }
+    /// <summary>Show the quest stamp lines metas and plugins ask the server for (off: only when the player types /myquests).</summary>
+    public bool ShowQuestStamps { get => _showQuestStamps; set => Set(ref _showQuestStamps, value, nameof(ShowQuestStamps)); }
     /// <summary>Floating names over players, creatures and NPCs.</summary>
     public bool ShowNames { get => _showNames; set => Set(ref _showNames, value, nameof(ShowNames)); }
     /// <summary>Name plates over NPCs, creatures, portals and lifestones (players' names follow <see cref="ShowNames"/> alone).</summary>
@@ -217,7 +220,7 @@ public sealed class GameSettings
         }
         if (group is null or "interface")
         {
-            _uiScale = d._uiScale; _chatTimestamps = d._chatTimestamps; _showNames = d._showNames; _showNpcNames = d._showNpcNames; _screenshotFolder = d._screenshotFolder;
+            _uiScale = d._uiScale; _chatTimestamps = d._chatTimestamps; _showQuestStamps = d._showQuestStamps; _showNames = d._showNames; _showNpcNames = d._showNpcNames; _screenshotFolder = d._screenshotFolder;
             _mouseSensitivity = d._mouseSensitivity; _invertY = d._invertY; _cameraDistance = d._cameraDistance;
             _barText = d._barText; _lowHealthWarning = d._lowHealthWarning; _buffIconSize = d._buffIconSize; _showItemSpells = d._showItemSpells;
             _debuffIconSize = d._debuffIconSize; _buffsPerRow = d._buffsPerRow; _debuffsPerRow = d._debuffsPerRow;
@@ -423,6 +426,7 @@ public sealed class GameSettings
 
         s._uiScale = Mathf.Clamp((float)c.GetValue("interface", "ui_scale", s._uiScale), 0.75f, 1.5f);
         s._chatTimestamps = (bool)c.GetValue("interface", "chat_timestamps", s._chatTimestamps);
+        s._showQuestStamps = (bool)c.GetValue("interface", "show_quest_stamps", s._showQuestStamps);
         s._showNames = (bool)c.GetValue("interface", "show_names", s._showNames);
         s._showNpcNames = (bool)c.GetValue("interface", "show_npc_names", s._showNpcNames);
         s._screenshotFolder = (string)c.GetValue("interface", "screenshot_folder", s._screenshotFolder);
@@ -479,6 +483,7 @@ public sealed class GameSettings
 
         c.SetValue("interface", "ui_scale", UiScale);
         c.SetValue("interface", "chat_timestamps", ChatTimestamps);
+        c.SetValue("interface", "show_quest_stamps", ShowQuestStamps);
         c.SetValue("interface", "show_names", ShowNames);
         c.SetValue("interface", "show_npc_names", ShowNpcNames);
         c.SetValue("interface", "screenshot_folder", ScreenshotFolder);

@@ -103,7 +103,11 @@ public partial class WorldScreen : Node3D
         };
         var hidden = _hud.HideChatLine;
         _hud.HideChatLine = line => hidden?.Invoke(line) == true | _plugins.Hides(line);
-        _hud.Chat.Typed = _plugins.TakesTyped;
+        _hud.Chat.Typed = text =>
+        {
+            _quests.Stamps.PlayerTyped(text, DateTimeOffset.Now); // "/myquests" typed: show its answer
+            return _plugins.TakesTyped(text);
+        };
         _plugins.UiBlocked = () => _menu.IsOpen || _portal.IsActive || !_hud.Visible;
         // RynthAi's World button opens Virindi's own world map.
         RynthCore.Engine.RynthUi.WorldMapShown = () => _hud.WorldMapShown;
@@ -394,7 +398,7 @@ public partial class WorldScreen : Node3D
     {
         if (_quests.Offer(line))
         {
-            // The quest journal's own @myquests answer: kept out of chat, but plugins still read it
+            // Quest stamps the player didn't ask for: kept out of chat, but plugins still read them
             // (RynthAi's getqueststatus[] is built from these lines).
             _plugins.Hides(line);
             return;
