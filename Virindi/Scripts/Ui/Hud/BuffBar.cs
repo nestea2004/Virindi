@@ -104,6 +104,7 @@ public partial class BuffBar : Control
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("buff bar");
         if (_saveIn > 0 && (_saveIn -= delta) <= 0) GameSettings.Current.Save();
 
         _sinceTick += delta;

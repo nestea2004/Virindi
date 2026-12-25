@@ -251,6 +251,7 @@ public partial class PlayerController : Node
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("movement");
         while (_fromNetwork.TryDequeue(out var action)) action();
 
         if (_client.Stage != ClientStage.InWorld || _client.IsTeleporting) return;

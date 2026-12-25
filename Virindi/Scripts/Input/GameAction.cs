@@ -75,5 +75,6 @@ public static class GameAction
 
     // System.
     public const string Screenshot = "screenshot";
+    public const string ToggleFps = "toggle_fps";
     public const string DebugCollision = "debug_collision";
 }

@@ -191,6 +191,7 @@ public partial class OptionsWindow : MenuWindow
         int fpsIndex = Array.IndexOf(limits, s.MaxFps);
         Choice(grid, "Frame rate limit", limits.Select(f => f == 0 ? "Unlimited" : $"{f} fps").ToArray(), fpsIndex < 0 ? 0 : fpsIndex,
             i => s.MaxFps = limits[i]);
+        Check(grid, "Show frame rate (fps)", s.ShowFps, v => s.ShowFps = v).TooltipText = "At the top of the screen while in the world. A key turns it on and off too (Keybinds, System).";
         grid.Group("Graphics Options", right: true);
         Slider(grid, "Render scale", 50, 100, 5, s.RenderScale * 100, v => $"{v:0}%", v => s.RenderScale = (float)v / 100f);
         Choice(grid, "Anti-aliasing (MSAA)", new[] { "Off", "2x", "4x", "8x" }, (int)s.Msaa, i => s.Msaa = (MsaaSetting)i);

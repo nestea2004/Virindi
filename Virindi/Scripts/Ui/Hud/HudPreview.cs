@@ -213,8 +213,12 @@ public partial class HudPreview : Node
         return new Position(cell, new System.Numerics.Vector3(lx, ly, 60), System.Numerics.Quaternion.Identity);
     }
 
+    // "--slow 150": holds every frame up that many milliseconds, to see the frame rate counter say so.
+    private static readonly int Slow = Array.IndexOf(OS.GetCmdlineUserArgs(), "--slow") is >= 0 and var at && int.TryParse(OS.GetCmdlineUserArgs().ElementAtOrDefault(at + 1), out int ms) ? ms : 0;
+
     public override void _Process(double delta)
     {
+        if (Slow > 0) using (FrameWatch.Time("a test")) System.Threading.Thread.Sleep(Slow);
         _clock += delta;
         for (int i = 0; i < _script.Count; i++)
         {

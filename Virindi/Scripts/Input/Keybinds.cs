@@ -116,6 +116,7 @@ public static class Keybinds
         AddChord(GameAction.Reply, "Reply to last tell", Chat, new KeyChord(Key.R, Ctrl: true)); // Backspace targets now
 
         Add(GameAction.Screenshot, "Screenshot", System, ActionKind.Pressed, Key.F12, Key.Print);
+        AddChord(GameAction.ToggleFps, "Show frame rate", System, new KeyChord(Key.F, Ctrl: true));
         Add(GameAction.DebugCollision, "Show collision shapes", System, ActionKind.Pressed, Key.F3);
         return list;
     }

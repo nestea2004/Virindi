@@ -133,6 +133,7 @@ public partial class QuestJournal : Node
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("quests");
         if (!_wordsShown && QuestWords.Loaded)
         {
             _wordsShown = true;

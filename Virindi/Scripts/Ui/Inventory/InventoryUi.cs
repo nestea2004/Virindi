@@ -319,6 +319,7 @@ public partial class InventoryUi : Node
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("inventory");
         // Strength changes (buffs) move the burden meter without any inventory change: poll it.
         _sinceBurden += delta;
         if (_sinceBurden >= 1) { _sinceBurden = 0; UpdateBurden(); }

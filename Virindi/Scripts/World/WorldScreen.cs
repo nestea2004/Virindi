@@ -723,6 +723,7 @@ public partial class WorldScreen : Node3D
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("world");
         _terrain.Hurry = _portal.IsActive;
         // The server may send our character before saying which one is us (PlayerCreate): it was
         // then drawn as a stranger and nothing placed the world, which stayed black until the first

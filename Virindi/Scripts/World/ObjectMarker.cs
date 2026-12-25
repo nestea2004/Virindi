@@ -665,6 +665,7 @@ public partial class ObjectMarker : Node3D
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("creatures and objects");
         StepSpin(delta);
         if (_faceHeading is { } wanted)
         {

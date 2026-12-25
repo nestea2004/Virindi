@@ -231,6 +231,7 @@ public partial class Terrain : Node3D
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("landscape loading");
         // Build a block once the background pass has read it (nearest first), not after it has read them all.
         if (_building is null && (_pending.Count == 0 || (_warming && !_warm.ContainsKey(_pending[0])))) return;
         double budget = Hurry ? HurryBudgetMs : BuildBudgetMs;

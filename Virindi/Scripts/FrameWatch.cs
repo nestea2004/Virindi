@@ -1,0 +1,78 @@
+using System.Diagnostics;
+using Godot;
+using FileAccess = Godot.FileAccess;
+
+namespace Virindi;
+
+/// <summary>
+/// Where the main thread's time goes: the heavier parts of a frame wrap their work in
+/// <see cref="Time"/>, and the frame rate counter reads the totals. When the game gets slow it writes
+/// a line about it to user://slow-frames.log (times and counts only, no names). Main thread only.
+/// </summary>
+public static class FrameWatch
+{
+    /// <summary>Below this many frames a second a line is written.</summary>
+    public const double SlowFps = 25;
+    private const int MostLines = 400;
+    private const string LogPath = "user://slow-frames.log";
+
+    private static readonly Dictionary<string, long> _spent = new();
+    private static int _lines;
+    private static long _allocated = GC.GetTotalAllocatedBytes();
+    private static TimeSpan _paused = GC.GetTotalPauseDuration();
+
+    /// <summary>"using var _ = FrameWatch.Time("plugins")": counts the time to the end of the block under that name.</summary>
+    public static Span Time(string part) => new(part);
+
+    public readonly struct Span(string part) : IDisposable
+    {
+        private readonly long _from = Stopwatch.GetTimestamp();
+        public void Dispose()
+        {
+            _spent.TryGetValue(part, out long before);
+            _spent[part] = before + Stopwatch.GetTimestamp() - _from;
+        }
+    }
+
+    /// <summary>
+    /// Ends a stretch of <paramref name="frames"/> frames. Returns what took the most of a frame ("plugins 430 ms"),
+    /// and, when slow, notes the whole breakdown in the log.
+    /// </summary>
+    public static string Take(Viewport viewport, int frames, double seconds, Func<string> where)
+    {
+        var view = viewport.GetViewportRid();
+        double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+        double draw = RenderingServer.ViewportGetMeasuredRenderTimeCpu(view) + RenderingServer.GetFrameSetupTimeCpu();
+        var parts = _spent.Select(p => (Name: p.Key, Ms: p.Value * 1000.0 / Stopwatch.Frequency / frames))
+            .Append(("graphics card", gpu)).Append(("drawing", draw))
+            .Append(("physics", Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000))
+            .OrderByDescending(p => p.Item2).ToList();
+        // What none of these explains: work not timed here, or another program holding the processor.
+        double rest = 1000 * seconds / frames - parts.Where(p => p.Item1 != "graphics card").Sum(p => p.Item2);
+        if (gpu < 500 * seconds / frames) parts.Add(("other", Math.Max(0, rest)));
+        _spent.Clear();
+        long allocated = GC.GetTotalAllocatedBytes();
+        var paused = GC.GetTotalPauseDuration();
+        parts.Add(("memory clean-up", (paused - _paused).TotalMilliseconds / frames));
+        double megabytes = (allocated - _allocated) / 1048576.0 / seconds;
+        (_allocated, _paused) = (allocated, paused);
+
+        double fps = frames / seconds;
+        if (fps < SlowFps && _lines < MostLines) Write(fps, parts, megabytes, where());
+        var worst = parts.MaxBy(p => p.Item2);
+        return $"{worst.Item1} {worst.Item2:0} ms";
+    }
+
+    private static void Write(double fps, List<(string Name, double Ms)> parts, double megabytes, string where)
+    {
+        static double M(Performance.Monitor m) => Performance.GetMonitor(m);
+        string line = $"{DateTime.Now:HH:mm:ss} {fps:0.0} fps, {1000 / fps:0} ms: " + string.Join(", ", parts.Select(p => $"{p.Name} {p.Ms:0.0}"))
+            + $" | all scripts {M(Performance.Monitor.TimeProcess) * 1000:0.0}, draws {M(Performance.Monitor.RenderTotalDrawCallsInFrame):0}, triangles {M(Performance.Monitor.RenderTotalPrimitivesInFrame):0}"
+            + $", video memory {M(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB, nodes {M(Performance.Monitor.ObjectNodeCount):0}, solid pairs {M(Performance.Monitor.Physics3DCollisionPairs):0}"
+            + $", new memory {megabytes:0} MB/s | {where}";
+        using var file = _lines++ == 0 ? FileAccess.Open(LogPath, FileAccess.ModeFlags.Write) : FileAccess.Open(LogPath, FileAccess.ModeFlags.ReadWrite);
+        if (file is null) return;
+        file.SeekEnd();
+        file.StoreLine(line);
+    }
+}

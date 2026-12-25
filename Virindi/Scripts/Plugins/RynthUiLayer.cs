@@ -65,6 +65,7 @@ public partial class RynthUiLayer : CanvasLayer
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("plugin windows");
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
         Build(delta);
         Spent += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalSeconds;

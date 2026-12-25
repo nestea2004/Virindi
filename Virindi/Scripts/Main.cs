@@ -214,6 +214,7 @@ public partial class Main : Node
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("server messages");
         while (_mainThread.TryDequeue(out var action)) action();
     }
 

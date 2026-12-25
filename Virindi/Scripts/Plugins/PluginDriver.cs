@@ -324,6 +324,7 @@ public partial class PluginDriver : Node
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("plugins");
         while (_changed.TryDequeue(out uint id)) _plugins.ObjectChanged(id);
         if (_inventoryChanged) { _inventoryChanged = false; _plugins.InventoryChanged(); }
         _plugins.Tick();

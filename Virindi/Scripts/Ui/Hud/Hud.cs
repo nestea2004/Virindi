@@ -110,6 +110,7 @@ public partial class Hud : CanvasLayer
         root.AddChild(_combatText = new FloatingCombatText());
         _zoneBanner = new ZoneBanner();
         Pin(root, _zoneBanner, 0.5f, 0.26f, Control.GrowDirection.Both, Control.GrowDirection.End, Vector2.Zero);
+        Pin(root, new FpsCounter { Where = () => _client.Player?.Position is { } p ? $"cell {p.Cell:X8}, {_client.Objects.Count} objects known" : "" }, 0.5f, 0, Control.GrowDirection.Both, Control.GrowDirection.End, new Vector2(0, 4));
         _alerts = new AlertFrame();
         Pin(root, _alerts, 0.5f, 0, Control.GrowDirection.Both, Control.GrowDirection.End, new Vector2(0, 118));
 
@@ -247,6 +248,7 @@ public partial class Hud : CanvasLayer
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("HUD");
         if (ChatReplaced?.Invoke() is { } replaced && replaced == _chat.Visible) _chat.Visible = !replaced;
         // Experience earned floats up mid-screen (the sheet changes on the network thread, so poll it).
         if ((_xpPoll -= delta) > 0) return;

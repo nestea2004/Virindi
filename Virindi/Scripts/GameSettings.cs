@@ -64,6 +64,7 @@ public sealed class GameSettings
     private Vector2I _resolution = new(1600, 900);
     private VSyncSetting _vsync = VSyncSetting.On;
     private int _maxFps;
+    private bool _showFps = true;
     private float _renderScale = 1f;
     private MsaaSetting _msaa = MsaaSetting.Off;
     private bool _fxaa;
@@ -79,6 +80,8 @@ public sealed class GameSettings
     public VSyncSetting VSync { get => _vsync; set => Set(ref _vsync, value, nameof(VSync)); }
     /// <summary>Frame rate cap; 0 is unlimited.</summary>
     public int MaxFps { get => _maxFps; set => Set(ref _maxFps, Math.Max(0, value), nameof(MaxFps)); }
+    /// <summary>The frame rate at the top of the screen while in the world.</summary>
+    public bool ShowFps { get => _showFps; set => Set(ref _showFps, value, nameof(ShowFps)); }
     /// <summary>3D resolution relative to the window (0.5-1); the UI stays sharp.</summary>
     public float RenderScale { get => _renderScale; set => Set(ref _renderScale, Mathf.Clamp(value, 0.5f, 1f), nameof(RenderScale)); }
     public MsaaSetting Msaa { get => _msaa; set => Set(ref _msaa, value, nameof(Msaa)); }
@@ -209,7 +212,7 @@ public sealed class GameSettings
         var d = new GameSettings();
         if (group is null or "video")
         {
-            _windowMode = d._windowMode; _resolution = d._resolution; _vsync = d._vsync; _maxFps = d._maxFps;
+            _windowMode = d._windowMode; _resolution = d._resolution; _vsync = d._vsync; _maxFps = d._maxFps; _showFps = d._showFps;
             _renderScale = d._renderScale; _msaa = d._msaa; _fxaa = d._fxaa; _shadows = d._shadows; _lighting = d._lighting;
             _viewDistance = d._viewDistance; _fov = d._fov; _dungeonBrightness = d._dungeonBrightness;
         }
@@ -408,6 +411,7 @@ public sealed class GameSettings
         s._resolution = new Vector2I((int)c.GetValue("video", "width", s._resolution.X), (int)c.GetValue("video", "height", s._resolution.Y));
         s._vsync = Enum<VSyncSetting>(c, "video", "vsync", s._vsync);
         s._maxFps = Math.Max(0, (int)c.GetValue("video", "max_fps", s._maxFps));
+        s._showFps = (bool)c.GetValue("video", "show_fps", s._showFps);
         s._renderScale = Mathf.Clamp((float)c.GetValue("video", "render_scale", s._renderScale), 0.5f, 1f);
         s._msaa = Enum<MsaaSetting>(c, "video", "msaa", s._msaa);
         s._fxaa = (bool)c.GetValue("video", "fxaa", s._fxaa);
@@ -465,6 +469,7 @@ public sealed class GameSettings
         c.SetValue("video", "height", Resolution.Y);
         c.SetValue("video", "vsync", VSync.ToString());
         c.SetValue("video", "max_fps", MaxFps);
+        c.SetValue("video", "show_fps", ShowFps);
         c.SetValue("video", "render_scale", RenderScale);
         c.SetValue("video", "msaa", Msaa.ToString());
         c.SetValue("video", "fxaa", Fxaa);

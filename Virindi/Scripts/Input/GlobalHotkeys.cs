@@ -3,7 +3,8 @@ using Godot;
 namespace Virindi;
 
 /// <summary>
-/// Keys that work on every screen. Today: <see cref="GameAction.Screenshot"/>, which saves the
+/// Keys that work on every screen. <see cref="GameAction.ToggleFps"/> shows or hides the frame rate;
+/// <see cref="GameAction.Screenshot"/> saves the
 /// window to <c>user://screenshots/virindi-YYYYMMDD-HHMMSS.png</c>. Add one under Main.
 /// </summary>
 public partial class GlobalHotkeys : Node
@@ -22,6 +23,12 @@ public partial class GlobalHotkeys : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (Keybinds.Matches(e, GameAction.ToggleFps))
+        {
+            GetViewport().SetInputAsHandled();
+            GameSettings.Current.ShowFps = !GameSettings.Current.ShowFps;
+            return;
+        }
         if (!Keybinds.Matches(e, GameAction.Screenshot)) return;
         GetViewport().SetInputAsHandled();
         CallDeferred(MethodName.Capture); // after this frame is drawn

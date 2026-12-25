@@ -89,6 +89,7 @@ public sealed partial class FixedEffects : Node3D
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("world effects");
         _sinceLook += delta;
         if (_sinceLook > 0.25) { _sinceLook = 0; Look(); }
         // A few a frame: a torch-lit hall must not hold up the frame it comes into reach on.

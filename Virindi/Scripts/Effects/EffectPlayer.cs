@@ -98,6 +98,7 @@ public partial class EffectPlayer : Node3D
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("spell effects");
         _runner.Update(delta, Fire);
         for (int i = _emitters.Count - 1; i >= 0; i--)
         {

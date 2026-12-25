@@ -86,6 +86,7 @@ public partial class BotDriver : Node
 
     public override void _Process(double delta)
     {
+        using var watch = FrameWatch.Time("LifeTank");
         // Each character has its own profile: load it once the player is known.
         string name = _client.Player?.Name ?? "";
         if (name.Length > 0 && name != _profileName)
