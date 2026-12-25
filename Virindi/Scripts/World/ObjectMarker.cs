@@ -677,13 +677,13 @@ public partial class ObjectMarker : Node3D
                 if (gap > 1e-3f) Rotation = new Vector3(0, Mathf.Atan2(-to.X, -to.Z), 0);
                 float step = Math.Abs(_moveVelocity.Y) * dt;
                 float room = gap - _chaseStop - ChaseAllowance;
-                if (room > 0) GlobalPosition += to / Math.Max(gap, 1e-3f) * Math.Min(step, room);
+                if (room > 0) GlobalPosition += AlongWalls(to / Math.Max(gap, 1e-3f) * Math.Min(step, room));
                 FollowFloor();
                 goto animate;
             }
             var ac = new System.Numerics.Vector3(MathF.Sin(h), MathF.Cos(h), 0) * _moveVelocity.Y
                    + new System.Numerics.Vector3(MathF.Cos(h), -MathF.Sin(h), 0) * _moveVelocity.X;
-            Position += new Vector3(ac.X, 0, -ac.Y) * dt;
+            GlobalPosition += AlongWalls(new Vector3(ac.X, 0, -ac.Y) * dt);
             Rotation = new Vector3(0, Rotation.Y - _turnRate * dt, 0);
             FollowFloor();
         }
@@ -744,6 +744,43 @@ public partial class ObjectMarker : Node3D
         float y = floor + gap;
         if (Math.Abs(y - GlobalPosition.Y) <= FloorReach) GlobalPosition = new Vector3(GlobalPosition.X, y, GlobalPosition.Z);
     }
+
+    /// <summary>
+    /// The part of a creature's guessed step that the world's walls allow: it stops at one, sliding
+    /// along it, until the server says which way round it went. Straight at the player it ran into
+    /// walls and jumped back at every update. Checked at knee and chest height, its own width ahead.
+    /// </summary>
+    private Vector3 AlongWalls(Vector3 step)
+    {
+        if (!(Object.IsCreature || Object.IsPlayer) || step.LengthSquared() < 1e-10f || GetWorld3D()?.DirectSpaceState is not { } space) return step;
+        float scale = _body.Scale.X;
+        float width = Math.Clamp((_setup?.Radius ?? 0.5f) * scale, 0.25f, 1.2f), tall = Math.Clamp((_setup?.Height ?? 1.8f) * scale, 0.8f, 4f);
+        for (int turn = 0; turn < 2; turn++)
+        {
+            float length = step.Length();
+            var way = step / length;
+            Vector3? wall = null;
+            foreach (float height in (ReadOnlySpan<float>)[MathF.Max(0.65f, tall * 0.3f), tall * 0.7f]) // over what is stepped up
+            {
+                _wallRay ??= new PhysicsRayQueryParameters3D { CollisionMask = CollisionCache.WorldLayer };
+                _wallRay.From = GlobalPosition + Vector3.Up * height;
+                _wallRay.To = _wallRay.From + way * (width + length);
+                var hit = space.IntersectRay(_wallRay);
+                if (hit.Count == 0) continue;
+                var normal = hit["normal"].AsVector3();
+                if (Math.Abs(normal.Y) >= CollisionMover.FloorY) continue; // a ramp
+                if (normal.Dot(way) > 0) normal = -normal; // seen from behind
+                wall = new Vector3(normal.X, 0, normal.Z).Normalized();
+                break;
+            }
+            if (wall is not { } n) return step;
+            step -= n * step.Dot(n);
+            if (step.LengthSquared() < 1e-10f) return Vector3.Zero;
+        }
+        return Vector3.Zero; // a corner
+    }
+
+    private PhysicsRayQueryParameters3D? _wallRay;
 
     /// <summary>The world's floor (cells, terrain, solid scenery) under <paramref name="at"/>, looking from a little above it.</summary>
     private float? FloorBelow(Vector3 at)

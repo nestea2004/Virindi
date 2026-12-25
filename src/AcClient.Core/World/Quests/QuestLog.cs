@@ -91,6 +91,10 @@ public sealed class QuestLog
         "^(?<name>.+?) - (?<solves>\\d+) solves \\((?<last>\\d+)\\)\"(?<message>.*)\" (?<max>-?\\d+) (?<delta>-?\\d+)$",
         RegexOptions.Compiled | RegexOptions.Singleline);
 
+    // Some servers list stamps of their own with a note in place of the description and limits:
+    // "name - 1 solves (1793045783) [custom / no world definition]".
+    private static readonly Regex CustomLine = new("^.+? - \\d+ solves \\(\\d+\\)", RegexOptions.Compiled | RegexOptions.Singleline);
+
     private readonly Dictionary<string, QuestEntry> _quests = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<JournalLine>> _conversations = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset? _refreshStarted, _lastRefreshLine;
@@ -130,6 +134,9 @@ public sealed class QuestLog
         };
     }
 
+    /// <summary>Whether a line is one of a <c>/myquests</c> list, a server's own kind included (those are not quests the journal can tell anything about).</summary>
+    public static bool IsStampLine(string text) => CustomLine.IsMatch(text.Trim());
+
     /// <summary>Starts a refresh: send <see cref="RefreshCommand"/> right after.</summary>
     public void BeginRefresh(DateTimeOffset now)
     {
@@ -160,7 +167,12 @@ public sealed class QuestLog
             Changed?.Invoke();
             return ours;
         }
-        if (ParseLine(text) is not { } parsed) return false;
+        if (ParseLine(text) is not { } parsed)
+        {
+            if (!IsStampLine(text)) return false;
+            if (ours) _lastRefreshLine = now;
+            return ours;
+        }
         ServerDisabled = false;
         Merge(parsed, now);
         if (ours) _lastRefreshLine = now;

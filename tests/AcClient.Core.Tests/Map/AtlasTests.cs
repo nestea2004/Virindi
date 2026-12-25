@@ -5,6 +5,25 @@ namespace AcClient.Core.Tests.Map;
 
 public class AtlasTests
 {
+    [Fact]
+    public void A_dungeon_entered_by_a_portal_has_one_and_places_know_their_room()
+    {
+        var places = MapPlaces.Parse("""
+            {"locations":[
+              {"name":"Deep Hole","type":"Dungeon","ns":-21.54,"ew":-1.7,"cell":"7D640150","lb":"545A"},
+              {"name":"Deep Hole Portal","type":"Portal","ns":-21.54,"ew":-1.7,"cell":"7D640150","dest":{"cell":"545A013C"}},
+              {"name":"Stairs Down","type":"Dungeon","ns":10,"ew":10,"cell":"8E8E0001","lb":"0123"},
+              {"name":"Way Off","type":"Portal","ns":5,"ew":5,"cell":"8E8E0002","dest":{"cell":"A9B40001"}}]}
+            """);
+        var hole = Assert.Single(places, p => p.Name.StartsWith("Deep Hole"));
+        Assert.True(hole.HasPortal);
+        Assert.Equal(0x7D640150u, hole.Room);
+        Assert.False(places.Single(p => p.Name == "Stairs Down").HasPortal);
+        var way = places.Single(p => p.Name == "Way Off");
+        Assert.True(way.HasPortal);
+        Assert.Equal(0u, way.Room);
+    }
+
     [Theory]
     [InlineData("42.1N, 33.6E", 42.1f, 33.6f)]
     [InlineData("https://example.test/map/?coords=42.1N%2C33.6E&zoom=1075.12&theme=dark", 42.1f, 33.6f)]

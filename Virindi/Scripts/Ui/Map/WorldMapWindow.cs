@@ -228,6 +228,7 @@ public partial class WorldMapWindow : Control
             return;
         }
         OpenWorld();
+        if (_loading is null) _canvas.World?.SetLandmarks(World.Landmarks.All(_canvas.Places)); // with those seen since
         if (!_opened) Fill();
         _opened = true;
         if (_pendingView is null && _canvas.Marked is null) CentreOnPlayer(atOnce: true);
@@ -241,12 +242,7 @@ public partial class WorldMapWindow : Control
         Dats ??= main?.Dats;
         if (Dats is null) { _status.Text = "The game files are not open."; return; }
         _canvas.Open(Dats, main?.Models ?? new World.ModelCache(Dats), main?.GroundTextures, main?.Cells);
-        string folder = System.Environment.GetEnvironmentVariable("RYNTHNAV_NAVDATA") is { Length: > 0 } nav ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
-        _loading = Task.Run(() =>
-        {
-            string file = Path.Combine(folder, "locations.json");
-            return File.Exists(file) ? MapPlaces.Parse(File.ReadAllText(file)) : MapPlaces.TownsOnly();
-        });
+        _loading = World.Landmarks.Places();
     }
 
     public override void _Process(double delta)
@@ -264,7 +260,7 @@ public partial class WorldMapWindow : Control
     {
         if (_loading is not { IsCompleted: true } done) return;
         _loading = null;
-        if (done.IsCompletedSuccessfully) { _canvas.Places = done.Result; FillList(); NoteDungeon(); }
+        if (done.IsCompletedSuccessfully) { _canvas.Places = done.Result; _canvas.World?.SetLandmarks(World.Landmarks.All(done.Result)); FillList(); NoteDungeon(); }
         else GD.PushWarning($"The map's places could not be read: {done.Exception?.GetBaseException().Message}");
     }
 

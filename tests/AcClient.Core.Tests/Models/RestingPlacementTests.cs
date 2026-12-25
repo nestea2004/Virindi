@@ -7,6 +7,19 @@ namespace AcClient.Core.Tests.Models;
 public class RestingPlacementTests
 {
     [Fact]
+    public void A_towers_portal_chamber_lies_outside_its_walls()
+    {
+        using var dats = new DatCollection(TestDats.Folder);
+        var models = new ModelLibrary(dats.Portal);
+        var yaraq = dats.GetLandblockInfo(0x7D, 0x64)!;
+        var chamber = new AcClient.Core.Dat.Cells.CellLibrary(dats).GetCells(0x7D, 0x64).Single(c => (c.Cell.Id & 0xFFFF) == 0x150).Cell;
+        var portal = chamber.Frame.Origin + new System.Numerics.Vector3(0.2f, 14.7f, 1); // where the Mannikin Foundry portal stands
+        Assert.False(AcClient.Core.World.Map.BuildingWalls.Hold(yaraq, models, portal));
+        var house = yaraq.Buildings[0].Origin + new System.Numerics.Vector3(0, 0, 1);
+        Assert.True(AcClient.Core.World.Map.BuildingWalls.Hold(yaraq, models, house));
+    }
+
+    [Fact]
     public void A_mines_timber_frame_stands_on_the_floor()
     {
         using var dats = new DatCollection(TestDats.Folder);

@@ -27,6 +27,20 @@ public class QuestLogTests
     }
 
     [Fact]
+    public void A_servers_own_stamps_are_hidden_with_the_rest_but_not_kept()
+    {
+        const string text = "difficulty-nightmare:award_level275 - 1 solves (1793045783) [custom / no world definition]";
+        Assert.True(QuestLog.IsStampLine(text));
+        Assert.True(QuestLog.IsStampLine(AceLine("oldquest", 1, T0, "", 1, 0)));
+        Assert.False(QuestLog.IsStampLine("You have solved 3 puzzles (well done)"));
+        var log = new QuestLog();
+        Assert.False(log.Offer(Server(text), T0)); // someone else asked
+        log.BeginRefresh(T0);
+        Assert.True(log.Offer(Server(text), T0));
+        Assert.Empty(log.Quests);
+    }
+
+    [Fact]
     public void Cooldown_runs_out()
     {
         var q = QuestLog.ParseLine(AceLine("bloodypillagerkill", 3, T0, "", -1, 3600))!;

@@ -118,12 +118,93 @@ public partial class CollisionViewer : Node3D
         AddChild(layer);
     }
 
+    /// <summary>
+    /// "--edge-check": walks 5 s in 12 directions from every high floor of the landblock (4 m or
+    /// more above the ground), then from the ground (or a dungeon's rooms), with and without
+    /// <see cref="CollisionMover.EdgeSlide"/>. Prints how many walks ended in a fall, and how many
+    /// the edge rule stopped short though walking on would not have been one (should be about 0).
+    /// </summary>
+    private void CheckEdges()
+    {
+        var space = GetWorld3D().DirectSpaceState;
+        List<SysVector3> high = new(), low = new();
+        void Look(List<SysVector3> into, float x, float y, float top, float bottom)
+        {
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(AcSpace.ToGodot(new SysVector3(_x * 192f + x, _y * 192f + y, top)),
+                AcSpace.ToGodot(new SysVector3(_x * 192f + x, _y * 192f + y, bottom)), CollisionCache.WorldLayer));
+            if (hit.Count == 0 || hit["normal"].AsVector3().Y <= 0.95f) return;
+            var at = new SysVector3(x, y, hit["position"].AsVector3().Y + 0.02f);
+            // In a dungeon, only floors inside a room: not the outside of one, over another.
+            if (_terrain.IsDungeon(_x, _y) && new AcClient.Core.Dat.Physics.CellLocator(_main.Cells!.Library).Find(_x, _y, at) == 0) return;
+            into.Add(at);
+        }
+        if (_terrain.IsDungeon(_x, _y))
+            foreach (var (cell, _) in _main.Cells!.Library.GetCells(_x, _y)) Look(low, cell.Frame.Origin.X, cell.Frame.Origin.Y, cell.Frame.Origin.Z + 1.5f, cell.Frame.Origin.Z - 3);
+        else
+            for (float x = 3; x < 192; x += 6)
+                for (float y = 3; y < 192; y += 6)
+                {
+                    float ground = _terrain.HeightAt(_x * 192f + x, _y * 192f + y) ?? 0;
+                    Look(high, x, y, ground + 60, ground + 4);
+                    Look(low, x, y, ground + 1.5f, ground - 1);
+                }
+        CheckEdges("high floors", high);
+        CheckEdges("low floors", low);
+    }
+
+    private void CheckEdges(string what, List<SysVector3> all)
+    {
+        var starts = all.Where((_, i) => i % Math.Max(1, all.Count / 25) == 0).ToList();
+        int walks = 0, fallsBefore = 0, falls = 0, stopped = 0, shown = 0;
+        double before = 0, after = 0;
+        foreach (var start in starts)
+            for (int d = 0; d < 12; d++)
+            {
+                _collision.Mover.EdgeSlide = false;
+                var (free, fellFree, _) = Walk(start, d * MathF.Tau / 12);
+                _collision.Mover.EdgeSlide = true;
+                var (kept, fell, end) = Walk(start, d * MathF.Tau / 12);
+                walks++;
+                if (fellFree) fallsBefore++;
+                if (fell && ++falls <= 10) GD.Print($"  fell: from {start} heading {d * 30}, {_leftAt}");
+                before += free;
+                after += kept;
+                if (!fellFree && kept < free - 1.5f && ++stopped > 0 && shown++ < 12)
+                    GD.Print($"  stopped short: from {start} heading {d * 30}: {kept:0.0} of {free:0.0} m, at {end}");
+            }
+        GD.Print($"{what}: {starts.Count} starts, {walks} walks; falls {fallsBefore} without the edge rule, {falls} with it; stopped short {stopped}; {before / Math.Max(1, walks):0.0} and {after / Math.Max(1, walks):0.0} m walked");
+    }
+
+    private string _leftAt = "";
+
+    private (float Far, bool Fell, SysVector3 End) Walk(SysVector3 start, float heading)
+    {
+        uint cell = _main.Cells is { } cells ? new AcClient.Core.Dat.Physics.CellLocator(cells.Library).Find(_x, _y, start) : 0;
+        _motion.Reset(new Position(cell != 0 ? cell : OutdoorCells.CellId(_x, _y, start.X, start.Y), start, OutdoorCells.RotationFor(heading)));
+        _leftAt = "";
+        float ground = start.Z;
+        bool fell = false;
+        for (int i = 0; i < 150; i++)
+        {
+            _collision.Begin(_motion);
+            _motion.Update(new MovementInput { Forward = 1 }, 1 / 30f);
+            _collision.End(_motion, 1 / 30f);
+            float z = _motion.Position!.Value.Global.Z;
+            if (_motion.OnGround) { ground = z; if (!fell) _leftAt = ""; }
+            else if (_leftAt == "") _leftAt = $"off the ground at {_motion.Position!.Value.Local} after {i} steps, cell {_motion.Position!.Value.Cell:X8}";
+            else if (ground - z > 1.6f) fell = true;
+        }
+        var end = _motion.Position!.Value.Global - new SysVector3(_x * 192f, _y * 192f, 0);
+        return (new System.Numerics.Vector2(end.X - start.X, end.Y - start.Y).Length(), fell, end);
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
         _time += delta;
         if (_time > 1.0) CollisionDebugView.Show(_terrain); // once the bodies exist
 
+        if (_time > 1.0 && OS.GetCmdlineUserArgs().Contains("--edge-check")) { CheckEdges(); GetTree().Quit(); return; }
         if (_motion.Position is { } before) MoveCrowd(AcSpace.ToGodot(before.Global), dt);
         var input = Autopilot();
         _collision.Begin(_motion);

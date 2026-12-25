@@ -91,6 +91,11 @@ public partial class AtlasWorld : SubViewport
         AddChild(_sun);
         AddChild(_camera);
         AddChild(_modelRoot);
+        AddChild(_effects = new Virindi.Effects.FixedEffects(Virindi.Effects.EffectResources.For(dats, models), models)
+        {
+            Most = 80,
+            Centre = () => ToGodot(_target.X, _target.Y, _targetHeight),
+        });
 
         _material = new ShaderMaterial { Shader = GD.Load<Shader>("res://Shaders/atlas_terrain.gdshader") };
         _patches = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = PatchMesh() };
@@ -361,12 +366,48 @@ public partial class AtlasWorld : SubViewport
         }
         Glide((float)Math.Min(delta, 0.1));
         LoadModels();
+        PlayEffects();
         if (_draws <= 0) return;
         _draws--;
         PlaceCamera();
         SelectGround();
         RenderTargetUpdateMode = UpdateMode.Once;
         Moved?.Invoke();
+    }
+
+    /// <summary>The portals and lifestones to draw: the server's own, so not in the landblocks.</summary>
+    public void SetLandmarks(List<Landmark> landmarks)
+    {
+        _landmarks = landmarks;
+        _landmarksStale = true;
+    }
+
+    /// <summary>Flames, smoke and portals near the middle of a close view. While any play, every frame is drawn.</summary>
+    private void PlayEffects()
+    {
+        bool close = _span < EffectsWithin;
+        if (!close)
+        {
+            if (_effects.Keys.Any()) _effects.Clear();
+            _landmarksStale = true;
+            return;
+        }
+        _effects.Range = Math.Clamp(_span * 1.3f, 60, 400);
+        if (SysVector2.Distance(_landmarksFor, _target) > LandmarkReach / 3) _landmarksStale = true;
+        if (_landmarksStale && _heights is not null)
+        {
+            _landmarksStale = false;
+            _landmarksFor = _target;
+            _effects.Set("landmarks", null, _landmarks.Where(m => SysVector2.Distance(new(m.At.X, m.At.Y), _target) < LandmarkReach && m.ShowsOutside(_dats, _cells, _models.Library)).Select(m =>
+            {
+                float z = m.HeightIn(_cells) is var h && float.IsNaN(h) ? HeightAt(m.At.X, m.At.Y) : h;
+                return new Virindi.Effects.FixedEffects.Spot(m.SetupId, new Transform3D(new Basis(Vector3.Up, -m.Heading).Scaled(Vector3.One * m.Scale), ToGodot(m.At.X, m.At.Y, z)), m.Portal, Model: true);
+            }).ToList());
+        }
+        foreach (var key in _effects.Keys.OfType<(int, int)>().ToList()) if (!_inView.Contains(key)) _effects.Remove(key);
+        foreach (var key in _inView)
+            if (_blocks.TryGetValue(key, out var block) && block.Effects.Length > 0 && !_effects.Keys.Contains(key)) _effects.Set(key, null, block.Effects);
+        if (_effects.Running > 0) Redraw();
     }
 
     private void Glide(float dt)
@@ -454,7 +495,14 @@ public partial class AtlasWorld : SubViewport
     // ------------------------------------------------------------------ trees and buildings
 
     private readonly record struct Item(uint Model, Transform3D At);
-    private sealed record Block(Item[] Buildings, Item[] Trees, Item[] Rooms);
+    private sealed record Block(Item[] Buildings, Item[] Trees, Item[] Rooms, Virindi.Effects.FixedEffects.Spot[] Effects);
+    /// <summary>How close the view must be for particles: farther off a flame is less than a pixel, and nothing moves.</summary>
+    private const float EffectsWithin = 420;
+    private readonly Virindi.Effects.FixedEffects _effects;
+    private List<Landmark> _landmarks = new();
+    private bool _landmarksStale;
+    private SysVector2 _landmarksFor;
+    private const float LandmarkReach = 900;
     private readonly ConcurrentDictionary<AcClient.Core.Dat.Models.ModelMesh, uint> _roomIds = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<uint, AcClient.Core.Dat.Models.ModelMesh> _rooms = new();
     private bool _roomsShown;
@@ -567,7 +615,8 @@ public partial class AtlasWorld : SubViewport
                     {
                         if (!info.SeenFromOutside.Contains((ushort)cell.Id)) continue;
                         if (mesh is not null) rooms.Add(At(RoomId(mesh), cell.Frame.Origin + lift, cell.Frame.Orientation, 1));
-                        foreach (var o in cell.StaticObjects) rooms.Add(At(o.ModelId, o.Frame.Origin + lift, o.Frame.Orientation, 1));
+                        foreach (var o in cell.StaticObjects)
+                            if (BuildingWalls.Hold(info, _models.Library, o.Frame.Origin)) rooms.Add(At(o.ModelId, o.Frame.Origin + lift, o.Frame.Orientation, 1));
                     }
             }
             if (_scenery is not null)
@@ -579,7 +628,14 @@ public partial class AtlasWorld : SubViewport
                         foreach (var sub in mesh.Submeshes) _models.Textures?.Library.GetSurface(sub.SurfaceId);
         }
         catch (Exception) { /* a damaged block shows what was read of it */ }
-        return new Block(buildings.ToArray(), trees.ToArray(), rooms.ToArray());
+        var effects = new List<Virindi.Effects.FixedEffects.Spot>();
+        try
+        {
+            foreach (var i in buildings.Concat(trees).Concat(rooms))
+                if (Virindi.Effects.FixedEffects.HasEffect(_models.Library, i.Model)) effects.Add(new(i.Model, i.At));
+        }
+        catch (Exception) { /* no flames, then */ }
+        return new Block(buildings.ToArray(), trees.ToArray(), rooms.ToArray(), effects.ToArray());
     }
 
     /// <summary>A room's shape has no model id of its own: one is made up, above all real ones.</summary>
@@ -646,6 +702,8 @@ public partial class AtlasWorld : SubViewport
     /// <summary>The map was closed: its trees and buildings go; the ground stays for the next time.</summary>
     public void Rest()
     {
+        _effects.Clear();
+        _landmarksStale = true;
         _wanted = [];
         _inView = new();
         _blocks.Clear();

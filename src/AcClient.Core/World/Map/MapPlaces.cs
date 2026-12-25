@@ -13,6 +13,10 @@ public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordi
     string Destination = "", int MinLevel = 0, int MaxLevel = 0, bool Quest = false, uint Landblock = 0, bool Major = true)
 {
     public Vector2 Global => Coordinates.Global;
+    /// <summary>The room it is in when inside a building, else 0.</summary>
+    public uint Room { get; init; }
+    /// <summary>A portal stands here: it is one, or a dungeon entered by one.</summary>
+    public bool HasPortal { get; init; } = Kind == PlaceKind.Portal;
 }
 
 /// <summary>
@@ -63,13 +67,18 @@ public static partial class MapPlaces
             uint landblock = k == PlaceKind.Dungeon ? Hex(Text(e, "lb")) : 0;
             var place = new MapPlace(k, name, at, Text(e, "desc"), to, (int)(Number(e, "minLevel") ?? 0), (int)(Number(e, "maxLevel") ?? 0),
                 e.TryGetProperty("quest", out var q) && q.ValueKind == JsonValueKind.True, landblock, Major: k != PlaceKind.Town);
+            if (Hex(Text(e, "cell")) is var cell && (cell & 0xFFFF) >= 0x100) place = place with { Room = cell };
             if (k == PlaceKind.Portal) { portals.Add((place, lands)); continue; }
             if (k == PlaceKind.Dungeon) entrances.Add(Spot(landblock, at));
             places.Add(place);
         }
         // A dungeon and the portal into it are one place: the dungeon.
+        var entered = new HashSet<(uint, int, int)>();
         foreach (var (portal, to) in portals)
             if (to == 0 || !entrances.Contains(Spot(to, portal.Coordinates))) places.Add(portal);
+            else entered.Add(Spot(to, portal.Coordinates));
+        for (int i = 0; i < places.Count; i++)
+            if (places[i].Kind == PlaceKind.Dungeon && entered.Contains(Spot(places[i].Landblock, places[i].Coordinates))) places[i] = places[i] with { HasPortal = true };
         return places;
     }
 

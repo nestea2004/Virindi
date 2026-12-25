@@ -60,6 +60,7 @@ public partial class WorldScreen : Node3D
 
         _terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells);
         AddChild(_terrain);
+        if (_terrain.FixedEffects is { } lasting) lasting.Indoors = () => _player?.PredictedPosition is { IsIndoors: true };
         AddChild(_objectRoot);
         AddChild(_targetRing);
         _camera = new OrbitCamera
@@ -567,6 +568,7 @@ public partial class WorldScreen : Node3D
         }
 
         bool isSelf = obj.Guid == _client.PlayerGuid;
+        Landmarks.Remember(obj, _terrain.IsDungeon);
         var marker = new ObjectMarker(obj, isSelf, _main.Models!, _effects) { Targeted = obj.Guid == _targetGuid, Hovered = obj.Guid == _hoverNameGuid };
         _markers[obj.Guid] = marker;
         _objectRoot.AddChild(marker);

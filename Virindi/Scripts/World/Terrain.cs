@@ -28,6 +28,9 @@ public partial class Terrain : Node3D
     private CollisionCache? _collision;
     private readonly Material _material;
     private readonly bool _textured;
+    private readonly Virindi.Effects.FixedEffects? _fixed;
+    /// <summary>The lasting effects of the world's own objects around the camera.</summary>
+    public Virindi.Effects.FixedEffects? FixedEffects => _fixed;
     private (int X, int Y)? _centre;
     // Landblocks still to build, nearest first: built a few milliseconds' worth per frame so arriving
     // somewhere (logging in, a portal) never freezes the screen.
@@ -65,6 +68,9 @@ public partial class Terrain : Node3D
         try { _scenery = new SceneryGenerator(dats); }
         catch (Exception ex) { GD.PushWarning($"Scenery unavailable: {ex.Message}"); }
         Name = "Terrain";
+        // Flames, smoke and the like on the world's own objects ("--no-fixed-effects": without, to compare).
+        if (!OS.GetCmdlineUserArgs().Contains("--no-fixed-effects"))
+            AddChild(_fixed = new Virindi.Effects.FixedEffects(Virindi.Effects.EffectResources.For(dats, models), models));
         _textured = groundTextures is not null;
         if (groundTextures is not null)
         {
@@ -198,6 +204,7 @@ public partial class Terrain : Node3D
         {
             _blocks[key].QueueFree();
             _blocks.Remove(key);
+            _fixed?.Remove(key);
             _sceneryPlaced.Remove(key);
             _collided.Remove(key);
         }
@@ -304,7 +311,29 @@ public partial class Terrain : Node3D
         if (_blocks.ContainsKey((bx, by)) || !NearCentre(bx, by)) { node.QueueFree(); yield break; } // moved away meanwhile
         AddChild(node);
         _blocks[(bx, by)] = node;
+        _fixed?.Set((bx, by), node, EffectSpots(bx, by));
         if (TraceBuilds) GD.Print($"block {bx:X2}{by:X2} done");
+    }
+
+    /// <summary>Where the landblock's own objects have a lasting effect: outside, in its rooms, and among the scenery.</summary>
+    private IEnumerable<Virindi.Effects.FixedEffects.Spot> EffectSpots(int bx, int by)
+    {
+        if (_dats.GetLandblockInfo(bx, by) is { } info)
+            foreach (var p in info.Buildings.Concat(info.Objects))
+                if (Virindi.Effects.FixedEffects.HasEffect(_models.Library, p.ModelId)) yield return new(p.ModelId, Placement(p.Origin, p.Orientation));
+        foreach (var s in _sceneryPlaced.GetValueOrDefault((bx, by)) ?? [])
+            if (Virindi.Effects.FixedEffects.HasEffect(_models.Library, s.ModelId))
+            {
+                var at = Placement(s.Origin, s.Orientation);
+                yield return new(s.ModelId, new Transform3D(at.Basis.Scaled(Vector3.One * s.Scale), at.Origin));
+            }
+        if (_cells is null) yield break;
+        var land = IsDungeon(bx, by) ? null : _dats.GetLandblockInfo(bx, by);
+        var lift = new System.Numerics.Vector3(0, 0, CellBuilder.FloorLift);
+        foreach (var (cell, _) in _cells.Library.GetCells(bx, by))
+            foreach (var o in cell.StaticObjects)
+                if (Virindi.Effects.FixedEffects.HasEffect(_models.Library, o.ModelId)) yield return new(o.ModelId, Placement(o.Frame.Origin + lift, o.Frame.Orientation),
+                    Hidden: land is not null && !AcClient.Core.World.Map.BuildingWalls.Hold(land, _models.Library, o.Frame.Origin));
     }
 
     private bool NearCentre(int bx, int by) =>

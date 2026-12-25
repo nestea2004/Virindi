@@ -22,13 +22,19 @@ public sealed class CollisionResolver
     private readonly CollisionMover _mover;
     private readonly CellLocator? _locator;
     private SysVector3 _from;
-    private bool _active;
+    private bool _active, _inDungeon;
     private float _visualOffset;
 
     public CollisionResolver(Node parent, Terrain terrain)
     {
         _terrain = terrain;
         _mover = new CollisionMover(parent);
+        _mover.FloorUnknown = feet => // the next landblock over, whose collision is still to come
+        {
+            if (_inDungeon) return false; // its rooms may lie past the landblock's edge, all in one body
+            var at = FromGodot(feet);
+            return !_terrain.HasCollision((int)(at.X / 192f), (int)(at.Y / 192f), SettleFrames) && _terrain.HeightAt(at.X, at.Y) is { } ground && Math.Abs(at.Z - ground) < 2;
+        };
         if (terrain.Cells?.Library is { } cells) _locator = new CellLocator(cells);
     }
 
@@ -68,6 +74,7 @@ public sealed class CollisionResolver
         if (!_active || motion.Position is not { } predicted) return false;
 
         bool walking = motion.OnGround;
+        bool dungeon = _inDungeon = IsDungeon(predicted.LandblockX, predicted.LandblockY);
         var result = _mover.Resolve(AcSpace.ToGodot(_from), AcSpace.ToGodot(predicted.Global), walking);
         var resolved = FromGodot(result.Position);
         bool onGround = result.OnGround;
@@ -79,7 +86,6 @@ public sealed class CollisionResolver
         // A dungeon has no outdoors: its "terrain" is a flat sheet at sea level, usually far above
         // the rooms. Reporting an outdoor cell there (or standing on that sheet) puts the player
         // outside the world, and the server sends them to their lifestone. Stay in the last room.
-        bool dungeon = IsDungeon(predicted.LandblockX, predicted.LandblockY);
         if (dungeon && cell == 0)
         {
             uint keep = motion.IndoorCell != 0 ? motion.IndoorCell : predicted.IsIndoors ? predicted.Cell : 0;

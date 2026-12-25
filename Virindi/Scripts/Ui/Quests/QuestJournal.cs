@@ -92,7 +92,7 @@ public partial class QuestJournal : Node
         // Note a /myquests list's lines for UbNotice: shown when the lines are; else plugins alone
         // are told (metas wait for it).
         if (line.Type is ChatMessageType.Broadcast or ChatMessageType.System
-            && (QuestLog.ParseLine(line.Text) is not null || line.Text.Contains("Quest list is empty")))
+            && (QuestLog.IsStampLine(line.Text) || line.Text.Contains("Quest list is empty")))
         {
             _ubQuiet = 0;
             bool hide = Stamps.Hides(ours, GameSettings.Current.ShowQuestStamps, now);

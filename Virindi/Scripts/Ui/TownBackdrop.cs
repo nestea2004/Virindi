@@ -62,6 +62,7 @@ public partial class TownBackdrop : Node3D
         _scene.AddChild(terrain);
         terrain.LoadAround(blockX, blockY);
         float ground = terrain.HeightAt(spot.X, spot.Y) ?? 0;
+        AddLandmarks(terrain, spot);
 
         float lift = _pedestal ? PedestalHeight : 0f;
         var stage = new Node3D { Position = new Vector3(0, ground, 0) };
@@ -98,6 +99,23 @@ public partial class TownBackdrop : Node3D
             camera.LookAtFromPosition(_rig.ToGlobal(camera.Position), _rig.ToGlobal(new Vector3(_cameraShift, 1.1f + lift, 0)), Vector3.Up);
         }
         camera.MakeCurrent();
+    }
+
+    /// <summary>The town's portals and lifestone, which in the game come from the server.</summary>
+    private async void AddLandmarks(Terrain terrain, System.Numerics.Vector2 spot)
+    {
+        List<AcClient.Core.World.Map.MapPlace> places;
+        try { places = await Landmarks.Places(); } catch (Exception e) { GD.PushWarning($"Places not read: {e.Message}"); return; }
+        if (!IsInstanceValid(terrain) || terrain.FixedEffects is not { } effects) return;
+        effects.Range = 160; // the whole view is one still picture
+        effects.Set("landmarks", null, Landmarks.All(places)
+            .Where(m => System.Numerics.Vector2.Distance(new(m.At.X, m.At.Y), spot) is > 3 and < 160 && m.ShowsOutside(_main.Dats!, _main.Cells, _main.Models!.Library))
+            .Select(m =>
+            {
+                float z = m.HeightIn(_main.Cells) is var h && float.IsNaN(h) ? terrain.HeightAt(m.At.X, m.At.Y) ?? 0 : h;
+                var turn = new Basis(Vector3.Up, -m.Heading).Scaled(Vector3.One * m.Scale);
+                return new Virindi.Effects.FixedEffects.Spot(m.SetupId, new Transform3D(turn, AcSpace.ToGodot(new System.Numerics.Vector3(m.At.X, m.At.Y, z))), m.Portal, Model: true);
+            }).ToList());
     }
 
     /// <summary>Puts a character on show in their home town: their remembered look, or the plain human body.</summary>

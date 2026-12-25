@@ -52,8 +52,15 @@ public sealed class CollisionMover
     public float Height { get; }
     /// <summary>Highest ledge walked up without jumping (Setup.StepUpHeight is 0.6 for humans).</summary>
     public float StepUp { get; set; } = 0.6f;
-    /// <summary>Furthest drop followed while walking before the player falls instead (metres).</summary>
-    public float StepDown { get; set; } = 0.75f;
+    /// <summary>Furthest drop followed while walking (Setup.StepDownHeight is 1.5 for humans); deeper is an edge.</summary>
+    public float StepDown { get; set; } = 1.5f;
+    /// <summary>
+    /// Walking stops at an edge and slides along it, as the game's EdgeSlide does; only a jump goes
+    /// over. False: walking off one starts a fall.
+    /// </summary>
+    public bool EdgeSlide { get; set; } = true;
+    /// <summary>True where the ground's collision isn't there yet, so a missing floor means nothing.</summary>
+    public Func<Vector3, bool>? FloorUnknown { get; set; }
 
     /// <summary>The physics body, e.g. to exclude it from ray casts.</summary>
     public CharacterBody3D Body => _body;
@@ -132,9 +139,41 @@ public sealed class CollisionMover
                 return new ResolvedMove(stepFloor, true, false);
         }
 
-        return plainFloor is { } floor
-            ? new ResolvedMove(floor, true, false)
-            : new ResolvedMove(plain, false, false);
+        if (plainFloor is { } floor) return new ResolvedMove(floor, true, false);
+        // Nothing to stand on there: an edge, unless the middle of the feet is still over a floor (a
+        // high stair, whose corner the capsule catches on), or there was no floor here to begin with.
+        if (!EdgeSlide || FloorUnder(plain) || FloorUnknown?.Invoke(plain) == true)
+            return new ResolvedMove(plain, false, false);
+        // Resting on the very corner of the edge leaves the contact as steep as a floor may be: any
+        // contact under the feet is enough to stay.
+        var rest = Sweep(from, Vector3.Down * StepDown);
+        if (rest.Normal is null) return new ResolvedMove(plain, false, false);
+        return new ResolvedMove(AlongEdge(from, horizontal) ?? (rest.Normal.Value.Y >= FloorY ? rest.Position : from), true, false);
+    }
+
+    /// <summary>The part of a walk that keeps a floor underfoot: the nearest direction to the wanted one, slower the further it turns.</summary>
+    private Vector3? AlongEdge(Vector3 from, Vector3 horizontal)
+    {
+        for (int degrees = 10; degrees <= 80; degrees += 10)
+            foreach (int side in (ReadOnlySpan<int>)[1, -1])
+            {
+                float turn = Mathf.DegToRad(degrees);
+                var (end, _) = Slide(from, horizontal.Rotated(Vector3.Up, turn * side) * MathF.Cos(turn), walking: true);
+                if (FloorBelow(end, StepDown) is { } floor) return floor;
+            }
+        return null;
+    }
+
+    private PhysicsRayQueryParameters3D? _ray;
+
+    /// <summary>Whether straight below the middle of the feet there is a walkable floor within <see cref="StepDown"/>.</summary>
+    private bool FloorUnder(Vector3 feet)
+    {
+        _ray ??= new PhysicsRayQueryParameters3D { CollisionMask = _body.CollisionMask };
+        _ray.From = feet + Vector3.Up * 0.3f;
+        _ray.To = feet + Vector3.Down * StepDown;
+        var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(_ray);
+        return hit.Count > 0 && MathF.Abs(hit["normal"].AsVector3().Y) >= FloorY;
     }
 
     private ResolvedMove Fly(Vector3 from, Vector3 motion)
