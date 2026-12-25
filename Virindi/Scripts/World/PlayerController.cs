@@ -39,6 +39,7 @@ public partial class PlayerController : Node
     /// <summary>Radii assumed when the server's use range is measured between cylinders: ours (human Setup) and the target's.</summary>
     private const float OwnRadius = 0.48f, DefaultUseRadius = 0.6f;
     private bool _jumpHeld, _debugShown;
+    private readonly StandingJump _standingJump = new();
     private double _debugRefresh;
     private (ushort Teleport, ushort Force) _lastForced;
     private double _macroHeldOff;
@@ -346,6 +347,7 @@ public partial class PlayerController : Node
         JumpCharging = false;
         JumpCharge = 0;
         _jumpHeld = false;
+        _standingJump.Filter(MovementInput.None, charging: false);
     }
 
     private MovementInput ReadInput(double delta)
@@ -380,6 +382,6 @@ public partial class PlayerController : Node
         }
         _jumpHeld = space;
 
-        return new MovementInput(forward, strafe, turn, walk, jump);
+        return _standingJump.Filter(new MovementInput(forward, strafe, turn, walk, jump), JumpCharging);
     }
 }
