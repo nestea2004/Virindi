@@ -865,6 +865,11 @@ public partial class WorldScreen : Node3D
             interaction.UseTarget();
             GetViewport().SetInputAsHandled();
         }
+        else if (Keybinds.Matches(e, GameAction.PickUp))
+        {
+            interaction.PickUpSelected(_inventory.Context.Picked);
+            GetViewport().SetInputAsHandled();
+        }
         else if (Keybinds.Matches(e, GameAction.CombatToggle))
         {
             // ` toggles combat mode; the stance follows what is wielded.

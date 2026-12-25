@@ -57,12 +57,36 @@ public partial class InteractionController : Node
     /// <summary>Asks the server to use <paramref name="obj"/>. Out of reach is fine: the server walks the player there first.</summary>
     public bool Use(WorldObject obj)
     {
+        if (Interactions.UsePicksUp(obj)) return PickUp(obj);
         if (!Interactions.CanUse(obj))
         {
             Say(obj.IsPlayer ? "" : $"You can't use the {obj.Name}.");
             return false;
         }
         _client.Use(obj.Guid);
+        return true;
+    }
+
+    /// <summary>The pick-up key: takes the item selected in an open corpse or chest, else the target on the ground.</summary>
+    /// <param name="picked">The item last selected in a window, or 0.</param>
+    public void PickUpSelected(uint picked)
+    {
+        var item = picked != 0 && _client.Objects.TryGetValue(picked, out var o) ? o : _target;
+        if (item is null) { Say("Select something to pick up first."); return; }
+        if (_client.Inventory.IsCarried(item.Guid)) { Say($"You already have the {item.Name}."); return; }
+        PickUp(item);
+    }
+
+    /// <summary>Asks the server to put <paramref name="obj"/> in the main pack; it walks the player there first.</summary>
+    private bool PickUp(WorldObject obj)
+    {
+        if (_client.PlayerGuid is not { } self) return false;
+        if (obj.IsInWorld && !Interactions.CanPickUp(obj))
+        {
+            Say(obj.IsPlayer ? "" : $"You can't pick up the {obj.Name}.");
+            return false;
+        }
+        _client.MoveItem(obj.Guid, self, 0);
         return true;
     }
 

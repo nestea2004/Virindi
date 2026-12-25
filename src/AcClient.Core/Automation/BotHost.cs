@@ -106,6 +106,7 @@ public sealed partial class GameClientBotHost : IBotHost
     {
         if (UseOfEquipment(guid)) return;
         if (UseInOpenContainer(guid)) return;
+        if (_client.PlayerGuid is { } me && Find(guid) is { } lying && World.Interaction.Interactions.UsePicksUp(lying)) { _client.MoveItem(guid, me, 0); return; }
         _client.Use(guid);
     }
 

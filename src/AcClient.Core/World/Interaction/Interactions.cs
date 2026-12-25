@@ -66,9 +66,20 @@ public static class Interactions
     /// <summary>False only when the server marked the object unusable.</summary>
     public static bool CanUse(WorldObject o) => o.Usable != Usable.No && Classify(o) is not (InteractionKind.Player or InteractionKind.None);
 
+    /// <summary>Something lying in the world that can be taken: not fixed in place, and not a being, door, portal or corpse.</summary>
+    public static bool CanPickUp(WorldObject o) =>
+        o.IsInWorld && (o.DescriptionFlags & ObjectDescriptionFlags.Stuck) == 0 && Classify(o) is (InteractionKind.Item or InteractionKind.Container);
+
+    /// <summary>
+    /// Using it means taking it, as in the retail client: the server does nothing with a Use for an
+    /// item on the ground. A pack on the ground is opened instead (the pick-up key takes it).
+    /// </summary>
+    public static bool UsePicksUp(WorldObject o) => CanPickUp(o) && Classify(o) == InteractionKind.Item;
+
     /// <summary>The line the target frame shows: what R (or a double-click) would do.</summary>
     public static string UseHint(WorldObject o, MotionState? motion)
     {
+        if (UsePicksUp(o)) return "F: Pick up";
         if (!CanUse(o)) return "";
         return Classify(o) switch
         {

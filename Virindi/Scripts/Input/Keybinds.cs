@@ -59,6 +59,7 @@ public static class Keybinds
 
         Add(GameAction.CombatToggle, "Toggle combat mode", Combat, ActionKind.Pressed, Key.Quoteleft);
         Add(GameAction.Use, "Use selected", Combat, ActionKind.Pressed, Key.R);
+        Add(GameAction.PickUp, "Pick up selected", Combat, ActionKind.Pressed, Key.F);
         // WoW-style targeting: Tab cycles enemies in front, Shift+Tab goes back, Backspace takes the nearest.
         Add(GameAction.TargetNearestEnemy, "Target nearest enemy", Combat, ActionKind.Pressed, Key.Backspace, Key.Bracketleft);
         Add(GameAction.TargetNextEnemy, "Target next enemy", Combat, ActionKind.Pressed, Key.Tab);

@@ -20,6 +20,7 @@ public static class GameAction
     // Combat and interaction.
     public const string CombatToggle = "combat_toggle";
     public const string Use = "use";
+    public const string PickUp = "pick_up";
     public const string TargetNearestEnemy = "target_nearest_enemy";
     public const string TargetNextEnemy = "target_next_enemy";
     public const string TargetPreviousEnemy = "target_previous_enemy";
