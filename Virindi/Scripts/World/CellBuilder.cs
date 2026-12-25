@@ -114,7 +114,7 @@ public sealed class CellBuilder
     }
 
     /// <summary>One ArrayMesh per distinct cell shape, a surface per AC surface id.</summary>
-    private ArrayMesh? MeshFor(ModelMesh model)
+    public ArrayMesh? MeshFor(ModelMesh model)
     {
         if (_meshes.TryGetValue(model, out var cached)) return cached;
         var mesh = new ArrayMesh();

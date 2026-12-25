@@ -104,9 +104,9 @@ public partial class ObjectMarker : Node3D
         {
             _setup = setup;
             _setupParts = setup.Parts;
-            // The layout the server chose (a sign on its post, a banner hung) else the default.
-            var frames = obj.PlacementId is { } placement && setup.Placements.TryGetValue((int)placement, out var chosen) && chosen.Count > 0
-                ? chosen : setup.DefaultFrames;
+            // The layout the server chose (a sign on its post, a banner hung; the default if the model lacks it), else resting.
+            var frames = obj.PlacementId is not { } placement ? setup.RestingFrames
+                : setup.Placements.TryGetValue((int)placement, out var chosen) && chosen.Count > 0 ? chosen : setup.DefaultFrames;
             _rest = Enumerable.Range(0, setup.Parts.Count)
                 .Select(i => i < frames.Count ? frames[i] : PartFrame.Identity).ToArray();
         }

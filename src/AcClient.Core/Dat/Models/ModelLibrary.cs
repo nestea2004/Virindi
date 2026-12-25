@@ -109,7 +109,7 @@ public sealed class ModelLibrary
         }
 
         if (GetSetup(id) is not { } setup) return result;
-        var frames = setup.DefaultFrames;
+        var frames = setup.RestingFrames;
         for (int i = 0; i < setup.Parts.Count; i++)
         {
             if (setup.Parts[i] == 0 || GetGfxObj(setup.Parts[i]) is not { } mesh) continue;

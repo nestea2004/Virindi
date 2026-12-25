@@ -150,6 +150,9 @@ public partial class Main : Node
             var entries = names.Select((n, i) => new AcClient.Core.Messages.CharacterEntry(0x50000001u + (uint)i, n, 0)).ToList();
             entries.Add(new(0x50000100, "Oldmule", 5400)); // one pending deletion
             Swap(new CharacterSelectScreen(this, new AcClient.Core.Messages.CharacterList(entries, 11, account, true), new AcClient.Core.Messages.ServerName("My Server", 14, 500)));
+            // "--shot file.png": save a frame once the town stands, and quit.
+            if (Array.IndexOf(args, "--shot") is >= 0 and var selectShot && selectShot + 1 < args.Length)
+                GetTree().CreateTimer(8).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(args[selectShot + 1]); GetTree().Quit(); };
             return;
         }
         int lifeTank = Array.IndexOf(args, "--lifetank-preview"); // e.g. "--lifetank-preview Loot"

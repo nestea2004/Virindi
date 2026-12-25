@@ -63,10 +63,10 @@ public partial class AtlasCanvas : Control
     }
 
     /// <summary>Makes the 3D world the first time the map is opened.</summary>
-    public void Open(DatCollection dats, ModelCache models, Texture2DArray? ground)
+    public void Open(DatCollection dats, ModelCache models, Texture2DArray? ground, CellBuilder? cells)
     {
         if (World is not null) return;
-        World = new AtlasWorld(dats, models, ground);
+        World = new AtlasWorld(dats, models, ground, cells);
         AddChild(World);
         World.Moved += _overlay.QueueRedraw;
         _picture.Texture = World.GetTexture();

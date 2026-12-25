@@ -196,10 +196,10 @@ public partial class EffectPlayer : Node3D
         return player;
     }
 
-    /// <summary>Part transforms for an unanimated Setup at rest (its Default placement), for objects drawn as one baked mesh.</summary>
+    /// <summary>Part transforms for an unanimated Setup at rest (its Resting placement), for objects drawn as one baked mesh.</summary>
     public static Func<int, Transform3D> RestPose(AcClient.Core.Dat.Models.Setup setup, float scale = 1f)
     {
-        var frames = setup.DefaultFrames;
+        var frames = setup.RestingFrames;
         var transforms = frames.Select(f => Scaled(new Transform3D(new Basis(ToGodot(f.Orientation)), World.ModelCache.ToGodot(f.Origin)), scale)).ToArray();
         return i => i < transforms.Length ? transforms[i] : Transform3D.Identity;
     }

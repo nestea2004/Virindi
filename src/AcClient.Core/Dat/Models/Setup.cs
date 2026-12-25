@@ -72,6 +72,17 @@ public sealed class Setup
     public IReadOnlyList<PartFrame> DefaultFrames =>
         Placements.TryGetValue(0, out var frames) ? frames : Placements.Values.FirstOrDefault() ?? [];
 
+    /// <summary>The placement of a thing standing in the world.</summary>
+    public const int Resting = 0x65;
+
+    /// <summary>
+    /// How the model stands when nothing says otherwise: its Resting placement, else the Default one.
+    /// Scenery and rooms' furniture stand so; a mine's timber frames are sunk to half their height
+    /// into the floor in their Default placement.
+    /// </summary>
+    public IReadOnlyList<PartFrame> RestingFrames =>
+        Placements.TryGetValue(Resting, out var frames) && frames.Count > 0 ? frames : DefaultFrames;
+
     /// <summary>Parses a Setup file. Throws <see cref="InvalidDataException"/> or <see cref="EndOfStreamException"/> on bad data.</summary>
     public static Setup Parse(byte[] data)
     {

@@ -26,6 +26,13 @@ public static class PortalVortex
             * new Transform3D(Basis.Identity, World.ModelCache.ToGodot(swirl.Hook.Offset.Origin));
         // The card's swirl fills about the middle half of it: the disc matches that, at its starting size.
         float radius = Math.Clamp(swirl.Width * swirl.Info.StartScale * 0.3f, 0.6f, 4f);
+        // A portal stands on the ground: its disc touches it, never sinks in. A little wider than the
+        // swirl's height allows, lifted to match.
+        if (at.Origin.Y > 0.5f)
+        {
+            radius = Math.Min(radius, at.Origin.Y * 1.1f);
+            at.Origin = at.Origin with { Y = Math.Max(at.Origin.Y, radius) };
+        }
 
         var material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = Code } };
         material.SetShaderParameter("swirl", texture);
@@ -98,6 +105,11 @@ public static class PortalVortex
             mat4 billboard = mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
             MODELVIEW_MATRIX = VIEW_MATRIX * billboard;
             MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+            // Judged as if a little nearer, so rising ground beside the portal does not cut the disc.
+            vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+            vec4 nearer = PROJECTION_MATRIX * vec4(seen.xyz * max(0.2, 1.0 - 0.9 / max(length(seen.xyz), 0.1)), 1.0);
+            POSITION = PROJECTION_MATRIX * seen;
+            POSITION.z = nearer.z / nearer.w * POSITION.w;
         }
 
         void fragment() {

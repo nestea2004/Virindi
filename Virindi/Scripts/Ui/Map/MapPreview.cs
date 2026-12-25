@@ -71,7 +71,12 @@ public partial class MapPreview : Control
         // "--map-at "42.1N, 33.6E"" and "--map-span 900": where to look, and the metres of ground up the picture.
         var at = Arg("--map-at") is { } where && AcClient.Core.World.Map.MapPlaces.TryFindCoordinates(where, out var c) ? c.Global : new(player.Global.X, player.Global.Y);
         if (Arg("--map-view") is { } look) _window.SetView(Enum.Parse<AtlasView>(look, true));
-        if (Arg("--map-search") is { } search) _window.SearchFor(search);
+        if (Arg("--map-turn") is { } turn) _window.World3D?.Turn(Mathf.DegToRad(Number(turn)), Mathf.DegToRad(Number(Arg("--map-tilt") ?? "0"))); // degrees
+        if (Arg("--map-search") is { } search)
+        {
+            _window.SearchFor(search);
+            if (Arg("--map-span") is { } close && _window.World3D is { } w) w.GoTo(w.Target.X, w.Target.Y, Number(close), atOnce: true);
+        }
         else _window.SetView(Number(Arg("--map-span") ?? "1400"), at.X, at.Y);
         if (args.Contains("--map-lines") && _window.World3D is { } lines) lines.ShowGrid = lines.ShowContours = true;
         // "--shot file.png": save a frame once the land in view is all there, and quit.

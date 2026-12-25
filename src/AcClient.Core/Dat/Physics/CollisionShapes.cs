@@ -142,7 +142,7 @@ public sealed class CollisionLibrary
         if ((setup.Flags & SetupFlags.HasPhysicsBSP) != 0)
         {
             var soup = new List<Vector3>();
-            var frames = setup.DefaultFrames;
+            var frames = setup.RestingFrames;
             for (int i = 0; i < setup.Parts.Count; i++)
             {
                 if (setup.Parts[i] == 0 || GetGfxObj(setup.Parts[i]) is not { } part) continue;

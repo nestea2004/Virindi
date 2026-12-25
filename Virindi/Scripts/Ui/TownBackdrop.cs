@@ -58,7 +58,7 @@ public partial class TownBackdrop : Node3D
         var spot = town.Global;
         int blockX = (int)(spot.X / 192f), blockY = (int)(spot.Y / 192f);
         AcSpace.Origin = new System.Numerics.Vector3(spot.X, spot.Y, 0);
-        var terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures);
+        var terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells); // with the rooms behind the doors
         _scene.AddChild(terrain);
         terrain.LoadAround(blockX, blockY);
         float ground = terrain.HeightAt(spot.X, spot.Y) ?? 0;

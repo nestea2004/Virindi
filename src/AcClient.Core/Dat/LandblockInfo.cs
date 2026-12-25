@@ -18,6 +18,11 @@ public sealed class LandblockInfo
     public uint NumCells { get; private init; }
     public IReadOnlyList<PlacedModel> Objects { get; private init; } = [];
     public IReadOnlyList<PlacedModel> Buildings { get; private init; } = [];
+    /// <summary>
+    /// Low words of the indoor cells that can be seen from outside through the buildings' doors and
+    /// windows: what each opening leads to, and what the dats say shows from there.
+    /// </summary>
+    public IReadOnlySet<ushort> SeenFromOutside { get; private init; } = new HashSet<ushort>();
 
     /// <summary>Parses what it can; a damaged building list still leaves the static objects.</summary>
     public static LandblockInfo Parse(byte[] data)
@@ -31,6 +36,7 @@ public sealed class LandblockInfo
         for (int i = 0; i < count; i++) objects.Add(ReadPlaced(ref r));
 
         var buildings = new List<PlacedModel>();
+        var seen = new HashSet<ushort>();
         try
         {
             int numBuildings = r.ReadUInt16();
@@ -43,10 +49,10 @@ public sealed class LandblockInfo
                 for (int p = 0; p < portals; p++)
                 {
                     r.ReadUInt16(); // flags
-                    r.ReadUInt16(); // other cell
+                    seen.Add(r.ReadUInt16()); // other cell
                     r.ReadUInt16(); // other portal
                     int stabs = r.ReadUInt16();
-                    r.Skip(stabs * 2);
+                    for (int s = 0; s < stabs; s++) seen.Add(r.ReadUInt16());
                     r.Align();
                 }
             }
@@ -56,7 +62,7 @@ public sealed class LandblockInfo
             // Keep the buildings read so far.
         }
 
-        return new LandblockInfo { NumCells = numCells, Objects = objects, Buildings = buildings };
+        return new LandblockInfo { NumCells = numCells, Objects = objects, Buildings = buildings, SeenFromOutside = seen };
     }
 
     private static PlacedModel ReadPlaced(ref PacketReader r)

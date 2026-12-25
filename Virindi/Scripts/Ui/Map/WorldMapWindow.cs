@@ -240,7 +240,7 @@ public partial class WorldMapWindow : Control
         for (Node? n = this; n is not null && main is null; n = n.GetParent()) main = n as Main;
         Dats ??= main?.Dats;
         if (Dats is null) { _status.Text = "The game files are not open."; return; }
-        _canvas.Open(Dats, main?.Models ?? new World.ModelCache(Dats), main?.GroundTextures);
+        _canvas.Open(Dats, main?.Models ?? new World.ModelCache(Dats), main?.GroundTextures, main?.Cells);
         string folder = System.Environment.GetEnvironmentVariable("RYNTHNAV_NAVDATA") is { Length: > 0 } nav ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
         _loading = Task.Run(() =>
         {

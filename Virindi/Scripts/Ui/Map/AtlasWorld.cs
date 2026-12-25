@@ -24,12 +24,16 @@ public partial class AtlasWorld : SubViewport
 {
     public const float MetresAcross = 2040 * 24f, Half = MetresAcross / 2;
     /// <summary>View heights (metres of ground up the screen): the closest, the farthest, and where models appear.</summary>
-    public const float Closest = 60, Farthest = 62000, ModelsWithin = 3000;
+    public const float Closest = 14, Farthest = 62000, ModelsWithin = 3000;
     private const int Side = 2041, MostBlocks = 420;
+    /// <summary>How close the view must be for the rooms inside buildings: farther off no doorway can be seen into.</summary>
+    private const float RoomsWithin = 1200;
+    private const uint RoomIds = 0xF0000000;
     private const double BudgetMs = 6;
 
     private readonly DatCollection _dats;
     private readonly ModelCache _models;
+    private readonly CellBuilder? _cells;
     private readonly Texture2DArray? _ground;
     private static readonly Color Haze = Color.FromHtml("#93B2CF"), Sea = Color.FromHtml("#1A294B");
     private readonly Godot.Environment _air;
@@ -48,11 +52,12 @@ public partial class AtlasWorld : SubViewport
 
     private sealed record Loaded(float[] Heights, byte[] Types, Image HeightImage, Image KindImage, Image ColourImage, TerrainQuadtree Tree);
 
-    public AtlasWorld(DatCollection dats, ModelCache models, Texture2DArray? ground)
+    public AtlasWorld(DatCollection dats, ModelCache models, Texture2DArray? ground, CellBuilder? cells = null)
     {
         _dats = dats;
         _models = models;
         _ground = ground;
+        _cells = cells;
         Name = "AtlasWorld";
         OwnWorld3D = true;
         Msaa3D = Msaa.Msaa4X;
@@ -449,7 +454,10 @@ public partial class AtlasWorld : SubViewport
     // ------------------------------------------------------------------ trees and buildings
 
     private readonly record struct Item(uint Model, Transform3D At);
-    private sealed record Block(Item[] Buildings, Item[] Trees);
+    private sealed record Block(Item[] Buildings, Item[] Trees, Item[] Rooms);
+    private readonly ConcurrentDictionary<AcClient.Core.Dat.Models.ModelMesh, uint> _roomIds = new(ReferenceEqualityComparer.Instance);
+    private readonly ConcurrentDictionary<uint, AcClient.Core.Dat.Models.ModelMesh> _rooms = new();
+    private bool _roomsShown;
     private readonly ConcurrentDictionary<(int, int), Block> _blocks = new();
     private readonly Dictionary<uint, MultiMeshInstance3D> _drawn = new();
     private readonly Queue<uint> _toMake = new();
@@ -492,10 +500,11 @@ public partial class AtlasWorld : SubViewport
         {
             uint id = _toMake.Dequeue();
             if (_meshes.ContainsKey(id)) continue;
-            _meshes[id] = _models.Get(id);
+            _meshes[id] = id >= RoomIds ? _cells?.MeshFor(_rooms[id]) : _models.Get(id);
             made = true;
         }
         if (made) _stale = true;
+        if (_span < RoomsWithin != _roomsShown) { _roomsShown = !_roomsShown; _stale = true; }
         if (_stale && _sinceBuild > (Waiting > 0 || _toMake.Count > 0 ? 0.25 : 0.05)) { _blocksAtBuild = have; Build(); }
         Waiting += _toMake.Count > 0 ? 1 : 0;
     }
@@ -544,20 +553,42 @@ public partial class AtlasWorld : SubViewport
         }
         var buildings = new List<Item>();
         var trees = new List<Item>();
+        var rooms = new List<Item>();
         try
         {
             if (_dats.GetLandblockInfo(bx, by) is { } info)
+            {
                 foreach (var p in info.Buildings.Concat(info.Objects)) buildings.Add(At(p.ModelId, p.Origin, p.Orientation, 1));
+                // The rooms seen through the buildings' doors, and what stands in them. Cellars and
+                // dungeons under the town are never seen from out here.
+                var lift = new SysVector3(0, 0, CellBuilder.FloorLift);
+                if (_cells is not null && info.SeenFromOutside.Count > 0)
+                    foreach (var (cell, mesh) in _cells.Library.GetCells(bx, by))
+                    {
+                        if (!info.SeenFromOutside.Contains((ushort)cell.Id)) continue;
+                        if (mesh is not null) rooms.Add(At(RoomId(mesh), cell.Frame.Origin + lift, cell.Frame.Orientation, 1));
+                        foreach (var o in cell.StaticObjects) rooms.Add(At(o.ModelId, o.Frame.Origin + lift, o.Frame.Orientation, 1));
+                    }
+            }
             if (_scenery is not null)
                 foreach (var s in _scenery.Generate(bx, by)) trees.Add(At(s.ModelId, s.Origin, s.Orientation, s.Scale));
             // Read and decode what the models need here, not while drawing.
-            foreach (uint id in buildings.Concat(trees).Select(i => i.Model).Distinct())
+            foreach (uint id in buildings.Concat(trees).Concat(rooms).Select(i => i.Model).Distinct())
                 if (_warm.TryAdd(id, true))
-                    foreach (var (mesh, _) in _models.Library.GetSetupParts(id))
+                    foreach (var mesh in id >= RoomIds ? [_rooms[id]] : _models.Library.GetSetupParts(id).Select(p => p.mesh))
                         foreach (var sub in mesh.Submeshes) _models.Textures?.Library.GetSurface(sub.SurfaceId);
         }
         catch (Exception) { /* a damaged block shows what was read of it */ }
-        return new Block(buildings.ToArray(), trees.ToArray());
+        return new Block(buildings.ToArray(), trees.ToArray(), rooms.ToArray());
+    }
+
+    /// <summary>A room's shape has no model id of its own: one is made up, above all real ones.</summary>
+    private uint RoomId(AcClient.Core.Dat.Models.ModelMesh mesh) // the reading task only
+    {
+        if (_roomIds.TryGetValue(mesh, out uint id)) return id;
+        id = RoomIds + (uint)_roomIds.Count;
+        _rooms[id] = mesh;
+        return _roomIds[mesh] = id;
     }
 
     private readonly ConcurrentDictionary<uint, bool> _warm = new();
@@ -580,6 +611,7 @@ public partial class AtlasWorld : SubViewport
         {
             if (!_blocks.TryGetValue(key, out var block)) continue;
             if (_showBuildings) Add(block.Buildings);
+            if (_showBuildings && _roomsShown) Add(block.Rooms);
             if (_showTrees) Add(block.Trees);
         }
         foreach (uint gone in _drawn.Keys.Where(id => !places.ContainsKey(id)).ToList())
