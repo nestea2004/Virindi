@@ -40,6 +40,12 @@ public sealed class CellBsp
         }
     }
 
+    /// <summary>The planes that bound the volume, facing in: the cell is what lies in front of them all.</summary>
+    public IEnumerable<Plane> Sides()
+    {
+        for (var node = this; node is { _isLeaf: false }; node = node._front) yield return new Plane(node._normal, node._d);
+    }
+
     /// <summary>Reads a cell-type BSP tree (no spheres or polygon lists). Throws <see cref="InvalidDataException"/> on bad tags.</summary>
     internal static CellBsp Read(ref PacketReader r) => ReadNode(ref r, 0);
 

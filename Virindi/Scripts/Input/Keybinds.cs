@@ -67,9 +67,12 @@ public static class Keybinds
         // Cycling other things, as the original client's selection keys: unbound until you choose keys.
         foreach (var (group, plural) in GameAction.TargetGroups)
         {
-            Add(GameAction.TargetNearest(group), $"Target nearest {plural.TrimEnd('s')}", Combat, ActionKind.Pressed, Key.None);
-            Add(GameAction.TargetNext(group), $"Target next {plural.TrimEnd('s')}", Combat, ActionKind.Pressed, Key.None);
-            Add(GameAction.TargetPrevious(group), $"Target previous {plural.TrimEnd('s')}", Combat, ActionKind.Pressed, Key.None);
+            // = and - step through everyone on the radar, as in the original client.
+            bool being = group == "being";
+            string one = being ? "NPC or enemy" : plural.TrimEnd('s');
+            Add(GameAction.TargetNearest(group), $"Target nearest {one}", Combat, ActionKind.Pressed, Key.None);
+            Add(GameAction.TargetNext(group), $"Target next {one}", Combat, ActionKind.Pressed, being ? Key.Equal : Key.None);
+            Add(GameAction.TargetPrevious(group), $"Target previous {one}", Combat, ActionKind.Pressed, being ? Key.Minus : Key.None);
         }
         Add(GameAction.AttackHigh, "Attack high", Combat, ActionKind.Held, Key.Z);
         Add(GameAction.AttackMedium, "Attack medium", Combat, ActionKind.Held, Key.X);
@@ -77,7 +80,8 @@ public static class Keybinds
 
         Key[] barKeys = { Key.Key1, Key.Key2, Key.Key3, Key.Key4, Key.Key5, Key.Key6, Key.Key7, Key.Key8, Key.Key9, Key.Key0, Key.Minus, Key.Equal };
         for (int i = 0; i < barKeys.Length; i++)
-            Add(GameAction.ActionBar(i + 1), $"Action bar slot {i + 1}", Bar, ActionKind.Pressed, barKeys[i]);
+            if (i < 10) Add(GameAction.ActionBar(i + 1), $"Action bar slot {i + 1}", Bar, ActionKind.Pressed, barKeys[i]);
+            else AddChord(GameAction.ActionBar(i + 1), $"Action bar slot {i + 1}", Bar, new KeyChord(barKeys[i], Ctrl: true)); // plain - and = target
         // The quick bar: Ctrl+1-9 always; plain 1-9 too while no spell bar is showing.
         for (int i = 0; i < 9; i++)
             AddChord(GameAction.QuickSlot(i + 1), $"Quick bar slot {i + 1}", Bar, new KeyChord(barKeys[i], Ctrl: true));
@@ -245,6 +249,16 @@ public static class Keybinds
             for (int slot = 0; slot < Slots; slot++)
                 chords[slot] = slot < stored.Length ? KeyChord.Parse(stored[slot]) : KeyChord.None;
         }
+        // Before version 2, - and = were the last two action bar slots: they target now, and the slots take Ctrl with them.
+        if (config.GetValue("meta", "version", 1).AsInt32() < 2)
+            foreach (var (slot, key) in new[] { (11, Key.Minus), (12, Key.Equal) })
+            {
+                var chords = _bindings[GameAction.ActionBar(slot)];
+                var moved = new KeyChord(key, Ctrl: true);
+                bool taken = _bindings.Values.Any(b => b.Contains(moved));
+                for (int i = 0; i < Slots; i++)
+                    if (chords[i] == KeyChord.Of(key)) { chords[i] = taken ? KeyChord.None : moved; taken = true; }
+            }
         // Actions added since the file was saved start with their defaults, but your own
         // bindings come first: a default key you already use elsewhere is left off.
         var yours = _actions.Where(a => !a.Fixed && config.HasSectionKey("bindings", a.Id))
@@ -261,7 +275,7 @@ public static class Keybinds
     private static void Save()
     {
         var config = new ConfigFile();
-        config.SetValue("meta", "version", 1);
+        config.SetValue("meta", "version", 2);
         foreach (var info in _actions)
         {
             if (info.Fixed) continue;

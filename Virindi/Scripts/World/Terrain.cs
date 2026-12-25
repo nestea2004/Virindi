@@ -121,12 +121,24 @@ public partial class Terrain : Node3D
         var body = CollisionCache.NewBody("Collision");
 
         var block = _dats.GetLandblock(bx, by);
+        var holes = block is null ? null : HolesIn(block);
         if (block is not null && node.GetNodeOrNull("Ground") is not null)
-            body.AddChild(new CollisionShape3D { Shape = GroundShape(block), Name = "Ground" });
+            body.AddChild(new CollisionShape3D { Shape = GroundShape(block, holes), Name = "Ground" });
 
         if (_dats.GetLandblockInfo(bx, by) is { } info)
-            foreach (var placed in info.Buildings.Concat(info.Objects))
+        {
+            foreach (var placed in info.Buildings)
+            {
+                var at = Placement(placed.Origin, placed.Orientation);
+                var turn = placed.Orientation.LengthSquared() > 1e-8f ? System.Numerics.Quaternion.Normalize(placed.Orientation) : System.Numerics.Quaternion.Identity;
+                var place = System.Numerics.Matrix4x4.CreateFromQuaternion(turn) * System.Numerics.Matrix4x4.CreateTranslation(placed.Origin);
+                if (cache.Library.Get(placed.ModelId).Mesh is { } mesh && holes?.OpenUnderside(mesh, place) is { } open)
+                    body.AddChild(new CollisionShape3D { Shape = CollisionCache.Concave(open), Transform = at });
+                else cache.AddObject(body, placed.ModelId, at);
+            }
+            foreach (var placed in info.Objects)
                 cache.AddObject(body, placed.ModelId, Placement(placed.Origin, placed.Orientation));
+        }
 
         foreach (var item in _sceneryPlaced.GetValueOrDefault((bx, by)) ?? [])
             cache.AddObject(body, item.ModelId, Placement(item.Origin, item.Orientation), item.Scale);
@@ -143,19 +155,25 @@ public partial class Terrain : Node3D
         return new Transform3D(new Basis(rotation), new Vector3(o.X, o.Z, -o.Y));
     }
 
+    /// <summary>Where the ground is left out for rooms below it; null in a landblock without rooms.</summary>
+    private GroundHoles? HolesIn(Landblock block) =>
+        _cells is { } cells && cells.Library.GetCells(block.X, block.Y).Count > 0 ? new GroundHoles(cells.Library, block.X, block.Y) : null;
+
+    private static System.Numerics.Vector3 ToAc(Vector3 v) => new(v.X, -v.Z, v.Y);
+
     /// <summary>The ground as triangles, split per cell exactly as AC (and <see cref="BuildMesh"/>) does.</summary>
-    private ConcavePolygonShape3D GroundShape(Landblock block)
+    private ConcavePolygonShape3D GroundShape(Landblock block, GroundHoles? holes)
     {
         const int n = Landblock.VerticesPerSide;
         var region = _dats.Region;
         Vector3 V(int x, int y) => new(x * Landblock.CellSize, region.HeightOf(block.HeightIndexAt(x, y)), -y * Landblock.CellSize);
-        var faces = new Vector3[(n - 1) * (n - 1) * 6];
-        int i = 0;
+        var faces = new List<Vector3>((n - 1) * (n - 1) * 6);
         void Tri((int X, int Y) a, (int X, int Y) b, (int X, int Y) c)
         {
-            faces[i++] = V(a.X, a.Y);
-            faces[i++] = V(b.X, b.Y);
-            faces[i++] = V(c.X, c.Y);
+            Vector3 va = V(a.X, a.Y), vb = V(b.X, b.Y), vc = V(c.X, c.Y);
+            if (holes?.Cut(ToAc(va), ToAc(vb), ToAc(vc)) is { } left)
+                foreach (var w in left) faces.Add(va * w.X + vb * w.Y + vc * w.Z);
+            else { faces.Add(va); faces.Add(vb); faces.Add(vc); }
         }
         for (int x = 0; x < n - 1; x++)
         for (int y = 0; y < n - 1; y++)
@@ -171,7 +189,7 @@ public partial class Terrain : Node3D
                 Tri((x + 1, y), (x, y + 1), (x + 1, y + 1));
             }
         }
-        return new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true };
+        return new ConcavePolygonShape3D { Data = faces.ToArray(), BackfaceCollision = true };
     }
 
     /// <summary>Landblocks queued but not built yet.</summary>
@@ -417,6 +435,7 @@ public partial class Terrain : Node3D
             return new Vector3(l - r, 2 * Landblock.CellSize, u - s).Normalized();
         }
 
+        var holes = HolesIn(block);
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         st.SetMaterial(_material);
@@ -427,6 +446,23 @@ public partial class Terrain : Node3D
         {
             var corners = new[] { a, b, c };
             var types = new Color(LayerOf(block, a.X, a.Y), LayerOf(block, b.X, b.Y), LayerOf(block, c.X, c.Y), 0);
+            if (holes?.Cut(ToAc(Vertex(a.X, a.Y)), ToAc(Vertex(b.X, b.Y)), ToAc(Vertex(c.X, c.Y))) is { } left)
+            {
+                T Mix<T>(System.Numerics.Vector3 w, Func<(int X, int Y), T> of, Func<T, T, T, System.Numerics.Vector3, T> blend) => blend(of(a), of(b), of(c), w);
+                foreach (var w in left)
+                {
+                    if (_textured)
+                    {
+                        st.SetCustom(0, types);
+                        st.SetColor(new Color(w.X, w.Y, w.Z));
+                    }
+                    else st.SetColor(Mix(w, p => ColourOf(block, p.X, p.Y), (p, q, r, k) => p * k.X + q * k.Y + r * k.Z));
+                    st.SetUV(Mix(w, p => new Vector2(p.X, -p.Y), (p, q, r, k) => p * k.X + q * k.Y + r * k.Z));
+                    st.SetNormal(Mix(w, p => Normal(p.X, p.Y), (p, q, r, k) => p * k.X + q * k.Y + r * k.Z).Normalized());
+                    st.AddVertex(Mix(w, p => Vertex(p.X, p.Y), (p, q, r, k) => p * k.X + q * k.Y + r * k.Z));
+                }
+                return;
+            }
             for (int i = 0; i < 3; i++)
             {
                 var (x, y) = corners[i];

@@ -943,10 +943,10 @@ public partial class WorldScreen : Node3D
         }
     }
 
-    private readonly Dictionary<string, AcClient.Core.World.Combat.TabTargeting> _groupCyclers = new();
+    private readonly Dictionary<string, AcClient.Core.World.Combat.ITargetCycler> _groupCyclers = new();
 
     /// <summary>Each targeting group with its own cycler (each remembers its own round) and keys.</summary>
-    private IEnumerable<(string Group, string Plural, AcClient.Core.World.Combat.TabTargeting Cycler, string Nearest, string Next, string Previous)> Cyclers()
+    private IEnumerable<(string Group, string Plural, AcClient.Core.World.Combat.ITargetCycler Cycler, string Nearest, string Next, string Previous)> Cyclers()
     {
         yield return ("enemy", "enemies", _tabTargeting, GameAction.TargetNearestEnemy, GameAction.TargetNextEnemy, GameAction.TargetPreviousEnemy);
         foreach (var (group, plural) in GameAction.TargetGroups)
@@ -955,12 +955,13 @@ public partial class WorldScreen : Node3D
             {
                 Func<WorldObject, uint?, bool> counts = group switch
                 {
+                    "being" => AcClient.Core.World.Combat.TargetGroups.NpcOrEnemy,
                     "player" => AcClient.Core.World.Combat.TargetGroups.Player,
                     "npc" => AcClient.Core.World.Combat.TargetGroups.Npc,
                     "item" => AcClient.Core.World.Combat.TargetGroups.Item,
                     _ => AcClient.Core.World.Combat.TargetGroups.Corpse,
                 };
-                _groupCyclers[group] = cycler = new AcClient.Core.World.Combat.TabTargeting(counts);
+                _groupCyclers[group] = cycler = group == "being" ? new AcClient.Core.World.Combat.RoundTargeting(counts) : new AcClient.Core.World.Combat.TabTargeting(counts);
             }
             yield return (group, plural, cycler, GameAction.TargetNearest(group), GameAction.TargetNext(group), GameAction.TargetPrevious(group));
         }

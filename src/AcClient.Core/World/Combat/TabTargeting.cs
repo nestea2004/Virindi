@@ -11,7 +11,7 @@ namespace AcClient.Core.World.Combat;
 /// <see cref="Previous"/> (Shift+Tab) walks back through what Tab picked.
 /// Positions are AC global coordinates (X east, Y north, metres); headings 0 = north, clockwise.
 /// </summary>
-public sealed class TabTargeting
+public sealed class TabTargeting : ITargetCycler
 {
     /// <summary>
     /// How far away an enemy can be targeted. AC fights start farther out than WoW's 40 yards
@@ -140,6 +140,9 @@ public static class TargetGroups
 
     public static bool Npc(WorldObject o, uint? self) =>
         o.Guid != self && o.IsInWorld && Interactions.Classify(o) is InteractionKind.Npc or InteractionKind.Vendor;
+
+    /// <summary>Everyone the - and = keys step through: enemies, NPCs and vendors.</summary>
+    public static bool NpcOrEnemy(WorldObject o, uint? self) => Enemy(o, self) || Npc(o, self);
 
     /// <summary>Loose items: not stuck in place (signs, statues and other fixtures are).</summary>
     public static bool Item(WorldObject o, uint? self) =>

@@ -89,7 +89,7 @@ public partial class OptionsPreview : Control
             Keybinds.Initialize();
             Check(Keybinds.Get(GameAction.MoveForward) == KeyChord.Of(Key.W), "default move_forward = W");
             Check(Keybinds.Get(GameAction.Walk) == KeyChord.Of(Key.Shift), "default walk = Shift");
-            Check(Keybinds.Label(GameAction.ActionBar(12)) == "=", "action bar 12 label '='");
+            Check(Keybinds.Label(GameAction.TargetNext("being")) == "=", "next NPC or enemy label '='");
             Check(InputMap.HasAction(GameAction.OpenOptions) && InputMap.ActionGetEvents(GameAction.MoveForward).Count == 2, "InputMap rebuilt");
 
             foreach (var text in new[] { "W", "Ctrl+1", "Shift+Alt+F5", "Mouse:Middle", "Mouse:Xbutton1", "QuoteLeft", "Shift" })
