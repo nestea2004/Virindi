@@ -48,6 +48,9 @@ public sealed class PlayerMotion
     /// <summary>Used for jump height. A guess until the client reads the player's skills.</summary>
     public int JumpSkill { get; set; } = 200;
 
+    /// <summary>What the load carried leaves of a jump (see <see cref="MotionSpeeds.BurdenFactor"/>).</summary>
+    public float JumpBurden { get; set; } = 1f;
+
     /// <summary>The stance reported in MoveToState (NonCombat unless the server says otherwise).</summary>
     public uint Stance { get; set; } = MotionCommands.NonCombat;
 
@@ -160,7 +163,7 @@ public sealed class PlayerMotion
 
             if (input.Jump)
             {
-                float height = MotionSpeeds.JumpHeight(JumpSkill, JumpExtent);
+                float height = MotionSpeeds.JumpHeight(JumpSkill, JumpExtent, JumpBurden);
                 _airVelocity = velocity + Vector3.UnitZ * MathF.Sqrt(2 * MotionSpeeds.Gravity * height);
                 JumpVelocity = _airVelocity;
                 OnGround = false;

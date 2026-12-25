@@ -248,6 +248,40 @@ public class PlayerMotionTests
         Assert.Equal(53.12f, p.Local.Y, 1);
     }
 
+    [Theory]
+    [InlineData(200, 1f, 1f, 3.01f)]
+    [InlineData(400, 1f, 1f, 5.27f)]
+    [InlineData(700, 1f, 1f, 7.82f)]
+    [InlineData(400, 0.5f, 1f, 2.64f)]
+    [InlineData(400, 1f, 0.5f, 2.64f)]
+    [InlineData(400, 0.01f, 1f, 0.35f)] // the least
+    [InlineData(400, 1f, 0f, 0.35f)]
+    public void Jumps_rise_with_the_skill_and_sink_with_the_load(int skill, float power, float burden, float metres)
+    {
+        Assert.Equal(metres, MotionSpeeds.JumpHeight(skill, power, burden), 0.01f);
+        var motion = new PlayerMotion((x, y) => 0f) { JumpSkill = skill, JumpExtent = power, JumpBurden = burden };
+        motion.Reset(At(0x10, 0x10, 96, 96));
+        motion.Update(new MovementInput(Jump: true), 1 / 240f);
+        float peak = 0;
+        for (int i = 0; i < 1200 && !motion.OnGround; i++) { motion.Update(MovementInput.None, 1 / 240f); peak = MathF.Max(peak, motion.Position!.Value.Local.Z); }
+        Assert.InRange(peak, metres - 0.08f, metres + 0.02f);
+    }
+
+    [Fact]
+    public void Load_slows_only_past_a_full_one()
+    {
+        Assert.Equal(1f, MotionSpeeds.BurdenFactor(0.9));
+        Assert.Equal(0.5f, MotionSpeeds.BurdenFactor(1.5), 3);
+        Assert.Equal(0f, MotionSpeeds.BurdenFactor(2.4));
+    }
+
+    [Fact]
+    public void Jump_is_skill_22_in_the_dats()
+    {
+        using var dats = new AcClient.Core.Dat.DatCollection(TestDats.Folder);
+        Assert.Equal("Jump", AcClient.Core.World.Character.SkillTable.Load(dats.Portal)!.Get(22)!.Name);
+    }
+
     [Fact]
     public void Run_rate_formula_matches_ace()
     {

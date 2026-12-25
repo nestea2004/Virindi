@@ -254,6 +254,9 @@ public partial class PlayerController : Node
         if (!blocked) ToggleDebugView();
         RefreshDebugView(delta);
 
+        // The skill as it is now, buffs and all: read at takeoff, as the original does.
+        if (input.Jump && JumpAbility?.Invoke() is { } able) (_motion.JumpSkill, _motion.JumpBurden) = able;
+
         _collision?.Begin(_motion);
         var before = _motion.Position;
         var step = _motion.Update(input, (float)delta);
@@ -307,6 +310,9 @@ public partial class PlayerController : Node
 
     /// <summary>Seconds to fill the jump bar: a normal hold, and the slow precision fill (Shift+Space).</summary>
     public const float FillSeconds = 1.0f, PrecisionFillSeconds = 3.0f;
+
+    /// <summary>The character's jump skill now (buffed), and what their burden leaves of it; null while unknown.</summary>
+    public Func<(int Skill, float Burden)?>? JumpAbility { get; set; }
 
     /// <summary>A tap of Space still hops a little.</summary>
     public const float MinimumJump = 0.1f;

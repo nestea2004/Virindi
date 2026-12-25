@@ -253,6 +253,10 @@ public partial class WorldScreen : Node3D
         _player = new PlayerController(_client, _terrain, () => _hud.IsTypingChat || _menu.IsOpen || _portal.IsActive || _client.LoggingOut);
         _hud.JumpBar.Source = () => (_player.JumpCharging, _player.JumpCharge, _player.JumpPrecision, _player.LastJump);
         _player.Moved += OnPredictedMove;
+        AcClient.Core.World.Character.SkillInfo? jumping = null;
+        try { if (_main.Dats?.Portal is { } dat) jumping = AcClient.Core.World.Character.SkillTable.Load(dat)?.Get(JumpSkillId); }
+        catch (Exception e) { GD.PushWarning($"Skill table not loaded for jumping: {e.Message}"); }
+        _player.JumpAbility = () => JumpAbility(jumping);
         AddChild(_player);
         _hud.Chat.Commands.GestureRequested = _player.Gesture;
         _gestures = new Virindi.Ui.Emotes.GestureWheelUi
@@ -662,6 +666,24 @@ public partial class WorldScreen : Node3D
         else if (_player.PredictedPosition is null)
         {
             Follow(p);
+        }
+    }
+
+    private const uint JumpSkillId = 22, CarryMoreAugmentation = 230;
+
+    /// <summary>The player's jump skill with buffs, and what their burden leaves of it; null until the server has sent the sheet.</summary>
+    private (int, float)? JumpAbility(AcClient.Core.World.Character.SkillInfo? info)
+    {
+        if (info is null) return null;
+        int carried = _client.Inventory.TotalBurden;
+        var stats = _client.Character;
+        lock (stats.SyncRoot)
+        {
+            if (!stats.Loaded) return null;
+            uint strength = AcClient.Core.World.Combat.BuffedSkills.Attribute(stats, AcClient.Core.World.Character.AttributeId.Strength, _client.Enchantments);
+            int capacity = AcClient.Core.World.Inventory.Burden.Capacity(strength, stats.Int(CarryMoreAugmentation) ?? 0);
+            return ((int)AcClient.Core.World.Combat.BuffedSkills.Skill(stats, JumpSkillId, info, _client.Enchantments),
+                AcClient.Core.World.Movement.MotionSpeeds.BurdenFactor(AcClient.Core.World.Inventory.Burden.Fraction(carried, capacity)));
         }
     }
 

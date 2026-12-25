@@ -68,9 +68,15 @@ public static class MotionSpeeds
         return (burdenFactor * (runSkill / (runSkill + 200f) * 11f) + 4f) / 4f;
     }
 
-    /// <summary>Jump height in metres for a jump skill and power 0..1 (unburdened).</summary>
-    public static float JumpHeight(int jumpSkill, float extent) =>
-        (Math.Max(jumpSkill, 0) / (Math.Max(jumpSkill, 0) + 1300f) * 22.2f + 0.05f) * Math.Clamp(extent, 0f, 1f);
+    /// <summary>The least a jump rises, however weak or burdened.</summary>
+    public const float LeastJumpHeight = 0.35f;
+
+    /// <summary>Jump height in metres for a jump skill (buffs included), power 0..1 and <see cref="BurdenFactor"/>.</summary>
+    public static float JumpHeight(int jumpSkill, float extent, float burdenFactor = 1f) =>
+        Math.Max(LeastJumpHeight, burdenFactor * (Math.Max(jumpSkill, 0) / (Math.Max(jumpSkill, 0) + 1300f) * 22.2f + 0.05f) * Math.Clamp(extent, 0f, 1f));
+
+    /// <summary>What a load (1 = 100% of capacity) leaves of running and jumping: all up to 100%, nothing from 200%.</summary>
+    public static float BurdenFactor(double load) => (float)Math.Clamp(2 - load, 0, 1);
 
     /// <summary>Forward (or, negative, backward) speed in m/s.</summary>
     public static float Forward(int direction, bool running, float runRate)
