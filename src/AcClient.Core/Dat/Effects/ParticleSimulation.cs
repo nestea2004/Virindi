@@ -182,6 +182,8 @@ public sealed class ParticleSimulation
 
         _particles[_count++] = p;
         _emitted++;
+        // Its last one: without this it would never count as finished, and repeating effects pile up.
+        if (Info.TotalParticles > 0 && _emitted >= Info.TotalParticles) IsEmitting = false;
         Place(ref _particles[_count - 1], part);
     }
 
