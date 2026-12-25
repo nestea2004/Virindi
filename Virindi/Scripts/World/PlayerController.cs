@@ -40,6 +40,7 @@ public partial class PlayerController : Node
     private const float OwnRadius = 0.48f, DefaultUseRadius = 0.6f;
     private bool _jumpHeld, _debugShown;
     private readonly StandingJump _standingJump = new();
+    private readonly Autorun _autorun = new();
     private double _debugRefresh;
     private (ushort Teleport, ushort Force) _lastForced;
     private double _macroHeldOff;
@@ -138,6 +139,7 @@ public partial class PlayerController : Node
     private void OnTeleportStarted() => _fromNetwork.Enqueue(() =>
     {
         _autoMove = null;
+        _autorun.Stop();
         _motion.Suspend();
     });
 
@@ -158,6 +160,7 @@ public partial class PlayerController : Node
                 _ => null,
             };
             _motion.HeldPose = 0;
+            _autorun.Stop(); // it would cancel the walk to what was used
             _autoMoveLeft = AutoMoveTimeout;
             _autoReport = 0;
         });
@@ -189,7 +192,9 @@ public partial class PlayerController : Node
     {
         steered = false;
         if (blocked) CancelJumpCharge();
-        var keys = blocked ? MovementInput.None : ReadInput(delta);
+        if (AutorunEnds?.Invoke() == true) _autorun.Stop();
+        // Autorun carries on while you type or have a menu open.
+        var keys = !blocked ? ReadInput(delta) : _autorun.On ? new MovementInput(Forward: 1) : MovementInput.None;
         bool own = !keys.IsIdle || keys.Jump || JumpCharging;
         _macroHeldOff = own ? MacroOverrideGrace : Math.Max(0, _macroHeldOff - delta);
         if (_autoMove is null) return own || _macroHeldOff > 0 ? keys : MacroKeys(delta) ?? keys;
@@ -315,6 +320,9 @@ public partial class PlayerController : Node
     /// <summary>The character's jump skill now (buffed), and what their burden leaves of it; null while unknown.</summary>
     public Func<(int Skill, float Burden)?>? JumpAbility { get; set; }
 
+    /// <summary>Whether something ends autorun now (a portal, logging out).</summary>
+    public Func<bool>? AutorunEnds { get; set; }
+
     /// <summary>A tap of Space still hops a little.</summary>
     public const float MinimumJump = 0.1f;
 
@@ -360,6 +368,7 @@ public partial class PlayerController : Node
         int forward = (Down(GameAction.MoveForward) || mouseRun ? 1 : 0) - (Down(GameAction.MoveBack) ? 1 : 0);
         int turn = (Down(GameAction.TurnRight) ? 1 : 0) - (Down(GameAction.TurnLeft) ? 1 : 0);
         int strafe = (Down(GameAction.StrafeRight) ? 1 : 0) - (Down(GameAction.StrafeLeft) ? 1 : 0);
+        forward = _autorun.Step(Keybinds.JustPressed(GameAction.Autorun), forward);
         bool walk = Down(GameAction.Walk);
 
         // Jump as in AC: hold Space and the jump bar fills; let go to jump with that much power.

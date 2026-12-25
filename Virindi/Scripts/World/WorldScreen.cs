@@ -257,6 +257,7 @@ public partial class WorldScreen : Node3D
         try { if (_main.Dats?.Portal is { } dat) jumping = AcClient.Core.World.Character.SkillTable.Load(dat)?.Get(JumpSkillId); }
         catch (Exception e) { GD.PushWarning($"Skill table not loaded for jumping: {e.Message}"); }
         _player.JumpAbility = () => JumpAbility(jumping);
+        _player.AutorunEnds = () => _portal.IsActive || _client.LoggingOut;
         AddChild(_player);
         _hud.Chat.Commands.GestureRequested = _player.Gesture;
         _gestures = new Virindi.Ui.Emotes.GestureWheelUi
