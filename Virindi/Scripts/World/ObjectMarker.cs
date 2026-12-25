@@ -407,6 +407,28 @@ public partial class ObjectMarker : Node3D
         _floorGap = null;
         _measureGap = true;
         if (Object.FlightVelocity != default) SetProcess(true);
+        _fall?.Placed();
+    }
+
+    private ItemFall? _fall;
+
+    /// <summary>Lets a loose item fall and land on what is under it, once its landblock is solid.</summary>
+    public void LetFall(Func<int, int, bool> solid)
+    {
+        if (_fall is null && AcClient.Core.World.Movement.ItemDrop.Falls(Object)) AddChild(_fall = new ItemFall(this, solid));
+    }
+
+    /// <summary>The box round the drawn parts in the marker's own space (body scale included); null when nothing is drawn.</summary>
+    public Aabb? LocalBounds()
+    {
+        Aabb? box = null;
+        foreach (var p in _parts)
+        {
+            if (p is not { Mesh: { } mesh, Visible: true }) continue;
+            var b = _body.Transform * p.Transform * mesh.GetAabb();
+            box = box is { } so ? so.Merge(b) : b;
+        }
+        return box;
     }
 
     /// <summary>Part i's current transform relative to the marker (body scale included); the body's when absent.</summary>

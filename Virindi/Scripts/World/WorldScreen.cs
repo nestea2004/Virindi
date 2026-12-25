@@ -588,6 +588,7 @@ public partial class WorldScreen : Node3D
             _main.Looks.Remember(_client.Account, obj, _client.Sheet.Heritage);
             OnPlayerMoved(obj, arrived: true);
         }
+        marker.LetFall((x, y) => _terrain.HasCollision(x, y, settleFrames: 3));
         marker.Sync();
 
         // What it holds (a bow, a sword, a shield): those items may have arrived first.

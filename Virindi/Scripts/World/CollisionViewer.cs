@@ -116,6 +116,8 @@ public partial class CollisionViewer : Node3D
         _label.AddThemeFontSizeOverride("font_size", 28);
         layer.AddChild(_label);
         AddChild(layer);
+        var args = OS.GetCmdlineUserArgs();
+        if (Array.IndexOf(args, "--drop-check") is >= 0 and var drop) CheckDrops(args[(drop + 1)..]);
     }
 
     /// <summary>
@@ -175,6 +177,54 @@ public partial class CollisionViewer : Node3D
         GD.Print($"{what}: {starts.Count} starts, {walks} walks; falls {fallsBefore} without the edge rule, {falls} with it; stopped short {stopped}; {before / Math.Max(1, walks):0.0} and {after / Math.Max(1, walks):0.0} m walked");
     }
 
+    private readonly List<(ObjectMarker Marker, SysVector3 From)> _dropped = new();
+
+    /// <summary>
+    /// "--drop-check setup x y z [across]": lets loose items (that model) go in a row of five along y and three
+    /// deep along x, <c>across</c> metres apart, from landblock-local x y z, and prints where each
+    /// landed after 3 s, over what the solid world has there. With --shot, a picture of them.
+    /// </summary>
+    private async void CheckDrops(string[] args)
+    {
+        float F(int i) => float.Parse(args[i], CultureInfo.InvariantCulture);
+        uint setup = Convert.ToUInt32(args[0], 16);
+        float apart = args.Length > 4 && float.TryParse(args[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float a) ? a : 0.25f;
+        for (int i = 0; i < 15; i++)
+        {
+            var local = new SysVector3(F(1) + (i / 5 - 1) * apart, F(2) + (i % 5 - 2) * apart, F(3));
+            uint room = _main.Cells is { } cells ? new AcClient.Core.Dat.Physics.CellLocator(cells.Library).Find(_x, _y, local) : 0;
+            var item = new WorldObject(0x80000100 + (uint)i)
+            {
+                Name = "Dropped", SetupId = setup, Type = ItemType.Misc,
+                PhysicsState = AcClient.Core.World.Interaction.PhysicsState.Gravity | AcClient.Core.World.Interaction.PhysicsState.Ethereal,
+                Position = new Position(room != 0 ? room : OutdoorCells.CellId(_x, _y, local.X, local.Y), local, System.Numerics.Quaternion.Identity),
+            };
+            var marker = new ObjectMarker(item, false, _main.Models!);
+            AddChild(marker);
+            marker.LetFall((x, y) => _terrain.HasCollision(x, y, 3));
+            marker.Sync();
+            _dropped.Add((marker, local));
+        }
+        _avatar.Visible = false;
+        await ToSignal(GetTree().CreateTimer(3), SceneTreeTimer.SignalName.Timeout);
+        foreach (var (marker, from) in _dropped)
+        {
+            var bounds = marker.LocalBounds() ?? default;
+            float bottom = marker.GlobalPosition.Y + bounds.Position.Y;
+            GD.Print($"drop: from {from.X:0.00} {from.Y:0.00} {from.Z:0.00}, bottom now {bottom:0.000}, fell {from.Z - marker.GlobalPosition.Y:0.000}, landed {marker.GetNode<ItemFall>("Fall").Landed}, size {bounds.Size}");
+        }
+        int shot = Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot");
+        if (shot >= 0)
+        {
+            var at = AcSpace.ToGodot(new SysVector3(_x * 192f + F(1), _y * 192f + F(2), F(3)));
+            _camera.LookAtFromPosition(at + new Vector3(2.0f, 0.7f, 1.2f), at + Vector3.Down * 0.4f, Vector3.Up);
+            SetProcess(false);
+            for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetViewport().GetTexture().GetImage().SavePng(OS.GetCmdlineUserArgs()[shot + 1]);
+        }
+        GetTree().Quit();
+    }
+
     private string _leftAt = "";
 
     private (float Far, bool Fell, SysVector3 End) Walk(SysVector3 start, float heading)
@@ -202,7 +252,7 @@ public partial class CollisionViewer : Node3D
     {
         float dt = (float)delta;
         _time += delta;
-        if (_time > 1.0) CollisionDebugView.Show(_terrain); // once the bodies exist
+        if (_time > 1.0 && _dropped.Count == 0) CollisionDebugView.Show(_terrain); // once the bodies exist
 
         if (_time > 1.0 && OS.GetCmdlineUserArgs().Contains("--edge-check")) { CheckEdges(); GetTree().Quit(); return; }
         if (_motion.Position is { } before) MoveCrowd(AcSpace.ToGodot(before.Global), dt);
