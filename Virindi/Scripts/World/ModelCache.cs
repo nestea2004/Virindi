@@ -76,6 +76,15 @@ public sealed class ModelCache
         return Textures.Surface(surfaceId, replacement, appearance.Palette);
     }
 
+    /// <summary>Decodes the picture <see cref="MaterialFor(uint, int, ResolvedAppearance?)"/> will want for the same arguments. Any thread.</summary>
+    public void Read(uint surfaceId, int part, ResolvedAppearance? appearance)
+    {
+        if (Textures is null) return;
+        uint original = appearance is null ? 0 : Textures.SurfaceTextureId(surfaceId);
+        uint replacement = original == 0 ? 0 : appearance!.TextureOverride(part, original);
+        Textures.Library.GetSurface(surfaceId, replacement, appearance?.Palette);
+    }
+
     /// <summary>The model for an id, or null when it is missing or could not be read.</summary>
     public ArrayMesh? Get(uint setupOrGfxObjId)
     {

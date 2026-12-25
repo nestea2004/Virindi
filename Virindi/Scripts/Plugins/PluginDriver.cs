@@ -67,6 +67,9 @@ public partial class PluginDriver : Node
         }
     }
 
+    /// <summary>Has the plugins read and compiled in the background, for entering the world soon.</summary>
+    public static void Prepare() => RynthPluginFile.Prepare(Folder);
+
     public IReadOnlyList<RynthPlugin> All => _plugins.All;
 
     /// <summary>The panels stay back while this says so (the game menu, a portal).</summary>

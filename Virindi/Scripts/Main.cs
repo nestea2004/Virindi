@@ -37,6 +37,10 @@ public partial class Main : Node
         Keybinds.Initialize();
         GameSettings.Current.ApplyAll();
         AddChild(new GlobalHotkeys());
+        // While the player signs in: what the first second in the world runs.
+        AcClient.Core.WarmUp.Enabled = true;
+        AcClient.Core.WarmUp.Compile([typeof(AcClient.Core.WarmUp).Assembly, typeof(Main).Assembly, typeof(RynthCore.Engine.RynthUi).Assembly]);
+        Virindi.Plugins.PluginDriver.Prepare();
 
         // Development aids (after "--" on the Godot command line), no login needed:
         // "--model 02000001" shows a model, "--landscape A9B4" the terrain around a landblock,
@@ -44,8 +48,16 @@ public partial class Main : Node
         var args = OS.GetCmdlineUserArgs();
         // Dev views are rendered offline (often with --write-movie): never take keyboard focus from
         // a game window the user is typing in.
-        if (args.Any(a => a is "--map-preview" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
+        if (args.Any(a => a is "--map-preview" or "--login-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
             DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
+        int login = Array.IndexOf(args, "--login-check"); // e.g. "--login-check 01300113"
+        if (login >= 0)
+        {
+            OpenDats();
+            Client = LoginCheck.Client(this, args.Skip(login + 1).ToArray());
+            AddChild(new LoginCheck());
+            return;
+        }
         int effects = Array.IndexOf(args, "--effects");
         if (effects >= 0 && effects + 1 < args.Length)
         {
@@ -256,7 +268,11 @@ public partial class Main : Node
             backdrop.ShowCharacter(Looks.Get(account, last));
     }
 
-    public void ShowCharacterSelect() => Swap(new CharacterSelectScreen(this));
+    public void ShowCharacterSelect()
+    {
+        Virindi.Plugins.PluginDriver.Prepare(); // for the next character: the last one's plugins are gone
+        Swap(new CharacterSelectScreen(this));
+    }
 
     /// <summary>Character creation, from character select; returns there when done or cancelled.</summary>
     public void ShowCharGen()

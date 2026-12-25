@@ -817,6 +817,31 @@ public partial class ObjectMarker : Node3D
     // ------------------------------------------------------------------ parts
 
     /// <summary>(Re)creates a MeshInstance3D per part with the appearance applied; false if nothing could be drawn.</summary>
+    // Two at a time: the reading is worth a processor or two, not all of them.
+    private static readonly System.Threading.Tasks.TaskFactory Readers = new(new System.Threading.Tasks.ConcurrentExclusiveSchedulerPair(System.Threading.Tasks.TaskScheduler.Default, 2).ConcurrentScheduler);
+
+    /// <summary>
+    /// Reads and decodes in the background what drawing <paramref name="obj"/> needs from the dats. The
+    /// libraries keep it, so a marker made once the task is done has little left to do. Any thread.
+    /// </summary>
+    public static System.Threading.Tasks.Task Warm(WorldObject obj, ModelCache models) => Readers.StartNew(() =>
+    {
+        try
+        {
+            var setup = obj.SetupId >> 24 == 0x02 ? models.Library.GetSetup(obj.SetupId) : null;
+            IReadOnlyList<uint> parts = setup?.Parts ?? (obj.SetupId >> 24 == 0x01 ? [obj.SetupId] : []);
+            var desc = obj.Appearance;
+            var resolved = parts.Count == 0 || desc.IsEmpty ? null : ResolvedAppearance.Resolve(parts, desc);
+            var drawn = resolved?.Parts ?? parts;
+            for (int i = 0; i < drawn.Count; i++)
+                if (models.Library.GetGfxObj(drawn[i]) is { } mesh)
+                    foreach (var sub in mesh.Submeshes) models.Read(sub.SurfaceId, i, resolved);
+            uint motions = obj.MotionTableId != 0 ? obj.MotionTableId : setup?.DefaultMotionTable ?? 0;
+            if (motions != 0) models.Animations.GetMotionTable(motions);
+        }
+        catch (Exception) { /* drawing it tries again and says what it can't read */ }
+    });
+
     private bool BuildParts(ObjDesc desc)
     {
         if (_setupParts.Count == 0) return false;

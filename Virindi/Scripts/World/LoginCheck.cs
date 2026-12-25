@@ -1,0 +1,82 @@
+using System.Diagnostics;
+using AcClient.Core.Session;
+using AcClient.Core.World;
+using Godot;
+
+namespace Virindi.World;
+
+/// <summary>
+/// "--login-check XXYYNNNN" (a room): enters the world with no server, among 300 made-up objects of as many
+/// models, and prints every frame of the first seconds that took long and what it went on. Run it with
+/// APPDATA set to a scratch folder: it plays as a character of its own and saves like any game.
+/// </summary>
+public partial class LoginCheck : Node
+{
+    private const int Objects = 300;
+    private const double Seconds = 12;
+    private readonly Dictionary<string, double> _parts = new();
+    private readonly Stopwatch _all = new();
+    private double _last, _longest, _jit;
+    private int _frames, _over50;
+
+    public static GameClient Client(Main main, string[] args)
+    {
+        uint cell = Convert.ToUInt32(args[0], 16);
+        var middle = main.Dats!.Cell.Read(cell) is { } data ? AcClient.Core.Dat.Cells.EnvCell.Parse(data).Frame.Origin : throw new ArgumentException("no such room");
+        WorldObject Make(uint guid, string name, uint setup, ItemType type, System.Numerics.Vector3 at) => new(guid)
+        {
+            Name = name, SetupId = setup, Type = type,
+            Position = new Position(cell, at, System.Numerics.Quaternion.Identity),
+        };
+        var setups = main.Dats.Portal.Entries().Select(e => e.Id).Where(id => id >> 24 == 0x02).Order().ToList();
+        var things = new List<WorldObject> { Make(0x50000001, "Login Check", 0x02000001, ItemType.Creature, middle) };
+        things[0].MotionTableId = 0x09000001;
+        for (int i = 0; i < Objects; i++)
+        {
+            var at = middle + new System.Numerics.Vector3(MathF.Cos(i) * (3 + i * 0.1f), MathF.Sin(i) * (3 + i * 0.1f), 0);
+            things.Add(Make(0x70000000 + (uint)i, $"Thing {i}", setups[(int)((long)i * setups.Count / Objects)], i % 4 == 0 ? ItemType.Creature : ItemType.Misc, at));
+        }
+        _ = main.GroundTextures; // the login screen's town has made these by then
+        var client = new GameClient();
+        client.Pretend(things.ToArray());
+        return client;
+    }
+
+    public LoginCheck()
+    {
+        FrameWatch.Trace = (part, ms) => _parts[part] = _parts.GetValueOrDefault(part) + ms;
+    }
+
+    private double _signingIn = 8; // about what logging in and choosing a character takes
+
+    public override void _Process(double delta)
+    {
+        if (_signingIn > 0)
+        {
+            if ((_signingIn -= delta) > 0) return;
+            _jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
+            _all.Start();
+            ((Main)GetParent()).ShowWorld();
+        }
+        double jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
+        if (jit - _jit > 3) _parts["(compiling code)"] = jit - _jit;
+        _jit = jit;
+        double now = _all.Elapsed.TotalMilliseconds, took = now - _last;
+        _last = now;
+        _frames++;
+        _longest = Math.Max(_longest, took);
+        if (took > 50)
+        {
+            _over50++;
+            GD.Print($"at {now / 1000:0.00} s, a frame of {took:0} ms: " + string.Join(", ", _parts.Where(p => p.Value >= 3).OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value:0}")));
+        }
+        _parts.Clear();
+        if (now < Seconds * 1000) return;
+        GD.Print($"longest frame {_longest:0} ms, {_over50} over 50 ms, {_frames} frames in {Seconds:0} s");
+        int drawn = GetParent().FindChildren("*", nameof(Node3D), true, false).OfType<ObjectMarker>().Count();
+        GD.Print($"{drawn} of {Objects + 1} objects drawn");
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot") is >= 0 and var at) GetViewport().GetTexture().GetImage().SavePng(OS.GetCmdlineUserArgs()[at + 1]);
+        FrameWatch.Trace = null;
+        GetTree().Quit();
+    }
+}

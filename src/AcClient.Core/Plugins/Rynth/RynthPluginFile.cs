@@ -16,6 +16,10 @@ public sealed class RynthPluginFile
 {
     private readonly Dictionary<string, IntPtr> _exports = new(StringComparer.Ordinal);
     private readonly Context _context;
+    private volatile bool _gone;
+
+    /// <summary>Done once the plugin's code is compiled, in the background (see <see cref="WarmUp"/>).</summary>
+    public Task Warm { get; }
 
     private RynthPluginFile(Context context, Assembly assembly)
     {
@@ -24,6 +28,7 @@ public sealed class RynthPluginFile
             foreach (var m in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
                 if (m.GetCustomAttribute<UnmanagedCallersOnlyAttribute>()?.EntryPoint is { Length: > 0 } entry)
                     _exports[entry] = m.MethodHandle.GetFunctionPointer();
+        Warm = WarmUp.Compile([assembly], () => _gone);
     }
 
     /// <summary>The function with this export name, or zero when the plugin doesn't have it.</summary>
@@ -53,7 +58,44 @@ public sealed class RynthPluginFile
     private static bool Defines(MetadataReader meta, string type) =>
         meta.TypeDefinitions.Any(t => meta.StringComparer.Equals(meta.GetTypeDefinition(t).Name, type));
 
+    // Files read ahead of time, with their code compiling: each is handed out once, since a plugin keeps state.
+    private static readonly Dictionary<string, (DateTime Written, RynthPluginFile File)> Ahead = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads the plugins of a folder and compiles their code in the background, before anyone enters the
+    /// world, so that <see cref="Load"/> finds them ready. Runs none of it. Any thread.
+    /// </summary>
+    public static Task Prepare(string folder) => Task.Run(() =>
+    {
+        foreach (string file in RynthPlugins.FilesIn(folder))
+        {
+            string path = Path.GetFullPath(file);
+            try
+            {
+                lock (Ahead)
+                {
+                    if (Ahead.TryGetValue(path, out var known) && known.Written == File.GetLastWriteTimeUtc(path)) continue;
+                    if (WhyNot(path) is not null) continue;
+                    if (known.File is { } old) old.Unload();
+                    Ahead[path] = (File.GetLastWriteTimeUtc(path), Read(path));
+                }
+            }
+            catch (Exception) { /* loading it for real says what is wrong with it */ }
+        }
+    });
+
     public static RynthPluginFile Load(string path)
+    {
+        lock (Ahead)
+            if (Ahead.Remove(Path.GetFullPath(path), out var ready))
+            {
+                if (ready.Written == File.GetLastWriteTimeUtc(path)) return ready.File;
+                ready.File.Unload(); // replaced since
+            }
+        return Read(path);
+    }
+
+    private static RynthPluginFile Read(string path)
     {
         var context = new Context(Path.GetFileNameWithoutExtension(path), Path.GetDirectoryName(Path.GetFullPath(path))!);
         return new RynthPluginFile(context, context.Read(path));
@@ -62,6 +104,7 @@ public sealed class RynthPluginFile
     /// <summary>Lets go of the plugin's code. Nothing may call its exports after this.</summary>
     public void Unload()
     {
+        _gone = true;
         _exports.Clear();
         _context.Unload();
     }

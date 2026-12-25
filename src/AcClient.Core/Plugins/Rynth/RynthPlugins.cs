@@ -108,7 +108,29 @@ public sealed unsafe class RynthPlugins : IDisposable
             return;
         }
         Call(plugin, "RynthPluginOnUIInitialized");
-        if (_loggedIn) Welcome(plugin);
+        if (!_loggedIn) return;
+        if (WarmUp.Enabled) _toWelcome.Add(plugin); else Welcome(plugin);
+    }
+
+    private readonly List<RynthPlugin> _toWelcome = new();
+    private long _welcomeFrom;
+    private const int LongestWarmUp = 5000; // ms
+
+    // One plugin a frame, once its code is compiled: all of them at once froze the game for a second or two.
+    private void WelcomeNext()
+    {
+        if (!WarmUp.Enabled)
+        {
+            foreach (var p in _toWelcome.ToList()) { _toWelcome.Remove(p); if (p.Running) Welcome(p); }
+            return;
+        }
+        if (_toWelcome.Count == 0) return;
+        if (_welcomeFrom == 0) _welcomeFrom = Environment.TickCount64;
+        bool late = Environment.TickCount64 - _welcomeFrom > LongestWarmUp;
+        if (_toWelcome.FirstOrDefault(p => late || p.File?.Warm.IsCompleted != false) is not { } next) return;
+        _toWelcome.Remove(next);
+        if (_toWelcome.Count == 0) _welcomeFrom = 0;
+        if (next.Running) Welcome(next);
     }
 
     // In the world now: and so is all this already. A plugin knows only the objects it was told of.
@@ -152,7 +174,8 @@ public sealed unsafe class RynthPlugins : IDisposable
     {
         if (_disposed || !Any) return;
         var host = _game.Host;
-        if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; foreach (var p in _plugins) if (p.Running) Welcome(p); }
+        if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; _toWelcome.AddRange(_plugins.Where(p => p.Running)); }
+        WelcomeNext();
 
         _game.View?.BeginFrame(); // as RynthCore's Nav3D: marks last one tick, the plugins give them again
         _acts.Tick();
@@ -187,7 +210,7 @@ public sealed unsafe class RynthPlugins : IDisposable
             if (vendor != 0) Each("RynthPluginOnVendorOpen", vendor);
         }
         if (_loggedIn && host.Enchantments.Version != _spellsVersion) SpellsChanged();
-        Each("RynthPluginTick");
+        foreach (var p in _plugins) if (p.Running && !_toWelcome.Contains(p)) Call(p, "RynthPluginTick");
         _game.View?.CommitFrame();
     }
 

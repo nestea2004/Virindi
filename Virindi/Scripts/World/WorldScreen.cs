@@ -56,6 +56,7 @@ public partial class WorldScreen : Node3D
 
     public override void _Ready()
     {
+        using var watch = FrameWatch.Time("- opening the world screen");
         AddChild(CreateEnvironment());
 
         _terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells);
@@ -81,7 +82,7 @@ public partial class WorldScreen : Node3D
         // LifeTank, the macro: its engine runs here, its window lives in the HUD (K).
         _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,
             text => _main.Post(this, () => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
-        AddChild(_lifeTank);
+        using (FrameWatch.Time("- LifeTank opening")) AddChild(_lifeTank);
         // Mag-Tools' "/mt select", "/mt get xy" and "/mt quit" reach the world screen through these.
         _lifeTank.Host.MagSelectedProvider = () => _inventory?.Context.Picked is { } item and not 0 && _client.Objects.ContainsKey(item) ? item : _targetGuid;
         _lifeTank.Host.SightTest = InSight;
@@ -95,7 +96,7 @@ public partial class WorldScreen : Node3D
         _lifeTank.Host.MagQuitHandler = () => GetTree().Quit(); // as the game menu's Quit does
         _hud = new Hud(_client) { Journal = _quests, LifeTank = _lifeTank };
         _hud.LogoutRequested += LogOutToCharacterSelect;
-        AddChild(_hud);
+        using (FrameWatch.Time("- HUD opening")) AddChild(_hud);
         // RynthSuite plugins: they share LifeTank's way into the game, see chat as it is shown, and may take typed lines.
         _plugins = new Virindi.Plugins.PluginDriver(_client, _main, _lifeTank.Host, () => _lifeTank.Engine.Running)
         {
@@ -116,7 +117,7 @@ public partial class WorldScreen : Node3D
         _hud.MapNavigate = _plugins.AskNav;
         _hud.TypingElsewhere = () => _plugins.Typing;
         _hud.ChatReplaced = () => _plugins.ReplacesChat;
-        AddChild(_plugins);
+        using (FrameWatch.Time("- plugins loading")) AddChild(_plugins);
         var marks = new Virindi.Plugins.PluginView(() => _lifeTank.Host.NavPosition);
         AddChild(marks);
         _plugins.View = marks;
@@ -247,7 +248,7 @@ public partial class WorldScreen : Node3D
         _audio.ObjectLookup = guid => _markers.TryGetValue(guid, out var m)
             ? (m, _audio.SoundTableFor(m.Object))
             : (null, _client.Objects.TryGetValue(guid, out var o) ? _audio.SoundTableFor(o) : 0u);
-        AddChild(_audio);
+        using (FrameWatch.Time("- sound opening")) AddChild(_audio);
         _effects = EffectResources.For(_main.Dats!, _main.Models!);
 
         _player = new PlayerController(_client, _terrain, () => _hud.IsTypingChat || _menu.IsOpen || _portal.IsActive || _client.LoggingOut);
@@ -302,7 +303,7 @@ public partial class WorldScreen : Node3D
         _hud.CombatTextSelfAnchor = () => _client.PlayerGuid is { } me && _markers.TryGetValue(me, out var own) ? OverHead(own) : null;
 
         // Anything that arrived before this screen existed.
-        foreach (var obj in _client.Objects.Values.ToList()) Place(obj);
+        foreach (var obj in _client.Objects.Values.ToList()) { Warm(obj); Arrive(obj); }
     }
 
     private double _detailsIn = 5;
@@ -372,14 +373,14 @@ public partial class WorldScreen : Node3D
 
     private void OnScriptPlayed(uint guid, uint script) => _main.Post(this, () =>
     {
-        if (!_markers.TryGetValue(guid, out var m)) { EffectLog.Write($"script 0x{script:X8} for unknown object 0x{guid:X8}"); return; }
+        if (!Drawn(guid, out var m)) { EffectLog.Write($"script 0x{script:X8} for unknown object 0x{guid:X8}"); return; }
         bool played = m.EnsureEffects(_effects).Play(script);
         EffectLog.Write($"script 0x{script:X8} on {m.Object.Name} (0x{guid:X8}): " + (played ? "playing" : "could not be read"));
     });
 
     private void OnEffectPlayed(uint guid, uint type, float intensity) => _main.Post(this, () =>
     {
-        if (!_markers.TryGetValue(guid, out var m)) { EffectLog.Write($"effect 0x{type:X} for unknown object 0x{guid:X8}"); return; }
+        if (!Drawn(guid, out var m)) { EffectLog.Write($"effect 0x{type:X} for unknown object 0x{guid:X8}"); return; }
         if (type is AcClient.Core.Dat.Effects.PlayScriptType.Explode or AcClient.Core.Dat.Effects.PlayScriptType.ProjectileCollision
             && m.Object.Velocity != default)
             StopProjectile(m);
@@ -397,7 +398,11 @@ public partial class WorldScreen : Node3D
     });
 
     // Network thread -> main thread.
-    private void OnObjectAdded(WorldObject obj) => _main.Post(this, () => Place(obj));
+    private void OnObjectAdded(WorldObject obj)
+    {
+        Warm(obj);
+        _main.Post(this, () => Arrive(obj));
+    }
     private void OnObjectMoved(WorldObject obj) => _main.Post(this, () => Move(obj));
     private void OnObjectRemoved(uint guid) => _main.Post(this, () => Remove(guid));
     private void OnChat(ChatLine line) => _main.Post(this, () =>
@@ -563,6 +568,60 @@ public partial class WorldScreen : Node3D
         return string.Join("\n", lines);
     }
 
+    // Objects that arrived but aren't drawn yet. A town or a busy dungeon sends hundreds at once, and building
+    // them all in one frame froze the game for a second or more on entering the world.
+    private readonly Dictionary<uint, WorldObject> _waiting = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, System.Threading.Tasks.Task> _warming = new();
+    private double _placedMs;
+    private const double PlaceBudgetMs = 5, HurryPlaceBudgetMs = 20;
+
+    /// <summary>Reads an object's model, textures and motions in the background, so that placing it is quick. Any thread.</summary>
+    private void Warm(WorldObject obj)
+    {
+        if (obj.IsInWorld) _warming[obj.Guid] = ObjectMarker.Warm(obj, _main.Models!);
+    }
+
+    /// <summary>Draws an object that arrived: now if there is time for it in this frame, else in one of the next.</summary>
+    private void Arrive(WorldObject obj)
+    {
+        bool now = !obj.IsInWorld || obj.Guid == _client.PlayerGuid
+            || (_waiting.Count == 0 && !_portal.IsActive && _placedMs < PlaceBudgetMs);
+        if (now) { PlaceTimed(obj); return; }
+        Remove(obj.Guid);
+        _waiting[obj.Guid] = obj;
+    }
+
+    private void PlaceTimed(WorldObject obj)
+    {
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        Place(obj);
+        _placedMs += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+    }
+
+    /// <summary>Draws as many of the waiting objects as this frame has time for, the nearest first.</summary>
+    private void PlaceWaiting()
+    {
+        _placedMs = 0;
+        if (_waiting.Count == 0) return;
+        using var watch = FrameWatch.Time("new objects");
+        double budget = _portal.IsActive ? HurryPlaceBudgetMs : PlaceBudgetMs;
+        var here = (_player.PredictedPosition ?? _client.Player?.Position)?.Global ?? default;
+        // Those still being read wait their turn.
+        foreach (var obj in _waiting.Values.Where(o => !_warming.TryGetValue(o.Guid, out var warm) || warm.IsCompleted)
+                     .OrderBy(o => o.Position is { } p ? System.Numerics.Vector3.DistanceSquared(p.Global, here) : 0).ToList())
+        {
+            PlaceTimed(obj);
+            if (_placedMs >= budget) return;
+        }
+    }
+
+    /// <summary>An object something is about to happen to: draws it now if it was still waiting.</summary>
+    private bool Drawn(uint guid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ObjectMarker? marker)
+    {
+        if (_waiting.TryGetValue(guid, out var obj)) PlaceTimed(obj);
+        return _markers.TryGetValue(guid, out marker);
+    }
+
     private void Place(WorldObject obj)
     {
         Remove(obj.Guid);
@@ -625,7 +684,7 @@ public partial class WorldScreen : Node3D
     {
         if (!_markers.TryGetValue(obj.Guid, out var marker))
         {
-            Place(obj);
+            if (!_waiting.ContainsKey(obj.Guid)) Arrive(obj); // one that waits is drawn where it is by then
             return;
         }
         if (obj.Guid == _client.PlayerGuid)
@@ -644,6 +703,8 @@ public partial class WorldScreen : Node3D
 
     private void Remove(uint guid)
     {
+        _waiting.Remove(guid);
+        _warming.TryRemove(guid, out _);
         Unhold(guid);
         if (_markers.Remove(guid, out var marker))
         {
@@ -725,6 +786,7 @@ public partial class WorldScreen : Node3D
     {
         using var watch = FrameWatch.Time("world");
         _terrain.Hurry = _portal.IsActive;
+        PlaceWaiting();
         // The server may send our character before saying which one is us (PlayerCreate): it was
         // then drawn as a stranger and nothing placed the world, which stayed black until the first
         // step. Once we know who we are, draw it again as ourselves, which places the world.
@@ -1080,7 +1142,7 @@ public partial class WorldScreen : Node3D
     private bool DestinationReady() =>
         _client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) && me.Position is { } p
         && _terrain.HasCollision(p.LandblockX, p.LandblockY)
-        && _terrain.PendingBlocks == 0; // the surroundings too, so nothing pops in as the tunnel fades
+        && _waiting.Count == 0 && _terrain.PendingBlocks == 0; // the surroundings too, so nothing pops in as the tunnel fades
 
     /// <summary>
     /// A projectile hit something (the server played its explosion): it stops flying. With network

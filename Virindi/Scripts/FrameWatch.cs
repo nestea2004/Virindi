@@ -21,6 +21,9 @@ public static class FrameWatch
     private static long _allocated = GC.GetTotalAllocatedBytes();
     private static TimeSpan _paused = GC.GetTotalPauseDuration();
 
+    /// <summary>Told of every timed stretch and its milliseconds ("--login-check").</summary>
+    public static Action<string, double>? Trace { get; set; }
+
     /// <summary>"using var _ = FrameWatch.Time("plugins")": counts the time to the end of the block under that name.</summary>
     public static Span Time(string part) => new(part);
 
@@ -30,7 +33,9 @@ public static class FrameWatch
         public void Dispose()
         {
             _spent.TryGetValue(part, out long before);
-            _spent[part] = before + Stopwatch.GetTimestamp() - _from;
+            long took = Stopwatch.GetTimestamp() - _from;
+            _spent[part] = before + took;
+            Trace?.Invoke(part, took * 1000.0 / Stopwatch.Frequency);
         }
     }
 
