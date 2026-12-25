@@ -103,6 +103,23 @@ public static class WorldMessages
         return (guid, property, r.ReadUInt32() != 0);
     }
 
+    /// <summary>PropertyString key of an object's name.</summary>
+    public const uint PropertyStringName = 1;
+
+    /// <summary>
+    /// PublicUpdatePropertyString (0x02D6): sequence byte, property id and guid, alignment, value.
+    /// Whichever of the two is a guid is taken as one, as the other property updates send it first.
+    /// </summary>
+    public static (uint Guid, uint Property, string Value) ReadPublicUpdatePropertyString(GameMessage m)
+    {
+        var r = m.Reader();
+        r.ReadByte();
+        uint a = r.ReadUInt32(), b = r.ReadUInt32();
+        r.Align();
+        string value = r.ReadString16L();
+        return a > 0xFFFF ? (a, b, value) : (b, a, value);
+    }
+
     /// <summary>ObjDescEvent (0xF625): guid, model data, then instance and visual-desc sequences.</summary>
     public static (uint Guid, ObjDesc Appearance) ReadObjDescEvent(GameMessage m)
     {

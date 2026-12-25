@@ -720,6 +720,19 @@ public sealed class GameClient : IAsyncDisposable
                 OnObjectCreate(m);
                 break;
 
+            case Opcode.UpdateObject:
+                OnUpdateObject(m);
+                break;
+
+            case Opcode.PublicUpdatePropertyString:
+            {
+                var (guid, property, value) = WorldMessages.ReadPublicUpdatePropertyString(m);
+                if (property != WorldMessages.PropertyStringName || !_objects.TryGetValue(guid, out var renamed)) break;
+                renamed.Name = value;
+                Redescribed(renamed);
+                break;
+            }
+
             case Opcode.UpdatePosition:
             {
                 var (guid, position, velocity) = WorldMessages.ReadUpdatePositionAndVelocity(m);
@@ -1147,6 +1160,36 @@ public sealed class GameClient : IAsyncDisposable
 
         ObjectAdded?.Invoke(obj);
         ObjectMotionChanged?.Invoke(obj.Guid, _motions[obj.Guid]);
+    }
+
+    /// <summary>
+    /// UpdateObject: a known object described anew. It is updated in place, so an item keeps its
+    /// slot in the pack and a being in the world isn't drawn afresh.
+    /// </summary>
+    private void OnUpdateObject(GameMessage m)
+    {
+        WorldObject newer;
+        try
+        {
+            newer = WorldMessages.ReadObjectCreate(m);
+        }
+        catch (EndOfStreamException ex)
+        {
+            _log.Debug($"could not read {m}: {ex.Message}");
+            return;
+        }
+        if (!_objects.TryGetValue(newer.Guid, out var known)) { OnObjectCreate(m); return; }
+        known.Redescribe(newer);
+        if (known.IsInWorld || known.IsHeldInHand) ObjectAppearanceChanged?.Invoke(known.Guid, known.Appearance);
+        Redescribed(known);
+    }
+
+    private void Redescribed(WorldObject obj)
+    {
+        // What an earlier look at an item said may no longer hold.
+        if (!obj.IsCreature && !obj.IsPlayer) Appraisals.Remove(obj.Guid, out _);
+        Inventory.NotifyDescribed(obj.Guid);
+        ObjectStateChanged?.Invoke(obj);
     }
 
     private void OnUpdateMotion(GameMessage m)

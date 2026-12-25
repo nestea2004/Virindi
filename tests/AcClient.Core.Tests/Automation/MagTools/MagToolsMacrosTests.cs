@@ -196,6 +196,18 @@ public class IdleActionsTests
     }
 
     [Fact]
+    public void Aetheria_that_will_not_be_revealed_is_left_alone_and_the_next_tried()
+    {
+        var kit = new MacroKit(new IdleActionsModule());
+        kit.Carry(0x100, "Aetheria Mana Stone", ItemType.Gem);
+        kit.Carry(0x200, "Coalesced Aetheria", ItemType.Gem);
+        kit.Carry(0x201, "Coalesced Aetheria", ItemType.Gem);
+        kit.Run(TimeSpan.FromSeconds(120));
+        Assert.Equal(IdleActionsModule.MostTries, kit.Host.Sent.Count(s => s == "UseWith 100 200"));
+        Assert.Equal(IdleActionsModule.MostTries, kit.Host.Sent.Count(s => s == "UseWith 100 201"));
+    }
+
+    [Fact]
     public void Carves_hearts_only_with_lockpick_trained_and_says_yes_to_it()
     {
         var idle = new IdleActionsModule();

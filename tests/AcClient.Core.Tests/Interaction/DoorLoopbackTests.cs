@@ -88,6 +88,29 @@ public class DoorLoopbackTests
         Assert.False((await unlocked.WaitAsync(Wait)).IsLocked);
     }
 
+    [Fact]
+    public async Task An_object_described_anew_changes_in_place()
+    {
+        using var server = new FakeServer();
+        await using var client = new GameClient();
+        var endpoint = await EnterWorldAsync(server, client);
+        var added = Signal<WorldObject>(h => client.ObjectAdded += h);
+        await server.SendMessageAsync(endpoint, InteractionMessageTests.DoorCreate(DoorGuid, "Coalesced Aetheria", open: false));
+        var thing = await added.WaitAsync(Wait);
+
+        // UpdateObject carries the same description as ObjectCreate.
+        var changed = Signal<WorldObject>(h => client.ObjectStateChanged += h);
+        await server.SendMessageAsync(endpoint, new GameMessage(Opcode.UpdateObject, InteractionMessageTests.DoorCreate(DoorGuid, "Aetheria", open: false).Payload));
+        Assert.Same(thing, await changed.WaitAsync(Wait));
+        Assert.Equal("Aetheria", thing.Name);
+        Assert.True(thing.IsInWorld);
+
+        // Or only its name changes.
+        var renamed = Signal<WorldObject>(h => client.ObjectStateChanged += h);
+        await server.SendMessageAsync(endpoint, Opcode.PublicUpdatePropertyString, w => w.Write((byte)1).Write(1u).Write(DoorGuid).Align().WriteString16L("Blue Aetheria"));
+        Assert.Equal("Blue Aetheria", (await renamed.WaitAsync(Wait)).Name);
+    }
+
     private static Task<T> Signal<T>(Action<Action<T>> subscribe)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

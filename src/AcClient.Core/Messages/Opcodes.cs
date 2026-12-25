@@ -44,6 +44,9 @@ public enum Opcode : uint
     SetStackSize                    = 0x0197,
     PublicUpdatePropertyInt         = 0x02CE,
     PublicUpdateInstanceId          = 0x02DA,
+    PublicUpdatePropertyString      = 0x02D6,
+    /// <summary>The object changed: its whole description again, laid out as in ObjectCreate.</summary>
+    UpdateObject                    = 0xF7DB,
 }
 
 /// <summary>Sub-types carried inside an <see cref="Opcode.GameEvent"/> message.</summary>

@@ -38,6 +38,9 @@ public sealed class IdleActionsModule : MagToolsFeature<IdleActionsSettings>
     public const uint LockpickSkill = 23;
     public const int KeyringCapacity = 24;
 
+    /// <summary>An Aetheria still not revealed after this many goes is left alone (the server refuses, or it already is).</summary>
+    public const int MostTries = 3;
+    private readonly Dictionary<uint, int> _tries = new();
     private DateTime _next;
 
     /// <summary>The last use made, for the page.</summary>
@@ -54,6 +57,7 @@ public sealed class IdleActionsModule : MagToolsFeature<IdleActionsSettings>
         if (host.BuffsCombatMode != CombatMode.NonCombat || ctx.Busy || ctx.Engine.State != MacroState.Idle) return;
         if (Choose(ctx) is not { } use) return;
         host.UseWithTarget(use.Tool.Guid, use.Target.Guid);
+        _tries[use.Target.Guid] = _tries.GetValueOrDefault(use.Target.Guid) + 1;
         if (use.MayConfirm) ctx.TryModule<AutoConfirmModule>()?.Expect(TimeSpan.FromSeconds(5));
         LastAction = $"{use.What}: {use.Tool.Name} on {use.Target.Name}";
         ctx.Log(this, LastAction, BotLogLevel.Action);
@@ -71,7 +75,8 @@ public sealed class IdleActionsModule : MagToolsFeature<IdleActionsSettings>
         bool lockpick = host.MagSkillTraining(LockpickSkill) >= SkillTraining.Trained;
         var carver = Named("Intricate Carving Tool");
 
-        if (Settings.RevealAetheria && Named("Aetheria Mana Stone") is { } stone && Named("Coalesced Aetheria") is { } aetheria)
+        if (Settings.RevealAetheria && Named("Aetheria Mana Stone") is { } stone
+            && items.FirstOrDefault(i => i.Name.Equals("Coalesced Aetheria", StringComparison.OrdinalIgnoreCase) && _tries.GetValueOrDefault(i.Guid) < MostTries) is { } aetheria)
             return new IdleUse("Revealing Aetheria", stone, aetheria, false);
         if (Settings.CarveHearts && lockpick && carver is not null
             && items.FirstOrDefault(i => (i.Type & ItemType.Misc) != 0 && i.Name.EndsWith(" Heart", StringComparison.OrdinalIgnoreCase)) is { } heart)

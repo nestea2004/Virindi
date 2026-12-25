@@ -56,6 +56,15 @@ public sealed class ItemDetails
     /// <summary>The ObjectDescriptionFlags (inscribable, stuck, attackable, ...) as sent.</summary>
     public uint DescriptionFlags { get; set; }
 
+    private static readonly System.Reflection.PropertyInfo[] Sent =
+        typeof(ItemDetails).GetProperties().Where(p => p.CanWrite && p.Name != nameof(CurrentWieldedLocation)).ToArray();
+
+    /// <summary>Takes over everything a newer description says, except where it is worn (the inventory's messages say that).</summary>
+    public void CopyFrom(ItemDetails newer)
+    {
+        foreach (var p in Sent) p.SetValue(this, p.GetValue(newer));
+    }
+
     public bool IsStackable => MaxStackSize is > 1;
     public bool CanWield => ValidLocations != EquipMask.None;
 }

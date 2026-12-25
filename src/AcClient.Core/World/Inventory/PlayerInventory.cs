@@ -372,6 +372,13 @@ public sealed class PlayerInventory
         Changed?.Invoke();
     }
 
+    /// <summary>An object's description changed (its name, its icon): views should redraw if it is one of ours.</summary>
+    public void NotifyDescribed(uint guid)
+    {
+        lock (_lock) if (!_objects.ContainsKey(guid)) return;
+        Changed?.Invoke();
+    }
+
     /// <summary>A property update the inventory shows (stack size, value, burden, wield location, ...).</summary>
     public void UpdateInt(uint guid, uint property, int value)
     {

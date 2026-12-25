@@ -113,5 +113,22 @@ public sealed class WorldObject
     /// <summary>Item fields from the weenie header (icon, stack, value, burden, slots...), kept current by updates.</summary>
     public Inventory.ItemDetails Details { get; } = new();
 
+    /// <summary>
+    /// The server described the object anew (an Aetheria's sigil revealed, an item tinkered or
+    /// tailored): takes over what it is, but not where it is or what it is doing, which have their own messages.
+    /// </summary>
+    public void Redescribe(WorldObject newer)
+    {
+        Name = newer.Name;
+        WeenieClassId = newer.WeenieClassId;
+        Type = newer.Type;
+        DescriptionFlags = newer.DescriptionFlags;
+        Usable = newer.Usable;
+        UseRadius = newer.UseRadius;
+        TargetType = newer.TargetType;
+        Appearance = newer.Appearance;
+        Details.CopyFrom(newer.Details);
+    }
+
     public override string ToString() => $"{Name} (0x{Guid:X8})";
 }
