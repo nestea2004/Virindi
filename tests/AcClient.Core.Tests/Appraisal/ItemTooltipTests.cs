@@ -118,7 +118,7 @@ public class ItemTooltipTests
         Assert.Contains(new TooltipLine("Strength Self VI", "", TooltipStyle.Spell), tip.Lines);
         Assert.DoesNotContain(tip.Lines, l => l.Style == TooltipStyle.Spell && l.Left == "Major Sprint"); // an enchantment, not its spell
         Assert.Contains(new TooltipLine("Requires Base Heavy Weapons 300", "", TooltipStyle.Unmet), tip.Lines);
-        Assert.Contains(new TooltipLine("Set: Defender's", "", TooltipStyle.Set), tip.Lines);
+        Assert.Contains(new TooltipLine("Set #16: Defender's", "", TooltipStyle.Set), tip.Lines);
         // Value and burden from the CreateObject when the appraisal leaves them out, last.
         Assert.Equal(new TooltipLine("Value 800", "Burden 450", TooltipStyle.Dim), tip.Lines[^1]);
     }

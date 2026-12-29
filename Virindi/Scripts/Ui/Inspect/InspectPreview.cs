@@ -104,6 +104,7 @@ public partial class InspectPreview : Control
             w2.Show(cloak, "Cloak", null, Name);
             var tip = new Virindi.Ui.Inventory.ItemTooltipView { Position = new Vector2(880, 20) };
             layer.AddChild(tip);
+            hud.OnChat(new ChatLine(ChatMessageType.System, "", AppraisalText.Summary(red, "Aetheria", Name), Item: red.Guid, ItemName: "Aetheria"));
             tip.Show(ItemTooltips.Build(new AcClient.Core.World.WorldObject(red.Guid) { Name = "Aetheria" }, red, id => Name(id), null));
             return;
         }

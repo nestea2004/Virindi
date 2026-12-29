@@ -64,6 +64,13 @@ public class ItemLevelTests
     public void Set_names(int id, string name) => Assert.Equal(name, AppraisalSheet.SetName(id));
 
     [Fact]
+    public void Sets_keep_their_number()
+    {
+        Assert.Equal("Set #35: Sigil of Defense", AppraisalSheet.SetLabel(35));
+        Assert.Equal("Set #57", AppraisalSheet.SetLabel(57));
+    }
+
+    [Fact]
     public void Tooltip_and_chat_line_say_it()
     {
         var a = Item(5, 2, 1000, 3500);
@@ -71,7 +78,7 @@ public class ItemLevelTests
         Assert.Contains(new TooltipLine("Item Level", "2 / 5", TooltipStyle.Stat), tip.Lines);
         Assert.Contains(new TooltipLine("Item XP", "3,500 / 7,000", TooltipStyle.Dim), tip.Lines);
         Assert.Contains(new TooltipLine("To level 3", "3,500", TooltipStyle.Dim), tip.Lines);
-        Assert.Contains("Item Level 2/5", AppraisalText.Summary(a, "Cloak", _ => null));
+        Assert.Contains("Item Level 2/5, Item XP 3,500/7,000", AppraisalText.Summary(a, "Cloak", _ => null));
         var full = ItemTooltips.Build(new WorldObject(1) { Name = "Cloak" }, Item(5, 2, 1000, 31000), _ => null, null);
         Assert.Contains(new TooltipLine("Item Level", "5 / 5 (max)", TooltipStyle.Stat), full.Lines);
     }

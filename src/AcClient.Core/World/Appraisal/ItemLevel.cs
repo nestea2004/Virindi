@@ -21,6 +21,9 @@ public readonly record struct ItemLevel(int Level, int Max, long Xp, long From, 
     /// <summary>XP still to earn for the next level; 0 at the maximum.</summary>
     public long ToGo => IsMax ? 0 : Math.Max(0, Next - Xp);
 
+    /// <summary>For a chat line: "Item Level 3/5, Item XP 11,400,000,000/15,000,000,000".</summary>
+    public string Text => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Item Level {Level}/{Max}, Item XP {Xp:N0}/{Next:N0}");
+
     /// <summary>What an appraisal says of an item's level; null for things that have none.</summary>
     public static ItemLevel? Of(ItemAppraisal a)
     {

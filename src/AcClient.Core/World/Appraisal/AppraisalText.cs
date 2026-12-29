@@ -48,7 +48,7 @@ public static class AppraisalText
         if (Imbue(a) is { } imbue) parts.Add(imbue);
         if (a.Int(Prop.Int.NumTimesTinkered) is int tinks and > 0) parts.Add($"Tinks {tinks}");
 
-        if (ItemLevel.Of(a) is { } level) parts.Add($"Item Level {level.Level}/{level.Max}");
+        if (ItemLevel.Of(a) is { } level) parts.Add(level.Text);
 
         foreach (uint id in a.Spells)
             if ((id & ItemAppraisal.ActiveEnchantment) == 0 && spellName(id) is { } spell) parts.Add(spell);

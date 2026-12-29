@@ -58,6 +58,7 @@ public static class ItemInfoText
         parts.Add(head);
 
         if (a.Int(Prop.Int.EquipmentSetId) is int set and > 0) parts.Add(AppraisalSheet.SetName(set));
+        if (ItemLevel.Of(a) is { } level) parts.Add(level.Text);
         if (a.Int(Prop.Int.ArmorLevel) is int al and > 0) parts.Add("AL " + al);
         if (a.Int(Prop.Int.ImbuedEffect) is int imbued and not 0)
         {

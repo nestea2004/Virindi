@@ -140,7 +140,7 @@ public static class AppraisalSheet
         if (a.Int(Prop.Int.Attuned) is int attuned and > 0) tags.Add("Attuned");
         if (a.Bools.TryGetValue(91, out bool retained) && retained) tags.Add("Retained");
         if (a.Bools.TryGetValue(100, out bool dyeable) && dyeable) tags.Add("Dyeable");
-        if (a.Int(Prop.Int.EquipmentSetId) is int set and > 0) tags.Add($"Set: {SetName(set)}");
+        if (a.Int(Prop.Int.EquipmentSetId) is int set and > 0) tags.Add(SetLabel(set));
         return tags;
     }
 
@@ -254,6 +254,9 @@ public static class AppraisalSheet
         "Moar", "Enchanted Arms", "Sleech", "Mukkir", "Merwart", "Food", "Paradox Olthoi", "Harvest", "Energy", "Apparition",
         "Aerbax", "Touched", "Blighted Moarsman", "Gear Knight", "Gurog", "Anekshay",
     };
+
+    /// <summary>"Set #35: Sigil of Defense", or just "Set #57" for a set without a name.</summary>
+    public static string SetLabel(int id) => SetName(id) is var name && name[0] == '#' ? $"Set {name}" : $"Set #{id}: {name}";
 
     /// <summary>Armour set names (ACE's EquipmentSet numbers) for the ones loot commonly carries.</summary>
     public static string SetName(int id) => id switch

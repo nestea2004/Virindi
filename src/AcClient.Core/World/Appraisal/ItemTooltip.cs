@@ -221,7 +221,7 @@ public static class ItemTooltips
         if (a.Int(Prop.Int.GearMaxHealth) is int vit and > 0) lines.Add(new($"+{vit} Vitality", "", TooltipStyle.Bonus));
         foreach (var (label, value) in AppraisalSheet.Properties(a)) lines.Add(new(label, value, TooltipStyle.Bonus));
         if (a.Int(Prop.Int.NumTimesTinkered) is int tinks and > 0) lines.Add(new($"Tinkered {tinks} time{(tinks == 1 ? "" : "s")}", "", TooltipStyle.Dim));
-        if (a.Int(Prop.Int.EquipmentSetId) is int set and > 0) lines.Add(new($"Set: {AppraisalSheet.SetName(set)}", "", TooltipStyle.Set));
+        if (a.Int(Prop.Int.EquipmentSetId) is int set and > 0) lines.Add(new(AppraisalSheet.SetLabel(set), "", TooltipStyle.Set));
     }
 
     private static void Magic(ItemAppraisal a, List<TooltipLine> lines, Func<uint, string?> spellName)
