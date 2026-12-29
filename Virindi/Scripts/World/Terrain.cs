@@ -383,6 +383,13 @@ public partial class Terrain : Node3D
                 Position = new Vector3(o.X, o.Z, -o.Y),
                 Quaternion = new Quaternion(q.X, q.Z, -q.Y, q.W).Normalized(),
             });
+            // Street lamps, torches and fires light what is round them.
+            if (placed.ModelId >> 24 == 0x02 && _models.Library.GetSetup(placed.ModelId) is { Lights.Count: > 0 } lamp)
+            {
+                var holder = new Node3D { Name = "Lights", Transform = Placement(o, q) };
+                foreach (var light in lamp.Lights) holder.AddChild(DungeonLight.MakeTown(light, indoors: false));
+                node.AddChild(holder);
+            }
             yield return true;
         }
     }

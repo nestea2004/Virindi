@@ -85,6 +85,7 @@ public partial class SkyController : Node3D
     /// <summary>0 under the sky, 1 below ground; between the two on the way in or out.</summary>
     private float _below = -1;
     private const float BelowSeconds = 0.6f;
+    private const float NightAmbient = 1.25f;
 
     /// <summary>The sky as last evaluated, or null before the first frame or without sky data.</summary>
     public SkyState? State { get; private set; }
@@ -280,7 +281,11 @@ public partial class SkyController : Node3D
         if (realPitch < MinLightPitch) sunEnergy *= Mathf.Sin(Mathf.DegToRad(realPitch)) / Mathf.Sin(Mathf.DegToRad(MinLightPitch));
         // AC lights the world mostly with flat ambient, so buildings hardly cast a shadow. Enhanced
         // moves some of it into the sun: about the same overall brightness, with shape and shadows.
-        if (Quality >= LightingSetting.Enhanced) { ambientEnergy *= Mathf.Lerp(0.7f, 1f, below); sunEnergy *= 1.35f; }
+        // At night there is no sun to move it to: there the ambient stays whole, with a little more for
+        // what the film-style colour takes from the darkest tones.
+        float day = Mathf.SmoothStep(3f, 18f, s.SunPitch);
+        if (Quality >= LightingSetting.Enhanced) { ambientEnergy *= Mathf.Lerp(Mathf.Lerp(NightAmbient, 0.7f, day), 1f, below); sunEnergy *= 1.35f; }
+        DungeonLight.SetNight(GetTree(), 1 - day);
         _light.LightColor = sunColor;
         _light.LightEnergy = sunEnergy * above;
         _light.Visible = above > 0;
@@ -296,7 +301,9 @@ public partial class SkyController : Node3D
         env.TonemapMode = filmic ? Godot.Environment.ToneMapper.Filmic : Godot.Environment.ToneMapper.Linear;
         env.TonemapExposure = filmic && _sky is not null ? 1.2f : 1f;
         env.TonemapWhite = filmic && _sky is not null ? 4f : 1f;
-        env.SdfgiEnabled = env.SsilEnabled = Quality == LightingSetting.Ultra && above > 0.5f;
+        env.SsilEnabled = Quality == LightingSetting.Ultra && above > 0.5f;
+        // Bounce light replaces the ambient light instead of adding to it: without a sun all goes black.
+        env.SdfgiEnabled = env.SsilEnabled && day > 0.5f;
         // Bounce light already lifts the shadows: less flat ambient on top of it.
         if (env.SdfgiEnabled) ambientEnergy *= 0.7f;
 

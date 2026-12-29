@@ -316,10 +316,14 @@ public partial class ObjectMarker : Node3D
         if (played) SetProcess(true);
     }
 
-    /// <summary>Lights the model gives off, for a lit object below ground (a brazier, a portal, a bolt of fire).</summary>
-    public void AddLights()
+    /// <summary>
+    /// Lights the model gives off, for a lit object (a brazier, a portal, a bolt of fire).
+    /// <paramref name="town"/>: under the sky (false) or in a room with a view of it (true), where it
+    /// fades by day; null where it always shows.
+    /// </summary>
+    public void AddLights(bool? town = null)
     {
-        foreach (var light in _setup?.Lights ?? []) _body.AddChild(DungeonLight.Make(light));
+        foreach (var light in _setup?.Lights ?? []) _body.AddChild(town is { } indoors ? DungeonLight.MakeTown(light, indoors) : DungeonLight.Make(light));
     }
 
     /// <summary>Makes no sound (the figures on the gesture wheel).</summary>
@@ -966,7 +970,7 @@ public partial class ObjectMarker : Node3D
                 if (i < _parts.Length) _parts[i]?.QueueFree();
                 continue;
             }
-            var instance = i < _parts.Length && _parts[i] is { } existing ? existing : new MeshInstance3D { Name = $"Part{i}" };
+            var instance = i < _parts.Length && _parts[i] is { } existing ? existing : new MeshInstance3D { Name = $"Part{i}", Layers = 1 | DungeonLight.FigureLayer };
             if (instance.GetParent() is null) _body.AddChild(instance);
             instance.Mesh = part.Mesh;
             for (int s = 0; s < part.SurfaceIds.Length; s++)
@@ -1003,7 +1007,7 @@ public partial class ObjectMarker : Node3D
         if (_waist is null || !IsInstanceValid(_waist) || _waist.GetParent() != _parts[0])
         {
             if (_waist is not null && IsInstanceValid(_waist)) _waist.QueueFree();
-            _waist = new MeshInstance3D { Name = "Waist" };
+            _waist = new MeshInstance3D { Name = "Waist", Layers = 1 | DungeonLight.FigureLayer };
             _parts[0]!.AddChild(_waist);
         }
         _waist.Mesh = part.Mesh;

@@ -84,20 +84,20 @@ public sealed class CellBuilder
         foreach (var (cell, model) in _cells.GetCells(lbX, lbY))
         {
             if (model is not null && MeshFor(model) is { } mesh)
-                root.AddChild(Place(new MeshInstance3D { Mesh = mesh, Name = $"Cell {cell.Id & 0xFFFF:X4}" }, cell.Frame));
+                root.AddChild(Place(new MeshInstance3D { Mesh = mesh, Layers = 1 | DungeonLight.RoomLayer, Name = $"Cell {cell.Id & 0xFFFF:X4}" }, cell.Frame));
 
             // Static objects' frames are landblock-local, not relative to the cell.
             foreach (var placed in cell.StaticObjects)
             {
-                // Rooms with a view outside are lit by the day; the others by their torches and lamps.
-                if (!cell.SeenOutside && placed.ModelId >> 24 == 0x02 && _models.Library.GetSetup(placed.ModelId) is { Lights.Count: > 0 } lamp)
+                // Rooms with a view outside have the day's light too, so their lamps matter most at night.
+                if (placed.ModelId >> 24 == 0x02 && _models.Library.GetSetup(placed.ModelId) is { Lights.Count: > 0 } lamp)
                 {
                     var holder = Place(new Node3D { Name = "Lights" }, placed.Frame);
-                    foreach (var light in lamp.Lights) holder.AddChild(DungeonLight.Make(light));
+                    foreach (var light in lamp.Lights) holder.AddChild(cell.SeenOutside ? DungeonLight.MakeTown(light, indoors: true) : DungeonLight.Make(light));
                     root.AddChild(holder);
                 }
                 if (_models.Get(placed.ModelId) is not { } objMesh) continue;
-                root.AddChild(Place(new MeshInstance3D { Mesh = objMesh }, placed.Frame));
+                root.AddChild(Place(new MeshInstance3D { Mesh = objMesh, Layers = 1 | DungeonLight.RoomLayer }, placed.Frame));
             }
             yield return true;
         }

@@ -9,6 +9,42 @@ namespace Virindi.World;
 /// </summary>
 public static class DungeonLight
 {
+    private const string TownLamps = "town_lamps";
+    /// <summary>Render layers, on top of the usual first one: rooms and what stands in them; creatures and items.</summary>
+    public const uint RoomLayer = 1 << 10, FigureLayer = 1 << 11;
+    /// <summary>Indoors by day a lamp still shows, at this share of its strength.</summary>
+    private const float IndoorsByDay = 0.4f;
+    /// <summary>How dark it is outside: 0 by day, 1 at night.</summary>
+    private static float _night = 1;
+
+    /// <summary>A lamp under the sky, or in a room with a view of it: full at night, fading out as the day comes.</summary>
+    public static OmniLight3D MakeTown(SetupLight light, bool indoors)
+    {
+        var lamp = Make(light);
+        lamp.SetMeta("least", indoors ? IndoorsByDay : 0f);
+        // A house's lamps light its rooms and who is in them, not the roof and the grass behind the wall.
+        if (indoors) lamp.LightCullMask = RoomLayer | FigureLayer;
+        else { lamp.OmniRange *= 1.5f; lamp.SetMeta("strength", 1.7f); }
+        lamp.AddToGroup(TownLamps);
+        lamp.TreeEntered += () => Dim(lamp);
+        return lamp;
+    }
+
+    private static void Dim(OmniLight3D lamp)
+    {
+        float share = Math.Max(_night, lamp.GetMeta("least").AsSingle());
+        lamp.LightEnergy = TorchEnergy * share * lamp.GetMeta("strength", 1f).AsSingle();
+        lamp.Visible = share > 0.02f;
+    }
+
+    /// <summary>Sets how dark it is outside, and the lamps with it.</summary>
+    public static void SetNight(SceneTree tree, float night)
+    {
+        if (Math.Abs(night - _night) < 0.02f && (night is > 0 and < 1 || night == _night)) return;
+        _night = night;
+        foreach (var node in tree.GetNodesInGroup(TownLamps)) if (node is OmniLight3D lamp) Dim(lamp);
+    }
+
     /// <summary>The light in every corner, as a share of full brightness on screen.</summary>
     public const float Ambient = 0.48f;
     /// <summary>The light that goes with the player: its strength, and its reach in metres.</summary>
