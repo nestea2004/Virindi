@@ -262,8 +262,28 @@ public static class AppraisalSheet
         9 => "Empyrean Rings", 10 => "Arm, Mind, Heart", 13 => "Soldier's", 14 => "Adept's", 15 => "Archer's",
         16 => "Defender's", 17 => "Tinker's", 18 => "Crafter's", 19 => "Hearty", 20 => "Dexterous", 21 => "Wise",
         22 => "Swift", 23 => "Hardened", 24 => "Reinforced", 25 => "Interlocking", 26 => "Flameproof", 27 => "Acidproof",
-        28 => "Coldproof", 29 => "Lightningproof", _ => $"#{id}",
+        28 => "Coldproof", 29 => "Lightningproof",
+        // The retail client's words.
+        11 => "Coat of Perfect Light", 12 => "Leggings of Perfect Light", 30 => "Dedication", 31 => "Gladiatorial Clothing",
+        32 => "Ceremonial Clothing", 33 => "Protective Clothing", 35 => "Sigil of Defense", 36 => "Sigil of Destruction",
+        37 => "Sigil of Fury", 38 => "Sigil of Growth", 39 => "Sigil of Vigor", 40 => "Heroic Protector", 41 => "Heroic Destroyer",
+        >= 49 and <= 88 when Weaves[id - 49] is { } weave => $"Weave of {weave}",
+        89 => "Shou-jen Shozoku", 90 => "Weave of Summoning", 91 => "Shrouded Soul", 92 => "Darkened Mind", 93 => "Clouded Spirit",
+        >= 94 and <= 129 => $"{new[] { "Minor", "Major", "Blackfire" }[(id - 94) / 12]} {new[] { "Stinging", "Sparking", "Smoldering", "Shivering" }[(id - 94) % 4]} "
+            + new[] { "Shrouded Soul", "Darkened Mind", "Clouded Spirit" }[(id - 94) % 12 / 4],
+        130 => "Shimmering Shadows",
+        _ => $"#{id}",
     };
+
+    /// <summary>What cloaks are woven for, sets 49 to 88; null for skills that were merged into others.</summary>
+    private static readonly string?[] Weaves =
+    [
+        "Alchemy", "Arcane Lore", "Armor Tinkering", "Assess Person", "Light Weapons", "Missile Weapons", "Cooking", "Creature Enchantment",
+        null, "Finesse Weapons", "Deception", "Fletching", "Healing", "Item Enchantment", "Item Tinkering", "Leadership", "Life Magic",
+        "Loyalty", null, "Magic Defense", "Magic Item Tinkering", "Mana Conversion", "Melee Defense", "Missile Defense", "Salvaging",
+        null, null, "Heavy Weapons", null, "Two Handed Combat", null, "Void Magic", "War Magic", "Weapon Tinkering", "Assess Creature",
+        "Dirty Fighting", "Dual Wield", "Recklessness", "Shield", "Sneak Attack",
+    ];
 
     public static string CreatureTypeName(int id) => id > 0 && id < CreatureTypes.Length ? CreatureTypes[id] : "Creature";
 }

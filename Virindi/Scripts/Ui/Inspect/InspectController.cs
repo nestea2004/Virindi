@@ -65,7 +65,14 @@ public partial class InspectController : Node
     public override void _Process(double delta)
     {
         while (_mainThread.TryDequeue(out var action)) action();
+        // The XP of a worn Aetheria or cloak grows as you hunt: keep an open window current.
+        if (!_window.Visible || (_xpAge += delta) < 5) return;
+        _xpAge = 0;
+        if (!_client.Appraisals.TryGetValue(_window.Shown, out var shown) || ItemLevel.Of(shown) is not { IsMax: false }) return;
+        try { _client.Appraise(_window.Shown); } catch (InvalidOperationException) { /* not connected */ }
     }
+
+    private double _xpAge;
 
     /// <summary>Appraises an item: its one-line summary to your chat, and the inspect window.</summary>
     /// <summary>Closes the item and creature inspect windows (Esc); false if neither was open.</summary>

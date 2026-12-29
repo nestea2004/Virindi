@@ -162,6 +162,16 @@ public partial class ItemInspectWindow : PanelContainer
             if (a.Int(Prop.Int.ElementalDamageBonus) is int elemental and > 0) tiles.AddChild(Tile($"+{elemental}", "Elemental", wide: true));
         }
 
+        // Aetheria, cloaks and other things that earn XP while worn.
+        if (ItemLevel.Of(a) is { } level)
+        {
+            var section = Section(_left);
+            section.AddChild(BigRow("Item Level", $"{level.Level} / {level.Max}", Good));
+            section.AddChild(Row("Item XP", $"{level.Xp:N0} / {level.Next:N0}", Palette.TextDim, Palette.Text));
+            section.AddChild(Bar(level.Progress, new Color(0.62f, 0.40f, 0.86f)));
+            section.AddChild(Text(level.IsMax ? "Maximum level" : $"{level.ToGo:N0} XP to level {level.Level + 1}", 11, Palette.TextDim));
+        }
+
         var stats = new List<(string, string)>();
         if (w is { Speed: > 0 }) stats.Add(("Speed", $"{w.Speed}"));
         if (w is { Offense: > 1 }) stats.Add(("Attack", $"+{(w.Offense - 1) * 100:0.#}%"));
@@ -223,10 +233,7 @@ public partial class ItemInspectWindow : PanelContainer
             {
                 int mana = a.Int(Prop.Int.ItemCurMana) ?? 0;
                 section.AddChild(Row("Mana", $"{mana:N0} / {maxMana:N0}", Palette.TextDim, Palette.Text));
-                var bar = new ProgressBar { MinValue = 0, MaxValue = maxMana, Value = mana, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 5) };
-                bar.AddThemeStyleboxOverride("background", Palette.Box(new Color(1, 1, 1, 0.08f), new Color(0, 0, 0, 0), border: 0, radius: 2, margin: 0));
-                bar.AddThemeStyleboxOverride("fill", Palette.Box(new Color(0.30f, 0.52f, 0.95f), new Color(0, 0, 0, 0), border: 0, radius: 2, margin: 0));
-                section.AddChild(bar);
+                section.AddChild(Bar(mana / (float)maxMana, new Color(0.30f, 0.52f, 0.95f)));
                 if (AppraisalSheet.ManaCost(a) is { } cost) section.AddChild(Text(cost, 11, Palette.TextDim));
             }
         }
@@ -360,6 +367,15 @@ public partial class ItemInspectWindow : PanelContainer
         row.AddChild(l);
         row.AddChild(Text(value, 13, valueColour));
         return row;
+    }
+
+    /// <summary>A thin bar filled to <paramref name="share"/> (0 to 1).</summary>
+    private static Control Bar(float share, Color colour)
+    {
+        var bar = new ProgressBar { MinValue = 0, MaxValue = 1, Step = 0.001, Value = share, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 5) };
+        bar.AddThemeStyleboxOverride("background", Palette.Box(new Color(1, 1, 1, 0.08f), new Color(0, 0, 0, 0), border: 0, radius: 2, margin: 0));
+        bar.AddThemeStyleboxOverride("fill", Palette.Box(colour, new Color(0, 0, 0, 0), border: 0, radius: 2, margin: 0));
+        return bar;
     }
 
     private static Control BigRow(string label, string value, Color valueColour)

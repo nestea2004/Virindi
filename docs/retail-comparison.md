@@ -54,6 +54,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Floating combat text, low health warning | Yes |
 | Options: video, audio, interface, keybindings | Yes |
 | Sound effects and ambient sound, spell casting sounds | Spell sounds not yet |
+| Item level and XP on Aetheria, cloaks and other things that earn it (inspect window, tooltip, chat line) | Not yet |
 | Mute while in the background | Not yet |
 | Music: retail had none (no music in its dats). Virindi plays your own files by place: login, town, wilderness, dungeon, combat | Not yet |
 | Screenshots | Yes |

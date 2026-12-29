@@ -85,6 +85,28 @@ public partial class InspectPreview : Control
             hud.OnChat(new ChatLine(ChatMessageType.System, "", CreatureSheet.Summary(ulgrim, "Ulgrim the Unpleasant", false), Item: ulgrim.Guid, ItemName: "Ulgrim the Unpleasant"));
             return;
         }
+        if (OS.GetCmdlineUserArgs().Contains("--levels"))
+        {
+            // "--levels": things that earn XP: an Aetheria part way, a cloak at its maximum; and the first one's tooltip.
+            ItemAppraisal Levelled(uint guid, int max, long unit, long xp, params (uint, int)[] ints)
+            {
+                var a = Build(guid, ints.Concat(new (uint, int)[] { (Prop.Int.ItemMaxLevel, max), (ItemLevel.XpStyle, 2), (Prop.Int.Value, 10000), (Prop.Int.EncumbranceVal, 50) }).ToArray(), [], []);
+                (a.Int64s[ItemLevel.BaseXp], a.Int64s[ItemLevel.TotalXp]) = (unit, xp);
+                return a;
+            }
+            var red = Levelled(0x80000003, 5, 1_000_000_000, 11_400_000_000, (Prop.Int.ItemType, 0x800), (Prop.Int.EquipmentSetId, 35));
+            var cloak = Levelled(0x80000004, 5, 1_000_000_000, 31_000_000_000, (Prop.Int.ItemType, 0x4), (Prop.Int.EquipmentSetId, 80), (Prop.Int.WieldRequirements, 7), (Prop.Int.WieldDifficulty, 150));
+            var w1 = new ItemInspectWindow { Position = new Vector2(40, 20) };
+            layer.AddChild(w1);
+            w1.Show(red, "Aetheria", null, Name);
+            var w2 = new ItemInspectWindow { Position = new Vector2(460, 20) };
+            layer.AddChild(w2);
+            w2.Show(cloak, "Cloak", null, Name);
+            var tip = new Virindi.Ui.Inventory.ItemTooltipView { Position = new Vector2(880, 20) };
+            layer.AddChild(tip);
+            tip.Show(ItemTooltips.Build(new AcClient.Core.World.WorldObject(red.Guid) { Name = "Aetheria" }, red, id => Name(id), null));
+            return;
+        }
         var first = new ItemInspectWindow { Position = new Vector2(40, 20) };
         layer.AddChild(first);
         first.Show(tunic, "Dragon Lord's Tunic", null, Name, id => data?.Tile(id));

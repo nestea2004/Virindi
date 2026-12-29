@@ -73,7 +73,8 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
 
     /// <summary>
     /// The appraisal for a tooltip: the cached one at once, and a quiet request to the server
-    /// when there is none (at most every 3 s per item) or it is getting old (every 30 s).
+    /// when there is none (at most every 3 s per item) or it is getting old (every 30 s;
+    /// sooner for a worn thing that earns XP).
     /// </summary>
     public ItemAppraisal? AppraisalFor(uint guid)
     {
@@ -81,7 +82,7 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
         if (RequestAppraisal is { } ask)
         {
             ulong now = Time.GetTicksMsec();
-            ulong wait = known is null ? 3_000ul : 30_000ul;
+            ulong wait = known is null ? 3_000ul : ItemLevel.Of(known) is { IsMax: false } && !Bag.Holds(guid) ? 5_000ul : 30_000ul;
             if (!_asked.TryGetValue(guid, out ulong last) || now - last >= wait)
             {
                 _asked[guid] = now;

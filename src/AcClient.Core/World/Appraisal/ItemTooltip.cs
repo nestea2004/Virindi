@@ -139,6 +139,14 @@ public static class ItemTooltips
 
         if (a is not null) MainNumbers(a, lines);
 
+        // Its own level, for things that earn XP while worn (Aetheria, cloaks): the retail client's words.
+        if (a is not null && ItemLevel.Of(a) is { } level)
+        {
+            lines.Add(new("Item Level", $"{level.Level} / {level.Max}{(level.IsMax ? " (max)" : "")}", TooltipStyle.Stat));
+            lines.Add(new("Item XP", $"{level.Xp.ToString("N0", Inv)} / {level.Next.ToString("N0", Inv)}", TooltipStyle.Dim));
+            if (!level.IsMax) lines.Add(new($"To level {level.Level + 1}", level.ToGo.ToString("N0", Inv), TooltipStyle.Dim));
+        }
+
         // Workmanship and material.
         double work = a?.Int(Prop.Int.ItemWorkmanship) ?? d.Workmanship ?? 0;
         int material = a?.Int(Prop.Int.MaterialType) ?? (int)d.MaterialType;
