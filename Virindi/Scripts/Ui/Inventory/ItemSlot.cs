@@ -8,7 +8,8 @@ namespace Virindi.Ui.Inventory;
 /// <summary>Where a dragged item was let go: a container slot, an equipment slot, or the world.</summary>
 /// <param name="PackSlot">A side-pack slot: only packs and foci may go there.</param>
 /// <param name="SideSlot">The side-pack slot this square shows (0-6), or -1: a pack or focus dropped here moves to that slot.</param>
-public readonly record struct DropTarget(uint Container = 0, int Placement = 0, EquipMask Slot = EquipMask.None, bool World = false, bool PackSlot = false, int SideSlot = -1);
+/// <param name="OneBag">A slot of all the packs shown as one: a drop only changes the order shown, or goes in whichever pack has room.</param>
+public readonly record struct DropTarget(uint Container = 0, int Placement = 0, EquipMask Slot = EquipMask.None, bool World = false, bool PackSlot = false, int SideSlot = -1, bool OneBag = false);
 
 /// <summary>
 /// One square of an item grid, side-pack column or paperdoll: draws the item's composed icon

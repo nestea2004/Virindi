@@ -7,8 +7,10 @@ namespace Virindi.Ui.Inventory;
 /// The backpack, built as AC++'s main pack's window (ACUI layouts/windows/main_pack_window):
 /// a 2 px thin border round a 350 wide inside on the stone ground; a head row with the shown
 /// pack's name and Close (it moves the window); the row of side packs; a line; then the pack's
-/// slots, 8 across. Click a side pack to show it, click it again for the main pack; drop an item
-/// on a pack to put it inside; drop on a slot to place it there.
+/// slots, 8 across. The main pack and the side packs show
+/// as one bag (<see cref="OneBag"/>): Sort, at the top left, orders it by value or name when it is
+/// pressed and at no other time, and a drag moves one item. Click a side pack to show only what
+/// is in it, click it again for the one bag; drop an item on a pack to put it inside.
 /// </summary>
 public partial class InventoryWindow : FramelessWindow
 {
@@ -23,6 +25,9 @@ public partial class InventoryWindow : FramelessWindow
     private readonly ItemGrid _grid;
     private readonly List<ItemSlot> _packTabs = new();
     private readonly Label _title, _status;
+    private readonly Button _sort;
+    private readonly OptionButton _sortBy;
+    private const int SortWidth = 48, SortByWidth = 76, TitleLeft = Pad + SortWidth + 4 + SortByWidth + 10;
     private uint _open;
 
     /// <summary>One place per side-pack slot the character has (7, or 8 with the augmentation).</summary>
@@ -50,17 +55,39 @@ public partial class InventoryWindow : FramelessWindow
         Name = "Backpack";
         Layout(new Vector2(Width, Height), new Vector2(Width - Inside - 8 - 24, HeadTop));
 
+        // Virindi's own: Sort and what it sorts by. Choosing doesn't sort; pressing Sort does.
+        _sort = AcuiArt.LowButton(new Button { Text = "Sort", FocusMode = FocusModeEnum.None });
+        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) Low(_sort.GetThemeStylebox(state), 6, 6);
+        _sort.AddThemeFontOverride("font", PackArt.Regular);
+        _sort.Position = new Vector2(Pad, HeadTop);
+        _sort.Size = new Vector2(SortWidth, 24);
+        _sort.Pressed += SortBag;
+        AddChild(_sort);
+        _sortBy = new OptionButton { FocusMode = FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TooltipText = "What Sort sorts by: most valuable first, or A to Z" };
+        _sortBy.AddThemeFontOverride("font", PackArt.Regular);
+        _sortBy.AddThemeFontSizeOverride("font_size", 13);
+        foreach (var (state, piece) in new[] { ("normal", "drop_ready"), ("hover", "drop_hover"), ("pressed", "drop_open"), ("hover_pressed", "drop_open") })
+            _sortBy.AddThemeStyleboxOverride(state, Low((StyleBox)AcuiArt.DropFace(piece).Duplicate(), 7, 4));
+        _sortBy.AddThemeConstantOverride("arrow_margin", 4);
+        _sortBy.AddItem("Value", (int)BagSort.Value);
+        _sortBy.AddItem("Name", (int)BagSort.Name);
+        _sortBy.Selected = (int)GameSettings.Current.BagSort;
+        _sortBy.Position = new Vector2(Pad + SortWidth + 4, HeadTop);
+        _sortBy.Size = new Vector2(SortByWidth, 24);
+        _sortBy.ItemSelected += i => { GameSettings.Current.BagSort = (BagSort)(int)i; GameSettings.Current.Save(); };
+        AddChild(_sortBy);
+
         // The name: bold 16 on a 21 line, title gold, 1 black shadow below; up to 4 before Close.
         _title = PackArt.Text("Backpack", PackArt.Bold, 16, PackArt.Name, shadow: 1);
-        _title.Position = new Vector2(Pad, HeadTop + 4);
-        _title.Size = new Vector2(Width - Inside - 8 - 24 - 4 - Pad, 19);
+        _title.Position = new Vector2(TitleLeft, HeadTop + 4);
+        _title.Size = new Vector2(Width - Inside - 8 - 24 - 4 - TitleLeft, 19);
         _title.ClipText = true;
         _title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         AddChild(_title);
         // Virindi's own: slots used, dim at the head row's right, before Close.
         _status = PackArt.Text("", PackArt.Regular, 13, PackArt.Dim);
         _status.HorizontalAlignment = HorizontalAlignment.Right;
-        _status.Position = new Vector2(Pad, HeadTop + 3);
+        _status.Position = new Vector2(TitleLeft, HeadTop + 3);
         _status.Size = _title.Size;
         AddChild(_status);
 
@@ -72,6 +99,29 @@ public partial class InventoryWindow : FramelessWindow
 
         context.SlotClicked += OnSlotClicked;
         context.OpenPackRequested += Open;
+        context.BagArranged += Refresh;
+    }
+
+    public override void _Ready()
+    {
+        // Again, now that the window's theme and its font apply: the first sizes were held up by the default ones.
+        _sort.Size = new Vector2(SortWidth, 24);
+        _sortBy.Size = new Vector2(SortByWidth, 24);
+    }
+
+    /// <summary>A button face without room above and below the text, so it fits the head row's 24.</summary>
+    private static StyleBox Low(StyleBox face, float left, float right)
+    {
+        (face.ContentMarginLeft, face.ContentMarginTop, face.ContentMarginRight, face.ContentMarginBottom) = (left, 0, right, 0);
+        return face;
+    }
+
+    /// <summary>Sorts the one bag, once (the Sort button).</summary>
+    public void SortBag()
+    {
+        _context.Bag.Sort(GameSettings.Current.BagSort);
+        _grid.ScrollVertical = 0;
+        Refresh();
     }
 
     public override void _Draw()
@@ -85,13 +135,15 @@ public partial class InventoryWindow : FramelessWindow
     /// <summary>The window's title text (the shown pack's name).</summary>
     public string Title => _title.Text;
 
-    /// <summary>The container whose items are shown: the player's guid for the main pack.</summary>
+    /// <summary>The container whose items are shown: the player's guid for the one bag.</summary>
     public uint OpenContainer => _open == 0 ? _context.Model.PlayerGuid : _open;
 
-    /// <summary>Shows a side pack (or the main pack, as the player's guid) and the window itself.</summary>
+    /// <summary>Shows a side pack (or everything, as the player's guid) and the window itself.</summary>
     public void Open(uint container)
     {
-        _open = container == _context.Model.PlayerGuid ? 0 : container;
+        uint open = container == _context.Model.PlayerGuid ? 0 : container;
+        if (open != _open) _grid.ScrollVertical = 0;
+        _open = open;
         Visible = true;
         Refresh();
     }
@@ -116,13 +168,26 @@ public partial class InventoryWindow : FramelessWindow
             tab.Selected = pack is not null && pack.Guid == _open;
         }
 
-        _grid.Show(OpenContainer);
+        int used, capacity;
+        if (_open == 0)
+        {
+            var items = _context.Bag.Items();
+            (used, capacity) = (items.Count, _context.Bag.Capacity);
+            _grid.Fill(Math.Max(capacity, used), i => i < used ? items[i] : null, _ => new DropTarget(OneBag: true));
+        }
+        else
+        {
+            _grid.Show(_open);
+            (used, capacity) = (_grid.Used, model.CapacityOf(_open));
+        }
+        _sort.Disabled = _open != 0;
+        _sort.TooltipText = _open == 0 ? "Sort everything you carry, once" : "Click this pack again to go back to the one bag, which can be sorted";
         var openPack = _open == 0 ? null : model.Get(_open);
         _title.Text = openPack?.Name ?? "Backpack";
-        _status.Text = $"{_grid.Used}/{model.CapacityOf(OpenContainer)}";
+        _status.Text = $"{used}/{capacity}";
         // Leave the status its room: the name is cut with an ellipsis before it.
         float statusWidth = _status.GetThemeFont("font").GetStringSize(_status.Text, HorizontalAlignment.Left, -1, 13).X;
-        _title.Size = new Vector2(Width - Inside - 8 - 24 - 4 - Pad - statusWidth - 8, 19);
+        _title.Size = new Vector2(Width - Inside - 8 - 24 - 4 - TitleLeft - statusWidth - 8, 19);
     }
 
     /// <summary>The <paramref name="index"/>th slot of the open container's grid, or null.</summary>
@@ -131,7 +196,7 @@ public partial class InventoryWindow : FramelessWindow
     private void OnSlotClicked(ItemSlot slot)
     {
         if (!_packTabs.Contains(slot) || slot.Item is not { } pack || !pack.Type.HasFlag(AcClient.Core.World.ItemType.Container)) return;
-        // A second click on the shown pack shows the main pack again.
+        // A second click on the shown pack shows everything again.
         Open(pack.Guid == _open ? _context.Model.PlayerGuid : pack.Guid);
     }
 }

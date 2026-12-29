@@ -164,6 +164,9 @@ public sealed class GameSettings
     /// <summary>Default camera distance in metres (3-60); scrolling still zooms from there.</summary>
     public float CameraDistance { get => _cameraDistance; set => Set(ref _cameraDistance, Mathf.Clamp(value, 3f, 60f), nameof(CameraDistance)); }
 
+    /// <summary>What the backpack's Sort button sorts by.</summary>
+    public AcClient.Core.World.Inventory.BagSort BagSort { get => _bagSort; set => Set(ref _bagSort, value, nameof(BagSort)); }
+    private AcClient.Core.World.Inventory.BagSort _bagSort;
     /// <summary>Text on the player and target frames' bars (the target's health is only ever known as a percentage).</summary>
     public BarTextSetting BarText { get => _barText; set => Set(ref _barText, value, nameof(BarText)); }
     /// <summary>The player frame pulses red while health is below a quarter.</summary>
@@ -438,6 +441,7 @@ public sealed class GameSettings
         s._invertY = (bool)c.GetValue("interface", "invert_y", s._invertY);
         s._cameraDistance = Mathf.Clamp((float)c.GetValue("interface", "camera_distance", s._cameraDistance), 3f, 60f);
         s._barText = Enum<BarTextSetting>(c, "interface", "bar_text", s._barText);
+        s._bagSort = Enum<AcClient.Core.World.Inventory.BagSort>(c, "interface", "bag_sort", s._bagSort);
         s._lowHealthWarning = (bool)c.GetValue("interface", "low_health_warning", s._lowHealthWarning);
         s._buffIconSize = Math.Clamp((int)c.GetValue("interface", "buff_icon_size", s._buffIconSize), MinBuffIconSize, MaxBuffIconSize);
         // Older files had one size for both; debuffs follow it until they get their own.
@@ -496,6 +500,7 @@ public sealed class GameSettings
         c.SetValue("interface", "invert_y", InvertY);
         c.SetValue("interface", "camera_distance", CameraDistance);
         c.SetValue("interface", "bar_text", BarText.ToString());
+        c.SetValue("interface", "bag_sort", BagSort.ToString());
         c.SetValue("interface", "low_health_warning", LowHealthWarning);
         c.SetValue("interface", "buff_icon_size", BuffIconSize);
         c.SetValue("interface", "show_item_spells", ShowItemSpells);

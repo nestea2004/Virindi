@@ -15,6 +15,9 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     public IInventoryActions Actions { get; } = actions;
     public ItemIcons? Icons { get; } = icons;
 
+    /// <summary>All the packs as one bag, in the order the player arranged.</summary>
+    public OneBag Bag { get; } = new(model);
+
     /// <summary>A side pack (or the main pack, as the player's guid) should be shown.</summary>
     public event Action<uint>? OpenPackRequested;
     /// <summary>The Ust was used: opens the salvage window.</summary>
@@ -146,6 +149,7 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
         if (target.Slot != EquipMask.None) return ChooseLocation(item, target.Slot) != EquipMask.None;
         // A pack or focus dropped on a side-pack slot (empty or not) moves to that slot.
         if (target.SideSlot >= 0 && IsSideItem(item)) return Model.IsCarried(guid);
+        if (target.OneBag) return !IsSideItem(item) || !Model.IsCarried(guid); // packs have their own row
         if (target.Container == 0 || target.Container == guid) return false;
         // Packs only go in the main pack's side slots, never inside another pack.
         bool isPack = item.Type.HasFlag(ItemType.Container);
@@ -233,7 +237,8 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
         }
         if (target.Slot != EquipMask.None) { WieldClearing(item, ChooseLocation(item, target.Slot)); return; }
 
-        WithAmount(item, split, n => MoveAmount(guid, n, target, occupant));
+        if (target.OneBag) WithAmount(item, split, n => PutInBag(guid, n, occupant));
+        else WithAmount(item, split, n => MoveAmount(guid, n, target, occupant));
     }
 
     /// <summary>Moves <paramref name="amount"/> of a stack: onto a matching stack where there is room, else to the slot (split off, or all of it).</summary>
@@ -241,14 +246,45 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     {
         if (Model.Get(guid) is not { } item) return;
         int stack = item.Details.StackSize ?? 1;
-        if (occupant is { } other && other.Guid != guid && other.WeenieClassId == item.WeenieClassId && other.Details.IsStackable && item.Details.IsStackable)
-        {
-            int room = (other.Details.MaxStackSize ?? 0) - (other.Details.StackSize ?? 1);
-            if (room > 0) { Actions.MergeStacks(guid, other.Guid, Math.Min(amount, room)); return; }
-        }
+        if (Merge(item, amount, occupant)) return;
         if (amount < stack) Actions.SplitStack(guid, target.Container, target.Placement, amount);
         else Actions.MoveItem(guid, target.Container, target.Placement);
     }
+
+    /// <summary>Adds to the stack dropped on, when it is the same thing and has room.</summary>
+    private bool Merge(WorldObject item, int amount, WorldObject? occupant)
+    {
+        if (occupant is not { } other || other.Guid == item.Guid || other.WeenieClassId != item.WeenieClassId
+            || !other.Details.IsStackable || !item.Details.IsStackable) return false;
+        int room = (other.Details.MaxStackSize ?? 0) - (other.Details.StackSize ?? 1);
+        if (room <= 0) return false;
+        Actions.MergeStacks(item.Guid, other.Guid, Math.Min(amount, room));
+        return true;
+    }
+
+    /// <summary>
+    /// Dropped in the one bag: onto a matching stack; something already in a pack only changes
+    /// place on screen; part of a stack, worn things and loot go in a pack with room.
+    /// </summary>
+    private void PutInBag(uint guid, int amount, WorldObject? occupant)
+    {
+        if (Model.Get(guid) is not { } item || Merge(item, amount, occupant)) return;
+        if (IsSideItem(item)) { Actions.MoveItem(guid, Model.PlayerGuid, 0); return; }
+        bool inPacks = Bag.Holds(guid);
+        if (amount < (item.Details.StackSize ?? 1))
+        {
+            uint into = Bag.PackWithRoom(inPacks ? Model.ContainerOf(guid) : 0);
+            Actions.SplitStack(guid, into, Model.ItemsOf(into).Count, amount);
+            return;
+        }
+        Bag.Place(guid, occupant?.Guid ?? 0);
+        if (inPacks) { BagArranged?.Invoke(); return; }
+        uint pack = Bag.PackWithRoom();
+        Actions.MoveItem(guid, pack, Model.ItemsOf(pack).Count);
+    }
+
+    /// <summary>The one bag's order was changed by a drag.</summary>
+    public event Action? BagArranged;
 
     /// <summary>Double-click: unwield what is worn, open packs, take from ground containers, wield wieldables, use the rest.</summary>
     public void Activate(WorldObject item, ItemSlot slot)
