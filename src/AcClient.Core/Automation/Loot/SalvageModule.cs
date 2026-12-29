@@ -72,6 +72,34 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
 
     public void RemoveFromSalvage(uint guid) => _toSalvage.Remove(guid);
 
+    // ------------------------------------------------------------------ a run asked for by name ("/ub autosalvage force")
+
+    private HashSet<uint>? _only;
+    private List<uint> _added = new();
+
+    /// <summary>
+    /// Starts salvaging exactly these items: no bag and no other looted item goes in with them.
+    /// The caller then calls <see cref="Tick"/> until it is done, and <see cref="EndOnly"/>; this works with the macro stopped too.
+    /// </summary>
+    public void BeginOnly(BotContext ctx, IReadOnlyList<LootItem> items)
+    {
+        _added = items.Where(AddToSalvage).Select(i => i.Guid).ToList();
+        _only = items.Select(i => i.Guid).ToHashSet();
+        foreach (uint g in _only) _attempts.Remove(g);
+        Begin(ctx);
+    }
+
+    public void EndOnly()
+    {
+        if (_only is null) return;
+        foreach (uint g in _added) { _toSalvage.Remove(g); _attempts.Remove(g); }
+        _added = new();
+        _only = null;
+        _step = Step.Done;
+    }
+
+    private bool InRun(LootItem item) => _only?.Contains(item.Guid) != false;
+
     public IEnumerable<string> CommandHelp => new[]
     {
         "salvage : salvages the looted items waiting for it now",
@@ -222,7 +250,7 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
     {
         var all = new List<uint>();
         var combine = profile.SalvageCombine ?? new VTank.Loot.VTankSalvageCombine();
-        foreach (int material in _toSalvage.Values.Select(i => i.Material).Where(m => m > 0).Distinct().OrderBy(m => m))
+        foreach (int material in _toSalvage.Values.Where(InRun).Select(i => i.Material).Where(m => m > 0).Distinct().OrderBy(m => m))
         {
             foreach (var (min, max) in combine.RangesFor(material))
             {
@@ -245,7 +273,7 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
 
         var partials = carried
             .Select(o => new LootItem(o, ctx.Host.LootAppraisal(o.Guid)))
-            .Where(b => Settings.CombineSalvage && b.IsSalvageBag && b.Material == material && b.Units < MaxUnitsPerBag
+            .Where(b => _only is null && Settings.CombineSalvage && b.IsSalvageBag && b.Material == material && b.Units < MaxUnitsPerBag
                         && b.Workmanship >= minWork && b.Workmanship <= maxWork
                         && _attempts.GetValueOrDefault(b.Guid) <= MaxAttempts
                         && b.Object.Details.CurrentWieldedLocation == World.Inventory.EquipMask.None
@@ -262,7 +290,7 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
         if (total < MaxUnitsPerBag)
         {
             var items = _toSalvage.Values
-                .Where(i => i.Material == material && i.Workmanship >= minWork && i.Workmanship <= maxWork && ctx.Host.LootIsCarried(i.Guid))
+                .Where(i => InRun(i) && i.Material == material && i.Workmanship >= minWork && i.Workmanship <= maxWork && ctx.Host.LootIsCarried(i.Guid))
                 .OrderByDescending(i => i.Workmanship)
                 .ToList();
             for (int n = 0; n < items.Count && total < MaxUnitsPerBag; n++)

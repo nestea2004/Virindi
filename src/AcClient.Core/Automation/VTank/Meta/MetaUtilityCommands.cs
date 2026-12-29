@@ -162,6 +162,35 @@ public sealed partial class MetaModule
         }
     }
 
+    private bool _broadcasting;
+
+    /// <summary>"/ub bc [delay ms] command": done here at once. Other clients aren't reached, so the delay between them means nothing.</summary>
+    private void Broadcast(BotContext ctx, string rest)
+    {
+        string command = rest.Trim();
+        var (first, tail) = Split(command);
+        if (uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out _)) command = tail;
+        // A chat line without a slash would be said aloud. One broadcast can't start another.
+        if (_broadcasting || !command.StartsWith('/') || Split(command) is ("/ub" or "/utilitybelt", var inner) && Split(inner).Verb == "bc")
+        {
+            Note("Use /ub bc [delay] /command, without another bc inside.", BotLogLevel.Warning);
+            return;
+        }
+        Warn("bc", "/ub bc runs the command in this client only: other clients aren't reached.");
+        _broadcasting = true;
+        try { Command(ctx, command); }
+        finally { _broadcasting = false; }
+    }
+
+    /// <summary>"/ub listpvars": the variables kept for this character, shown to the player only.</summary>
+    private void ListKeptVariables(BotContext ctx)
+    {
+        if (Expressions is not MetaExpressionBridge bridge) { Note("No expression engine: no variables are kept.", BotLogLevel.Warning); return; }
+        var kept = bridge.Engine.Variables.Persistent.Snapshot();
+        Reply(ctx, kept.Count == 0 ? "No variables are kept for this character." : $"{kept.Count} kept variable(s):");
+        foreach (var (name, value) in kept.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase)) Reply(ctx, $"{name} = {Text(value)}");
+    }
+
     private void ClearBuyList()
     {
         _vendor = null;

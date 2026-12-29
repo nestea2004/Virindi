@@ -672,6 +672,16 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case "myquests": RefreshQuests(ctx); break;
             case "vendor": Vendor(ctx, rest); break;
             case "prepclick": PrepareClick(ctx, rest); break;
+            case "autosalvage" or "ig" or "igp" or "autovendor":
+                if (ctx.TryModule<UtilityItemsModule>() is { } items) items.Command(ctx, verb, rest);
+                else Warn("items:" + verb, $"/ub {verb} needs the item commands module.");
+                break;
+            case "bc": Broadcast(ctx, rest); break;
+            case "listpvars": ListKeptVariables(ctx); break;
+            case "clearbugged":
+                // Nothing to clear: Virindi drops an object as soon as the server removes it.
+                Warn("clearbugged", "/ub clearbugged isn't needed in Virindi (skipped).");
+                break;
             case "fellow" when rest.Equals("quit", StringComparison.OrdinalIgnoreCase):
                 ctx.Host.MagFellowQuit(disband: false);
                 break;
