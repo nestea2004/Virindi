@@ -2,7 +2,7 @@
 
 What the retail Asheron's Call client has, and where Virindi stands on each.
 Tick items off as they land. "In game?" says whether it has been tried on a live
-server, not just in a preview.
+server, not just in a preview. [in-game-checklist.md](in-game-checklist.md) says how to try the rest.
 
 Status: **Done** · **Partial** (works, but something retail has is missing) · **Missing**
 

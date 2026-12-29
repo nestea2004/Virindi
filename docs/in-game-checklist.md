@@ -1,0 +1,46 @@
+# In-game checklist
+
+Features that have only been tried in previews. Riskiest first: part 1 can cost items or pyreals,
+so use cheap things you don't mind losing. Keys are the defaults.
+
+If something goes wrong: press F12 for a screenshot, note the item and what you pressed, and stop using
+that feature until it's fixed.
+
+## 1. Spends or moves items (about 15 minutes, in a town)
+
+- [ ] **Split a stack.** Inventory (I), hold Shift and drag part of a stack to an empty slot. The two parts add up to what you had.
+- [ ] **Stack.** With part stacks in two packs, press Stack. They join and the total is the same.
+- [ ] **Buy.** At a vendor, buy 1 of something cheap, then 5 with the quantity box. You get the right number and pay the price shown.
+- [ ] **Sell.** Put one cheap item on the Selling tab and sell it. Only that item goes and the pyreals arrive.
+- [ ] **Refill.** Open the components drawer at the side of the backpack, keep 5 more of a cheap component than you carry, and press Refill at a vendor that sells it. The right number goes on the Buying tab and nothing is paid until you press Buy All.
+- [ ] **Salvage.** Use the Ust, put in one junk item and press Salvage. You get a bag, and chat says what it gave. This can't be undone.
+- [ ] **Tinker.** Use a cheap salvage bag on a junk item. The window shows both and a chance. Press Cancel first: nothing is used up. Then try Apply.
+- [ ] **Trade.** With a friend or a second character: select them, press Trade, and offer one cheap item. Close it once (you keep the item), then do it again and both press Accept.
+
+## 2. New panels (about 10 minutes, anywhere)
+
+- [ ] **Item XP.** Hover over your Aetheria and cloak. Level, XP and "Set #35: ..." show, and the XP rises after some kills.
+- [ ] **Gold star.** Wait a minute or two after logging in. Maxed items have a star, and items that aren't maxed don't.
+- [ ] **Unsorted.** Sort by Value, then choose Unsorted and press Sort. The bag goes back to the packs' own order.
+- [ ] **Level sort.** Choose Level and press Sort. The highest level requirement comes first.
+- [ ] **Burden.** The meter under the bags changes when you pick up or drop something heavy.
+- [ ] **Society tab.** Character (C). Your society, rank and ribbons are right.
+- [ ] **Contracts tab.** Quest log (L). Your contracts and their progress are right. Don't press Abandon on one you want to keep.
+- [ ] **Buff bar.** Buffs and debuffs are on the right sides. With Vitae, it comes first.
+- [ ] **Inscribe.** Inspect an item of your own, inscribe it, and look again after logging back in.
+- [ ] **Books.** Read a book or a sign and turn the pages.
+- [ ] **Gestures.** Hold G and pick one. Your character does it.
+
+## 3. Sound and light (about 5 minutes)
+
+- [ ] **Spell sounds.** Cast an item, a creature and a war spell. Each has its sound when it lands.
+- [ ] **Mute in the background.** Turn it on in Options (F10), Audio, then switch to another window. Sound stops, and comes back when you return.
+- [ ] **Music.** Options, Audio, "Open music folder": put in a song and check it plays in the right place.
+- [ ] **Town at night.** Lamps light the ground around them, and a wand's glow isn't too big.
+
+## 4. With other people
+
+- [ ] **Fellowship.** Create, recruit, change the leader, dismiss, quit.
+- [ ] **Allegiance.** Message of the day and the officer list are right. Don't press Break unless you mean it.
+- [ ] **Housing.** My House (H): look through For Sale and press Map on one. If you own a house: upkeep shown, add and remove a guest. Leave Buy and Abandon until the rest works.
+- [ ] **LifeTank meta windows.** Run a meta that opens its own window. It appears and its buttons work.
