@@ -124,11 +124,18 @@ public sealed class ParticleSimulation
 
         double rate = Math.Max(Info.Birthrate, 0.001);
         // Catch up on missed births, but not by more than a full emitter's worth after a hitch.
-        if (_time - _lastEmit > rate * _particles.Length) _lastEmit = _time - rate * _particles.Length;
-        while (_time - _lastEmit > rate)
+        double due = Math.Floor((_time - _lastEmit) / rate);
+        if (due < 1) return;
+        int births = (int)Math.Min(due, _particles.Length);
+        for (int i = 0; i < births; i++)
         {
-            _lastEmit += rate;
-            if (!CanEmit()) continue;
+            if (!CanEmit())
+            {
+                // Full: the birth waits for a place, it is not lost. A steady glow is one short-lived
+                // particle remade as it dies; dropping the birth would leave a gap each time.
+                return;
+            }
+            _lastEmit = Math.Max(_lastEmit + rate, _time - rate * (births - i - 1) - rate);
             Emit(part);
         }
     }

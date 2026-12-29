@@ -113,11 +113,14 @@ public sealed class EffectResources
         var key = (additive, solid);
         if (_shaders.TryGetValue(key, out var shader)) return shader;
         string blend = additive ? "blend_add" : "blend_mix";
-        return _shaders[key] = new Shader { Code = solid ? SolidShaderCode(blend) : ShaderCode(blend) };
+        // The game fades in screen colours; here light is added linearly, where 30% would look like
+        // 60%: a faint halo becomes a bright ball. The same fade, in linear light:
+        string alpha = additive ? "pow(c.a, 2.2)" : "c.a";
+        return _shaders[key] = new Shader { Code = solid ? SolidShaderCode(blend, alpha) : ShaderCode(blend, alpha) };
     }
 
     /// <summary>For solid particles: placed by the instance transform (no billboard), unlit, both sides.</summary>
-    private static string SolidShaderCode(string blend) => $$"""
+    private static string SolidShaderCode(string blend, string alpha) => $$"""
         shader_type spatial;
         render_mode unshaded, {{blend}}, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
         uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -125,7 +128,7 @@ public sealed class EffectResources
         void fragment() {
             vec4 c = texture(tex, UV) * tint * COLOR;
             ALBEDO = c.rgb;
-            ALPHA = c.a;
+            ALPHA = {{alpha}};
         }
         """;
 
@@ -133,7 +136,7 @@ public sealed class EffectResources
     /// Camera-facing (keeping the instance's scale), unlit, no depth writes; the instance colour's
     /// alpha carries the particle's fade and its custom x the card's spin.
     /// </summary>
-    private static string ShaderCode(string blend) => $$"""
+    private static string ShaderCode(string blend, string alpha) => $$"""
         shader_type spatial;
         render_mode unshaded, {{blend}}, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
         uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
@@ -153,7 +156,7 @@ public sealed class EffectResources
         void fragment() {
             vec4 c = texture(tex, UV) * tint * COLOR;
             ALBEDO = c.rgb;
-            ALPHA = c.a;
+            ALPHA = {{alpha}};
         }
         """;
 

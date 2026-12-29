@@ -252,6 +252,25 @@ public class ParticleSimulationTests(EffectDatFixture dat, ITestOutputHelper out
         Assert.Equal(0.5f, p.Transparency, 3);
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(60)]
+    [InlineData(144)]
+    [InlineData(300)]
+    public void A_glow_of_one_short_lived_particle_stays_lit(int fps)
+    {
+        // A wand's halo: one particle living 0.03 s, a birth due every 1/34 s.
+        var info = Synthetic(ParticleType.Still, birthrate: 1 / 34.0, lifespan: 0.03, max: 1);
+        var sim = new ParticleSimulation(info, rng: new Random(6));
+        int lit = 0;
+        for (int i = 0; i < fps * 3; i++)
+        {
+            sim.Update(1.0 / fps, EffectFrame.Identity);
+            if (i >= fps && sim.Count == 1) lit++;
+        }
+        Assert.Equal(fps * 2, lit);
+    }
+
     [Fact]
     public void Spinning_types_turn_a_solid_particle_about_C()
     {

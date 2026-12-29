@@ -65,6 +65,17 @@ public partial class LandscapeViewer : Node3D
             var eye = new Vector3(lx - 96, g + (float)(Arg(args, "--up") ?? 12), -(ly - 96));
             var look = new Vector3(Mathf.Sin(h) * Mathf.Cos(p), Mathf.Sin(p), -Mathf.Cos(h) * Mathf.Cos(p));
             camera.LookAtFromPosition(eye, eye + look, Mathf.Abs(look.Y) > 0.99f ? Vector3.Back : Vector3.Up);
+            // "--held 0x02…": an object with its default effect, 2 m ahead (a wand's glow in this light).
+            int held = Array.IndexOf(args, "--held");
+            if (held >= 0 && _main.Models!.Library.GetSetup(Convert.ToUInt32(args[held + 1], 16)) is { } setup)
+            {
+                var item = new Node3D { Position = eye + look.Normalized() * 2.2f };
+                AddChild(item);
+                if (_main.Models!.Get(setup.Id) is { } mesh) item.AddChild(new MeshInstance3D { Mesh = mesh });
+                var effects = new Effects.EffectPlayer(Effects.EffectResources.For(_main.Dats!, _main.Models!), Effects.EffectPlayer.RestPose(setup));
+                item.AddChild(effects);
+                effects.Play(setup.DefaultScript);
+            }
         }
         else
         {
