@@ -23,6 +23,7 @@ public sealed class RebuffSettings
     public int UntrainedCreatureMaxLevel { get; set; } = AnyLevel;
     public int UntrainedItemMaxLevel { get; set; } = AnyLevel;
     public int UntrainedLifeMaxLevel { get; set; } = AnyLevel;
+    /// <summary>VTank's numbers: 1 custom, 2 all, 3 none, 4 B, 5 BPS, 6 BPSA, 7 ALFC, 8 BPSAC (banes: 7 and 8 the other way round). 0: leave the buff list as it is.</summary>
     public int BuffProfile_Prots { get; set; }
     public int BuffProfile_Banes { get; set; }
     public string CustomProts { get; set; } = "BPSALFC";
@@ -306,7 +307,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
                 if (!bane && !protection) continue;
                 int mode = bane ? Settings.BuffProfile_Banes : Settings.BuffProfile_Prots;
                 if (mode == 0) continue;
-                string mask = mode switch { 1 => "BPSALFC", 2 => "", 3 => "B", 4 => "BPS", 5 => "BPSA", 6 => "ALFC",
+                string mask = mode switch { 2 => "BPSALFC", 3 => "", 4 => "B", 5 => "BPS", 6 => "BPSA", 7 => bane ? "BPSAC" : "ALFC", 8 => bane ? "ALFC" : "BPSAC",
                     _ => bane ? Settings.CustomBanes : Settings.CustomProts };
                 char element = ElementOf(f.Name);
                 if (element == '?') continue;

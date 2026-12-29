@@ -116,12 +116,12 @@ public static partial class MetaOptions
             if (name.EndsWith("Prots", StringComparison.OrdinalIgnoreCase))
             {
                 b.CustomProts = mask;
-                b.BuffProfile_Prots = 7;
+                b.BuffProfile_Prots = 1;
             }
             else
             {
                 b.CustomBanes = mask;
-                b.BuffProfile_Banes = 7;
+                b.BuffProfile_Banes = 1;
             }
             return true;
         }

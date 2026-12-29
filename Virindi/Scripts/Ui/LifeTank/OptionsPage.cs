@@ -134,7 +134,13 @@ public partial class OptionsPage : LifeTankPage
                 "JumpOutWandCasting" => "Jumps right after using the Healer's Heart, so the heal goes out at once.",
                 "SummonPets" => "List your summoning devices below. Separate exact names with |.",
                 "BuffProfile-Prots" or "BuffProfile-Banes" => "Choose elements using B P S A L F C, for example BPS.",
-                "BuffProfile_Prots" or "BuffProfile_Banes" => "0 unchanged, 1 all, 2 none, 3 B, 4 BPS, 5 BPSA, 6 ALFC, 7 custom",
+                "BuffProfile_Prots" => "0 unchanged, 1 custom, 2 all, 3 none, 4 B, 5 BPS, 6 BPSA, 7 ALFC, 8 BPSAC",
+                "BuffProfile_Banes" => "0 unchanged, 1 custom, 2 all, 3 none, 4 B, 5 BPS, 6 BPSA, 7 BPSAC, 8 ALFC",
+                "UseArcs" => "1 never, 2 at range (ArcRange), 3 always",
+                "UseSpecialAmmo" => "Prefers carried ammunition of the target's element. 0 none, 1 Raider, 2 bought with a special currency, 3 both.",
+                "AllowDebuffFallback" => "When a wall hides the target, still casts a debuff that isn't a projectile.",
+                "UseProjectileAwareness" => "Only shoots or casts at what no wall hides.",
+                "SpellRangeFudge" => "Works out how far your spells reach and stays this many metres inside it. Applying any value turns it on.",
                 _ when MetaOptions.IsDistance(key) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
                     => $"VTank map units. Current distance is {d * 240:0.##} metres.",
                 _ => "Use Apply to change the active LifeTank profile."

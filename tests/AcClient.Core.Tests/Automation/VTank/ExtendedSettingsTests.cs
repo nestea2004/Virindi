@@ -24,6 +24,31 @@ public class ExtendedSettingsTests(ITestOutputHelper output)
         output.WriteLine($"Supported option names {options.Count}");
     }
 
+    [Theory]
+    [InlineData("0", 1, 1)] // the buff list as it is: Fire only
+    [InlineData("2", 7, 7)] // VTank's All, what its profiles usually hold
+    [InlineData("3", 0, 0)]
+    [InlineData("5", 3, 3)]
+    [InlineData("7", 4, 5)] // ALFC for protections, BPSAC for banes
+    [InlineData("8", 5, 4)]
+    public void Buff_profiles_use_VTanks_numbers(string value, int prots, int banes)
+    {
+        string portal = TestDats.File("client_portal.dat");
+        if (!File.Exists(portal)) return;
+        using var dat = new AcClient.Core.Dat.DatDatabase(portal);
+        var host = new FakeBotHost { SpellTable = AcClient.Core.Dat.Spells.SpellTable.Load(dat)!.Spells.ToDictionary() };
+        foreach (var s in host.SpellTable.Values)
+            if (System.Text.RegularExpressions.Regex.IsMatch(s.Name, @"^\w+ (Protection Self|Bane) I$")) host.Spellbook.Learn(s.Id);
+        var engine = new BotEngine(host);
+        engine.Tick(new DateTime(2026, 1, 1));
+        var module = engine.Module<RebuffModule>();
+        module.Settings.Buffs = ["Fire Protection Self", "Flame Bane"];
+        Assert.True(MetaOptions.Set(engine.Context, "BuffProfile_Prots", value));
+        Assert.True(MetaOptions.Set(engine.Context, "BuffProfile_Banes", value));
+        var list = module.Ordered().ToList();
+        Assert.Equal((prots, banes), (list.Count(b => b.Contains("Protection")), list.Count(b => b.Contains("Bane"))));
+    }
+
     [Fact]
     public void Options_update_modules_persist_and_reject_bad_values()
     {

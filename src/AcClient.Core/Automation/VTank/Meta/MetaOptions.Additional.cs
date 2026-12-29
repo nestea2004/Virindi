@@ -95,9 +95,9 @@ public static partial class MetaOptions
         Numbers["SpellDiffExcessThreshold-Buff"] = new(c => c.TryModule<RebuffModule>() is { } m ? m.Settings.SpellDifficultyMargin ?? 0 : null,
             (c, v) => c.Module<RebuffModule>().Settings.SpellDifficultyMargin = (int)v, 500, Min: -500);
         Numbers["BuffProfile_Banes"] = new(c => c.TryModule<RebuffModule>()?.Settings.BuffProfile_Banes,
-            (c, v) => c.Module<RebuffModule>().Settings.BuffProfile_Banes = (int)v, 7);
+            (c, v) => c.Module<RebuffModule>().Settings.BuffProfile_Banes = (int)v, 8);
         Numbers["BuffProfile_Prots"] = new(c => c.TryModule<RebuffModule>()?.Settings.BuffProfile_Prots,
-            (c, v) => c.Module<RebuffModule>().Settings.BuffProfile_Prots = (int)v, 7);
+            (c, v) => c.Module<RebuffModule>().Settings.BuffProfile_Prots = (int)v, 8);
         Known["AutoStack"] = new(c => c.TryModule<MaintenanceModule>()?.Settings.AutoStack,
             (c, v) => c.Module<MaintenanceModule>().Settings.AutoStack = v);
         Known["AutoCram"] = new(c => c.TryModule<MaintenanceModule>()?.Settings.AutoCram,
