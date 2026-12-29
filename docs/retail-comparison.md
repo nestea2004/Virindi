@@ -35,6 +35,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Spellbook and spell bars (action bar) | Yes |
 | Inventory: packs, paperdoll, quick bar, ground containers, corpses | Yes |
 | Splitting stacks by an amount | Not yet |
+| Combining part stacks: the Stack button on the backpack | Not yet |
 | Emote menu: the gesture wheel (hold or tap G), all 41 standard emotes | Not yet |
 | Vendors: buy, sell, quantity slider and box | Not yet |
 | Player trade window, and marks on items offered | Not yet |

@@ -99,6 +99,9 @@ public partial class InventoryPreview : Node
         timer.Timeout += () =>
         {
             if (Arg("--tooltip") is { } n && int.TryParse(n, out int index) && ui.Backpack.GridSlot(index) is { } slot) ui.Context.Hover(slot);
+            // "--stack": the Stack button pressed.
+            if (OS.GetCmdlineUserArgs().Contains("--lone-shortcut")) { shortcuts.Clear(1); shortcuts.Clear(2); shortcuts.Clear(3); }
+            if (OS.GetCmdlineUserArgs().Contains("--stack")) ui.Backpack.StackItems();
             // "--sort value|name|level": the Sort button pressed.
             if (Arg("--sort") is { } by)
             {
@@ -251,7 +254,7 @@ public partial class InventoryPreview : Node
         uint next = 0x80000001;
         WorldObject Make(string name, ItemType type, uint icon, int value, int burden, Action<ItemDetails>? more = null)
         {
-            var o = new WorldObject(next++) { Name = name, Type = type, WeenieClassId = next };
+            var o = new WorldObject(next++) { Name = name, Type = type, WeenieClassId = name == "Mana Potion" ? 377 : next };
             o.Details.IconId = icon;
             o.Details.Value = value;
             o.Details.Burden = burden;
@@ -264,6 +267,9 @@ public partial class InventoryPreview : Node
         void Carry(WorldObject o, ContainerType type = ContainerType.NonContainer) { o.ContainerId = Player; main.Add(new(o.Guid, type)); }
 
         Carry(Make("Mana Potion", ItemType.Food, 0x06001012, 60, 15, d => { d.StackSize = 12; d.MaxStackSize = 100; d.PluralName = "Mana Potions"; }));
+        if (OS.GetCmdlineUserArgs().Contains("--part-stacks"))
+            foreach (int n in new[] { 70, 31, 9 })
+                Carry(Make("Mana Potion", ItemType.Food, 0x06001012, 5 * n, n, d => { d.StackSize = n; d.MaxStackSize = 100; d.PluralName = "Mana Potions"; }));
         Carry(Make("Apple", ItemType.Food, 0x06001049, 5, 2, d => { d.StackSize = 3; d.MaxStackSize = 100; d.PluralName = "Apples"; }));
         Carry(Make("Ruby", ItemType.Gem, 0x0600105A, 1250, 5));
         Carry(Make("Copper Key", ItemType.Key, 0x0600104D, 10, 5, d => { d.Structure = 5; d.MaxStructure = 5; }));

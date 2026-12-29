@@ -26,9 +26,10 @@ public partial class InventoryWindow : FramelessWindow
     private readonly ItemGrid _grid;
     private readonly List<ItemSlot> _packTabs = new();
     private readonly Label _title, _status;
-    private readonly Button _sort;
+    private readonly Button _sort, _stack;
+    private readonly StackJoin _join;
     private readonly OptionButton _sortBy;
-    private const int SortWidth = 48, SortByWidth = 76, TitleLeft = Pad + SortWidth + 4 + SortByWidth + 10;
+    private const int SortWidth = 42, SortByWidth = 77, StackWidth = 43, StackLeft = Pad + SortWidth + 3 + SortByWidth + 3, TitleLeft = StackLeft + StackWidth + 5;
     private uint _open;
 
     /// <summary>One place per side-pack slot the character has (7, or 8 with the augmentation).</summary>
@@ -74,10 +75,20 @@ public partial class InventoryWindow : FramelessWindow
         _sortBy.AddItem("Name", (int)BagSort.Name);
         _sortBy.AddItem("Level", (int)BagSort.Level);
         _sortBy.Selected = (int)GameSettings.Current.BagSort;
-        _sortBy.Position = new Vector2(Pad + SortWidth + 4, HeadTop);
+        _sortBy.Position = new Vector2(Pad + SortWidth + 3, HeadTop);
         _sortBy.Size = new Vector2(SortByWidth, 24);
         _sortBy.ItemSelected += i => { StopWaiting(); GameSettings.Current.BagSort = (BagSort)(int)i; GameSettings.Current.Save(); };
         AddChild(_sortBy);
+        // Stack: joins part stacks of the same thing, in the packs shown.
+        _stack = AcuiArt.LowButton(new Button { Text = "Stack", FocusMode = FocusModeEnum.None });
+        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled" }) Low(_stack.GetThemeStylebox(state), 3, 3);
+        _stack.AddThemeFontOverride("font", PackArt.Regular);
+        _stack.Position = new Vector2(StackLeft, HeadTop);
+        _stack.Size = new Vector2(StackWidth, 24);
+        _stack.Pressed += StackItems;
+        AddChild(_stack);
+        _join = new StackJoin(ShownItems, (from, to, amount) => _context.Actions.MergeStacks(from, to, amount));
+        _join.Joined += context.RaiseStackJoined;
 
         // The name: bold 16 on a 21 line, title gold, 1 black shadow below; up to 4 before Close.
         _title = PackArt.Text("Backpack", PackArt.Bold, 16, PackArt.Name, shadow: 1);
@@ -111,6 +122,7 @@ public partial class InventoryWindow : FramelessWindow
         // Again, now that the window's theme and its font apply: the first sizes were held up by the default ones.
         _sort.Size = new Vector2(SortWidth, 24);
         _sortBy.Size = new Vector2(SortByWidth, 24);
+        _stack.Size = new Vector2(StackWidth, 24);
     }
 
     /// <summary>A button face without room above and below the text, so it fits the head row's 24.</summary>
@@ -118,6 +130,24 @@ public partial class InventoryWindow : FramelessWindow
     {
         (face.ContentMarginLeft, face.ContentMarginTop, face.ContentMarginRight, face.ContentMarginBottom) = (left, 0, right, 0);
         return face;
+    }
+
+    /// <summary>Joins the part stacks shown (the Stack button); pressed again while it works, it stops.</summary>
+    public void StackItems()
+    {
+        if (_join.Running) _join.Stop();
+        else _join.Start();
+        ShowStacking();
+    }
+
+    private IEnumerable<AcClient.Core.World.WorldObject> ShownItems() => _open == 0 ? _context.Bag.Items() : _context.Model.ItemsOf(_open);
+
+    private void ShowStacking()
+    {
+        _stack.Text = _join.Running ? "..." : "Stack";
+        _stack.Disabled = !_join.Running && StackJoin.Next(ShownItems()) is null;
+        _stack.TooltipText = _join.Running ? "Combining stacks: press to stop" : _stack.Disabled ? "Nothing to combine"
+            : _open == 0 ? "Combine part stacks of the same item, across all your packs" : "Combine part stacks of the same item in this pack";
     }
 
     /// <summary>Sorts the one bag, once (the Sort button).</summary>
@@ -160,6 +190,12 @@ public partial class InventoryWindow : FramelessWindow
 
     public override void _Process(double delta)
     {
+        if (_join.Running)
+        {
+            try { _join.Step(delta); }
+            catch (InvalidOperationException) { _join.Stop(); /* not connected */ }
+            if (!_join.Running) ShowStacking();
+        }
         if (_toAsk is null) return;
         _waited += delta;
         for (int i = 0; i < AskedPerFrame && _toAsk.TryDequeue(out uint guid); i++)
@@ -189,7 +225,7 @@ public partial class InventoryWindow : FramelessWindow
     public void Open(uint container)
     {
         uint open = container == _context.Model.PlayerGuid ? 0 : container;
-        if (open != _open) _grid.ScrollVertical = 0;
+        if (open != _open) { _grid.ScrollVertical = 0; _join.Stop(); }
         _open = open;
         Visible = true;
         Refresh();
@@ -228,6 +264,7 @@ public partial class InventoryWindow : FramelessWindow
             _grid.Show(_open);
             (used, capacity) = (_grid.Used, model.CapacityOf(_open));
         }
+        ShowStacking();
         _sort.Disabled = _open != 0;
         _sort.TooltipText = _open == 0 ? "Sort everything you carry, once" : "Click this pack again to go back to the one bag, which can be sorted";
         var openPack = _open == 0 ? null : model.Get(_open);

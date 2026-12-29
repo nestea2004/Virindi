@@ -286,6 +286,10 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     /// <summary>The one bag's order was changed by a drag.</summary>
     public event Action? BagArranged;
 
+    /// <summary>The Stack button put a whole stack into another: (the one gone, the one it is in now).</summary>
+    public event Action<uint, uint>? StackJoined;
+    public void RaiseStackJoined(uint gone, uint into) => StackJoined?.Invoke(gone, into);
+
     /// <summary>Double-click: unwield what is worn, open packs, take from ground containers, wield wieldables, use the rest.</summary>
     public void Activate(WorldObject item, ItemSlot slot)
     {

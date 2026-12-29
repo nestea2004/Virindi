@@ -55,6 +55,16 @@ public partial class QuickBar : PanelContainer
             grid.AddChild(_slots[i]);
         }
         context.Model.Changed += () => _modelVersion++;
+        context.StackJoined += Follow;
+    }
+
+    /// <summary>A stack on the bar went into another: its slot shows that one now, or empties if that one has a slot already.</summary>
+    private void Follow(uint gone, uint into)
+    {
+        int slot = _shortcuts.IndexOf(gone);
+        if (slot < 0) return;
+        if (_shortcuts.IndexOf(into) >= 0) _clear(slot);
+        else _set(slot, into);
     }
 
     public override void _Process(double delta)
