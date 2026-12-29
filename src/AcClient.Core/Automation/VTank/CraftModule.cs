@@ -18,7 +18,7 @@ public sealed class CraftModule : BotModule<CraftSettings>
 {
     internal static readonly string[] Categories =
         ["HealthKits", "StamKits", "ManaKits", "HealthFood", "StamFood", "ManaFood"];
-    private sealed record Recipe(string Source, string Target, string Product, int Skill, int Difficulty);
+    internal sealed record Recipe(string Source, string Target, string Product, int Skill, int Difficulty);
     private List<Recipe> _recipes = [];
     private string _loaded = "";
     private DateTime _next;
@@ -46,7 +46,11 @@ public sealed class CraftModule : BotModule<CraftSettings>
         _loaded = "";
     }
 
-    private static List<Recipe> ReadRecipes(string path)
+    /// <summary>VTank's game database, in its folder: read there, never copied.</summary>
+    internal static string DatabasePath(BotContext ctx) =>
+        Path.Combine(ctx.TryModule<MetaModule>()?.Settings.Folder ?? new MetaSettings().Folder, "gameinfodb.ugd");
+
+    internal static List<Recipe> ReadRecipes(string path)
     {
         if (new FileInfo(path).Length > 8 * 1024 * 1024) throw new FormatException("Game database exceeds 8 MiB.");
         var reader = new MetaReader(File.ReadAllBytes(path));
@@ -82,7 +86,7 @@ public sealed class CraftModule : BotModule<CraftSettings>
     {
         _next = ctx.Now.AddSeconds(2);
         if (!Enabled || ctx.Busy || ctx.Host.PlayerGuid == null || ctx.Host.LootFreeSlots <= 0) return BotStatus.Done;
-        string path = Path.Combine(ctx.TryModule<MetaModule>()?.Settings.Folder ?? new MetaSettings().Folder, "gameinfodb.ugd");
+        string path = DatabasePath(ctx);
         if (path != _loaded)
         {
             _loaded = path;

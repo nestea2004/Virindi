@@ -46,6 +46,13 @@ public sealed class NavSettings
     public bool OpenDoors { get; set; }
     /// <summary>Maximum distance to the door in metres.</summary>
     public double DoorOpenRange { get; set; } = 2.0;
+    /// <summary>Identify closed doors this near (metres) while walking, to know the locked ones beforehand; 0: don't.</summary>
+    public double DoorIDRange { get; set; }
+    /// <summary>
+    /// Pick locked doors in the way when the Lockpick skill is at least the door's difficulty plus this.
+    /// Null: locked doors are left alone and no lockpick is used.
+    /// </summary>
+    public int? DoorLockpickMargin { get; set; }
 
     // ---- stuck detection (not in LifeTank, which only retimed its run key)
     /// <summary>No progress (less than <see cref="StuckDistance"/> moved) for this long counts as stuck.</summary>

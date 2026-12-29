@@ -13,6 +13,8 @@ public sealed class FletcherSettings
     public string ArrowShaftName { get; set; } = "Arrowshaft";
     /// <summary>Fletch when fewer arrows than this are left (carried and equipped together).</summary>
     public int MinArrows { get; set; } = 1;
+    /// <summary>Fletching skill needed above the recipe's difficulty (VTank's recipe list); null: any arrowhead is tried.</summary>
+    public int? DifficultyMargin { get; set; }
 }
 
 /// <summary>
@@ -62,8 +64,39 @@ public sealed class FletcherModule : BotModule<FletcherSettings>
         if (!Valid(Settings.ArrowName) || !Valid(Settings.ArrowHeadName) || !Valid(Settings.ArrowShaftName)) return false;
         if (ArrowsLeft(ctx) >= Math.Max(1, Settings.MinArrows)) return false;
         bool can = CountCarried(ctx, Settings.ArrowHeadName) > 0 && CountCarried(ctx, Settings.ArrowShaftName) > 0;
+        if (can && TooDifficult(ctx)) return false;
         if (!can) ctx.Log(this, $"Out of fletching components ({CountCarried(ctx, Settings.ArrowHeadName)} {Settings.ArrowHeadName}, {CountCarried(ctx, Settings.ArrowShaftName)} {Settings.ArrowShaftName} left)", BotLogLevel.Warning);
         return can;
+    }
+
+    private const int FletchingSkill = 37;
+    private string _recipePath = "", _warned = "";
+    private List<VTank.CraftModule.Recipe> _recipes = [];
+
+    /// <summary>The recipe asks for more fletching than the character has. An unlisted recipe or unknown skill isn't held back.</summary>
+    private bool TooDifficult(BotContext ctx)
+    {
+        if (Settings.DifficultyMargin is not int margin ||
+            ctx.Host.VTankLootCharacter?.Skill(FletchingSkill, true) is not int skill) return false;
+        string path = VTank.CraftModule.DatabasePath(ctx);
+        if (path != _recipePath)
+        {
+            _recipePath = path;
+            _recipes = [];
+            try { _recipes = VTank.CraftModule.ReadRecipes(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+            {
+                ctx.Log(this, $"Arrowhead difficulty can't be checked. {ex.Message}", BotLogLevel.Warning);
+            }
+        }
+        bool Same(string a, string b) => a.Equals(b.Trim(), StringComparison.OrdinalIgnoreCase);
+        var recipe = _recipes.FirstOrDefault(r => r.Skill == FletchingSkill && Same(r.Product, Settings.ArrowName) &&
+            (Same(r.Source, Settings.ArrowHeadName) && Same(r.Target, Settings.ArrowShaftName) ||
+             Same(r.Target, Settings.ArrowHeadName) && Same(r.Source, Settings.ArrowShaftName)));
+        if (recipe is null || skill >= recipe.Difficulty + margin) return false;
+        string warning = $"{Settings.ArrowHeadName} needs {recipe.Difficulty + margin} fletching, you have {skill}. Not fletching.";
+        if (warning != _warned) ctx.Log(this, _warned = warning, BotLogLevel.Warning);
+        return true;
     }
 
     public override void Begin(BotContext ctx)

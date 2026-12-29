@@ -21,6 +21,7 @@ public static partial class MetaOptions
         RegisterCraft();
         RegisterPets();
         RegisterHelpers();
+        RegisterRemaining();
         Known["SplitPeas"] = new(c => c.TryModule<ComponentModule>()?.Settings.SplitPeas,
             (c,v) => c.Module<ComponentModule>().Settings.SplitPeas = v);
         Numbers["SpellCompMin-Critical"] = new(c => c.TryModule<ComponentModule>()?.Settings.Critical,
