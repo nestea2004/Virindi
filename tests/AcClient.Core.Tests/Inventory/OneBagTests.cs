@@ -1,4 +1,5 @@
 using AcClient.Core.World;
+using AcClient.Core.World.Appraisal;
 using AcClient.Core.World.Inventory;
 using Xunit;
 
@@ -42,6 +43,28 @@ public class OneBagTests
         Shows(3, 4, 1, 2, 5);
         _bag.Sort(BagSort.Name);
         Shows(2, 5, 4, 3, 1); // case doesn't matter; the dearer bow first
+    }
+
+    [Fact]
+    public void Sorts_by_level_requirement_highest_first_and_then_what_has_none()
+    {
+        _model.Get(1)!.Details.ValidLocations = EquipMask.Held; // a torch: worn, but no level asked for
+        var levels = new Dictionary<uint, int> { [2] = 80, [4] = 180 };
+        _bag.Sort(BagSort.Level, o => levels.GetValueOrDefault(o.Guid));
+        Shows(4, 2, 1, 3);
+    }
+
+    [Fact]
+    public void The_level_is_the_highest_any_requirement_asks_for()
+    {
+        var a = new ItemAppraisal();
+        Assert.Equal(0, LevelRequirement.Of(a));
+        (a.Ints[158], a.Ints[159], a.Ints[160]) = (2, 44, 400); // a skill of 400 is no level
+        Assert.Equal(0, LevelRequirement.Of(a));
+        (a.Ints[270], a.Ints[271], a.Ints[272]) = (7, 1, 180);
+        Assert.Equal(180, LevelRequirement.Of(a));
+        a.Ints[369] = 200;
+        Assert.Equal(200, LevelRequirement.Of(a));
     }
 
     [Fact]

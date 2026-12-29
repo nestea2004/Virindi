@@ -99,10 +99,19 @@ public partial class InventoryPreview : Node
         timer.Timeout += () =>
         {
             if (Arg("--tooltip") is { } n && int.TryParse(n, out int index) && ui.Backpack.GridSlot(index) is { } slot) ui.Context.Hover(slot);
-            // "--sort value|name": the Sort button pressed.
+            // "--sort value|name|level": the Sort button pressed.
             if (Arg("--sort") is { } by)
             {
-                GameSettings.Current.BagSort = by == "name" ? BagSort.Name : BagSort.Value;
+                GameSettings.Current.BagSort = by == "name" ? BagSort.Name : by == "level" ? BagSort.Level : BagSort.Value;
+                if (by == "level") // the answers come in a little later, as from a server
+                    ui.Context.RequestAppraisal = guid => GetTree().CreateTimer(0.3).Timeout += () =>
+                    {
+                        if (appraisals.ContainsKey(guid)) return;
+                        var a = new ItemAppraisal { Guid = guid, Success = true };
+                        if (model.Get(guid)?.Name is "Battle Axe") (a.Ints[158], a.Ints[160]) = (7, 150);
+                        if (model.Get(guid)?.Name is "Scale Coat") (a.Ints[270], a.Ints[272]) = (7, 180);
+                        appraisals[guid] = a;
+                    };
                 ui.Backpack.SortBag();
             }
             // "--pick N": backpack slot N clicked once, to see it marked as the selected item.

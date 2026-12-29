@@ -1,7 +1,7 @@
 namespace AcClient.Core.World.Inventory;
 
-/// <summary>What the bag's Sort button sorts by: dearest first, or by name.</summary>
-public enum BagSort { Value, Name }
+/// <summary>What the bag's Sort button sorts by: dearest first, by name, or the highest level requirement first.</summary>
+public enum BagSort { Value, Name, Level }
 
 /// <summary>
 /// The main pack and every side pack as one bag. Which pack an item is really in stays the
@@ -33,13 +33,23 @@ public sealed class OneBag(PlayerInventory model)
         return _order.Where(here.ContainsKey).Select(g => here[g]).ToList();
     }
 
-    /// <summary>Puts everything in order, once.</summary>
-    public void Sort(BagSort by)
+    /// <summary>Raised when the player puts an item somewhere by hand.</summary>
+    public event Action? Placed;
+
+    /// <summary>
+    /// Puts everything in order, once. <paramref name="level"/> gives an item's level requirement
+    /// (0: none) for <see cref="BagSort.Level"/>, where things without one follow, wearables first.
+    /// </summary>
+    public void Sort(BagSort by, Func<WorldObject, int>? level = null)
     {
         var items = Items();
-        var sorted = by == BagSort.Value
-            ? items.OrderByDescending(o => o.Details.Value ?? 0).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
-            : items.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(o => o.Details.Value ?? 0);
+        var sorted = by switch
+        {
+            BagSort.Value => items.OrderByDescending(o => o.Details.Value ?? 0).ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase),
+            BagSort.Level => items.OrderByDescending(o => level?.Invoke(o) ?? 0).ThenByDescending(o => o.Details.ValidLocations != EquipMask.None)
+                .ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(o => o.Details.Value ?? 0),
+            _ => items.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(o => o.Details.Value ?? 0),
+        };
         var order = sorted.ThenBy(o => o.Guid).Select(o => o.Guid).ToList();
         _order.Clear();
         _order.AddRange(order);
@@ -58,6 +68,7 @@ public sealed class OneBag(PlayerInventory model)
         // Taking it out moved the rest up one: dragged forward it lands on the slot it was let go on.
         if (to < 0) _order.Add(item);
         else _order.Insert(Math.Min(to, _order.Count), item);
+        Placed?.Invoke();
     }
 
     /// <summary>The pack a new item goes in: <paramref name="first"/> if it has room, else the main pack, else the first side pack with room.</summary>

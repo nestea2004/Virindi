@@ -1,3 +1,4 @@
+using AcClient.Core.World.Appraisal;
 using AcClient.Core.World.Inventory;
 using Godot;
 
@@ -63,7 +64,7 @@ public partial class InventoryWindow : FramelessWindow
         _sort.Size = new Vector2(SortWidth, 24);
         _sort.Pressed += SortBag;
         AddChild(_sort);
-        _sortBy = new OptionButton { FocusMode = FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TooltipText = "What Sort sorts by: most valuable first, or A to Z" };
+        _sortBy = new OptionButton { FocusMode = FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TooltipText = "What Sort sorts by: most valuable first, A to Z, or the highest level requirement first" };
         _sortBy.AddThemeFontOverride("font", PackArt.Regular);
         _sortBy.AddThemeFontSizeOverride("font_size", 13);
         foreach (var (state, piece) in new[] { ("normal", "drop_ready"), ("hover", "drop_hover"), ("pressed", "drop_open"), ("hover_pressed", "drop_open") })
@@ -71,10 +72,11 @@ public partial class InventoryWindow : FramelessWindow
         _sortBy.AddThemeConstantOverride("arrow_margin", 4);
         _sortBy.AddItem("Value", (int)BagSort.Value);
         _sortBy.AddItem("Name", (int)BagSort.Name);
+        _sortBy.AddItem("Level", (int)BagSort.Level);
         _sortBy.Selected = (int)GameSettings.Current.BagSort;
         _sortBy.Position = new Vector2(Pad + SortWidth + 4, HeadTop);
         _sortBy.Size = new Vector2(SortByWidth, 24);
-        _sortBy.ItemSelected += i => { GameSettings.Current.BagSort = (BagSort)(int)i; GameSettings.Current.Save(); };
+        _sortBy.ItemSelected += i => { StopWaiting(); GameSettings.Current.BagSort = (BagSort)(int)i; GameSettings.Current.Save(); };
         AddChild(_sortBy);
 
         // The name: bold 16 on a 21 line, title gold, 1 black shadow below; up to 4 before Close.
@@ -101,6 +103,7 @@ public partial class InventoryWindow : FramelessWindow
         context.SlotClicked += OnSlotClicked;
         context.OpenPackRequested += Open;
         context.BagArranged += Refresh;
+        context.Bag.Placed += StopWaiting;
     }
 
     public override void _Ready()
@@ -120,9 +123,49 @@ public partial class InventoryWindow : FramelessWindow
     /// <summary>Sorts the one bag, once (the Sort button).</summary>
     public void SortBag()
     {
-        _context.Bag.Sort(GameSettings.Current.BagSort);
+        if (GameSettings.Current.BagSort == BagSort.Level)
+        {
+            // An item's level is only in its appraisal: ask for the ones not looked at yet, and sort when they are in.
+            _toAsk = new Queue<uint>(Unknown().Select(o => o.Guid));
+            if (_toAsk.Count > 0 && _context.RequestAppraisal is not null)
+            {
+                _waited = 0;
+                _sort.Text = "...";
+                return;
+            }
+        }
+        SortNow();
+    }
+
+    private const int AskedPerFrame = 3;
+    private const double LongestWait = 6;
+    private Queue<uint>? _toAsk; // null when no sort is waiting
+    private double _waited;
+
+    private IEnumerable<AcClient.Core.World.WorldObject> Unknown() => _context.Bag.Items().Where(o => LevelRequirement.MayHave(o) && _context.Appraisal?.Invoke(o.Guid) is null);
+
+    private void StopWaiting()
+    {
+        _toAsk = null;
+        _sort.Text = "Sort";
+    }
+
+    private void SortNow()
+    {
+        StopWaiting();
+        _context.Bag.Sort(GameSettings.Current.BagSort, o => _context.Appraisal?.Invoke(o.Guid) is { } a ? LevelRequirement.Of(a) : 0);
         _grid.ScrollVertical = 0;
         Refresh();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_toAsk is null) return;
+        _waited += delta;
+        for (int i = 0; i < AskedPerFrame && _toAsk.TryDequeue(out uint guid); i++)
+            try { _context.RequestAppraisal?.Invoke(guid); }
+            catch (InvalidOperationException) { /* not connected */ }
+        if (_waited >= LongestWait || (_toAsk.Count == 0 && !Unknown().Any())) SortNow();
     }
 
     public override void _Draw()
