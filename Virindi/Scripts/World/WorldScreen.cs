@@ -901,8 +901,8 @@ public partial class WorldScreen : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
-        // Esc closes open inspection windows before it opens the game menu.
-        if (Keybinds.Matches(e, GameAction.Menu) && _inspect?.CloseWindows() == true)
+        // Esc closes open inspection windows and the saved spell bars before it opens the game menu.
+        if (Keybinds.Matches(e, GameAction.Menu) && (_inspect?.CloseWindows() == true || _combat.CloseSavedBars()))
         {
             GetViewport().SetInputAsHandled();
             return;

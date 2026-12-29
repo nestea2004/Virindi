@@ -46,6 +46,9 @@ public partial class CombatController : Node
     private DatCollection? _dats;
     private SpellData? _data;
     private SpellbookWindow _spellbook = null!;
+    private SpellBarsWindow _savedBars = null!;
+    private readonly Queue<SpellBarStep> _barSteps = new(); // a saved set being put on the bars
+    private double _barStepWait;
     private PowerBar _powerBar = null!;
     private CastBar _castBar = null!;
     private readonly CastTracker _cast = new();
@@ -116,7 +119,17 @@ public partial class CombatController : Node
 
         _spellbook = new SpellbookWindow(_data) { Visible = false, Position = new Vector2(1600 - 16 - 420 - 230, 150) };
         _spellbook.CastRequested += id => Cast(id);
+        _spellbook.SavedBarsRequested += ToggleSavedBars;
         root.AddChild(_spellbook);
+
+        // Over every other window: it is opened from the spellbook, which may be a page of one.
+        var savedLayer = new CanvasLayer { Layer = 6, Name = "SavedBarsLayer" };
+        AddChild(savedLayer);
+        var savedRoot = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        savedRoot.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        savedLayer.AddChild(savedRoot);
+        _savedBars = new SpellBarsWindow(() => _client.Spellbook, LoadBars) { Visible = false, Position = new Vector2(580, 220) };
+        savedRoot.AddChild(_savedBars);
 
         var bar = _hud.ActionBar;
         bar.AcceptsDrop = data => SpellFromDrag(data) is not null;
@@ -124,6 +137,7 @@ public partial class CombatController : Node
         bar.SlotPressed += slot => bar.SelectedIndex = bar.Offset + slot; // a click selects; keys cast
         bar.ViewChanged += RefreshSpells;
         bar.SlotCleared += Unbind;
+        bar.SavedBarsRequested += ToggleSavedBars;
         bar.PageChanged += _ => { _castingIndex = -1; RefreshSpells(); };
 
         _client.SpellbookChanged += OnSpellbookChanged;
@@ -250,6 +264,7 @@ public partial class CombatController : Node
     {
         while (_mainThread.TryDequeue(out var action)) action();
 
+        SendBarSteps(delta);
         if (_chargeKey is not null)
         {
             // A tap uses the remembered setting; held past that, the bar charges from empty as before.
@@ -345,6 +360,47 @@ public partial class CombatController : Node
         if (SpellbookKey is { } open) { RefreshSpells(); open(); return; }
         _spellbook.Visible = !_spellbook.Visible;
         if (_spellbook.Visible) RefreshSpells();
+    }
+
+    // ------------------------------------------------------------------ saved spell bars
+
+    public void ToggleSavedBars() => _savedBars.Toggle();
+
+    /// <summary>For previews: saves the bars, then (given a change to make first) loads them back.</summary>
+    internal void PreviewSavedBars(Action? change) => _savedBars.Preview(change);
+
+    /// <summary>Closes the saved spell bars; false if they weren't open.</summary>
+    public bool CloseSavedBars()
+    {
+        if (!_savedBars.Visible) return false;
+        _savedBars.Visible = false;
+        return true;
+    }
+
+    /// <summary>Starts putting a saved set on this character's bars; returns what to tell the player.</summary>
+    private string LoadBars(SpellBarSet set)
+    {
+        var plan = SpellBarPlan.For(set, _client.Spellbook, _data?.Table?.Spells);
+        _barSteps.Clear();
+        foreach (var step in plan.Steps) _barSteps.Enqueue(step);
+        var text = new System.Text.StringBuilder($"Loaded \"{set.Name}\".");
+        if (plan.Swapped.Count > 0) text.Append($" {plan.Swapped.Count} not known here: used the best level you know.");
+        if (plan.Missing.Count > 0)
+        {
+            text.Append($" {plan.Missing.Count} left off, not learned (listed in chat).");
+            Say($"Left off the spell bars, not learned: {string.Join(", ", plan.Missing.Select(id => _data?.Spell(id)?.Name ?? $"Spell {id}"))}.");
+        }
+        return text.ToString();
+    }
+
+    /// <summary>Sends a load's changes a few at a time: eight full bars are hundreds of messages.</summary>
+    private void SendBarSteps(double delta)
+    {
+        if (_barSteps.Count == 0 || (_barStepWait -= delta) > 0) return;
+        _barStepWait = 0.1;
+        var some = new List<SpellBarStep>();
+        while (some.Count < 10 && _barSteps.TryDequeue(out var step)) some.Add(step);
+        if (!Send(() => _client.ChangeSpellBars(some))) _barSteps.Clear();
     }
 
     // ------------------------------------------------------------------ melee and missile

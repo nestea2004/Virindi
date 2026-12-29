@@ -52,13 +52,18 @@ public partial class SpellbookWindow : Control
         close.Pressed += () => Visible = false;
         _chrome.AddChild(close);
 
-        var scroll = Acpp.Scroll().At(20, 126, 408, 554);
+        var scroll = Acpp.Scroll().At(20, 126, 408, 514);
         scroll.AddChild(_list);
         AddChild(scroll);
         _list.Selected += e => ShowDetails(e.Key is SpellInfo s ? s : null);
         _list.Activated += e => { if (e.Key is SpellInfo s) CastRequested?.Invoke(s.Id); };
         _list.Card = e => e.Key is SpellInfo s ? SpellTooltip.Build(s, e.Icon, footer: "Double-click to cast · drag to the action bar") : null;
         _list.DragData = e => e.Key is SpellInfo s ? (new Godot.Collections.Dictionary { [DragKey] = s.Id }, e.Icon) : null;
+
+        var saved = Acpp.RedButton("Save or Load Spell Bars").At(20, 648, 408, 32);
+        saved.TooltipText = "Save your spell bars under a name, or load a saved set: they work on every character and realm";
+        saved.Pressed += () => SavedBarsRequested?.Invoke();
+        AddChild(saved);
 
         // Schools: three rows 29 apart, columns 100 apart.
         (string Name, int Col, int Row)[] schoolPlaces = { ("Creature", 0, 0), ("Item", 1, 0), ("Life", 0, 1), ("War", 1, 1), ("Void", 0, 2) };
@@ -92,6 +97,9 @@ public partial class SpellbookWindow : Control
         AddChild(check);
         return check;
     }
+
+    /// <summary>The saved spell bars button was pressed.</summary>
+    public event Action? SavedBarsRequested;
 
     /// <summary>A spell row was double-clicked.</summary>
     public event Action<uint>? CastRequested;
@@ -176,7 +184,7 @@ public partial class SpellbookWindow : Control
         Acpp.DrawHeading(this, new Vector2(452, 98), "Schools", 860);
         Acpp.DrawHeading(this, new Vector2(452, 229), "Levels", 860);
         Acpp.DrawHeading(this, new Vector2(452, 331), "Spell Description", 860);
-        Acpp.DrawNine(this, "list_box", new Rect2(20, 126, 408, 554));
+        Acpp.DrawNine(this, "list_box", new Rect2(20, 126, 408, 514));
         Acpp.DrawNine(this, "inset", new Rect2(452, 363, 408, 317));
     }
 

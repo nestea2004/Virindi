@@ -111,6 +111,43 @@ public class DoorLoopbackTests
         Assert.Equal("Blue Aetheria", (await renamed.WaitAsync(Wait)).Name);
     }
 
+    /// <summary>Loading saved spell bars: every change reaches the server, in order, and leaves its bars as ours.</summary>
+    [Fact]
+    public async Task Loading_saved_spell_bars_tells_the_server()
+    {
+        using var server = new FakeServer();
+        await using var client = new GameClient();
+        await EnterWorldAsync(server, client);
+        client.Spellbook.Reset([1, 2, 3, 4, 5], [[1, 2, 3], [4]]);
+        var servers = new List<uint>[] { [1, 2, 3], [4], [] };
+
+        var set = new AcClient.Core.World.Combat.SpellBarSet("x", [[1, 3, 5, 2], [], [4, 1]]);
+        var plan = AcClient.Core.World.Combat.SpellBarPlan.For(set, client.Spellbook, null);
+        client.ChangeSpellBars(plan.Steps);
+        for (int i = 0; i < plan.Steps.Count; i++)
+        {
+            var m = (await server.ReceiveMessageAsync()).Reader();
+            m.ReadUInt32();
+            var type = (GameActionType)m.ReadUInt32();
+            uint spell = m.ReadUInt32();
+            if (type == GameActionType.AddSpellFavorite)
+            {
+                int at = (int)m.ReadUInt32();
+                servers[m.ReadUInt32()].Insert(at, spell);
+            }
+            else
+            {
+                Assert.Equal(GameActionType.RemoveSpellFavorite, type);
+                Assert.True(servers[m.ReadUInt32()].Remove(spell));
+            }
+        }
+        for (int bar = 0; bar < 3; bar++)
+        {
+            Assert.Equal(set.Bars[bar], servers[bar]);
+            Assert.Equal(set.Bars[bar], client.Spellbook.Bar(bar));
+        }
+    }
+
     private static Task<T> Signal<T>(Action<Action<T>> subscribe)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

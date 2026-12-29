@@ -34,7 +34,13 @@ public partial class ActionBar : PanelContainer
         picker.AddThemeConstantOverride("separation", 0);
         row.AddChild(picker);
         picker.AddChild(Arrow("up", -1));
-        _pageLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center, TooltipText = "Spell bar (mouse wheel over the bar, or the arrows)", MouseFilter = MouseFilterEnum.Pass };
+        _pageLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center, TooltipText = "Spell bar (mouse wheel over the bar, or the arrows)\nClick: save your spell bars, or load saved ones", MouseFilter = MouseFilterEnum.Pass, MouseDefaultCursorShape = CursorShape.PointingHand };
+        _pageLabel.GuiInput += e =>
+        {
+            if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+            SavedBarsRequested?.Invoke();
+            AcceptEvent();
+        };
         _pageLabel.AddThemeFontSizeOverride("font_size", 14);
         _pageLabel.AddThemeColorOverride("font_color", HudArt.Gold);
         picker.AddChild(_pageLabel);
@@ -219,6 +225,9 @@ public partial class ActionBar : PanelContainer
             PageChanged?.Invoke(page);
         }
     }
+
+    /// <summary>The bar's number was clicked: open the saved spell bars.</summary>
+    public event Action? SavedBarsRequested;
 
     /// <summary>The shown spell bar changed (0-based).</summary>
     public event Action<int>? PageChanged;

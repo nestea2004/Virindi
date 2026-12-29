@@ -85,6 +85,13 @@ public partial class CombatPreview : Node
         if (longBar) hud.ActionBar.SelectedIndex = 20; // scrolls the slots to spells 10-21
         if (args.Contains("--press-1")) // dev: key 1 on the scrolled bar takes it back to the start
             GetTree().CreateTimer(1.5).Timeout += () => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Key1, Keycode = Key.Key1, Pressed = true });
+        if (args.Contains("--saved-bars")) // dev: saves these bars, then loads them on a character knowing only low levels
+        {
+            combat.ToggleSavedBars();
+            int now = Array.IndexOf(args, "--saved-bars");
+            GetTree().CreateTimer(0.5).Timeout += () => combat.PreviewSavedBars(now + 1 < args.Length && args[now + 1] == "load"
+                ? () => client.Spellbook.Reset(known.Where(id => data.Spell(id) is { Level: <= 3 }), new[] { new uint[] { known[0] } }) : null);
+        }
         int shot = System.Array.IndexOf(args, "--shot");
         if (shot >= 0 && shot + 1 < args.Length)
         {

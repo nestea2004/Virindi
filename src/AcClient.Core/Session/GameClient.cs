@@ -490,6 +490,23 @@ public sealed class GameClient : IAsyncDisposable
         SpellbookChanged?.Invoke();
     }
 
+    /// <summary>Makes several spell bar changes (a <see cref="World.Combat.SpellBarPlan"/>'s steps), reported as one. Any thread.</summary>
+    public void ChangeSpellBars(IEnumerable<World.Combat.SpellBarStep> steps)
+    {
+        try
+        {
+            foreach (var step in steps)
+            {
+                if (Spellbook.RemoveFromBar(step.Bar, step.SpellId))
+                    Net.Send(World.Combat.CombatMessages.RemoveSpellFavorite(NextAction(), step.SpellId, (uint)step.Bar));
+                if (step.Position is not { } position) continue;
+                int placed = Spellbook.PlaceOnBar(step.Bar, position, step.SpellId);
+                Net.Send(World.Combat.CombatMessages.AddSpellFavorite(NextAction(), step.SpellId, (uint)placed, (uint)step.Bar));
+            }
+        }
+        finally { SpellbookChanged?.Invoke(); }
+    }
+
     // ------------------------------------------------------------------ inventory
 
     /// <summary>What the player carries and wears, and open ground containers. Thread-safe.</summary>
