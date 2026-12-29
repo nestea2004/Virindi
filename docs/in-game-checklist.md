@@ -26,6 +26,7 @@ that feature until it's fixed.
 - [ ] **Burden.** The meter under the bags changes when you pick up or drop something heavy.
 - [ ] **Society tab.** Character (C). Your society, rank and ribbons are right.
 - [ ] **Contracts tab.** Quest log (L). Your contracts and their progress are right. Don't press Abandon on one you want to keep.
+- [ ] **Saved spell bars.** Spellbook (B), open the saved bars, type a name and press Save. Load them on another character: your spells land on the same bars, and chat names any that character hasn't learned.
 - [ ] **Buff bar.** Buffs and debuffs are on the right sides. With Vitae, it comes first.
 - [ ] **Inscribe.** Inspect an item of your own, inscribe it, and look again after logging back in.
 - [ ] **Books.** Read a book or a sign and turn the pages.
