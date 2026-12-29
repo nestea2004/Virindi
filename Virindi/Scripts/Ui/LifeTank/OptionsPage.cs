@@ -125,6 +125,13 @@ public partial class OptionsPage : LifeTankPage
                 "CastDispelSelf" => "Cast Dispel Life Magic Self when vulnerable.",
                 "SplitPeas" => "Use a splitting tool on peas for the listed spell components. Set SpellCompMin thresholds.",
                 "RechargeBoostAmount" => "Extra vital points to recover after switching to magic for recharge.",
+                "BuffWithUntrained-Creature" or "BuffWithUntrained-Item" or "BuffWithUntrained-Life" =>
+                    "Above this character level, buffs of this school aren't cast unless it is trained. 1000 means always cast.",
+                "ArrowheadFletchDiffExcessThreshold" => "Fletch only when your skill is this far above the recipe's difficulty. Any arrowhead is tried until you apply a value.",
+                "DoorIDRange" => "Identifies doors within this range when OpenDoors is on. VTank map units, 240 metres each. 0 turns it off.",
+                "DoorLockpickDiffExcessThreshold" => "With OpenDoors on, uses lockpicks on doors when your skill is this far above their difficulty. Locked doors are left alone until you apply a value.",
+                "UseHealersHeart" => "Heals fellows with a carried Healer's Heart before Heal Other. Healing fellows (DoHelp) must be on.",
+                "JumpOutWandCasting" => "Jumps right after using the Healer's Heart, so the heal goes out at once.",
                 "SummonPets" => "List your summoning devices below. Separate exact names with |.",
                 "BuffProfile-Prots" or "BuffProfile-Banes" => "Choose elements using B P S A L F C, for example BPS.",
                 "BuffProfile_Prots" or "BuffProfile_Banes" => "0 unchanged, 1 all, 2 none, 3 B, 4 BPS, 5 BPSA, 6 ALFC, 7 custom",

@@ -18,7 +18,7 @@ namespace AcClient.Core.Automation.Nav;
 /// and, while <see cref="Recording"/>, a waypoint every <see cref="NavSettings.RecordDistance"/> metres.
 /// Answers "/lt nav ..." (load a VirindiTank route, start, stop, list).
 /// </summary>
-public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
+public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHandler
 {
     private const float TeleportJump = 50f;      // a position change this big between ticks is a teleport
     private const double PortalTimeout = 15, RecallTimeout = 25, UseTimeout = 10, NotFoundRetry = 2;
@@ -229,7 +229,16 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
         float heading = _detour.Heading(ctx, this, pos, wp.Position, Settings, _stuck, out bool planned);
         if (planned && _stuck) _mover.Reset(ctx);
         _stuck = false;
-        if (Settings.OpenDoors) OpenDoorAhead(ctx, wp, pos, heading, distance);
+        if (Settings.OpenDoors)
+        {
+            IdentifyDoors(ctx, pos);
+            OpenDoorAhead(ctx, wp, pos, heading, distance);
+            if (ctx.Now < _pickingUntil)
+            {
+                _mover.Stop(ctx); // stand still while the lock is picked
+                return BotStatus.Running;
+            }
+        }
         int tries = _mover.Tries;
         var step = _mover.Step(ctx, pos, heading, Settings);
         if (_mover.Tries > tries) _stuck = true; // looked for a way round on the next tick
@@ -258,6 +267,7 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
         var origin = pos.Global;
         double closest = Math.Pow(Math.Min(10, Settings.DoorOpenRange), 2);
         WorldObject? candidate = null;
+        bool candidateLocked = false;
         foreach (var door in ctx.Host.Objects)
         {
             // Require the flag. Names like "Gate Key" alone are unsafe for automatic use.
@@ -268,13 +278,18 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
             float ahead = delta.X * direction.X + delta.Y * direction.Y;
             float lateral = Math.Abs(delta.X * direction.Y - delta.Y * direction.X);
             if (ahead <= 0 || ahead > distance || lateral > Math.Min(ahead, 1.25f)) continue;
-            if (ctx.Host.NavDoorState(door) != DoorState.Closed) continue;
+            var state = ctx.Host.NavDoorState(door);
+            if (state == DoorState.Closed && KnownLocked(ctx, door)) state = DoorState.Locked;
+            if (state != DoorState.Closed && (state != DoorState.Locked || Settings.DoorLockpickMargin is null || GivenUp(ctx, door))) continue;
+            candidateLocked = state == DoorState.Locked;
             candidate = door;
             closest = squared;
         }
         if (candidate is null) return;
+        if (candidateLocked) { PickLock(ctx, candidate); return; }
         // Use toggles a door. Allow time for its motion to arrive before considering a retry.
         _nextDoorScan = ctx.Now.AddSeconds(2);
+        _doorPicks.Remove(candidate.Guid); // unlocked: a lock that closes again starts afresh
         ctx.Host.Use(candidate.Guid);
     }
 

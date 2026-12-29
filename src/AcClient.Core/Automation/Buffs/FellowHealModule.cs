@@ -10,6 +10,10 @@ public sealed class FellowHealSettings
     public bool StamFellow { get; set; }
     public bool ManaFellow { get; set; }
     public int FellowManaThreshold { get; set; }
+    /// <summary>Heal with a carried Healer's Heart before Heal Other.</summary>
+    public bool UseHealersHeart { get; set; }
+    /// <summary>Jump right after using the heart, to cut its casting short.</summary>
+    public bool JumpOutWandCasting { get; set; }
     public double? HealthRange { get; set; }
     public double? StamRange { get; set; }
     public double? ManaRange { get; set; }
@@ -28,7 +32,7 @@ public sealed class FellowHealSettings
 /// the first living fellow in range under the threshold gets Heal Other (or Revitalize Other).
 /// Gives the turn back after ten seconds whatever happens (m_tmrFellowHeal).
 /// </summary>
-public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowRequestHandler
+public sealed partial class FellowHealModule : BotModule<FellowHealSettings>, IFellowRequestHandler
 {
     public static readonly TimeSpan TurnLength = TimeSpan.FromSeconds(10);
 
@@ -57,7 +61,9 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowReq
 
     public override void Background(BotContext ctx) => SpellQueue.For(ctx).Update();
 
-    public override void Attach(BotContext ctx) =>
+    public override void Attach(BotContext ctx)
+    {
+        AttachHeart(ctx);
         SpellQueue.For(ctx).CastFinished += (req, result) =>
         {
             if (req.Source == Name && result.Success && req.Target is { } done && req.Tag is bool)
@@ -66,6 +72,7 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowReq
             if (req.Source == Name && !result.Success && req.Target is { } t && result.Failure is World.Combat.CastFailure.OutOfRange or World.Combat.CastFailure.TargetMissing)
                 _resting[t] = ctx.Now + TimeSpan.FromSeconds(15);
         };
+    }
 
     /// <summary>TestFellowHeal: the fellow who needs a heal (or stamina) most urgently, or null.</summary>
     public (Fellow Fellow, bool Stamina)? FindPatient(BotContext ctx)
@@ -122,13 +129,15 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowReq
         return null;
     }
 
-    public override bool WantsControl(BotContext ctx) => NextRequest(ctx) is not null;
+    public override bool WantsControl(BotContext ctx) =>
+        ctx.Now >= _afterJump && (HeartPatient(ctx) is not null || NextRequest(ctx) is not null);
 
     public override void Begin(BotContext ctx) => _turnEnds = ctx.Now + TurnLength;
 
     public override void End(BotContext ctx, bool interrupted)
     {
         if (interrupted) SpellQueue.For(ctx).Abandon(Name);
+        _heartUsed = _heartEquipping = 0;
     }
 
     public override BotStatus Tick(BotContext ctx)
@@ -136,6 +145,7 @@ public sealed class FellowHealModule : BotModule<FellowHealSettings>, IFellowReq
         var queue = SpellQueue.For(ctx);
         if (queue.Awaiting || ctx.Busy) return BotStatus.Running;
         if (ctx.Now >= _turnEnds) return BotStatus.Done;
+        if (HeartPatient(ctx) is { } hurt) return UseHeart(ctx, hurt.Fellow, hurt.Heart);
         if (NextRequest(ctx) is not { } request) return BotStatus.Done;
         if (queue.TryCast(request)) ctx.Log(this, "Casting " + request.Describe(), BotLogLevel.Action);
         return BotStatus.Running;

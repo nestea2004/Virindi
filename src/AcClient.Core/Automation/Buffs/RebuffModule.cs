@@ -17,6 +17,12 @@ public sealed class RebuffSettings
     public int RecastSeconds { get; set; }
     public int RecastResetSeconds { get; set; }
     public int? SpellDifficultyMargin { get; set; }
+    /// <summary>Above every character level: untrained magic is always used for buffing.</summary>
+    public const int AnyLevel = 1000;
+    /// <summary>Above these character levels, a school the character hasn't trained is not used for buffing.</summary>
+    public int UntrainedCreatureMaxLevel { get; set; } = AnyLevel;
+    public int UntrainedItemMaxLevel { get; set; } = AnyLevel;
+    public int UntrainedLifeMaxLevel { get; set; } = AnyLevel;
     public int BuffProfile_Prots { get; set; }
     public int BuffProfile_Banes { get; set; }
     public string CustomProts { get; set; } = "BPSALFC";
@@ -364,6 +370,21 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     private bool Urgent(BuffStatus s) =>
         s.Spell is { } spell && (spell.School == MagicSchool.Item ? _itemExpired.Contains(s.Family) : s.Remaining is null);
 
+    /// <summary>The level limit that rules out an untrained school for this character, or null when it may be used.</summary>
+    private int? TooHighForUntrained(IBotHost host, MagicSchool school)
+    {
+        var (skill, limit) = school switch
+        {
+            MagicSchool.Creature => (31u, Settings.UntrainedCreatureMaxLevel),
+            MagicSchool.Item => (32u, Settings.UntrainedItemMaxLevel),
+            MagicSchool.Life => (33u, Settings.UntrainedLifeMaxLevel),
+            _ => (0u, AnyLevel),
+        };
+        return skill != 0 && host.VTankLootCharacter?.Level is int level && level > limit
+            && host.MagSkillTraining(skill) < World.Character.SkillTraining.Trained ? limit : null;
+    }
+    private const int AnyLevel = RebuffSettings.AnyLevel;
+
     public BuffStatus StatusOf(BotContext ctx, string familyName)
     {
         var host = ctx.Host;
@@ -373,6 +394,8 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         if (family is null) return new BuffStatus(familyName, null, null, false, catalog.IsEmpty ? "no spell data" : "unknown spell");
         // Revitalize, heals and other instant spells never stay on: as "buffs" they would always be missing and cast forever.
         if (!family.IsEnchantment) return new BuffStatus(familyName, null, null, false, "instant spell, not a buff");
+        if (TooHighForUntrained(host, family.School) is { } above)
+            return new BuffStatus(familyName, null, null, false, $"{family.School} magic untrained, not used above level {above}");
         var spell = family.Best(host.Spellbook, Settings.BuffsSpellsLevel);
         if (spell != null && Settings.SpellDifficultyMargin is int margin &&
             host.VTankLootCharacter?.Skill(family.School switch
