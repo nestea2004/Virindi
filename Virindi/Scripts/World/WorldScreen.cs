@@ -78,6 +78,7 @@ public partial class WorldScreen : Node3D
             if (shown) _hud.OnChat(notice);
             else _plugins.Hides(notice);
         };
+        if (_main.Dats is { } files) _quests.ContractInfos = files.Contracts;
         AddChild(_quests);
         // LifeTank, the macro: its engine runs here, its window lives in the HUD (K).
         _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,

@@ -20,6 +20,12 @@ public partial class QuestTracker : VBoxContainer
     /// <summary>Opens a quest in the log (set by the HUD).</summary>
     public Action<string>? OpenQuest { get; set; }
 
+    /// <summary>Opens a contract in the log (set by the HUD).</summary>
+    public Action<uint>? OpenContract { get; set; }
+
+    public IReadOnlyDictionary<uint, HeldContract>? PreviewContracts { get; set; }
+    public IReadOnlyDictionary<uint, AcClient.Core.Dat.ContractInfo>? PreviewContractInfos { get; set; }
+
     /// <summary>The log to show without a journal (the offline preview).</summary>
     public QuestLog? PreviewLog { get; set; }
 
@@ -57,32 +63,42 @@ public partial class QuestTracker : VBoxContainer
         var now = DateTimeOffset.Now;
         var tracked = Log?.Quests.Where(q => q.Tracked).OrderBy(q => q.StatusAt(now)).ThenBy(q => q.NextSolveAt ?? DateTimeOffset.MinValue).Take(MaxShown).ToList() ?? [];
         // Rebuilt only when what it says changes (a click is not lost to a rebuild under the mouse).
-        string shown = string.Join("|", tracked.Select(q => $"{q.Title}/{q.StatusAt(now)}/{(q.NextSolveAt is { } n ? QuestLogWindow.Short(n - now) : "")}"));
-        if (shown == _shown && GetChildCount() > 0 == tracked.Count > 0) return;
+        var held = _journal?.HeldContracts ?? PreviewContracts;
+        var infos = _journal?.ContractInfos ?? PreviewContractInfos;
+        var contracts = (Log?.TrackedContracts ?? new HashSet<uint>()).Where(id => held?.ContainsKey(id) == true)
+            .Select(id => (Held: held![id], Info: infos?.GetValueOrDefault(id)))
+            .Select(c => (c.Held, c.Info, Status: c.Held.StatusAt(now, c.Info?.Needed)))
+            .OrderBy(c => c.Status).ThenBy(c => c.Held.Id).Take(MaxShown).ToList();
+        string shown = string.Join("|", contracts.Select(c => $"{c.Held.Id}/{c.Status}/{QuestLogWindow.ShortState(c.Held, c.Info, now)}")) + "||" + string.Join("|", tracked.Select(q => $"{q.Title}/{q.StatusAt(now)}/{(q.NextSolveAt is { } n ? QuestLogWindow.Short(n - now) : "")}"));
+        bool any = tracked.Count + contracts.Count > 0;
+        if (shown == _shown && GetChildCount() > 0 == any) return;
         _shown = shown;
         foreach (var child in GetChildren()) { RemoveChild(child); child.QueueFree(); }
-        Visible = tracked.Count > 0;
+        Visible = any;
         if (!Visible) return;
 
+        if (contracts.Count > 0) AddChild(Line("Contracts", Palette.TitleGold, 14, bold: true));
+        foreach (var (c, info, status) in contracts)
+        {
+            uint id = c.Id;
+            AddChild(Link(QuestLogWindow.NameOf(id, info), QuestLogWindow.ColourOf(status), () => OpenContract?.Invoke(id)));
+            AddChild(Line(status switch
+            {
+                ContractStatus.ReadyToHandIn => info?.EndNpc is { Length: > 0 } npc ? $"- Hand in to {npc}" : "- Hand it in",
+                ContractStatus.InProgress => info?.Progress(c.Count) is { } p ? $"- {p}" : "- In progress",
+                ContractStatus.Waiting => $"- Again in {QuestLogWindow.ShortState(c, info, now)}",
+                ContractStatus.Done => "- Complete",
+                _ => info?.StartNpc is { Length: > 0 } giver ? $"- Talk to {giver}" : "- Not started",
+            }, Palette.Ink, 13));
+        }
+        if (tracked.Count == 0) return;
         var header = Line("Quests", Palette.TitleGold, 14, bold: true);
         AddChild(header);
         foreach (var quest in tracked)
         {
             var status = quest.StatusAt(now);
-            var title = new Button
-            {
-                Text = quest.Title, Flat = true, FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Right,
-                ClipText = true, CustomMinimumSize = new Vector2(Width, 18), TooltipText = "Open in the quest log (L)",
-            };
-            title.AddThemeFontSizeOverride("font_size", 14);
-            foreach (var state in new[] { "font_color", "font_pressed_color", "font_focus_color" })
-                title.AddThemeColorOverride(state, QuestLogWindow.ColourOf(status));
-            title.AddThemeColorOverride("font_hover_color", Palette.Ink);
-            title.AddThemeConstantOverride("outline_size", 3);
-            title.AddThemeColorOverride("font_outline_color", Colors.Black);
             string name = quest.Name;
-            title.Pressed += () => OpenQuest?.Invoke(name);
-            AddChild(title);
+            AddChild(Link(quest.Title, QuestLogWindow.ColourOf(status), () => OpenQuest?.Invoke(name)));
             AddChild(Line(status switch
             {
                 QuestStatus.Finished => "- Complete",
@@ -90,6 +106,23 @@ public partial class QuestTracker : VBoxContainer
                 _ => quest.Solves > 0 ? "- Can be done again now" : "- Can be done now",
             }, Palette.Ink, 13));
         }
+    }
+
+    private static Button Link(string text, Color colour, Action open)
+    {
+        var title = new Button
+        {
+            Text = text, Flat = true, FocusMode = FocusModeEnum.None, Alignment = HorizontalAlignment.Right,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(Width, 18), TooltipText = "Open in the quest log (L)",
+        };
+        title.AddThemeFontSizeOverride("font_size", 14);
+        foreach (var state in new[] { "font_color", "font_pressed_color", "font_focus_color" })
+            title.AddThemeColorOverride(state, colour);
+        title.AddThemeColorOverride("font_hover_color", Palette.Ink);
+        title.AddThemeConstantOverride("outline_size", 3);
+        title.AddThemeColorOverride("font_outline_color", Colors.Black);
+        title.Pressed += open;
+        return title;
     }
 
     private static Label Line(string text, Color colour, int size, bool bold = false)

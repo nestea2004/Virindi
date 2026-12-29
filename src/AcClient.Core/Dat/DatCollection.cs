@@ -31,6 +31,11 @@ public sealed class DatCollection : IDisposable
     /// <summary>Character title names, read once.</summary>
     public Strings.CharacterTitles? Titles => _titles ??= Strings.CharacterTitles.Load(Portal, Local);
 
+    private IReadOnlyDictionary<uint, ContractInfo>? _contracts;
+
+    /// <summary>Every contract the client knows, by id, read once.</summary>
+    public IReadOnlyDictionary<uint, ContractInfo> Contracts => _contracts ??= ContractTable.Load(Portal);
+
     public Landblock? GetLandblock(int x, int y)
     {
         uint id = Landblock.FileId(x, y);

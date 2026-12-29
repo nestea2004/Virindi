@@ -269,13 +269,22 @@ public sealed class QuestLog
         Changed?.Invoke();
     }
 
+    /// <summary>Contracts shown on screen (their ids), as quests marked Track are.</summary>
+    public IReadOnlySet<uint> TrackedContracts => _trackedContracts;
+    private readonly HashSet<uint> _trackedContracts = [];
+
+    public void SetContractTracked(uint contract, bool tracked)
+    {
+        if (tracked ? _trackedContracts.Add(contract) : _trackedContracts.Remove(contract)) Changed?.Invoke();
+    }
+
     // ---- saving (one file per character) ----
 
-    private sealed record Saved(List<QuestEntry> Quests, Dictionary<string, List<JournalLine>> Conversations, bool EverRefreshed);
+    private sealed record Saved(List<QuestEntry> Quests, Dictionary<string, List<JournalLine>> Conversations, bool EverRefreshed, List<uint>? TrackedContracts = null);
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    public string ToJson() => JsonSerializer.Serialize(new Saved(_quests.Values.ToList(), _conversations, _everRefreshed), Json);
+    public string ToJson() => JsonSerializer.Serialize(new Saved(_quests.Values.ToList(), _conversations, _everRefreshed, _trackedContracts.ToList()), Json);
 
     /// <summary>Restores a saved journal; bad or empty text gives an empty one.</summary>
     public static QuestLog FromJson(string? json)
@@ -288,6 +297,7 @@ public sealed class QuestLog
             foreach (var q in saved.Quests ?? []) if (!string.IsNullOrEmpty(q.Name)) log._quests[q.Name] = q;
             foreach (var (k, v) in saved.Conversations ?? []) log._conversations[k] = v ?? [];
             log._everRefreshed = saved.EverRefreshed;
+            log._trackedContracts.UnionWith(saved.TrackedContracts ?? []);
         }
         catch (JsonException) { }
         return log;

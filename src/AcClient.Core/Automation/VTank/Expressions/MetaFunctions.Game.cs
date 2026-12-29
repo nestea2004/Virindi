@@ -209,7 +209,23 @@ internal static partial class MetaFunctions
         add("echo", 1, 2, c => { c.World.Echo(c.Str(0), c.Int(1, 0)); return MetaValue.True; });
         add("statushud", 2, 2, c => { c.Engine.SetStatusHud(c.Str(0), c.Str(1), -1); return MetaValue.True; });
         add("statushudcolored", 3, 3, c => { c.Engine.SetStatusHud(c.Str(0), c.Str(1), c.Int(2)); return MetaValue.True; });
-        foreach (var ui in new[] { "uigetcontrol", "uisetlabel", "uisetvisible", "uiviewexists", "uiviewvisible" }) no(ui, 0, Many);
+
+        // ---- windows a meta made (Create View); a control that isn't there is 0, and changing it does nothing
+        add("uigetcontrol", 2, 2, c => c.Engine.Control?.Views?.Find(c.Str(0))?.Find(c.Str(1)) ?? MetaValue.Zero);
+        add("uisetlabel", 2, 2, c =>
+        {
+            if (c.Arg(0) is not Meta.MetaViewControl control) return MetaValue.False;
+            c.Engine.Control?.Views?.SetText(control, c.Str(1));
+            return MetaValue.True;
+        });
+        add("uisetvisible", 2, 2, c =>
+        {
+            if (c.Arg(0) is not Meta.MetaViewControl control) return MetaValue.False;
+            c.Engine.Control?.Views?.SetVisible(control, c.Bool(1));
+            return MetaValue.True;
+        });
+        add("uiviewexists", 1, 1, c => MetaValue.Bool(c.Engine.Control?.Views?.Find(c.Str(0)) is not null));
+        add("uiviewvisible", 1, 1, c => MetaValue.Bool(c.Engine.Control?.Views?.Find(c.Str(0)) is { Visible: true }));
 
         // ---- fellowship
         add("getfellowshipstatus", 0, 0, c => MetaValue.Bool(c.World.Fellowship is not null));

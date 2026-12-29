@@ -170,12 +170,13 @@ public partial class Hud : CanvasLayer
             new Vector2(-Margin, -aboveMenu - Virindi.Ui.Inventory.QuickBar.Height - 6));
 
         // Quest log (L) on the left like WoW's, and the tracker under the minimap.
-        Quests = new Virindi.Ui.Quests.QuestLogWindow(Journal);
+        Quests = new Virindi.Ui.Quests.QuestLogWindow(Journal) { ShowOnMap = ShowOnMap };
         Pin(root, Quests, 0, 0.5f, Control.GrowDirection.End, Control.GrowDirection.Both, new Vector2(Margin + 300, 0));
         Menu.Handlers[GameAction.OpenQuests] = Quests.Toggle;
         QuestTracker = new Virindi.Ui.Quests.QuestTracker(Journal)
         {
             OpenQuest = name => { Quests.Select(name); Quests.Visible = true; },
+            OpenContract = id => { Quests.SelectContract(id); Quests.Visible = true; },
         };
         Pin(root, QuestTracker, 1, 0, Control.GrowDirection.Begin, Control.GrowDirection.End, new Vector2(-Margin, Margin + _minimap.GetCombinedMinimumSize().Y + 10));
 

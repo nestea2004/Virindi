@@ -37,6 +37,9 @@ public partial class LifeTankPreview : Control
         // The mini remote and the HUD beside it, clear of the window.
         AddChild(new MiniRemote(driver, window));
         AddChild(new MacroHud(driver));
+        AddChild(new MetaWindows(driver));
+        if (OS.GetCmdlineUserArgs().Contains("--meta-window") && driver.Engine.TryModule<AcClient.Core.Automation.VTank.Meta.MetaModule>() is { } meta)
+            MetaWindowCheck(meta, window);
         if (OS.GetCmdlineUserArgs().Contains("--reload"))
         {
             // As at login: a profile loads and the pages rebuild.
@@ -48,6 +51,25 @@ public partial class LifeTankPreview : Control
         if (OS.GetCmdlineUserArgs().Contains("--loot-click")) LootClick(window);
         if (After("--shot") is { } file) TakeOne(window, file);
         if (After("--shots") is { } folder) TakeAll(window, folder);
+    }
+
+    /// <summary>"--meta-window": a window as a meta makes it, with one of its buttons clicked with the mouse; prints what the meta did.</summary>
+    private async void MetaWindowCheck(AcClient.Core.Automation.VTank.Meta.MetaModule meta, LifeTankWindow window)
+    {
+        window.Visible = false;
+        meta.Views.Set(AcClient.Core.Automation.VTank.Meta.MetaView.Parse("Sample", "<view width=\"100\" height=\"110\" title=\"Quest run\"><control type=\"layout\">"
+            + "<control type=\"static\" name=\"Info\" left=\"5\" top=\"5\" width=\"90\" height=\"16\" text=\"Pick one\" />"
+            + "<control type=\"button\" name=\"Go\" left=\"5\" top=\"27\" width=\"90\" height=\"20\" text=\"Flag first\" actionexpr=\"uisetlabel[uigetcontrol[Sample,Info],Flagging]\" setstate=\"CheckRoute\" />"
+            + "<control type=\"button\" name=\"No\" left=\"5\" top=\"52\" width=\"90\" height=\"20\" text=\"No flag\" />"
+            + "<control type=\"button\" name=\"Stop\" left=\"5\" top=\"85\" width=\"90\" height=\"15\" text=\"STOP\" setstate=\"Default\" /></control></view>"));
+        await ToSignal(GetTree().CreateTimer(0.7), SceneTreeTimer.SignalName.Timeout);
+        var go = FindChildren("*", "Button", true, false).OfType<Button>().First(b => b.Text == "Flag first");
+        var at = go.GetGlobalRect().GetCenter();
+        GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, inLocalCoords: true);
+        foreach (bool down in new[] { true, false })
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at }, inLocalCoords: true);
+        await ToSignal(GetTree().CreateTimer(0.3), SceneTreeTimer.SignalName.Timeout);
+        GD.Print($"META state {meta.CurrentState}, label {meta.Views.Find("Sample")?.Find("Info")?.Text}");
     }
 
     /// <summary>"--loot-click": clicks the third loot profile with the mouse, as a player would, and prints what is loaded.</summary>

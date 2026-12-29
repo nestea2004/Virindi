@@ -65,6 +65,7 @@ public partial class MacroHud : PanelContainer
         var hud = new MacroHud(driver);
         root.AddChild(hud);
         var mini = MiniRemote.Attach(root, driver, window);
+        root.AddChild(new MetaWindows(driver)); // the windows metas make
         driver.Host.SocialLogoutHandler = logout;
         driver.Host.SocialXpRules = xpRules;
         var commands = new MacroCommands(driver.Engine, text => show(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text)))

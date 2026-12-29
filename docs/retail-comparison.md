@@ -48,6 +48,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Character ratings (Info tab; also on inspected people and creatures) | Not yet |
 | Map, minimap / radar (floor plans in dungeons, names on hover, click to target) | Yes |
 | Quests and quest timers | Yes |
+| Contracts (quest log, Contracts tab: progress, places on the map, tracking, abandon) | Not yet |
 | Buffs and debuffs bar; Vitae shown first | Vitae order not yet |
 | Burden readout | Not yet |
 | Floating combat text, low health warning | Yes |

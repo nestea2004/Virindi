@@ -46,13 +46,32 @@ public partial class QuestPreview : Control
         log.SetTracked("arwicpillagerbounty", true);
         log.SetTracked("ellalocket", true);
 
+        var args0 = OS.GetCmdlineUserArgs();
         var window = new QuestLogWindow(null) { PreviewLog = log, Visible = true, Position = new Vector2(80, 60) };
+        // Sample contracts in each stage, described by the game files.
+        if (args0.Contains("contracts"))
+        {
+            var portal = System.IO.Path.Combine(Settings.Load().AcFolder, "client_portal.dat");
+            if (System.IO.File.Exists(portal)) window.PreviewContractInfos = AcClient.Core.Dat.ContractTable.Load(new AcClient.Core.Dat.DatDatabase(portal));
+            window.PreviewContracts = new[]
+            {
+                new HeldContract(57, HeldContract.ProgressCounter + 12, null, null), new HeldContract(50, HeldContract.ProgressCounter + 20, null, null),
+                new HeldContract(1, HeldContract.Available, null, null), new HeldContract(41, HeldContract.InProgress, now.AddHours(3), null),
+                new HeldContract(211, HeldContract.DoneOrPendingRepeat, null, now.AddHours(19)), new HeldContract(239, HeldContract.DoneOrPendingRepeat, null, null),
+                new HeldContract(85, HeldContract.ProgressCounter + 7, null, null),
+            }.ToDictionary(c => c.Id);
+            log.SetContractTracked(57, true);
+            log.SetContractTracked(50, true);
+        }
         theme.AddChild(window);
         if (_conversation) window.CallDeferred(nameof(QuestLogWindow.ShowSpeaker), "Arwic Town Crier");
         else window.CallDeferred(nameof(QuestLogWindow.Select), "arwicpillagerbounty");
-        var tracker = new QuestTracker(null) { PreviewLog = log, Position = new Vector2(1300, 300) };
+        var tracker = new QuestTracker(null) { PreviewLog = log, Position = new Vector2(1300, 300), PreviewContracts = window.PreviewContracts, PreviewContractInfos = window.PreviewContractInfos };
         theme.AddChild(tracker);
         var args = OS.GetCmdlineUserArgs();
+        if (args.Contains("contracts")) window.CallDeferred(nameof(QuestLogWindow.SelectContract), args.Contains("dungeon") ? 50u : 57u);
+        if (args.Contains("end")) // the bottom of the page
+            GetTree().CreateTimer(1).Timeout += () => { foreach (var s in window.FindChildren("*", "ScrollContainer", true, false).OfType<ScrollContainer>()) s.ScrollVertical = 9999; };
         if (args.Contains("done")) window.CallDeferred(nameof(QuestLogWindow.ShowTab), "Done");
         if (args.Contains("available"))
         {

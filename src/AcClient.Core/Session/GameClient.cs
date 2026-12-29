@@ -264,6 +264,7 @@ public sealed class GameClient : IAsyncDisposable
         Spellbook = new();
         Enchantments = new();
         Social = new();
+        Contracts = new();
         Shortcuts = new();
         Inventory = new();
     }
@@ -301,6 +302,9 @@ public sealed class GameClient : IAsyncDisposable
 
     /// <summary>Fellowship, friends, squelches and TurbineChat rooms (see <see cref="World.Social.SocialState"/>).</summary>
     public World.Social.SocialState Social { get; private set; } = new();
+
+    /// <summary>The contracts the character holds (the quests panel's Contracts tab).</summary>
+    public World.Quests.ContractBook Contracts { get; private set; } = new();
 
     /// <summary>Sends a game action built with the next action sequence number (chat and social commands). Any thread.</summary>
     public void SendAction(Func<uint, GameMessage> build) => Net.Send(build(NextAction()));
@@ -963,6 +967,7 @@ public sealed class GameClient : IAsyncDisposable
     {
         var r = m.Reader();
         var header = GameEventHeader.Read(ref r);
+        if (Contracts.Apply((uint)header.Type, ref r, DateTimeOffset.Now)) return;
         switch (header.Type)
         {
             case GameEventType.ChannelBroadcast:

@@ -72,6 +72,16 @@ public partial class QuestJournal : Node
 
     public QuestLog Log { get; private set; } = new();
 
+    /// <summary>The contracts the character holds, by id, as the server last sent them.</summary>
+    public IReadOnlyDictionary<uint, HeldContract> HeldContracts => _client.Contracts.All;
+    private IReadOnlyDictionary<uint, HeldContract>? _contractsSeen;
+
+    /// <summary>What the game files say about each contract (set by the world screen).</summary>
+    public IReadOnlyDictionary<uint, AcClient.Core.Dat.ContractInfo> ContractInfos { get; set; } = new Dictionary<uint, AcClient.Core.Dat.ContractInfo>();
+
+    /// <summary>Gives a contract up; the server answers by taking it off the list.</summary>
+    public void Abandon(uint contract) => _client.SendAction(seq => ContractBook.Abandon(seq, contract));
+
     /// <summary>The log changed, or was replaced by the character's saved one.</summary>
     public event Action? Changed;
 
@@ -139,6 +149,11 @@ public partial class QuestJournal : Node
             _wordsShown = true;
             QuestWords.Describe(Log.Quests.Select(q => q.Message));
             Changed?.Invoke(); // the titles read better now
+        }
+        if (!ReferenceEquals(_contractsSeen, HeldContracts)) // the book is filled on the network thread
+        {
+            _contractsSeen = HeldContracts;
+            Changed?.Invoke();
         }
         _sinceRefresh += delta;
         if (_ubQuiet >= 0 && (_ubQuiet += delta) >= 1.0)

@@ -26,6 +26,8 @@ public sealed class MetaSettings
     public string MetaFile { get; set; } = "";
     /// <summary>Seconds between passes over the current state's rules.</summary>
     public double TickSeconds { get; set; } = 0.1;
+    /// <summary>Where the player dragged the metas' windows: x and y by window name.</summary>
+    public Dictionary<string, float[]> WindowPlaces { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -52,7 +54,6 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
 
     private readonly Stack<string> _calls = new();
     private readonly List<string> _log = new();
-    private readonly Dictionary<string, string> _views = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _otherOptions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Regex?> _regexes = new(StringComparer.Ordinal);
@@ -87,8 +88,32 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
     public int CallDepth => _calls.Count;
     /// <summary>State changes and what the meta did, newest last.</summary>
     public IReadOnlyList<string> Log => _log;
-    /// <summary>Views a meta created (name → XML). They are kept, not shown.</summary>
-    public IReadOnlyDictionary<string, string> Views => _views;
+    /// <summary>The windows the meta has made (Create View); the client draws them.</summary>
+    public MetaViews Views { get; } = new();
+
+    /// <summary>
+    /// A button in a meta's window was pressed: runs its expression, then goes to its state. It works
+    /// with the macro stopped too (the state is where the meta starts).
+    /// </summary>
+    public void Press(MetaView view, MetaViewControl control)
+    {
+        Note($"{view.Title}: {(control.Text.Length > 0 ? control.Text : control.Name)} pressed", BotLogLevel.Action);
+        if (control.Expression.Trim().Length > 0) Evaluate(control.Expression);
+        if (control.State.Length > 0) SetState(control.State, "button");
+        Changed?.Invoke();
+    }
+
+    private void CreateView(string name, string xml)
+    {
+        try
+        {
+            var skipped = new List<string>();
+            Views.Set(MetaView.Parse(name, xml, skipped));
+            Note($"Window \"{name}\" opened");
+            foreach (var type in skipped) Warn($"view:{name}:{type}", $"Window \"{name}\": controls of type \"{type}\" aren't shown.");
+        }
+        catch (FormatException e) { Warn("view:" + name, $"Window \"{name}\" doesn't read: {e.Message}"); }
+    }
     public string? WatchdogText => _watchdog is { } w ? $"\"{w.State}\" if not {w.Range:0.#} m in {w.Seconds:0.#} s" : null;
     /// <summary>The seconds in the current state.</summary>
     public double SecondsInState => _ctx is null ? 0 : (_ctx.Now - _stateSince).TotalSeconds;
@@ -193,7 +218,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         Enter();
         if (path.Length > 0) Settings.MetaFile = path;
         _calls.Clear();
-        _views.Clear();
+        Views.Clear();
         _chat.Clear();
         _died = _portalEntered = _portalExited = false;
         _watchdog = null;
@@ -211,6 +236,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         Meta = null;
         MetaPath = "";
         Settings.MetaFile = "";
+        Views.Clear();
         _calls.Clear();
         _watchdog = null;
         Enter();
@@ -533,14 +559,11 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 SetVariable(a.Value, GetOption(ctx, a.Option) ?? "");
                 break;
             case MetaActionType.SetVTOption: SetOption(ctx, a.Option, a.Value); break;
-            case MetaActionType.CreateView:
-                _views[a.ViewName] = a.ViewXml;
-                Note($"View \"{a.ViewName}\" created (views are kept, not shown)");
-                break;
+            case MetaActionType.CreateView: CreateView(a.ViewName, a.ViewXml); break;
             case MetaActionType.DestroyView:
-                if (_views.Remove(a.ViewName)) Note($"View \"{a.ViewName}\" destroyed");
+                if (Views.Remove(a.ViewName)) Note($"Window \"{a.ViewName}\" closed");
                 break;
-            case MetaActionType.DestroyAllViews: _views.Clear(); break;
+            case MetaActionType.DestroyAllViews: Views.Clear(); break;
             default: Warn("a" + (int)a.Type, $"Unknown action type {(int)a.Type} (skipped)."); break;
         }
     }

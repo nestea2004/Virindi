@@ -106,4 +106,7 @@ public interface IMetaControl
 
     string? GetUbOption(string name) => null;
     bool SetUbOption(string name, string value) => false;
+
+    /// <summary>The windows the meta has made, for the ui functions; null when there are none to have.</summary>
+    Meta.MetaViews? Views => null;
 }

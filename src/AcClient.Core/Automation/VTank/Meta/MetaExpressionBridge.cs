@@ -57,6 +57,7 @@ public sealed class MetaExpressionBridge : IMetaExpressions, IMetaVariables, IMe
     // IMetaControl: the meta runner's state and VTank options, for vtgetmetastate and friends.
     public bool LegacyQuestStatus => _meta?.Settings.LegacyQuestStatus ?? false;
     public string MetaState => _meta?.CurrentState ?? "";
+    public MetaViews? Views => _meta?.Views;
 
     public bool SetMetaState(string state)
     {

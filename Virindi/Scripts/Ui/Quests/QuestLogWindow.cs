@@ -11,7 +11,7 @@ namespace Virindi.Ui.Quests;
 /// and Close along the bottom. Tabs split the list: Active (can be done now, or on its timer),
 /// Available (quests in the quest list, after Oracle of Dereth, that you haven't picked up: where
 /// they start and how), Done (finished for good) and Talk (NPC conversations). Flags of the harder realms are grouped
-/// under their realm, closed until opened. Movable by its title bar.
+/// under their realm, closed until opened. Contracts lists the contracts held. Movable by its title bar.
 /// </summary>
 public partial class QuestLogWindow : PanelContainer
 {
@@ -27,7 +27,7 @@ public partial class QuestLogWindow : PanelContainer
 
     private const string NoPlace = "Earlier quests";
 
-    private enum Tab { Active, Available, Done, Talk }
+    private enum Tab { Active, Contracts, Available, Done, Talk }
     private const string Elsewhere = "Elsewhere";
     private string? _selectedOffer;
     private Tab _tab = Tab.Active;
@@ -81,12 +81,13 @@ public partial class QuestLogWindow : PanelContainer
         foreach (var (tab, tip) in new[]
         {
             (Tab.Active, "Quests you can do now, or that are on their timer"),
+            (Tab.Contracts, "The contracts you hold: what to do, how far you are and where to go"),
             (Tab.Available, "Quests you haven't picked up yet: where they start and how"),
             (Tab.Done, "Quests finished for good"),
             (Tab.Talk, "What NPCs have said to you"),
         })
         {
-            var button = AcuiArt.LowButton(new Button { Text = tab.ToString(), ToggleMode = true, TooltipText = tip, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            var button = AcuiArt.LowButton(new Button { Text = tab.ToString(), ToggleMode = true, TooltipText = tip, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill }, 12, 4);
             button.Pressed += () => { _tab = tab; _selectedQuest = null; _selectedSpeaker = null; _selectedOffer = null; Rebuild(); };
             _tabs[tab] = button;
             tabs.AddChild(button);
@@ -121,6 +122,7 @@ public partial class QuestLogWindow : PanelContainer
         var refresh = AcuiArt.LowButton(new Button { Text = "Refresh", TooltipText = "Ask the server for your quests (@myquests)" });
         refresh.Pressed += () => { _journal?.Refresh(); _status.Text = "Asking the server…"; };
         buttons.AddChild(refresh);
+        buttons.AddChild(MakeAbandon());
         buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var exit = AcuiArt.LowButton(new Button { Text = "Close" });
         exit.Pressed += () => Visible = false;
@@ -182,7 +184,7 @@ public partial class QuestLogWindow : PanelContainer
         Rebuild();
     }
 
-    /// <summary>Shows a tab by name: Active, Available, Done or Talk.</summary>
+    /// <summary>Shows a tab by name: Active, Contracts, Available, Done or Talk.</summary>
     public void ShowTab(string tab)
     {
         if (!Enum.TryParse(tab, true, out Tab t)) return;
@@ -218,6 +220,7 @@ public partial class QuestLogWindow : PanelContainer
         var now = DateTimeOffset.Now;
         foreach (var (tag, quest) in _tags) SetTag(tag, quest, now);
         if (_tab is Tab.Active or Tab.Done && _selectedQuest is not null && Log?.Find(_selectedQuest) is { } q) ShowQuest(q, now);
+        if (_tab == Tab.Contracts) TickContracts(now);
         if (_tab == Tab.Available && _offers is null && Catalog is not null) Rebuild(); // the list just loaded
         UpdateStatus(now);
     }
@@ -228,6 +231,9 @@ public partial class QuestLogWindow : PanelContainer
     {
         foreach (var child in _list.GetChildren()) { _list.RemoveChild(child); child.QueueFree(); }
         _tags.Clear();
+        _contractTags.Clear();
+        _contractTimer = null;
+        _abandon.Visible = false;
         foreach (var (tab, button) in _tabs)
         {
             button.SetPressedNoSignal(tab == _tab);
@@ -246,6 +252,14 @@ public partial class QuestLogWindow : PanelContainer
             _tabs[Tab.Done].Text = $"Done ({done})";
             _tabs[Tab.Talk].Text = $"Talk ({log.Conversations.Count})";
             _tabs[Tab.Available].Text = Catalog is null ? "Available" : $"Available ({Offers(log).Count})";
+        }
+
+        _tabs[Tab.Contracts].Text = $"Contracts ({Held.Count})";
+        if (_tab == Tab.Contracts)
+        {
+            RebuildContracts(now);
+            UpdateStatus(now);
+            return;
         }
 
         if (_tab == Tab.Available && log is not null)
@@ -578,7 +592,7 @@ public partial class QuestLogWindow : PanelContainer
         _page.AddChild(label);
     }
 
-    private void PageText(string text, Color colour, int size = 14)
+    private Label PageText(string text, Color colour, int size = 14)
     {
         var label = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(360, 0) };
         label.AddThemeFontOverride("font", Palette.Serif);
@@ -586,6 +600,7 @@ public partial class QuestLogWindow : PanelContainer
         label.AddThemeColorOverride("font_color", colour);
         Plain(label);
         _page.AddChild(label);
+        return label;
     }
 
     /// <summary>Ink on paper: no HUD outline or shadow.</summary>
@@ -605,6 +620,12 @@ public partial class QuestLogWindow : PanelContainer
 
     private void ToggleTrack()
     {
+        if (_tab == Tab.Contracts)
+        {
+            if (_selectedContract is { } id) Log?.SetContractTracked(id, !Log.TrackedContracts.Contains(id));
+            if (_journal is null) Rebuild();
+            return;
+        }
         if (_selectedQuest is null || Log?.Find(_selectedQuest) is not { } quest) return;
         Log.SetTracked(quest.Name, !quest.Tracked);
         if (_journal is null) Rebuild();

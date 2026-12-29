@@ -63,6 +63,9 @@ public partial class MetaPage : LifeTankPage
         linked.TooltipText = "Type /ub bc /command on one client and your other Virindi clients on this PC do it too. Off: this character ignores them.";
         left.AddChild(linked);
         var run = Row(left);
+        var windows = MenuKit.Button("Show windows", () => { foreach (var v in _meta.Views.All.ToList()) _meta.Views.Show(v, true); }, min: 120, low: true);
+        windows.TooltipText = "Bring back the windows this meta made, if you put them away";
+        run.AddChild(windows);
         run.AddChild(MenuKit.Button("One step", () => { _meta.Pass(Engine.Context); Refresh(); }, min: 100, low: true));
         left.AddChild(_status = MenuKit.Text("", MenuKit.Gold));
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -196,7 +199,7 @@ public partial class MetaPage : LifeTankPage
         else sb.Append($"In \"{_meta.CurrentState}\" for {_meta.SecondsInState:0} s.");
         if (_meta.CallDepth > 0) sb.Append($" Calls: {_meta.CallDepth}.");
         if (_meta.WatchdogText is { } w) sb.Append($" Watchdog: {w}.");
-        if (_meta.Views.Count > 0) sb.Append($" Views: {_meta.Views.Count}.");
+        if (_meta.Views.Count > 0) sb.Append($" Windows: {_meta.Views.Count}.");
         if (_meta.Expressions is null) sb.Append(" No expression engine: expressions are false.");
         return sb.ToString();
     }
