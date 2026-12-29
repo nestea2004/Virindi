@@ -143,7 +143,7 @@ public partial class ServerBrowser : PanelContainer
         }
         _tree.ItemSelected += ShowSelected;
         _tree.ItemActivated += UseSelected; // double-click or Enter
-        _tree.ItemMouseSelected += (_, button) => { if (button == (long)MouseButton.Left && _tree.GetSelectedColumn() == 0) ToggleSelected(); };
+        _tree.ItemMouseSelected += (_, button) => { if (button == (long)MouseButton.Left && _tree.GetSelectedColumn() == 0) Callable.From(ToggleSelected).CallDeferred(); }; // the tree can't be refilled during its own click
         inner.AddChild(_tree);
 
         // Details of the selected server.

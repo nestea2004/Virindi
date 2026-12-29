@@ -84,6 +84,22 @@ public class SavedAccountsTests
     }
 
     [Fact]
+    public void An_accounts_servers_are_its_logins_and_the_favourites()
+    {
+        var accounts = new SavedAccounts(new Flip());
+        accounts.Remember("main", "two.example", 9000, "Two", "", false, T0);
+        accounts.Remember("mule", "three.example", 9000, "Three", "", false, T0);
+        (string, string, int)[] favourites = [("Two", "TWO.example", 9000), ("One", "one.example", 9000)];
+        var rows = accounts.ServersFor("Main", favourites);
+        Assert.Equal(["Two", "One"], rows.Select(a => a.Server));
+        Assert.Equal([true, false], rows.Select(accounts.IsSaved));
+
+        var picked = new SavedAccount { Account = "main", Host = "far.example", Port = 9000, ServerName = "Far" };
+        Assert.Equal(["Two", "Far", "One"], accounts.ServersFor("main", favourites, picked).Select(a => a.Server));
+        Assert.Equal(2, accounts.All.Count); // showing them saves nothing
+    }
+
+    [Fact]
     public void An_account_this_client_holds_or_nobody_holds_is_not_in_use_elsewhere()
     {
         Assert.False(ClientInstances.InUse("in-use-test", "h", 1));

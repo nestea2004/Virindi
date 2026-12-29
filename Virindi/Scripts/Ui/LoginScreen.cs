@@ -26,7 +26,7 @@ public partial class LoginScreen : Control
     private VBoxContainer _accountRows = null!, _serverRows = null!, _serverBox = null!;
     private Button _back = null!;
     private SavedAccount? _chosen;
-    private const int SavedMin = 140, SavedMax = 300;
+    private const int SavedMin = 140, SavedMax = 340;
     private Label _folderLine = null!;
     private SavedAccounts _accounts = null!;
     private const string AccountsFile = "user://accounts.json";
@@ -72,8 +72,8 @@ public partial class LoginScreen : Control
 
         // Saved accounts, under their servers: pick one and log in (shown once there are any).
         _savedBox = Row(stack);
-        _accountRows = SavedColumn("Accounts", 0.8f, "Another account...", "Log in with an account that isn't in the list", () => NewLogin(""));
-        _serverRows = SavedColumn("Servers", 1f, "Another server...", "Log in with this account name on a server that isn't in the list", () => NewLogin(_account.Text));
+        _accountRows = SavedColumn("Accounts", 0.8f, "Another account...", "Log in with an account that isn't in the list", NewLogin);
+        _serverRows = SavedColumn("Servers", 1f, "Browse servers...", "The full server list: star a server to keep it here, or accept one to log in there", OpenBrowser);
 
         // Server: a favourite or the full list, or typed; the port beside the address.
         _serverBox = new VBoxContainer();
@@ -88,7 +88,7 @@ public partial class LoginScreen : Control
         _quick.ItemSelected += OnQuickPicked;
         pick.AddChild(_quick);
         var browse = new Button { Text = "Browse...", CustomMinimumSize = new Vector2(76, 34), TooltipText = "The full server list" };
-        browse.Pressed += () => { _browser.Visible = true; _browser.MoveToFront(); };
+        browse.Pressed += OpenBrowser;
         pick.AddChild(browse);
         var address = Row(_serverBox);
         _host = new LineEdit { Text = s.Host, PlaceholderText = "server address", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) };
@@ -143,7 +143,7 @@ public partial class LoginScreen : Control
         AddChild(centre);
         _browser = new ServerBrowser(s) { Visible = false };
         _browser.Chosen += UseServer;
-        _browser.FavoritesChanged += FillQuick;
+        _browser.FavoritesChanged += () => { FillQuick(); RefreshServers(); };
         centre.AddChild(_browser);
         FillQuick();
         if (OS.GetCmdlineUserArgs().Contains("--servers-preview")) _browser.Visible = true; // dev: render the browser
@@ -160,7 +160,7 @@ public partial class LoginScreen : Control
         {
             string path = OS.GetCmdlineUserArgs()[shot + 1];
             if (OS.GetCmdlineUserArgs().Contains("--try")) TryClicks();
-            GetTree().CreateTimer(3).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(path); GetTree().Quit(); };
+            GetTree().CreateTimer(OS.GetCmdlineUserArgs().Contains("--try") ? 4.5 : 2).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(path); GetTree().Quit(); };
         }
         Callable.From(FocusNext).CallDeferred();
         AutoLogin();
@@ -171,6 +171,11 @@ public partial class LoginScreen : Control
     {
         async System.Threading.Tasks.Task Click(Control on, bool twice = false)
         {
+            if (on is Button { ButtonGroup: not null } listed && listed.GetParent()?.GetParent() is ScrollContainer scroll)
+            {
+                scroll.EnsureControlVisible(listed);
+                await ToSignal(GetTree().CreateTimer(0.05), SceneTreeTimer.SignalName.Timeout);
+            }
             var at = on.GetGlobalTransformWithCanvas() * (on.Size / 2);
             foreach (bool second in twice ? new[] { false, true } : [false])
             foreach (bool down in new[] { true, false })
@@ -187,7 +192,20 @@ public partial class LoginScreen : Control
         await Click(RowOf(_serverRows, "third"), twice: true);
         await Click(ForgetOf("another"));
         await Click(ForgetOf("another"));
-        await Click(ForgetOf("faraway"));
+        await Click(RowOf(_serverRows, "favourite"));
+        // The browser: star the first server on the full list, then accept one that isn't a favourite.
+        await Click(_serverRows.GetParent().GetParent().GetParent().GetChildren().OfType<Button>().First());
+        GD.Print($"try: browser open {_browser.Visible}, {_serverRows.GetChildCount()} servers listed");
+        await Click(_browser.FindChildren("*", "Button", true, false).OfType<Button>().First(b => b.Text == "All Servers"));
+        var tree = (Tree)_browser.FindChildren("*", "Tree", true, false)[0];
+        var star = tree.GetItemAreaRect(tree.GetRoot().GetFirstChild(), 0);
+        var probe = new Control { Position = star.Position + new Vector2(0, 30), Size = star.Size, MouseFilter = MouseFilterEnum.Ignore };
+        tree.AddChild(probe);
+        await Click(probe);
+        GD.Print($"try: starred, {_serverRows.GetChildCount()} servers listed");
+        _browser.Visible = false;
+        UseServer(new ServerEntry("Picked Server", "picked.server", 9000));
+        GD.Print($"try: accepted, {_serverRows.GetChildCount()} servers listed, button \"{_connect.Text}\"");
     }
 
     private static HBoxContainer Row(Container parent)
@@ -304,16 +322,33 @@ public partial class LoginScreen : Control
         FitSaved();
     }
 
+    private IEnumerable<ServerEntry> Favourites => Preview
+        ? _browser.Favorites.Concat([new ServerEntry("Favourite Server", "favourite.server", 9000), new ServerEntry("Third Server", "third.server", 9000)])
+        : _browser.Favorites;
+
+    private void OpenBrowser() { _browser.Visible = true; _browser.MoveToFront(); }
+
+    /// <summary>The favourites changed: the list again, with the same server picked and what was typed left alone.</summary>
+    private void RefreshServers()
+    {
+        if (_chosen is not { } a) return;
+        FillServers(a.Account);
+        Mark(_serverRows, KeyOf(a));
+    }
+
     private void FillServers(string account)
     {
         Clear(_serverRows);
         var group = new ButtonGroup();
-        foreach (var a in _accounts.All.Where(a => SameName(a.Account, account)).OrderBy(a => a.Server, StringComparer.OrdinalIgnoreCase))
+        var favourites = Favourites.ToList();
+        // A server picked in the browser shows here too, for as long as it's the one picked.
+        foreach (var a in _accounts.ServersFor(account, favourites.Select(f => (f.Name, f.Host, f.Port)), _chosen))
         {
-            bool playing = InUse(a);
-            string note = playing ? "playing now" : !a.HasPassword ? "password needed" : CharacterSelectScreen.Ago(DateTime.UtcNow - a.LastUsed);
-            var row = SavedRow(KeyOf(a), a.Server, note, playing, group, () => Choose(a));
-            AddForget(row, a);
+            bool playing = InUse(a), saved = _accounts.IsSaved(a), starred = favourites.Any(f => f.Key == ServerEntry.KeyOf(a.Host, a.Port));
+            string note = playing ? "playing now" : !saved ? "no login yet" : !a.HasPassword ? "password needed" : CharacterSelectScreen.Ago(DateTime.UtcNow - a.LastUsed);
+            var row = SavedRow(KeyOf(a), (starred ? "★ " : "") + a.Server, note, playing, group, () => Choose(a));
+            if (saved) AddForget(row, a);
+            else row.GetChild(0).AddChild(new Control { CustomMinimumSize = new Vector2(20, 0), MouseFilter = MouseFilterEnum.Ignore }); // lines up with the x above
             _serverRows.AddChild(row);
         }
         FitSaved();
@@ -398,6 +433,7 @@ public partial class LoginScreen : Control
         _remember.ButtonPressed = password is not null;
         FillQuick();
         if (!sameName) FillServers(a.Account);
+        else if (!_serverRows.GetChildren().Any(row => SameName(row.GetMeta("key").AsString(), KeyOf(a)))) FillServers(a.Account);
         Mark(_accountRows, a.Account);
         Mark(_serverRows, KeyOf(a));
         ShowParts(saved: true, password: password is null);
@@ -421,11 +457,10 @@ public partial class LoginScreen : Control
         ShowParts(saved: false, password: true);
     }
 
-    /// <summary>The fields, for a login that isn't saved: another account, or <paramref name="account"/> on another server.</summary>
-    private void NewLogin(string account)
+    /// <summary>The fields, for an account that isn't saved.</summary>
+    private void NewLogin()
     {
-        if (account.Length > 0) { _host.Text = ""; _port.Text = "9000"; FillQuick(); }
-        _account.Text = account;
+        _account.Text = "";
         _password.Text = "";
         _remember.ButtonPressed = false;
         ShowForm();
@@ -448,9 +483,9 @@ public partial class LoginScreen : Control
         _accounts.Forget(a);
         SaveAccounts();
         // Stay on what was picked, else the same account's next server, else the last account used.
-        var next = _chosen is { } c && c != a ? c : _accounts.All.FirstOrDefault(o => SameName(o.Account, a.Account)) ?? _accounts.All.FirstOrDefault();
+        var next = _chosen is { } c && !(SameName(c.Account, a.Account) && KeyOf(c) == KeyOf(a)) ? c : _accounts.All.FirstOrDefault(o => SameName(o.Account, a.Account)) ?? _accounts.All.FirstOrDefault();
         FillSaved();
-        if (next is null) NewLogin("");
+        if (next is null) NewLogin();
         else Choose(next);
         Show($"Forgot {a.Label}.");
     }
@@ -488,6 +523,14 @@ public partial class LoginScreen : Control
 
     private void UseServer(ServerEntry server)
     {
+        // With an account picked, it's that account's server; otherwise it goes into the fields.
+        if (_chosen is { } account)
+        {
+            Choose(_accounts.Find(account.Account, server.Host, server.Port)
+                ?? new SavedAccount { Account = account.Account, Host = server.Host, Port = server.Port, ServerName = server.Name });
+            FocusNext();
+            return;
+        }
         _host.Text = server.Host;
         _port.Text = server.Port.ToString();
         Show($"Server: {server.Name} ({server.Address})");

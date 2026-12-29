@@ -117,6 +117,24 @@ public sealed class SavedAccounts
                 (IReadOnlyList<SavedAccount>)g.OrderBy(a => a.Server, StringComparer.OrdinalIgnoreCase).ToList()))
             .OrderBy(g => g.Item1, StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>
+    /// Where <paramref name="account"/> can log in: the servers it is saved for, then the other
+    /// favourites, each in alphabetical order. For a favourite it isn't saved for, the entry is a new one that isn't in the
+    /// list (<see cref="IsSaved"/>) until a login there works.
+    /// </summary>
+    /// <param name="also">Another server to show, picked from the full list ("" name for a typed address).</param>
+    public IReadOnlyList<SavedAccount> ServersFor(string account, IEnumerable<(string Name, string Host, int Port)> favourites, SavedAccount? also = null)
+    {
+        var rows = _list.Where(a => a.Account.Equals(account, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (also is not null) favourites = favourites.Append((also.ServerName, also.Host, also.Port));
+        foreach (var (name, host, port) in favourites)
+            if (!rows.Any(r => r.Is(account, host, port)))
+                rows.Add(new SavedAccount { Account = account, Host = host, Port = port, ServerName = name });
+        return rows.OrderBy(a => !IsSaved(a)).ThenBy(a => a.Server, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public bool IsSaved(SavedAccount entry) => _list.Contains(entry);
+
     public SavedAccount? Find(string account, string host, int port) => _list.FirstOrDefault(a => a.Is(account, host, port));
 
     /// <summary>The saved account for "name" or "name@server" (server name or address), newest first.</summary>
