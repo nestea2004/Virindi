@@ -55,6 +55,19 @@ public class OneBagTests
     }
 
     [Fact]
+    public void Unsorted_goes_back_to_the_packs_own_order()
+    {
+        _bag.Sort(BagSort.Value);
+        _bag.Place(2, 3);
+        _bag.Sort(BagSort.Unsorted);
+        Shows(1, 2, 3, 4);
+        _model.PutInContainer(5, Player, 0, ContainerType.NonContainer); // the server puts new things first
+        Shows(1, 2, 3, 4, 5);
+        _bag.Sort(BagSort.Unsorted);
+        Shows(5, 1, 2, 3, 4);
+    }
+
+    [Fact]
     public void The_level_is_the_highest_any_requirement_asks_for()
     {
         var a = new ItemAppraisal();

@@ -341,10 +341,13 @@ public partial class InventoryUi : Node
         // Strength changes (buffs) move the burden meter without any inventory change: poll it.
         _sinceBurden += delta;
         if (_sinceBurden >= 1) { _sinceBurden = 0; UpdateBurden(); }
+        if ((_sinceLevels += delta) >= 0.5) { _sinceLevels = 0; _context.WatchLevels(); }
         if (!_dirty) return;
         _dirty = false;
         Refresh();
     }
+
+    private double _sinceLevels;
 
     private double _sinceBurden;
 

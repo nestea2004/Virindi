@@ -1,7 +1,7 @@
 namespace AcClient.Core.World.Inventory;
 
-/// <summary>What the bag's Sort button sorts by: dearest first, by name, or the highest level requirement first.</summary>
-public enum BagSort { Value, Name, Level }
+/// <summary>What the bag's Sort button sorts by: dearest first, by name, the highest level requirement first, or back to the packs' own order.</summary>
+public enum BagSort { Value, Name, Level, Unsorted }
 
 /// <summary>
 /// The main pack and every side pack as one bag. Which pack an item is really in stays the
@@ -50,7 +50,8 @@ public sealed class OneBag(PlayerInventory model)
                 .ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(o => o.Details.Value ?? 0),
             _ => items.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ThenByDescending(o => o.Details.Value ?? 0),
         };
-        var order = sorted.ThenBy(o => o.Guid).Select(o => o.Guid).ToList();
+        var order = by == BagSort.Unsorted ? Packs.SelectMany(model.ItemsOf).Select(o => o.Guid).Distinct().ToList()
+            : sorted.ThenBy(o => o.Guid).Select(o => o.Guid).ToList();
         _order.Clear();
         _order.AddRange(order);
         _known.Clear();

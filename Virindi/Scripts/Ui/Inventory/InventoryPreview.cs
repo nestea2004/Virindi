@@ -53,6 +53,9 @@ public partial class InventoryPreview : Node
         var spells = _main.Dats is null ? null : Virindi.Ui.Combat.SpellData.For(_main.Dats);
         var appraisals = SampleAppraisals(model, name => spells?.Table?.Spells.Values.FirstOrDefault(s => s.Name == name)?.Id ?? 0);
         ui.Context.Appraisal = guid => appraisals.GetValueOrDefault(guid);
+        // Two maxed things, one in the pack and one worn.
+        foreach (var o in model.AllCarried().Where(o => o.Name is "Battle Axe" or "Longsword"))
+            (appraisals[o.Guid].Ints[Prop.Int.ItemMaxLevel], appraisals[o.Guid].Int64s[ItemLevel.BaseXp], appraisals[o.Guid].Int64s[ItemLevel.TotalXp]) = (5, 1000, 31_000);
         ui.Context.SpellName = id => spells?.Spell(id)?.Name;
         ui.Context.Wielder = new SampleWielder();
         ui.Context.BurdenCapacity = () => Burden.Capacity(20); // a weakling, so the meter shows something
@@ -105,7 +108,7 @@ public partial class InventoryPreview : Node
             // "--sort value|name|level": the Sort button pressed.
             if (Arg("--sort") is { } by)
             {
-                GameSettings.Current.BagSort = by == "name" ? BagSort.Name : by == "level" ? BagSort.Level : BagSort.Value;
+                GameSettings.Current.BagSort = by == "name" ? BagSort.Name : by == "level" ? BagSort.Level : by == "unsorted" ? BagSort.Unsorted : BagSort.Value;
                 if (by == "level") // the answers come in a little later, as from a server
                     ui.Context.RequestAppraisal = guid => GetTree().CreateTimer(0.3).Timeout += () =>
                     {

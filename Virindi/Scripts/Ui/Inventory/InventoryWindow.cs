@@ -29,7 +29,7 @@ public partial class InventoryWindow : FramelessWindow
     private readonly Button _sort, _stack;
     private readonly StackJoin _join;
     private readonly OptionButton _sortBy;
-    private const int SortWidth = 42, SortByWidth = 77, StackWidth = 43, StackLeft = Pad + SortWidth + 3 + SortByWidth + 3, TitleLeft = StackLeft + StackWidth + 5;
+    private const int SortWidth = 42, SortByWidth = 90, StackWidth = 43, StackLeft = Pad + SortWidth + 3 + SortByWidth + 3, TitleLeft = StackLeft + StackWidth + 5;
     private uint _open;
 
     /// <summary>One place per side-pack slot the character has (7, or 8 with the augmentation).</summary>
@@ -65,15 +65,16 @@ public partial class InventoryWindow : FramelessWindow
         _sort.Size = new Vector2(SortWidth, 24);
         _sort.Pressed += SortBag;
         AddChild(_sort);
-        _sortBy = new OptionButton { FocusMode = FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TooltipText = "What Sort sorts by: most valuable first, A to Z, or the highest level requirement first" };
+        _sortBy = new OptionButton { FocusMode = FocusModeEnum.None, FitToLongestItem = false, ClipText = true, TooltipText = "What Sort sorts by: most valuable first, A to Z, the highest level requirement first, or unsorted: back to the order your packs really have" };
         _sortBy.AddThemeFontOverride("font", PackArt.Regular);
-        _sortBy.AddThemeFontSizeOverride("font_size", 13);
+        _sortBy.AddThemeFontSizeOverride("font_size", 12);
         foreach (var (state, piece) in new[] { ("normal", "drop_ready"), ("hover", "drop_hover"), ("pressed", "drop_open"), ("hover_pressed", "drop_open") })
             _sortBy.AddThemeStyleboxOverride(state, Low((StyleBox)AcuiArt.DropFace(piece).Duplicate(), 7, 4));
         _sortBy.AddThemeConstantOverride("arrow_margin", 4);
         _sortBy.AddItem("Value", (int)BagSort.Value);
         _sortBy.AddItem("Name", (int)BagSort.Name);
         _sortBy.AddItem("Level", (int)BagSort.Level);
+        _sortBy.AddItem("Unsorted", (int)BagSort.Unsorted);
         _sortBy.Selected = (int)GameSettings.Current.BagSort;
         _sortBy.Position = new Vector2(Pad + SortWidth + 3, HeadTop);
         _sortBy.Size = new Vector2(SortByWidth, 24);

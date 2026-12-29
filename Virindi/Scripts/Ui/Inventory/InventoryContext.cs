@@ -188,6 +188,18 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     /// <summary>Items offered away (in the vendor's sell list): their slots are outlined.</summary>
     public Func<uint, bool>? Offered { get; set; }
 
+    /// <summary>The carried items at their maximum level: a star on their icons.</summary>
+    public MaxedItems Maxed { get; } = new();
+
+    /// <summary>Notes which items are maxed and asks about one not looked at yet (called about twice a second).</summary>
+    public void WatchLevels()
+    {
+        if (Appraisal is null) return;
+        if (Maxed.Update(Model.AllCarried(), Appraisal, Time.GetTicksMsec() / 1000.0, out uint ask)) RaiseOfferedChanged(); // redraws the slots
+        if (ask == 0) return;
+        try { RequestAppraisal?.Invoke(ask); } catch (Exception) { /* not connected: asked again later */ }
+    }
+
     /// <summary>Raised when what <see cref="Offered"/> says may have changed.</summary>
     public event Action? OfferedChanged;
 

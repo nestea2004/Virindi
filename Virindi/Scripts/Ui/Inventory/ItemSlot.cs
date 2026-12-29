@@ -162,7 +162,21 @@ public partial class ItemSlot : Control
                 HorizontalAlignment.Left, -1, 16, HudArt.Gold);
         }
         PackArt.DrawCount(this, rect, CountOverride ?? _countText);
+        if (Item is not null && _context.Maxed.Has(Item.Guid)) DrawMaxed(new Vector2(rect.End.X - 9, rect.Position.Y + 9.5f));
         if (MarksOffered && Item is not null && _context.Offered?.Invoke(Item.Guid) == true) DrawOffered(rect);
+    }
+
+    /// <summary>The mark of an item at its maximum level: a small gold star, edged black so it reads on any icon.</summary>
+    private void DrawMaxed(Vector2 centre)
+    {
+        Vector2[] Star(float r)
+        {
+            var points = new Vector2[10];
+            for (int i = 0; i < 10; i++) points[i] = centre + Vector2.FromAngle(-Mathf.Pi / 2 + i * Mathf.Pi / 5) * (i % 2 == 0 ? r : r * 0.45f);
+            return points;
+        }
+        DrawColoredPolygon(Star(8.5f), Colors.Black);
+        DrawColoredPolygon(Star(6), new Color(1f, 0.82f, 0.25f));
     }
 
     /// <summary>The offered-away look (in the vendor's sell list): a green wash and a bright green border with corner ticks.</summary>
