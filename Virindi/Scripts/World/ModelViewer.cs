@@ -58,6 +58,12 @@ public partial class ModelViewer : Node3D
         var obj = new WorldObject(args.Contains("--player") ? 0x50000001u : 0x80000001u) { Name = "viewer", SetupId = _id, MotionTableId = table };
         if (palette != 0)
             obj.Appearance = new ObjDesc { PaletteBase = palette, SubPalettes = [new SubPalette(palette, 0, 0)] };
+        // "--look file": dressed as an ObjDesc saved as base64.
+        if (Array.IndexOf(args, "--look") is >= 0 and var look && look + 1 < args.Length)
+        {
+            var reader = new AcClient.Core.Net.PacketReader(Convert.FromBase64String(System.IO.File.ReadAllText(args[look + 1])));
+            obj.Appearance = ObjDesc.Read(ref reader);
+        }
         // "--see 0.5" makes it see-through, "--turn 2" spins it (radians a second), as the server can;
         // "--act 1000011E" acts a gesture out once with its effects (this one fades the body out);
         // "--player" makes it a player.
@@ -113,6 +119,12 @@ public partial class ModelViewer : Node3D
             return;
         }
         camera.LookAtFromPosition(centre + new Vector3(0, height * 0.3f, height * 2.2f), centre, Vector3.Up);
+        // "--front": from the front and close to, level with the waist.
+        if (args.Contains("--front"))
+        {
+            _turntable.RotateY(Mathf.Pi);
+            camera.LookAtFromPosition(centre + new Vector3(0, height * 0.12f, height * 0.75f), centre + new Vector3(0, height * 0.08f, 0), Vector3.Up);
+        }
         // "--surfaces": print each part's surfaces (flags, translucency, luminosity, diffuse).
         if (args.Contains("--surfaces") && _main.Models!.Textures is { } textures)
         {

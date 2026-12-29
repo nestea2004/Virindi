@@ -65,6 +65,9 @@ public sealed class MetaExpressionBridge : IMetaExpressions, IMetaVariables, IMe
         return true;
     }
 
+    public string? GetUbOption(string name) => _meta?.GetUbOption(name);
+    public bool SetUbOption(string name, string value) => _ctx is not null && _meta?.SetUbOption(_ctx, name, value) == true;
+
     public string? GetSetting(string name) => _ctx is null || _meta is null ? null : _meta.GetOption(_ctx, name);
 
     public bool SetSetting(string name, string value)

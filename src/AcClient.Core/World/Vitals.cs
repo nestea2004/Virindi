@@ -32,4 +32,26 @@ public sealed class CharacterSheet
     public Vital Health => new(VitalCurrent[0], Endurance / 2 + VitalRanks[0]);
     public Vital Stamina => new(VitalCurrent[1], Endurance + VitalRanks[1]);
     public Vital Mana => new(VitalCurrent[2], Self + VitalRanks[2]);
+
+    /// <summary>Takes over a level or attributes that changed since login; false when nothing did.</summary>
+    public bool Follow(Character.CharacterStats now)
+    {
+        bool changed = false;
+        if (now.Level > 0 && now.Level != Level) { Level = now.Level; changed = true; }
+        Strength = Take(Character.AttributeId.Strength, Strength);
+        Endurance = Take(Character.AttributeId.Endurance, Endurance);
+        Quickness = Take(Character.AttributeId.Quickness, Quickness);
+        Coordination = Take(Character.AttributeId.Coordination, Coordination);
+        Focus = Take(Character.AttributeId.Focus, Focus);
+        Self = Take(Character.AttributeId.Self, Self);
+        return changed;
+
+        uint Take(Character.AttributeId id, uint have)
+        {
+            uint value = now.Attribute(id).Base;
+            if (value == 0 || value == have) return have;
+            changed = true;
+            return value;
+        }
+    }
 }

@@ -235,6 +235,33 @@ public sealed class ItemToolsTests : IDisposable
     }
 
     [Fact]
+    public void A_metas_chest_is_looted_while_the_macro_runs()
+    {
+        string path = Path.Combine(_folder, "loot.utl");
+        WriteProfile("loot", NameRule("Gems", 1, "Sapphire"));
+        var looter = new ContainerLooterModule();
+        var loot = new AcClient.Core.Automation.Loot.LootModule();
+        var engine = Engine(looter, loot);
+        looter.Settings.UseLifeTankProfile = false;
+        looter.Settings.ProfilePath = path;
+        engine.Start();
+
+        var chest = _host.Add(new WorldObject(0x7000_0010) { Name = "Sturdy Coffer", Type = ItemType.Misc });
+        var gem = _host.AddToContainer(chest.Guid, Item("Sapphire", ItemType.Gem));
+        _host.Open(chest.Guid);
+        _host.OpenGround.Add(chest);
+        looter.ChestsForMeta = true;
+        loot.Settings.EnableLooting = false;
+        Run(engine, 0.5);
+        Assert.DoesNotContain(_host.Sent, s => s.StartsWith("Move"));
+
+        loot.Settings.EnableLooting = true;
+        Run(engine, 0.5);
+        Assert.Contains($"Move {gem.Guid:X} to {FakeBotHost.Me:X}", _host.Sent);
+        Assert.Null(looter.Wants(_host, new WorldObject(1) { Name = "Corpse of Drudge" }, running: true)); // the looter's own work
+    }
+
+    [Fact]
     public void Storage_and_unlisted_containers_are_left_alone()
     {
         var looter = new ContainerLooterModule();

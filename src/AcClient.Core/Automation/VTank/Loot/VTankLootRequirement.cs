@@ -67,15 +67,13 @@ public sealed class VTankLootRequirement
     /// <summary>
     /// Whether this client can check it. Unsupported requirements never match, so their rules never
     /// fire: the similar-colour ones (they need the palettes' colours from the dat), and the "calced" damage ones whose
-    /// formulas VTClassic doesn't publish (missile damage, damage percent, tinked damage, melee target).
+    /// formula VTClassic doesn't publish (damage percent).
     /// </summary>
     public bool Supported => Type switch
     {
         VTankLootRuleType.Unsupported or VTankLootRuleType.DamagePercentGE
             or VTankLootRuleType.AnySimilarColor or VTankLootRuleType.SimilarColorArmorType
-            or VTankLootRuleType.SlotSimilarColor
-            or VTankLootRuleType.BuffedMissileDamageGE or VTankLootRuleType.CalcdBuffedTinkedDamageGE
-            or VTankLootRuleType.CalcedBuffedTinkedTargetMeleeGE => false,
+            or VTankLootRuleType.SlotSimilarColor => false,
         _ => true,
     };
 

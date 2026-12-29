@@ -646,7 +646,9 @@ public sealed class GameClient : IAsyncDisposable
                 // Attuned items stay with you: ACE refuses to drop them or hand them over.
                 string text = error == World.Interaction.WeenieErrors.AttunedItem
                     ? $"{name} is attuned to you: it can't be dropped or given away."
-                    : $"You can't move {name} there.{why}";
+                    : World.Interaction.WeenieErrors.WieldRefusal(error, name,
+                          Appraisals.TryGetValue(item, out var known2) ? World.Appraisal.AppraisalText.WieldRequirements(known2) : [])
+                      ?? $"You can't move {name} there.{why}";
                 Chat?.Invoke(new ChatLine(ChatMessageType.System, "", text));
                 Inventory.NotifyRefused();
                 return true;
@@ -682,7 +684,10 @@ public sealed class GameClient : IAsyncDisposable
     {
         MessageReceived?.Invoke(m);
         // The character window's sheet watches every message (PlayerDescription, PrivateUpdate*); ignores the rest.
-        World.Character.CharacterMessages.Apply(m, Character);
+        // A level or attribute that changes shows on the player's frame at once.
+        if (World.Character.CharacterMessages.Apply(m, Character)
+            && (uint)m.Opcode is World.Character.CharacterMessages.PrivateUpdatePropertyInt or World.Character.CharacterMessages.PrivateUpdateAttribute
+            && Sheet.Follow(Character)) SheetChanged?.Invoke(Sheet);
         switch (m.Opcode)
         {
             case Opcode.CharacterLogOff: // the server finished logging the character out

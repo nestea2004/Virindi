@@ -26,6 +26,47 @@ public sealed class CharacterDatFixture : IDisposable
 public class CharacterDatTests(CharacterDatFixture dats, ITestOutputHelper output) : IClassFixture<CharacterDatFixture>
 {
     [Fact]
+    public void An_item_beyond_the_character_says_what_it_needs()
+    {
+        Assert.Equal("You can't use Olthoi Leggings: your level is too low. It needs Level 180.",
+            AcClient.Core.World.Interaction.WeenieErrors.WieldRefusal(0x0420, "Olthoi Leggings", ["Level 180"]));
+        Assert.Null(AcClient.Core.World.Interaction.WeenieErrors.WieldRefusal(0x0426, "Ring", []));
+    }
+
+    [Fact]
+    public void Leggings_that_stop_below_a_bare_chest_get_the_waist_drawn()
+    {
+        if (!File.Exists(TestDats.File("client_portal.dat"))) return;
+        using var portal = new AcClient.Core.Dat.DatDatabase(TestDats.File("client_portal.dat"));
+        var models = new AcClient.Core.Dat.Models.ModelLibrary(portal);
+        var moves = new AcClient.Core.Dat.Animation.AnimationLibrary(portal);
+        var setup = models.GetSetup(0x0200196D)!;
+        var pose = new AcClient.Core.Dat.Animation.AnimationSequencer(moves.GetMotionTable(0x09000001), moves.GetAnimation, setup.RestingFrames.ToList()).Pose;
+        uint Filler(params (int Part, uint Gfx)[] worn)
+        {
+            var parts = setup.Parts.ToArray();
+            foreach (var (part, gfx) in worn) parts[part] = gfx;
+            return AcClient.Core.World.Appearance.WaistGap.Filler(setup, parts, pose, models.GetGfxObj);
+        }
+        Assert.Equal(setup.Parts[0], Filler((0, 0x010041CDu)));  // these leggings over a bare chest
+        Assert.Equal(0u, Filler());                             // nothing worn
+        Assert.Equal(0u, Filler((0, 0x01001A19u)));             // leggings that reach it
+    }
+
+    [Fact]
+    public void The_sheet_follows_a_level_change_after_login()
+    {
+        var stats = new CharacterStats();
+        var sheet = new AcClient.Core.World.CharacterSheet { Level = 275, Endurance = 100 };
+        stats.SetPropertyInt(CharacterStats.PropLevel, 95);
+        stats.SetAttribute(AttributeId.Endurance, 10, 100, 0);
+        Assert.True(sheet.Follow(stats));
+        Assert.Equal(95, sheet.Level);
+        Assert.Equal(110u, sheet.Endurance);
+        Assert.False(sheet.Follow(stats));
+    }
+
+    [Fact]
     public void SkillTable_parses_real_dat()
     {
         if (dats.Portal is null) return;

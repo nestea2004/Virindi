@@ -8,6 +8,24 @@ public static class WeenieErrors
     /// <summary>"_ can't be dropped": the item is attuned to its owner.</summary>
     public const uint AttunedItem = 0x0426;
 
+    /// <summary>
+    /// Why an item couldn't be worn or wielded, for the codes that say the character isn't up to it;
+    /// null for others. <paramref name="needs"/> is what the item asks for ("Level 180"), if known.
+    /// </summary>
+    public static string? WieldRefusal(uint code, string item, IEnumerable<string> needs)
+    {
+        string? why = code switch
+        {
+            0x0420 => "your level is too low",
+            0x0421 => "your level is too high",
+            0x042E or 0x0468 => "your skill is too low",
+            _ => null,
+        };
+        if (why is null) return null;
+        string wants = string.Join(", ", needs);
+        return $"You can't use {item}: {why}." + (wants.Length > 0 ? $" It needs {wants}." : "");
+    }
+
     /// <summary>Codes that are news rather than something going wrong.</summary>
     public static readonly IReadOnlyList<uint> Notices = [0x051D, 0x0512, 0x0513];
 
@@ -54,6 +72,8 @@ public static class WeenieErrors
         0x0408 => "Your spell cannot be cast inside.",
         0x0409 => "Your spell failed.",
         0x040A => "You are unprepared to cast a spell.",
+        0x0420 => "Your level is too low.",
+        0x0421 => "Your level is too high.",
         0x042A => "You are already attacking.",
         0x042C => "You don't have a target.",
         // Crafting (tinkering, Aetheria, cooking): ACE often explains first, then ends the use with one of these.

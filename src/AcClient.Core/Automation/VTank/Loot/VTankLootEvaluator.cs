@@ -146,6 +146,15 @@ public sealed class VTankLootEvaluator(VTankLootProfile profile)
             case VTankLootRuleType.BuffedDoubleValKeyGE:
                 if (unknown) return VTankMatch.NeedsAppraisal;
                 return Of(VTankBuffedValues.Double(view, q.Key(1)) >= q.Double(0) - 1e-9);
+            case VTankLootRuleType.BuffedMissileDamageGE:
+                if (unknown) return VTankMatch.NeedsAppraisal;
+                return Of(VTankBuffedValues.MissileDamage(view) >= q.Double(0) - 1e-6);
+            case VTankLootRuleType.CalcdBuffedTinkedDamageGE:
+                if (unknown) return VTankMatch.NeedsAppraisal;
+                return Of(VTankBuffedValues.TinkedDamage(view) >= q.Double(0) - 1e-6);
+            case VTankLootRuleType.CalcedBuffedTinkedTargetMeleeGE:
+                if (unknown) return VTankMatch.NeedsAppraisal;
+                return Of(VTankBuffedValues.ReachesTargets(view, q.Double(0), q.Double(1), q.Double(2)));
             case VTankLootRuleType.TotalRatingsGE:
                 if (unknown) return VTankMatch.NeedsAppraisal;
                 return Of(VTankBuffedValues.TotalRatings(view) >= q.Int(0));

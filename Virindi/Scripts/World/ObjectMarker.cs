@@ -128,6 +128,7 @@ public partial class ObjectMarker : Node3D
             else if (!isSelf && (obj.IsCreature || obj.IsPlayer) && obj.IsInWorld) BuildBodyCylinder();
             if ((obj.IsCreature || obj.IsPlayer || isSelf) && obj.IsInWorld && !_alwaysSolid) MeasureBody();
             StartAnimation();
+            CloseWaist();
             ApplyPose(_sequencer?.Pose ?? _rest);
             // The setup records the model's real height; posed-part bounds can be thrown far off
             // by a single part (a cloak or held item), which floated names high above people.
@@ -381,6 +382,7 @@ public partial class ObjectMarker : Node3D
         Object.Appearance = appearance;
         if (_parts.Length == 0) return;
         BuildParts(appearance);
+        CloseWaist();
         if (_collision is not null && !_cylinderBody) BuildCollision(); // a body cylinder doesn't depend on the parts
         ApplyPose(_sequencer?.Pose ?? _rest);
     }
@@ -601,6 +603,7 @@ public partial class ObjectMarker : Node3D
     {
         float t = TransparencyOf(part);
         if (part < _parts.Length && _parts[part] is { } mesh && IsInstanceValid(mesh)) SetTransparency(mesh, t);
+        if (part == 0 && _waist is not null && IsInstanceValid(_waist)) SetTransparency(_waist, t);
         // What a hand holds goes with the hand.
         foreach (var (item, at) in _held.Values)
             if (at.Part == part && IsInstanceValid(item)) item.CameraFade = t;
@@ -974,6 +977,42 @@ public partial class ObjectMarker : Node3D
         _parts = parts;
         if (_fades.Count > 0 || _cameraFade > 0 || Object.Translucency > 0) ShowAllFades();
         return any;
+    }
+
+    private MeshInstance3D? _waist;
+
+    /// <summary>
+    /// Draws the character's own waist inside leggings that don't reach the chest above them (see
+    /// <see cref="WaistGap"/>), a little slimmer so that it stays inside. It moves with the leggings.
+    /// </summary>
+    private void CloseWaist()
+    {
+        uint own = 0;
+        ResolvedAppearance? look = null;
+        if (_setup is not null && !Object.Appearance.IsEmpty && _parts.Length > 0 && _parts[0] is not null)
+        {
+            look = ResolvedAppearance.Resolve(_setupParts, Object.Appearance);
+            own = WaistGap.Filler(_setup, look.Parts, _sequencer?.Pose ?? _rest, _models.Library.GetGfxObj);
+        }
+        if (own == 0 || _models.GetPart(own) is not { } part)
+        {
+            if (_waist is not null && IsInstanceValid(_waist)) _waist.QueueFree();
+            _waist = null;
+            return;
+        }
+        if (_waist is null || !IsInstanceValid(_waist) || _waist.GetParent() != _parts[0])
+        {
+            if (_waist is not null && IsInstanceValid(_waist)) _waist.QueueFree();
+            _waist = new MeshInstance3D { Name = "Waist" };
+            _parts[0]!.AddChild(_waist);
+        }
+        _waist.Mesh = part.Mesh;
+        for (int s = 0; s < part.SurfaceIds.Length; s++)
+            _waist.SetSurfaceOverrideMaterial(s, _models.MaterialFor(part.SurfaceIds[s], 0, look));
+        var centre = part.Mesh.GetAabb().GetCenter();
+        var slim = new Vector3(0.92f, 1f, 0.92f);
+        _waist.Transform = new Transform3D(Basis.FromScale(slim), centre - centre * slim);
+        ShowFade(0);
     }
 
     private void StartAnimation()

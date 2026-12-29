@@ -21,8 +21,8 @@ public sealed class ContainerLooterSettings
 
 /// <summary>
 /// Loots what you open yourself (after Mag-Tools by Mag-nus): a corpse, a chest, a vault or a
-/// reliquary (never "Storage"), by a VTank profile, while LifeTank isn't running (LifeTank's own
-/// looter does it then). Items the profile can't judge are appraised first; Keep and Keep Up To
+/// reliquary (never "Storage"), by a VTank profile, while LifeTank isn't running; while it
+/// runs, its own looter does the corpses and this only the chests. Items the profile can't judge are appraised first; Keep and Keep Up To
 /// items (and Salvage, if allowed) go to the main pack; your own corpse is emptied completely.
 /// It reuses LifeTank's profile and its evaluator rather than keeping a second copy.
 /// </summary>
@@ -48,19 +48,33 @@ public sealed class ContainerLooterModule : MagToolsFeature<ContainerLooterSetti
     public uint Container => _container;
     public string Status { get; private set; } = "";
 
-    public override bool Enabled => Settings.AutoLootCorpses || Settings.AutoLootMyCorpses || Settings.AutoLootChests;
+    /// <summary>
+    /// A meta turned on UtilityBelt's chest looting (Looter.EnableChests): whatever container it opens
+    /// is looted by LifeTank's profile while the macro runs. Not kept with the settings.
+    /// </summary>
+    public bool ChestsForMeta { get; set; }
+
+    public override bool Enabled => Settings.AutoLootCorpses || Settings.AutoLootMyCorpses || Settings.AutoLootChests || ChestsForMeta;
+
+    // With the macro running a chest is worked through before the character walks on.
+    public override MacroState State => MacroState.Loot;
+    public override int Priority => 51;
+    public override bool WantsControl(BotContext ctx) => ctx.Engine.Running && _container != 0;
+    public override BotStatus Tick(BotContext ctx) => _container != 0 ? BotStatus.Running : BotStatus.Done;
 
     /// <summary>What a container is to the looter: null to leave it, else whether to take everything.</summary>
-    public bool? Wants(IBotHost host, WorldObject container)
+    public bool? Wants(IBotHost host, WorldObject container, bool running = false)
     {
         string name = container.Name;
         if (name == "Storage") return null;
+        if (running) return !LootModule.IsCorpse(container) && (ChestsForMeta || Chest(name)) ? false : null;
         string mine = "Corpse of " + (host.Player?.Name ?? "\0");
         if (name == mine) return Settings.AutoLootMyCorpses ? true : null;
         if (LootModule.IsCorpse(container)) return Settings.AutoLootCorpses ? false : null;
-        if (Settings.AutoLootChests && (name.Contains("Chest") || name.Contains("Vault") || name.Contains("Reliquary"))) return false;
-        return null;
+        return Chest(name) ? false : null;
     }
+
+    private bool Chest(string name) => Settings.AutoLootChests && (name.Contains("Chest") || name.Contains("Vault") || name.Contains("Reliquary"));
 
     private VTankLootEvaluator? Evaluator(BotContext ctx)
     {
@@ -71,14 +85,16 @@ public sealed class ContainerLooterModule : MagToolsFeature<ContainerLooterSetti
 
     public override void Background(BotContext ctx)
     {
-        // LifeTank loots while it runs; this is for looting by hand.
-        if (ctx.Engine.Running || ctx.Now < _next) return;
+        // LifeTank's looter does the corpses while it runs; chests are done here either way.
+        bool running = ctx.Engine.Running;
+        if (running && (ctx.Engine.Paused || ctx.TryModule<LootModule>()?.Settings.EnableLooting != true)) { _container = 0; return; }
+        if (ctx.Now < _next) return;
         var open = ctx.Host.ItemsOpenGroundContainers;
         if (_container != 0 && !open.Any(c => c.Guid == _container)) _container = 0;
         if (_container == 0)
         {
             foreach (var c in open)
-                if (Wants(ctx.Host, c) is { } all) { Begin(ctx, c, all); break; }
+                if (Wants(ctx.Host, c, running) is { } all) { Begin(ctx, c, all); break; }
             if (_container == 0) return;
         }
         if (ctx.Busy) return;

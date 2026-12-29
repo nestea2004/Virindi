@@ -255,7 +255,8 @@ public class ExpressionLanguageTests
         Assert.Contains("']' with no '['", Error("cstr[a]]+1"));
         Assert.Equal("a", Text("cstr[a]]"));                 // stray ']'s at the very end are let go
         Assert.Equal("x Seconds", Text(@"x+\ Seconds]"));
-        Assert.Contains("Expected", Error("cstr[a"));
+        Assert.Equal("a", Text("cstr[a"));                   // and so is one left off there
+        Assert.Contains("Expected", Error("(1+2"));
         Assert.Contains("must be a number", Error("abc-1"));
         Assert.Contains("Division by zero", Error("1/0"));
         Assert.Contains("takes 2 arguments", Error("setvar[a]"));

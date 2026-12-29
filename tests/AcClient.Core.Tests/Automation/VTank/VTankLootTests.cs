@@ -186,6 +186,28 @@ public class VTankLootTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Missile_and_tinked_damage_rules_are_worked_out()
+    {
+        // LootSnob's "Xbow (Max 385)": a 2.65 modifier and +22 elemental make 77.
+        var (bow, a) = Item("Heavy Crossbow", ItemType.MissileWeapon, x => x.Ints[Prop.Int.ElementalDamageBonus] = 22);
+        var xbow = new LootItem(bow, a.WithProfiles(weapon: new WeaponProfile(2, 30, 47, 0, 0, 2.65, 0, 0, 1)), Names);
+        Assert.Equal(77, VTankBuffedValues.MissileDamage(xbow), 6);
+
+        // No tinks left: the damage over time is 74 x (0.9 x 0.8 + 0.2), under Blood Drinker's 24.
+        var (sword, b) = Item("Sword", ItemType.MeleeWeapon, x => { x.Ints[131] = 60; x.Ints[171] = 10; x.Ints[179] = 1; x.Floats[Prop.Float.WeaponDefense] = 1.15; });
+        var done = new LootItem(sword, b.WithProfiles(weapon: new WeaponProfile(1, 30, 44, 50, 0.4, 0, 0, 0, 1.17)), Names);
+        Assert.Equal(-1, VTankBuffedValues.MissileDamage(done));
+        Assert.Equal(74 * 0.92, VTankBuffedValues.TinkedDamage(done), 6);
+        Assert.False(VTankBuffedValues.ReachesTargets(done, 60, 1.17, 1.17)); // defence is 2 short
+
+        // Three tinks: two bring defence up, the last goes on damage (iron: 75 x 0.92; granite: 74 x 0.956).
+        b.Ints[171] = 7;
+        Assert.True(VTankBuffedValues.ReachesTargets(done, 74 * 0.956, 1.17, 1.17));
+        Assert.False(VTankBuffedValues.ReachesTargets(done, 74 * 0.956 + 0.01, 1.17, 1.17));
+        Assert.True(VTankLootRequirement.Create(2001, ["77"]).Supported);
+    }
+
+    [Fact]
     public void Decal_keys_and_object_classes_map_onto_the_item()
     {
         var (bow, a) = Item("Yumi", ItemType.MissileWeapon, x =>

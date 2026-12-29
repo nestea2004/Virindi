@@ -136,6 +136,7 @@ public sealed class MagCommandsModule : MagToolsFeature<MagCommandSettings>, IMa
                 return;
             case "dumpspells": DumpSpells(host, reply); return;
             case "opt" or "option": Opt(ctx, rest, reply); return;
+            case "send" when rest.Trim().Equals("space", StringComparison.OrdinalIgnoreCase): Jump(ctx, "jump", "", reply); return;
             case "send" or "client":
                 WarnOnce(reply, verb, $"\"/mt {verb}\" presses keys in or moves the old game window; Virindi has no such window, so it's skipped.");
                 return;

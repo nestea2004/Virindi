@@ -72,6 +72,16 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
         RouteChanged?.Invoke();
     }
 
+    /// <summary>Adds a place to the end of the route; one that had been walked to its end goes on to it.</summary>
+    public void AddPoint(Position place)
+    {
+        if (Route.Count == 0) Settings.NavType = NavType.Normal;
+        Route.Waypoints.Add(NavWaypoint.At(place, NavGeometry.Coords(place)));
+        if (Ended) GoTo(Route.Count - 1);
+        SetEnableNav(true);
+        RouteChanged?.Invoke();
+    }
+
     /// <summary>Forgets where along the route it was: the next walk starts at the nearest waypoint.</summary>
     public void Restart()
     {

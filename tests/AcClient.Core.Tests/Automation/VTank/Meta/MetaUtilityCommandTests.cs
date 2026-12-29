@@ -34,6 +34,45 @@ public class MetaUtilityCommandTests
         _host.Add(new WorldObject(id) { Name = name, Type = type, Position = new Position(0xA9B40011, new Vector3(x, 10, 0), Quaternion.Identity) });
 
     [Fact]
+    public void Commands_real_metas_send_reach_LifeTank()
+    {
+        var engine = new BotEngine(_host);
+        var meta = engine.Module<MetaModule>();
+        engine.Tick(Start);
+        var ctx = engine.Context;
+        meta.Command(ctx, "/vt forcebuff");
+        meta.Command(ctx, "/vt cancelforcebuff");
+        meta.Command(ctx, "/vt setattackbar .9");
+        Assert.Equal(0.9f, engine.Module<AcClient.Core.Automation.Combat.CombatModule>().Settings.AttackPower);
+        meta.Command(ctx, "/vt addnavpt 12.5N, 30.2E");
+        var nav = engine.Module<AcClient.Core.Automation.Nav.NavModule>();
+        Assert.Equal(1, nav.Route.Count);
+        Assert.False(nav.RouteDone);
+        Assert.StartsWith("12.5", AcClient.Core.Automation.Nav.NavGeometry.Coords(nav.Route.Waypoints[0].Position));
+        meta.Command(ctx, "/ub follow Someone Else");
+        Assert.True(nav.Settings.EnableFollow);
+        Assert.Equal("Someone Else", nav.Settings.FollowName);
+        meta.Expressions!.Evaluate("uboptset[`Looter.EnableChests`,True]");
+        Assert.True(engine.Module<AcClient.Core.Automation.MagTools.Items.ContainerLooterModule>().ChestsForMeta);
+        meta.Command(ctx, "/ub opt set Looter.EnableChests false");
+        Assert.False(engine.Module<AcClient.Core.Automation.MagTools.Items.ContainerLooterModule>().ChestsForMeta);
+        Assert.DoesNotContain(engine.LogLines, l => l.Level == BotLogLevel.Warning);
+    }
+
+    [Fact]
+    public void Chat_reaches_a_meta_in_the_games_own_words()
+    {
+        static string First(ChatLine l) => MetaModule.ChatTexts(l, "Me").First();
+        Assert.Equal("[Fellowship] You say, \"!start\"", First(new ChatLine(ChatMessageType.Channel, "You", "!start", "Fellowship")));
+        Assert.Equal("You say, \"Malar Zhavik\"", First(new ChatLine(ChatMessageType.Speech, "Me", "Malar Zhavik")));
+        Assert.Equal("You think, \"go\"", First(new ChatLine(ChatMessageType.Tell, "Me", "go", "Tell")));
+        Assert.Equal("Bob waves.", First(new ChatLine(ChatMessageType.Emote, "Bob", "waves.")));
+        Assert.Equal("Monroe tells you, \"Hi\"", First(new ChatLine(ChatMessageType.Tell, "Monroe", "Hi", "Tell", SenderGuid: 0x80001234)));
+        Assert.Contains("<Tell:IIDString:1342177297:Bob>Bob<\\Tell> tells you, \"buff\"",
+            MetaModule.ChatTexts(new ChatLine(ChatMessageType.Tell, "Bob", "buff", "Tell", SenderGuid: 0x50000011), "Me"));
+    }
+
+    [Fact]
     public void Partial_use_selection_and_targeting_respect_inventory_and_landscape()
     {
         Carry(0xA, "Ivory Key");

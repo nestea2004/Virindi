@@ -198,6 +198,7 @@ internal sealed class MetaParser
         {
             args.Add(Sequence());
             if (Peek.Kind == TokenKind.Comma) { Take(); continue; }
+            if (Peek.Kind == TokenKind.End) return args; // a ']' left off at the very end, as some metas have it
             Expect(TokenKind.RBracket, "',' or ']'");
             return args;
         }

@@ -128,6 +128,62 @@ public static class VTankBuffedValues
         return max * (1 - variance / 2);
     }
 
+    /// <summary>
+    /// VTClassic's buffed missile damage of a bow, crossbow or atlatl: buffed max damage, plus the
+    /// damage modifier's percentage over 1 divided by 3, plus the elemental bonus. -1 for anything
+    /// that isn't a launcher.
+    /// </summary>
+    public static double MissileDamage(LootItem item)
+    {
+        double mod = VTankLootKeys.Double(item, VTankLootKeys.DamageBonus) ?? 0;
+        if (mod <= 0) return -1;
+        return Long(item, VTankLootKeys.MaxDamage) + (mod - 1) * 100 / 3 + (item.Appraisal?.Int(Prop.Int.ElementalDamageBonus) ?? 0);
+    }
+
+    private const int BloodDrinker = 24;
+
+    /// <summary>Damage over time as VTClassic figures it: one hit in ten is a critical for double.</summary>
+    private static double OverTime(double max, double variance) => max * (0.9 * (2 - variance) / 2 + 0.2);
+
+    /// <summary>Tinks still to spend: 10 less those done, one kept for an imbue it lacks; none on an item without a material.</summary>
+    private static int TinksLeft(LootItem item)
+    {
+        if ((VTankLootKeys.Long(item, 131) ?? 0) == 0) return 0;
+        int left = 10 - (VTankLootKeys.Long(item, 171) ?? 0) - ((VTankLootKeys.Long(item, 179) ?? 0) == 0 ? 1 : 0);
+        return Math.Max(0, left);
+    }
+
+    /// <summary>The damage over time under Blood Drinker once each tink went where it helps most: iron (+1) or granite (variance × 0.8).</summary>
+    private static double Tinked(LootItem item, int tinks)
+    {
+        int max = Long(item, VTankLootKeys.MaxDamage);
+        if (max <= 0) return -1;
+        double variance = VTankLootKeys.Double(item, VTankLootKeys.Variance) ?? 0;
+        for (; tinks > 0; tinks--)
+        {
+            if (OverTime(max + 1 + BloodDrinker, variance) >= OverTime(max + BloodDrinker, variance * 0.8)) max++;
+            else variance *= 0.8;
+        }
+        return OverTime(max + BloodDrinker, variance);
+    }
+
+    /// <summary>VTClassic's calculated tinked damage: all the tinks left go on damage.</summary>
+    public static double TinkedDamage(LootItem item) => Tinked(item, TinksLeft(item));
+
+    /// <summary>
+    /// VTClassic's tinked target melee: whether the tinks left can bring melee defence (brass) and
+    /// attack (velvet), 0.01 each, to their targets and the damage over time to its own with the rest.
+    /// </summary>
+    public static bool ReachesTargets(LootItem item, double damage, double defense, double attack)
+    {
+        const double close = 1e-6;
+        int tinks = TinksLeft(item);
+        tinks -= Needed(Double(item, 29), defense) + Needed(Double(item, VTankLootKeys.AttackBonus), attack);
+        return tinks >= 0 && Tinked(item, tinks) >= damage - close;
+
+        static int Needed(double have, double target) => Math.Max(0, (int)Math.Ceiling((target - have) * 100 - close * 100));
+    }
+
     /// <summary>The sum of the item's gear ratings (damage, damage resist, crit, crit resist, crit damage, crit damage resist, healing, vitality).</summary>
     public static int TotalRatings(LootItem item)
     {

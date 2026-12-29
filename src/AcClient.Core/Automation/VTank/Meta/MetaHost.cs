@@ -14,6 +14,9 @@ namespace AcClient.Core.Automation
 
         /// <summary>A vendor's shop is open.</summary>
         bool MetaVendorOpen { get; }
+
+        /// <summary>Sets one of the character's own game options by its retail name. False when it can't be set here.</summary>
+        bool MetaPlayerOption(string name, bool on) => false;
     }
 
     public sealed partial class GameClientBotHost
@@ -25,6 +28,13 @@ namespace AcClient.Core.Automation
         public Func<string, bool>? MetaChatInput { get; set; }
 
         public bool MetaVendorOpen => Client.Vendor is not null;
+
+        public bool MetaPlayerOption(string name, bool on)
+        {
+            if (!name.Equals("UseCraftSuccessDialog", StringComparison.OrdinalIgnoreCase)) return false;
+            if (Client.CraftChanceDialog != on) Client.SetCraftChanceDialog(on);
+            return true;
+        }
 
         public bool MetaChat(string line)
         {

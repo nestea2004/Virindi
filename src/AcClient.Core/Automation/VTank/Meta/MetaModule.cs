@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using AcClient.Core.Automation.Buffs;
 using AcClient.Core.Automation.Combat;
 using AcClient.Core.Automation.Nav;
 using AcClient.Core.Automation.Options;
+using AcClient.Core.Automation.VTank.Expressions;
 using AcClient.Core.Messages;
 using AcClient.Core.World;
 using AcClient.Core.World.Combat;
@@ -355,7 +357,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case MetaConditionType.Any: return c.Children.Any(x => Check(ctx, x));
             case MetaConditionType.Not: return c.Children.Count > 0 && !Check(ctx, c.Children[0]);
             case MetaConditionType.ChatMatch:
-                return Regex(c.Pattern) is { } chatRegex && _chat.Any(l => ChatTexts(l).Any(t => chatRegex.IsMatch(t)));
+                return Regex(c.Pattern) is { } chatRegex && _chat.Any(l => ChatTexts(l, host.Player?.Name).Any(t => chatRegex.IsMatch(t)));
             case MetaConditionType.ChatMessageCapture: return Capture(c);
             case MetaConditionType.MainPackSlotsLE: return MainPackSlots(host) <= c.Value;
             case MetaConditionType.SecondsInStateGE: return (ctx.Now - _stateSince).TotalSeconds >= c.Value;
@@ -417,7 +419,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         foreach (var line in _chat)
         {
             if (colors.Count > 0 && !colors.Contains((int)line.Type)) continue;
-            foreach (var text in ChatTexts(line))
+            foreach (var text in ChatTexts(line, _ctx?.Host.Player?.Name))
             {
                 var m = regex.Match(text);
                 if (!m.Success) continue;
@@ -429,15 +431,24 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         return false;
     }
 
-    /// <summary>The texts a chat line is matched against: as the chat window shows it, then the bare text.</summary>
-    public static IEnumerable<string> ChatTexts(ChatLine line)
+    /// <summary>
+    /// The texts a chat line is matched against: as the game's chat window shows it ("You say," for one's
+    /// own lines, "You think," for a tell to oneself), as plugins get it (a player's name inside a
+    /// &lt;Tell:IIDString&gt; link), then the bare text.
+    /// </summary>
+    public static IEnumerable<string> ChatTexts(ChatLine line, string? me = null)
     {
-        if (line.Sender != "")
+        bool tell = line.Type == ChatMessageType.Tell || line.Channel == "Tell";
+        string channel = line.Channel is { } ch && ch != "Tell" ? $"[{ch}] " : "";
+        bool mine = line.Sender == "You" || (line.Sender != "" && line.Sender == me);
+        if (line.Type == ChatMessageType.Emote && line.Sender != "") yield return $"{line.Sender} {line.Text}";
+        else if (mine || (line.Sender == "" && channel != "")) yield return channel + (tell ? "You think, " : "You say, ") + $"\"{line.Text}\"";
+        else if (line.Sender != "")
         {
-            string said = line.Type == ChatMessageType.Tell || line.Channel == "Tell"
-                ? $"{line.Sender} tells you, \"{line.Text}\""
-                : $"{line.Sender} says, \"{line.Text}\"";
-            yield return line.Channel is { } ch && ch != "Tell" ? $"[{ch}] {said}" : said;
+            string said = (tell ? " tells you, " : " says, ") + $"\"{line.Text}\"";
+            yield return channel + line.Sender + said;
+            if (channel != "" || (line.SenderGuid ?? 0) >> 28 == 5) // a player
+                yield return $"{channel}<Tell:IIDString:{line.SenderGuid ?? 0}:{line.Sender}>{line.Sender}<\\Tell>{said}";
         }
         yield return line.Text;
     }
@@ -662,7 +673,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             }
             case "echo": Reply(ctx, rest); break;
             case "setmetastate": SetState(rest, "/vt setmetastate"); break;
-            case "settings" when sub == "load":
+            case "settings" when sub is "load" or "loadchar":
                 try { Note(VTankCharacterProfile.Load(Resolve(arg, ".usd")).Apply(ctx).Summary); }
                 catch (Exception e) { Note($"Couldn't load settings {arg}: {e.Message}", BotLogLevel.Warning); }
                 break;
@@ -681,9 +692,23 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case "nav" when sub == "clear":
                 ctx.TryModule<NavModule>()?.ClearRoute();
                 break;
-            case "loot" when sub == "load":
+            case "loot" or "looting" when sub == "load":
                 if (LoadLootProfile is null) Warn("vt:loot", "No loot profile loader: \"/vt loot load\" is skipped.");
                 else if (!LoadLootProfile(arg)) Note($"Couldn't load loot profile {arg}", BotLogLevel.Warning);
+                break;
+            case "forcebuff": ctx.TryModule<RebuffModule>()?.ForceRebuff(); break;
+            case "cancelforcebuff" or "cancelbuff": ctx.TryModule<RebuffModule>()?.CancelForce(); break;
+            case "setattackbar":
+                if (double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out double power) && ctx.TryModule<CombatModule>()?.Settings is { } combat)
+                {
+                    combat.AutoAttackPower = false;
+                    combat.AttackPower = (float)Math.Clamp(power, 0, 1);
+                }
+                else Note($"/vt setattackbar needs a number from 0 to 1, not \"{rest}\".", BotLogLevel.Warning);
+                break;
+            case "addnavpt":
+                if (MetaFunctions.ParseCoordinates(rest) is { } spot) ctx.TryModule<NavModule>()?.AddPoint(VTankNav.ToPosition(spot.EastWest, spot.NorthSouth, spot.Z));
+                else Note($"/vt addnavpt: \"{rest}\" isn't a place.", BotLogLevel.Warning);
                 break;
             case "start": ctx.Engine.Start(); break;
             case "stop": ctx.Engine.Stop(); break;
@@ -716,8 +741,8 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 var (sub, arg) = Split(rest);
                 var (_, value) = Split(arg);
                 string name = arg.Split(' ', 2)[0];
-                if (sub == "set") { _otherOptions["ub:" + name] = value; Warn("ubopt:" + name.ToLowerInvariant(), $"UtilityBelt option {name}: kept, not used."); }
-                else if (sub == "get") Reply(ctx, $"{name} = {(_otherOptions.TryGetValue("ub:" + name, out var v) ? v : "(not set)")}");
+                if (sub == "set") SetUbOption(ctx, name, value);
+                else if (sub == "get") Reply(ctx, $"{name} = {GetUbOption(name) ?? "(not set)"}");
                 break;
             }
             case "select" or "selectp" or "selecti" or "selectip" or "selectl" or "selectlp":
@@ -744,6 +769,15 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 // Nothing to clear: Virindi drops an object as soon as the server removes it.
                 Warn("clearbugged", "/ub clearbugged isn't needed in Virindi (skipped).");
                 break;
+            case "loot" when Split(rest) is ("load", var profile): Vt(ctx, "loot load " + profile); break;
+            case "follow": Follow(ctx, rest); break;
+            case "playeroption":
+            {
+                var (option, on) = Split(rest);
+                if (MetaOptions.ParseBool(on) is not { } flag || !ctx.Host.MetaPlayerOption(option, flag))
+                    Warn("playeroption:" + option, $"/ub playeroption {option} isn't available here (skipped).");
+                break;
+            }
             case "fellow" when rest.Equals("quit", StringComparison.OrdinalIgnoreCase):
                 ctx.Host.MagFellowQuit(disband: false);
                 break;
@@ -755,6 +789,40 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case var _ when verb.StartsWith("jump"): Jump(ctx, verb, rest); break;
             default: Warn("ub:" + verb, $"\"/ub {verb}\" isn't supported (skipped)."); break;
         }
+    }
+
+    /// <summary>"/ub follow &lt;name&gt;": run after a player; with no name, the one selected.</summary>
+    private void Follow(BotContext ctx, string name)
+    {
+        if (name.Length == 0 && ctx.Host.ExprSelected is { } id && ctx.Host.Find(id) is { } chosen) name = chosen.Name;
+        if (name.Length == 0) { Note("/ub follow: nobody to follow.", BotLogLevel.Warning); return; }
+        ctx.TryModule<FollowNavModule>()?.SetFollow(ctx, name);
+    }
+
+    public string? GetUbOption(string name) => _otherOptions.TryGetValue("ub:" + name, out var v) ? v : null;
+
+    /// <summary>
+    /// A UtilityBelt option: its looter's switches are LifeTank's looting, chest looting and salvaging;
+    /// fixes to VirindiTank itself and what LifeTank always does need nothing here.
+    /// </summary>
+    public bool SetUbOption(BotContext ctx, string name, string value)
+    {
+        _otherOptions["ub:" + name] = value;
+        bool on = MetaOptions.ParseBool(value) == true;
+        switch (name.ToLowerInvariant())
+        {
+            case "looter.enablechests":
+                if (ctx.TryModule<MagTools.Items.ContainerLooterModule>() is { } chests) chests.ChestsForMeta = on;
+                break;
+            case "looter.autosalvageafterlooting":
+                if (ctx.TryModule<AcClient.Core.Automation.Loot.SalvageModule>() is { } salvage) salvage.Settings.EnableSalvage = on;
+                break;
+            case "looter.enabled" or "vtank.fixportalloops" or "vtank.patchexpressionengine" or "vtank.vitalsharing"
+                or "autovendor.enabled" or "autovendor.think": break;
+            case "inventorymanager.treatstackassingleitem" when !on: break;
+            default: Warn("ubopt:" + name.ToLowerInvariant(), $"UtilityBelt option {name}: kept, not used."); break;
+        }
+        return true;
     }
 
     /// <summary>The nearest object called <paramref name="name"/>: in the world, carried, or either.</summary>
