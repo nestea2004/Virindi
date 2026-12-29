@@ -18,8 +18,10 @@ public sealed class SavedAccount
     public DateTime LastUsed { get; set; }
 
     public bool HasPassword => SealedPassword.Length > 0;
+    /// <summary>The server's name, or its address when it has none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Server => ServerName.Length > 0 ? ServerName : $"{Host}:{Port}";
     /// <summary>"name on Server" (or the address).</summary>
-    public string Label => $"{Account} on {(ServerName.Length > 0 ? ServerName : $"{Host}:{Port}")}";
+    public string Label => $"{Account} on {Server}";
     public bool Is(string account, string host, int port) =>
         Account.Equals(account, StringComparison.OrdinalIgnoreCase) && Host.Equals(host, StringComparison.OrdinalIgnoreCase) && Port == port;
 }
@@ -104,6 +106,16 @@ public sealed class SavedAccounts
     public bool CanKeepPasswords => _seal is not null;
 
     public IReadOnlyList<SavedAccount> All => _list.OrderByDescending(a => a.LastUsed).ToList();
+
+    /// <summary>
+    /// The servers each account name is saved for. Both in alphabetical order, so that everything
+    /// keeps its place from one login to the next.
+    /// </summary>
+    public IReadOnlyList<(string Account, IReadOnlyList<SavedAccount> Servers)> ByAccount() =>
+        _list.GroupBy(a => a.Account, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.OrderByDescending(a => a.LastUsed).First().Account,
+                (IReadOnlyList<SavedAccount>)g.OrderBy(a => a.Server, StringComparer.OrdinalIgnoreCase).ToList()))
+            .OrderBy(g => g.Item1, StringComparer.OrdinalIgnoreCase).ToList();
 
     public SavedAccount? Find(string account, string host, int port) => _list.FirstOrDefault(a => a.Is(account, host, port));
 

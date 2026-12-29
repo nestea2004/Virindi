@@ -71,6 +71,28 @@ public class SavedAccountsTests
     }
 
     [Fact]
+    public void Each_account_lists_its_servers_in_a_steady_order()
+    {
+        var accounts = new SavedAccounts(new Flip());
+        accounts.Remember("mule", "two.example", 9000, "Two", "", false, T0);
+        accounts.Remember("main", "typed.example", 9050, "", "", false, T0.AddDays(3));
+        accounts.Remember("Main", "two.example", 9000, "Two", "", false, T0.AddDays(1));
+        accounts.Remember("main", "one.example", 9000, "One", "", false, T0.AddDays(2));
+        var groups = accounts.ByAccount();
+        Assert.Equal(["main", "mule"], groups.Select(g => g.Account));
+        Assert.Equal(["One", "Two", "typed.example:9050"], groups[0].Servers.Select(a => a.Server));
+    }
+
+    [Fact]
+    public void An_account_this_client_holds_or_nobody_holds_is_not_in_use_elsewhere()
+    {
+        Assert.False(ClientInstances.InUse("in-use-test", "h", 1));
+        using (new Mutex(false, ClientInstances.KeyFor("in-use-test", "h", 1)))
+            Assert.True(ClientInstances.InUse("In-Use-Test", "H", 1));
+        Assert.False(ClientInstances.InUse("in-use-test", "h", 1));
+    }
+
+    [Fact]
     public void A_damaged_file_or_password_is_left_out_quietly()
     {
         Assert.Empty(SavedAccounts.FromJson("not json", new Flip()).All);

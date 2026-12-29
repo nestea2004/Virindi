@@ -256,7 +256,7 @@ public partial class Main : Node
             return;
         }
         var scene = new Node { Name = "Login" };
-        var backdrop = new TownBackdrop(this, pedestal: false, cameraShift: -1.4f);
+        var backdrop = new TownBackdrop(this, pedestal: false, cameraShift: -1.85f);
         scene.AddChild(backdrop);
         var layer = new CanvasLayer();
         layer.AddChild(new LoginScreen(this, message));

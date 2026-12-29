@@ -20,13 +20,15 @@ public partial class LoginScreen : Control
     private OptionButton _quick = null!;
     private ServerBrowser _browser = null!;
     private IReadOnlyList<ServerEntry> _quickList = [];
-    private OptionButton _saved = null!;
-    private Button _forget = null!;
     private CheckBox _remember = null!, _dualLog = null!;
-    private VBoxContainer _savedBox = null!;
+    /// <summary>The saved accounts beside the picked one's servers, or the server and name fields: one or the other shows.</summary>
+    private HBoxContainer _savedBox = null!;
+    private VBoxContainer _accountRows = null!, _serverRows = null!, _serverBox = null!;
+    private Button _back = null!;
+    private SavedAccount? _chosen;
+    private const int SavedMin = 140, SavedMax = 300;
     private Label _folderLine = null!;
     private SavedAccounts _accounts = null!;
-    private IReadOnlyList<SavedAccount> _savedList = [];
     private const string AccountsFile = "user://accounts.json";
     /// <summary>"--account" is acted on once a run, at the first login screen (not after a disconnect).</summary>
     private static bool _autoTried;
@@ -49,7 +51,7 @@ public partial class LoginScreen : Control
         {
             Screen.Backdrop(this);
         }
-        var stack = Screen.CentredPanel(this, 440);
+        var stack = Screen.CentredPanel(this, 560);
         stack.AddThemeConstantOverride("separation", 6);
 
         // Title, then one line: what it is and which build.
@@ -68,35 +70,32 @@ public partial class LoginScreen : Control
         ClientInstances.Release();
         _accounts = LoadAccounts();
 
-        // Saved accounts first: one pick fills in everything below (shown once there are any).
-        _savedBox = new VBoxContainer();
-        _savedBox.AddThemeConstantOverride("separation", 4);
-        stack.AddChild(_savedBox);
-        _savedBox.AddChild(Screen.Caption("Saved account"));
-        var savedRow = Row(_savedBox);
-        _saved = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FitToLongestItem = false };
-        _saved.ItemSelected += i => { if (i >= 1 && i <= _savedList.Count) UseAccount(_savedList[(int)i - 1]); };
-        savedRow.AddChild(_saved);
-        _forget = new Button { Text = "Forget", CustomMinimumSize = new Vector2(76, 34), TooltipText = "Forget this account and its kept password" };
-        _forget.Pressed += ForgetChosen;
-        savedRow.AddChild(_forget);
-        Gap(stack);
+        // Saved accounts, under their servers: pick one and log in (shown once there are any).
+        _savedBox = Row(stack);
+        _accountRows = SavedColumn("Accounts", 0.8f, "Another account...", "Log in with an account that isn't in the list", () => NewLogin(""));
+        _serverRows = SavedColumn("Servers", 1f, "Another server...", "Log in with this account name on a server that isn't in the list", () => NewLogin(_account.Text));
 
         // Server: a favourite or the full list, or typed; the port beside the address.
-        stack.AddChild(Screen.Caption("Server"));
-        var pick = Row(stack);
+        _serverBox = new VBoxContainer();
+        _serverBox.AddThemeConstantOverride("separation", 6);
+        stack.AddChild(_serverBox);
+        _back = new Button { Text = "< Saved accounts", Flat = true, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        _back.Pressed += BackToSaved;
+        _serverBox.AddChild(_back);
+        _serverBox.AddChild(Screen.Caption("Server"));
+        var pick = Row(_serverBox);
         _quick = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FitToLongestItem = false };
         _quick.ItemSelected += OnQuickPicked;
         pick.AddChild(_quick);
         var browse = new Button { Text = "Browse...", CustomMinimumSize = new Vector2(76, 34), TooltipText = "The full server list" };
         browse.Pressed += () => { _browser.Visible = true; _browser.MoveToFront(); };
         pick.AddChild(browse);
-        var address = Row(stack);
+        var address = Row(_serverBox);
         _host = new LineEdit { Text = s.Host, PlaceholderText = "server address", SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) };
         address.AddChild(_host);
         _port = new LineEdit { Text = s.Port.ToString(), PlaceholderText = "port", CustomMinimumSize = new Vector2(76, 34), TooltipText = "Port (ACE's default is 9000)" };
         address.AddChild(_port);
-        Gap(stack);
+        Gap(_serverBox);
 
         // Account and password, side by side under their names.
         var login = Row(stack);
@@ -115,8 +114,8 @@ public partial class LoginScreen : Control
         _dualLog.Toggled += on => { _main.Settings.AllowDualLog = on; _main.Settings.Save(); };
         checks.AddChild(_dualLog);
 
-        _connect = new Button { Text = "Connect", CustomMinimumSize = new Vector2(0, 42) };
-        _connect.AddThemeFontSizeOverride("font_size", 18);
+        _connect = new Button { Text = "Connect", CustomMinimumSize = new Vector2(0, 42), ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
+        _connect.AddThemeFontSizeOverride("font_size", 17);
         _connect.Pressed += Connect;
         stack.AddChild(_connect);
 
@@ -153,15 +152,42 @@ public partial class LoginScreen : Control
             field.TextSubmitted += _ => Connect();
 
         FillSaved();
-        if (Preview && _accounts.All.FirstOrDefault() is { } sample) UseAccount(sample, quiet: true);
-        else if (_accounts.Find(s.Account, s.Host, s.Port) is { } last) UseAccount(last, quiet: true);
+        if (_accounts.All.Count == 0 || Preview && OS.GetCmdlineUserArgs().Contains("--form")) ShowForm();
+        else if (Preview) Choose(_accounts.All.First(a => a.HasPassword != OS.GetCmdlineUserArgs().Contains("--no-password")));
+        else if (_accounts.Find(s.Account, s.Host, s.Port) is { } last) Choose(last);
+        else Choose(_accounts.All[0]);
         if (Preview && Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot") is >= 0 and var shot && shot + 1 < OS.GetCmdlineUserArgs().Length)
         {
             string path = OS.GetCmdlineUserArgs()[shot + 1];
-            GetTree().CreateTimer(1.5).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(path); GetTree().Quit(); };
+            if (OS.GetCmdlineUserArgs().Contains("--try")) TryClicks();
+            GetTree().CreateTimer(3).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(path); GetTree().Quit(); };
         }
-        (string.IsNullOrEmpty(s.Account) ? _account : _password).CallDeferred(Control.MethodName.GrabFocus);
+        Callable.From(FocusNext).CallDeferred();
         AutoLogin();
+    }
+
+    /// <summary>Dev ("--login-preview --try"): real clicks on the list, printing what each did.</summary>
+    private async void TryClicks()
+    {
+        async System.Threading.Tasks.Task Click(Control on, bool twice = false)
+        {
+            var at = on.GetGlobalTransformWithCanvas() * (on.Size / 2);
+            foreach (bool second in twice ? new[] { false, true } : [false])
+            foreach (bool down in new[] { true, false })
+                GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, DoubleClick = second && down, Position = at, GlobalPosition = at }, true);
+            await ToSignal(GetTree().CreateTimer(0.2), SceneTreeTimer.SignalName.Timeout);
+            GD.Print($"try: button \"{_connect.Text}\", password shown {_password.IsVisibleInTree()}, accounts {_accounts.All.Count}, says \"{_status.Text}\"");
+        }
+        Button RowOf(VBoxContainer rows, string key) => rows.GetChildren().OfType<Button>().First(r => r.GetMeta("key").AsString().StartsWith(key));
+        Button ForgetOf(string server) => (Button)RowOf(_serverRows, server).GetChild(0).GetChild(2);
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+        await Click(RowOf(_accountRows, "muleaccount"));
+        await Click(RowOf(_accountRows, "archeraccount"), twice: true);
+        await Click(RowOf(_accountRows, "mainaccount"));
+        await Click(RowOf(_serverRows, "third"), twice: true);
+        await Click(ForgetOf("another"));
+        await Click(ForgetOf("another"));
+        await Click(ForgetOf("faraway"));
     }
 
     private static HBoxContainer Row(Container parent)
@@ -211,9 +237,13 @@ public partial class LoginScreen : Control
         // Dev: "--login-preview [--shot file.png]" shows made-up accounts and never reads or writes the real file.
         if (Preview)
         {
-            var sample = new SavedAccounts(null);
-            sample.Remember("mainaccount", "play.example.org", 9000, "Example Server", "", false, DateTime.UtcNow);
+            // "--form": the fields for another account; "--no-password": pick one without a kept password.
+            var sample = new SavedAccounts(OperatingSystem.IsWindows() ? new WindowsPasswordSeal() : null);
+            sample.Remember("mainaccount", "play.example.org", 9000, "Example Server", "example", true, DateTime.UtcNow);
             sample.Remember("muleaccount", "play.example.org", 9000, "Example Server", "", false, DateTime.UtcNow.AddMinutes(-5));
+            sample.Remember("archeraccount", "play.example.org", 9000, "Example Server", "example", true, DateTime.UtcNow.AddDays(-3));
+            foreach (var name in new[] { "Another Server", "Third Server", "Faraway Server" })
+                sample.Remember("mainaccount", name.Replace(' ', '.').ToLowerInvariant(), 9000, name, "example", true, DateTime.UtcNow.AddDays(-20));
             return sample;
         }
         IPasswordSeal? seal = OperatingSystem.IsWindows() ? new WindowsPasswordSeal() : null;
@@ -228,20 +258,138 @@ public partial class LoginScreen : Control
         file?.StoreString(_accounts.ToJson());
     }
 
-    private void FillSaved()
+    /// <summary>One of the two lists: its heading, its rows, and a way to something that isn't in it.</summary>
+    private VBoxContainer SavedColumn(string title, float share, string other, string tip, Action onOther)
     {
-        _savedList = _accounts.All;
-        _saved.Clear();
-        _saved.AddItem(_savedList.Count == 0 ? "None yet (saved as you log in)" : "Choose an account...");
-        foreach (var a in _savedList) _saved.AddItem(a.Label + (a.HasPassword ? "" : "  (no password kept)"));
-        int at = _savedList.ToList().FindIndex(a => a.Is(_account.Text.Trim(), _host.Text.Trim(), int.TryParse(_port.Text, out int p) ? p : 0));
-        _saved.Selected = at + 1;
-        _forget.Disabled = at < 0;
-        _savedBox.Visible = _savedList.Count > 0;
+        var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = share };
+        column.AddThemeConstantOverride("separation", 4);
+        _savedBox.AddChild(column);
+        var heading = new Label { Text = title };
+        Palette.StyleHeading(heading, 15);
+        column.AddChild(heading);
+        var well = new PanelContainer();
+        well.AddThemeStyleboxOverride("panel", AcuiArt.ListBox());
+        column.AddChild(well);
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, CustomMinimumSize = new Vector2(0, SavedMin) };
+        well.AddChild(scroll);
+        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        rows.AddThemeConstantOverride("separation", 2);
+        scroll.AddChild(rows);
+        var button = new Button { Text = other, Flat = true, SizeFlagsHorizontal = SizeFlags.ShrinkBegin, TooltipText = tip };
+        button.Pressed += onOther;
+        column.AddChild(button);
+        return rows;
     }
 
-    private void UseAccount(SavedAccount a, bool quiet = false)
+    private static bool InUse(SavedAccount a) => Preview ? a.Account == "archeraccount" : ClientInstances.InUse(a.Account, a.Host, a.Port);
+
+    private static void Clear(Container rows)
     {
+        foreach (var old in rows.GetChildren()) { rows.RemoveChild(old); old.QueueFree(); }
+    }
+
+    /// <summary>Refills the accounts; <see cref="Choose"/> then fills the servers.</summary>
+    private void FillSaved()
+    {
+        _chosen = null;
+        Clear(_accountRows);
+        var group = new ButtonGroup();
+        foreach (var (name, servers) in _accounts.ByAccount())
+        {
+            bool playing = servers.Any(InUse);
+            // The server it was last on, unless it's the account already picked.
+            _accountRows.AddChild(SavedRow(name, name, playing ? "playing now" : "", playing, group,
+                () => { if (_chosen is not { } c || !SameName(c.Account, name)) Choose(servers.MaxBy(a => a.LastUsed)!); }));
+        }
+        FitSaved();
+    }
+
+    private void FillServers(string account)
+    {
+        Clear(_serverRows);
+        var group = new ButtonGroup();
+        foreach (var a in _accounts.All.Where(a => SameName(a.Account, account)).OrderBy(a => a.Server, StringComparer.OrdinalIgnoreCase))
+        {
+            bool playing = InUse(a);
+            string note = playing ? "playing now" : !a.HasPassword ? "password needed" : CharacterSelectScreen.Ago(DateTime.UtcNow - a.LastUsed);
+            var row = SavedRow(KeyOf(a), a.Server, note, playing, group, () => Choose(a));
+            AddForget(row, a);
+            _serverRows.AddChild(row);
+        }
+        FitSaved();
+    }
+
+    /// <summary>Both lists as tall as the longer one, within limits; past that they scroll.</summary>
+    private void FitSaved() => Callable.From(() =>
+    {
+        float height = Math.Clamp(Math.Max(_accountRows.GetCombinedMinimumSize().Y, _serverRows.GetCombinedMinimumSize().Y), SavedMin, SavedMax);
+        foreach (var rows in new[] { _accountRows, _serverRows }) rows.GetParent<Control>().CustomMinimumSize = new Vector2(0, height);
+    }).CallDeferred();
+
+    private static bool SameName(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+    private static string KeyOf(SavedAccount a) => $"{a.Host}:{a.Port}";
+
+    private Button SavedRow(string key, string text, string about, bool playing, ButtonGroup group, Action pick)
+    {
+        var row = new Button { ToggleMode = true, ButtonGroup = group, CustomMinimumSize = new Vector2(0, 32), TooltipText = $"{text}\nDouble-click to log in" };
+        row.SetMeta("key", key);
+        row.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        row.AddThemeStyleboxOverride("hover", AcuiArt.Row("hover"));
+        foreach (string state in new[] { "pressed", "hover_pressed" }) row.AddThemeStyleboxOverride(state, AcuiArt.Row("selected"));
+        // The first click of a double-click has picked it by the time the second arrives.
+        row.Pressed += () => { pick(); FocusNext(); };
+        row.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, DoubleClick: true } && !_connect.Disabled && _password.Text.Length > 0)
+                Callable.From(Connect).CallDeferred();
+        };
+
+        var line = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        line.AddThemeConstantOverride("separation", 6);
+        line.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        line.OffsetLeft = 10;
+        line.OffsetRight = -4;
+        row.AddChild(line);
+        line.AddChild(new Label { Text = text, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+        var note = Screen.Caption(about);
+        note.AddThemeColorOverride("font_color", playing ? Virindi.Ui.Hud.HudArt.Gold : Virindi.Ui.Hud.HudArt.InkMuted);
+        note.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        note.MouseFilter = MouseFilterEnum.Ignore;
+        line.AddChild(note);
+        return row;
+    }
+
+    /// <summary>A small x at the end of a server's row. Forgetting asks once more, on the button itself.</summary>
+    private void AddForget(Button row, SavedAccount a)
+    {
+        var forget = new Button { Text = "x", Flat = true, FocusMode = FocusModeEnum.None, SizeFlagsVertical = SizeFlags.ShrinkCenter, TooltipText = $"Forget {a.Label} and its kept password" };
+        bool sure = false;
+        forget.Pressed += () =>
+        {
+            if (sure) { Forget(a); return; }
+            sure = true;
+            forget.Text = "Forget?";
+            GetTree().CreateTimer(3).Timeout += () => { if (IsInstanceValid(forget)) { sure = false; forget.Text = "x"; } };
+        };
+        row.GetChild(0).AddChild(forget);
+    }
+
+    private void Mark(VBoxContainer rows, string key)
+    {
+        foreach (var row in rows.GetChildren().OfType<Button>())
+        {
+            bool mine = SameName(row.GetMeta("key").AsString(), key);
+            row.SetPressedNoSignal(mine);
+            row.GetChild(0).GetChild<Label>(1).SelfModulate = mine ? new Color(1.45f, 1.45f, 1.45f) : Colors.White; // readable on the gold
+            if (mine) GetTree().CreateTimer(0.1).Timeout += () => { if (IsInstanceValid(row)) rows.GetParent<ScrollContainer>().EnsureControlVisible(row); }; // once laid out
+        }
+    }
+
+    /// <summary>Picks an account on a server: only its password shows, and only when none is kept.</summary>
+    private void Choose(SavedAccount a)
+    {
+        bool sameName = _chosen is { } before && SameName(before.Account, a.Account);
+        _chosen = a;
         _host.Text = a.Host;
         _port.Text = a.Port.ToString();
         _account.Text = a.Account;
@@ -249,21 +397,61 @@ public partial class LoginScreen : Control
         _password.Text = password ?? "";
         _remember.ButtonPressed = password is not null;
         FillQuick();
-        FillSaved();
-        if (!quiet) Show(a.HasPassword && password is null ? $"{a.Label}: the kept password couldn't be opened here; type it again." : a.Label);
-        (password is null ? (Control)_password : _connect).GrabFocus();
+        if (!sameName) FillServers(a.Account);
+        Mark(_accountRows, a.Account);
+        Mark(_serverRows, KeyOf(a));
+        ShowParts(saved: true, password: password is null);
+        Show(a.HasPassword && password is null ? "The kept password couldn't be opened here; type it again." : "");
     }
 
-    private void ForgetChosen()
+    /// <summary>The list or the server and name fields, and whether the password shows.</summary>
+    private void ShowParts(bool saved, bool password)
     {
-        int i = _saved.Selected;
-        if (i < 1 || i > _savedList.Count) return;
-        var a = _savedList[i - 1];
-        _accounts.Forget(a);
-        SaveAccounts();
+        _savedBox.Visible = saved;
+        _serverBox.Visible = !saved;
+        _back.Visible = _accounts.All.Count > 0;
+        _account.GetParent<Control>().Visible = !saved;
+        _password.GetParent<Control>().Visible = password;
+        _connect.Text = saved && _chosen is { } a ? $"Log in: {a.Label}" : "Connect";
+    }
+
+    private void ShowForm()
+    {
+        _chosen = null;
+        ShowParts(saved: false, password: true);
+    }
+
+    /// <summary>The fields, for a login that isn't saved: another account, or <paramref name="account"/> on another server.</summary>
+    private void NewLogin(string account)
+    {
+        if (account.Length > 0) { _host.Text = ""; _port.Text = "9000"; FillQuick(); }
+        _account.Text = account;
         _password.Text = "";
         _remember.ButtonPressed = false;
+        ShowForm();
+        Show("");
+        FocusNext();
+    }
+
+    private void BackToSaved()
+    {
+        if (_accounts.All.Count > 0) Choose(_accounts.All[0]);
+        FocusNext();
+    }
+
+    /// <summary>To the first thing still to fill in, else the login button (so Enter logs in).</summary>
+    private void FocusNext() =>
+        (_host.IsVisibleInTree() && _host.Text.Length == 0 ? _host : _account.IsVisibleInTree() && _account.Text.Length == 0 ? _account : _password.IsVisibleInTree() ? _password : (Control)_connect).GrabFocus();
+
+    private void Forget(SavedAccount a)
+    {
+        _accounts.Forget(a);
+        SaveAccounts();
+        // Stay on what was picked, else the same account's next server, else the last account used.
+        var next = _chosen is { } c && c != a ? c : _accounts.All.FirstOrDefault(o => SameName(o.Account, a.Account)) ?? _accounts.All.FirstOrDefault();
         FillSaved();
+        if (next is null) NewLogin("");
+        else Choose(next);
         Show($"Forgot {a.Label}.");
     }
 
@@ -276,7 +464,7 @@ public partial class LoginScreen : Control
         int at = Array.IndexOf(args, "--account");
         if (at < 0 || at + 1 >= args.Length) return;
         if (_accounts.Find(args[at + 1]) is not { } a) { Show($"There's no saved account \"{args[at + 1]}\".", error: true); return; }
-        UseAccount(a);
+        Choose(a);
         if (_password.Text.Length > 0) Callable.From(Connect).CallDeferred();
     }
 
@@ -309,6 +497,7 @@ public partial class LoginScreen : Control
 
     private async void Connect()
     {
+        if (Preview) { Show($"(preview) would log in as {_account.Text} on {_host.Text}"); return; }
         if (_host.Text.Trim() == "") { Show("Enter a server address, or pick one with Browse servers.", error: true); return; }
         if (!int.TryParse(_port.Text, out int port)) { Show("The port must be a number.", error: true); return; }
         if (_account.Text.Trim() == "" || _password.Text == "") { Show("Enter your account and password.", error: true); return; }
@@ -341,6 +530,9 @@ public partial class LoginScreen : Control
             Show(ex.Message, error: true);
             ClientInstances.Release(); // not logged in: the account is free again
             _connect.Disabled = false;
+            // The kept password is put back to try again, and shown in case it's the wrong one.
+            if (_chosen is { } a) _password.Text = _accounts.Password(a) ?? "";
+            _password.GetParent<Control>().Visible = true;
             _password.GrabFocus();
         }
     }

@@ -504,7 +504,7 @@ public partial class CharacterSelectScreen : Node
         return string.Join("  ·  ", parts);
     }
 
-    private static string Ago(TimeSpan t) =>
+    internal static string Ago(TimeSpan t) =>
         t.TotalMinutes < 2 ? "just now"
         : t.TotalHours < 1 ? $"{(int)t.TotalMinutes} minutes ago"
         : t.TotalDays < 1 ? ((int)t.TotalHours == 1 ? "an hour ago" : $"{(int)t.TotalHours} hours ago")

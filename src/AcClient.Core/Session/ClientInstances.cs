@@ -52,6 +52,16 @@ public static class ClientInstances
         return true;
     }
 
+    /// <summary>Another running client is logged in with this account (looks only; takes nothing).</summary>
+    public static bool InUse(string account, string host, int port)
+    {
+        string key = KeyFor(account, host, port);
+        if (_held is not null && _heldKey == key) return false;
+        // The name exists only while a client holds it.
+        try { if (!Mutex.TryOpenExisting(key, out var other)) return false; other.Dispose(); return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
     /// <summary>Lets go of the account's lock (logged out, or back at the login screen).</summary>
     public static void Release()
     {
