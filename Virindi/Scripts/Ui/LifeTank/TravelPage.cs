@@ -11,6 +11,7 @@ namespace Virindi.Ui.LifeTank;
 public partial class TravelPage : LifeTankPage
 {
     public override string Title => "Travel";
+    public override string Tab => "Nav";
     public override int Order => 52;
 
     private TravelModule Travel => Engine.Module<TravelModule>();
@@ -30,13 +31,14 @@ public partial class TravelPage : LifeTankPage
         column.AddChild(about);
 
         var placeRow = SocialPageKit.Row();
-        placeRow.AddChild(MenuKit.Text("Go to"));
-        placeRow.AddChild(_place = MenuKit.Field("A place, dungeon, town or coordinates", 360, 80));
+        placeRow.AddChild(MenuKit.Text("Go to").Also(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));
+        placeRow.AddChild(_place = MenuKit.Field("A place, dungeon, town or coordinates", 480, 80));
         _place.Text = Travel.Settings.Place;
         _place.TextSubmitted += _ => GoAndHunt();
         column.AddChild(placeRow);
 
-        _route = new MenuChoice("Then hunt on", [], 0, 300);
+        _route = new MenuChoice("Then hunt on", [], 0, 480);
+        _route.Drop.FitToLongestItem = false;
         _route.Drop.ItemSelected += i => { Travel.Settings.Route = (int)i <= 0 ? "" : _routes[(int)i - 1]; Changed(); };
         column.AddChild(_route);
         FillRoutes();
@@ -44,7 +46,6 @@ public partial class TravelPage : LifeTankPage
         var buttons = SocialPageKit.Row();
         buttons.AddChild(_go = MenuKit.Button("Go and hunt", GoAndHunt, min: 150));
         buttons.AddChild(_stop = MenuKit.Button("Stop the trip", () => { Travel.Cancel(Engine.Context, "asked to"); Refresh(); }, min: 150));
-        buttons.AddChild(MenuKit.Button("Refresh routes", FillRoutes, min: 150, low: true));
         column.AddChild(buttons);
         column.AddChild(_status = MenuKit.Text("", MenuKit.Gold));
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -88,5 +89,11 @@ public partial class TravelPage : LifeTankPage
         _stop.Disabled = !going;
         _status.Text = going ? $"Travelling to {Travel.Settings.Place}: {Travel.Line}" : Travel.Line.Length > 0 ? Travel.Line : "No trip under way.";
         _rynth.Text = rynth ? "" : "RynthNav isn't loaded (or doesn't answer), so there's no way to travel.";
+    }
+
+    public override void _Notification(int what)
+    {
+        // Routes may have been saved, or the folder changed, since: list them again when shown.
+        if (what == NotificationVisibilityChanged && _route is not null && IsVisibleInTree()) FillRoutes();
     }
 }

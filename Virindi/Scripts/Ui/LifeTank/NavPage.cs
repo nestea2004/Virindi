@@ -7,22 +7,22 @@ using Virindi.Ui.Options;
 namespace Virindi.Ui.LifeTank;
 
 /// <summary>
-/// The Nav page (LifeTank's Nav tab and route editor, clsUIMacro + clsNavEditor): the saved
+/// The Nav tab's route editor (clsUIMacro + clsNavEditor): the saved
 /// routes, the route's waypoints with add / record / remove, how it is travelled, start and stop,
 /// and sticky and follow. The right side switches to VirindiTank's routes: the .nav files in its
 /// folder (only read, never written), to import into the route.
 /// </summary>
 public partial class NavPage : LifeTankPage
 {
-    public override string Title => "Nav";
+    public override string Title => "Route";
+    public override string Tab => "Nav";
     public override int Order => 50;
 
     private NavModule _nav = null!;
-    private StickNavModule _stick = null!;
     private FollowNavModule _follow = null!;
     private MenuChoice _routes = null!;
-    private LineEdit _routeName = null!, _wpName = null!, _spell = null!, _followName = null!;
-    private CheckBox _enableNav = null!, _enableSticky = null!, _enableFollow = null!;
+    private LineEdit _routeName = null!, _wpName = null!, _spell = null!;
+    private CheckBox _enableNav = null!;
     private Button _record = null!;
     private Label _status = null!, _routeTitle = null!;
     private MenuTable _table = null!;
@@ -31,7 +31,7 @@ public partial class NavPage : LifeTankPage
     private List<string> _routeFiles = new();
     private MenuChoice _type = null!;
     private VBoxContainer _waypointsPanel = null!, _vtankPanel = null!;
-    private LineEdit _vtFolder = null!, _vtFilter = null!;
+    private LineEdit _vtFilter = null!;
     private MenuTable _vtTable = null!;
     private Label _vtStatus = null!, _vtCount = null!;
     private List<NavRouteFiles.VTankRouteFile>? _vtFiles;
@@ -42,9 +42,11 @@ public partial class NavPage : LifeTankPage
     {
         if (_nav is not null) _nav.RouteChanged -= MarkRouteDirty;
         _nav = Engine.Module<NavModule>();
-        _stick = Engine.Module<StickNavModule>();
         _follow = Engine.Module<FollowNavModule>();
         _nav.RouteChanged += MarkRouteDirty;
+        _routeDirty = true; // a rebuild (profile loaded) starts with empty tables
+        _vtFiles = null;
+        _scanned = "";
         Hud.Minimap.RouteSource = RouteOnRadar;
         if (_nav.Route.Count == 0 && OS.GetCmdlineUserArgs().Contains("--lifetank-preview")) _nav.Settings.Route = SampleRoute();
 
@@ -73,50 +75,13 @@ public partial class NavPage : LifeTankPage
         _type = new MenuChoice("Nav type", ["Normal (once)", "Loop", "Reverse (back and forth)"], (int)_nav.Settings.NavType, 190);
         _type.Drop.ItemSelected += i => { _nav.Settings.NavType = (NavType)(int)i; Changed(); };
         left.AddChild(_type);
-        left.AddChild(_enableNav = MenuKit.Check("Enable navigation", _nav.Settings.EnableNav, on => { _nav.SetEnableNav(on); Changed(); Refresh(); }));
-        var go = Row(left);
-        go.AddChild(MenuKit.Button("Go", StartRoute, min: 90));
-        go.AddChild(MenuKit.Button("Stop", StopRoute, min: 90));
-        go.AddChild(MenuKit.Button("Restart", () => { _nav.Restart(); Refresh(); }, min: 90));
+        left.AddChild(_enableNav = MenuKit.Check("Walk this route while the macro runs", _nav.Settings.EnableNav, SetWalking));
+        var again = Row(left);
+        again.AddChild(MenuKit.Button("Start over", () => { _nav.Restart(); Refresh(); }, min: 100, low: true));
         left.AddChild(_status = MenuKit.Text("", MenuKit.Gold));
         _status.ClipText = true;
 
-        left.AddChild(Slider("Waypoint radius", 0.5, 10, 0.5, _nav.Settings.WaypointHitRadius, v => $"{v:0.0} m", v => _nav.Settings.WaypointHitRadius = (float)v));
-        left.AddChild(Slider("Wait at each waypoint", 0, 30, 1, _nav.Settings.WaypointDelay, v => v == 0 ? "No" : $"{v:0} s", v => _nav.Settings.WaypointDelay = v));
         left.AddChild(Slider("Record a waypoint every", 2, 50, 1, _nav.Settings.RecordDistance, v => $"{v:0} m", v => _nav.Settings.RecordDistance = (float)v));
-        var round = MenuKit.Check("Walk round walls", _nav.Settings.UseNavMesh, on => { _nav.Settings.UseNavMesh = on; Changed(); });
-        round.TooltipText = "When the straight way to a waypoint is blocked, or the walk gets stuck, find a way round: indoors (dungeons, buildings) "
-            + "through the game's own rooms and doorways; outdoors on RynthNav's walking maps (its NavData tiles in Virindi's rynth/navdata folder). "
-            + "Off: straight at each waypoint.";
-        left.AddChild(round);
-        left.AddChild(MenuKit.Check("Route before combat and loot", _nav.Settings.NavPriorityBoost,
-            on => { _nav.Settings.NavPriorityBoost = on; Changed(); }));
-        var doors = MenuKit.Check("Open doors on route", _nav.Settings.OpenDoors, on => { _nav.Settings.OpenDoors = on; Changed(); });
-        doors.TooltipText = "Use closed, unlocked doors directly ahead on walking segments. Scripted waypoint actions keep control.";
-        left.AddChild(doors);
-        left.AddChild(Slider("Door range", 0.5, 10, 0.5, _nav.Settings.DoorOpenRange, v => $"{v:0.0} m", v => _nav.Settings.DoorOpenRange = v));
-
-        left.AddChild(MenuKit.Heading("Sticky and follow"));
-        var sticky = Row(left);
-        sticky.AddChild(_enableSticky = MenuKit.Check("Sticky", _nav.Settings.EnableSticky, on =>
-        {
-            if (on && _stick.Anchor is null) _stick.SetSticky(Engine.Context); else if (on) _nav.SetEnableSticky(true); else _stick.SetStickyOff(Engine.Context);
-            Changed(); Refresh();
-        }));
-        _enableSticky.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        sticky.AddChild(MenuKit.Button("Set sticky here", () => { _stick.SetSticky(Engine.Context); Changed(); Refresh(); }, min: 150));
-        var follow = Row(left);
-        follow.AddChild(_enableFollow = MenuKit.Check("Follow", _nav.Settings.EnableFollow, on =>
-        {
-            if (on) _follow.SetFollow(Engine.Context, _followName.Text.Length > 0 ? _followName.Text : _nav.Settings.FollowName); else _follow.SetFollowOff(Engine.Context);
-            Changed(); Refresh();
-        }));
-        follow.AddChild(_followName = MenuKit.Field("Player name", 0, 40));
-        _followName.Text = _nav.Settings.FollowName;
-        _followName.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _followName.TextSubmitted += t => { _follow.SetFollow(Engine.Context, t); Changed(); Refresh(); };
-        left.AddChild(MenuKit.Check("Follow even when there are monsters to fight", _nav.Settings.NoCombatFollow, on => { _nav.Settings.NoCombatFollow = on; Changed(); }));
-
         // ---------------------------------------------------------------- right: waypoints (or VirindiTank's routes)
         _waypointsPanel = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _waypointsPanel.AddThemeConstantOverride("separation", 8);
@@ -178,14 +143,6 @@ public partial class NavPage : LifeTankPage
         head.AddChild(MenuKit.Button("Waypoints", () => ShowVTank(false), min: 130, low: true));
         panel.AddChild(MenuKit.Text("VirindiTank's .nav files, read from its folder (never changed there).", MenuKit.Muted));
 
-        var folder = Row(panel);
-        folder.AddChild(_vtFolder = MenuKit.Field("VirindiTank folder"));
-        _vtFolder.Text = _nav.Settings.VTankFolder;
-        _vtFolder.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _vtFolder.TextSubmitted += _ => SetVTankFolder(_vtFolder.Text);
-        folder.AddChild(MenuKit.Button("Set", () => SetVTankFolder(_vtFolder.Text), min: 64));
-        folder.AddChild(MenuKit.Button("Default", () => SetVTankFolder(NavSettings.DefaultVTankFolder), min: 90));
-
         var filter = Row(panel);
         filter.AddChild(_vtFilter = MenuKit.Field("Filter by name", 0, 60));
         _vtFilter.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -211,19 +168,13 @@ public partial class NavPage : LifeTankPage
         if (on && _vtFiles is null) ScanVTank();
     }
 
-    private void SetVTankFolder(string folder)
-    {
-        folder = folder.Trim().Trim('"');
-        _nav.Settings.VTankFolder = folder.Length > 0 ? folder : NavSettings.DefaultVTankFolder;
-        _vtFolder.Text = _nav.Settings.VTankFolder;
-        Changed();
-        ScanVTank();
-    }
+    private string _scanned = "";
 
     private void ScanVTank()
     {
+        _scanned = _nav.Settings.VTankFolder;
         _vtFiles = NavRouteFiles.ScanVTank(_nav.Settings.VTankFolder);
-        if (_vtFiles is null) Status($"No folder {_nav.Settings.VTankFolder}", MenuKit.Warning);
+        if (_vtFiles is null) Status("Folder not found: set it on the Profiles tab.", MenuKit.Warning);
         else
         {
             int bad = _vtFiles.Count(f => f.Nav is null);
@@ -269,7 +220,6 @@ public partial class NavPage : LifeTankPage
         string line = _nav.Import(f.Nav, f.Name, enable: false);
         Engine.Log("Nav", line);
         Status(line, MenuKit.Value);
-        _followName.Text = _nav.Settings.FollowName;
         if (go)
         {
             if (f.Nav.Type == AcClient.Core.Automation.VTank.VTankNavType.Follow) _follow.SetFollow(Engine.Context, f.Nav.FollowName);
@@ -332,10 +282,10 @@ public partial class NavPage : LifeTankPage
         Refresh();
     }
 
-    private void StopRoute()
+    private void SetWalking(bool on)
     {
-        _nav.SetEnableNav(false);
-        Driver.Host.Steering.Stop();
+        if (on) _nav.StopRecording(); else Driver.Host.Steering.Stop();
+        _nav.SetEnableNav(on);
         Changed();
         Refresh();
     }
@@ -365,12 +315,11 @@ public partial class NavPage : LifeTankPage
     {
         var s = _nav.Settings;
         _enableNav.SetPressedNoSignal(s.EnableNav);
-        _enableSticky.SetPressedNoSignal(s.EnableSticky);
-        _enableFollow.SetPressedNoSignal(s.EnableFollow);
         if (_type.Drop.Selected != (int)s.NavType) _type.Drop.Select((int)s.NavType);
         _record.Text = _nav.Recording ? "Stop rec." : "Record";
         _status.Text = Status();
 
+        if (_vtankPanel.Visible && _scanned != s.VTankFolder) ScanVTank(); // changed on the Profiles tab
         if (_routeDirty || _shownIndex != _nav.CurrentIndex) RefreshTable();
     }
 
@@ -380,7 +329,7 @@ public partial class NavPage : LifeTankPage
         var here = Driver.Host.NavPosition;
         if (_nav.Recording) return $"Recording: {_nav.Route.Count} waypoints";
         if (s.EnableSticky)
-            return _stick.Anchor is { } a ? $"Sticky at {NavGeometry.Coords(a)}" + (here is { } h ? $", {NavGeometry.Distance2D(h, a):0.0} m away" : "") : "Sticky: no point set";
+            return Engine.Module<StickNavModule>().Anchor is { } a ? $"Sticky at {NavGeometry.Coords(a)}" + (here is { } h ? $", {NavGeometry.Distance2D(h, a):0.0} m away" : "") : "Sticky: no point set";
         if (s.EnableFollow) return $"Following {s.FollowName}" + (Engine.State == MacroState.FollowNav ? " (moving)" : "");
         if (!s.EnableNav) return "Navigation off";
         if (!Engine.Running) return "Navigation on: start the macro to walk";

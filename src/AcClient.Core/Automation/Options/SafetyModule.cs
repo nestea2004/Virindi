@@ -76,8 +76,7 @@ public sealed class SafetyModule : BotModule<SafetySettings>
         {
             if (n.Kind != CombatNoticeKind.YouDied || !ctx.Engine.Running) return;
             _deaths++;
-            if (Settings.LogoutOnDeath && _deaths >= Math.Max(1, Settings.MaxDeaths)) Trigger(ctx, $"Died {_deaths} time{(_deaths == 1 ? "" : "s")}", allowSpell: false);
-            else if (ctx.Macro.StopOnDeath) { ctx.Log(this, "You died: stopping", BotLogLevel.Warning); ctx.Engine.Stop(); }
+            if (DeathLimit(ctx.Macro) is > 0 and var limit && _deaths >= limit) Trigger(ctx, Died, allowSpell: false);
         };
         ctx.Engine.StateChanged += () =>
         {
@@ -87,11 +86,40 @@ public sealed class SafetyModule : BotModule<SafetySettings>
         };
     }
 
+    private string Died => $"Died {_deaths} time{(_deaths == 1 ? "" : "s")}";
+
+    /// <summary>How many deaths stop the macro (0: none do): the first with <see cref="MacroSettings.StopOnDeath"/>, else <see cref="SafetySettings.MaxDeaths"/>.</summary>
+    public int DeathLimit(MacroSettings macro) => macro.StopOnDeath ? 1 : Settings.LogoutOnDeath ? Math.Max(1, Settings.MaxDeaths) : 0;
+
+    /// <summary>Stops the macro after <paramref name="deaths"/> deaths; 0 never does. Sets both of LifeTank's options so that they agree.</summary>
+    public void SetDeathLimit(MacroSettings macro, int deaths)
+    {
+        macro.StopOnDeath = deaths == 1;
+        Settings.LogoutOnDeath = deaths > 1;
+        if (deaths > 1) Settings.MaxDeaths = deaths;
+    }
+
+    /// <summary>The kits the healer uses (Vitals page), else the plain name.</summary>
+    private IEnumerable<string> KitNames(BotContext ctx) =>
+        ctx.TryModule<Buffs.HealingModule>()?.Settings.HealItems is { Count: > 0 } kits ? kits : [Settings.KitName];
+
+    /// <summary>
+    /// Stops the macro because another module ran out of something, in the way chosen here (a last
+    /// spell, logging out). Without a safety module it just stops.
+    /// </summary>
+    public static void StopFor(BotContext ctx, BotModule who, string reason)
+    {
+        if (ctx.TryModule<SafetyModule>() is { } safety) { safety.Trigger(ctx, reason, allowSpell: true); return; }
+        ctx.Log(who, "Stopping: " + reason, BotLogLevel.Warning);
+        ctx.Host.Notify("LifeTank stopped: " + reason);
+        ctx.Engine.Stop();
+    }
+
     /// <summary>The first stop condition that holds, or null (LifeTank's MustLogOut).</summary>
     public string? MustLogOut(BotContext ctx)
     {
         var s = Settings;
-        if (s.LogoutOnDeath && _deaths >= Math.Max(1, s.MaxDeaths)) return $"Died {_deaths} time{(_deaths == 1 ? "" : "s")}";
+        if (DeathLimit(ctx.Macro) is > 0 and var limit && _deaths >= limit) return Died;
         if (s.LogoutOnTime && ctx.TryModule<StatsModule>() is { } stats && stats.TimeRunning.TotalHours >= s.MaxHours)
             return $"Ran for {MacroFormat.Time(stats.TimeRunning)}";
         if (!(s.LogoutOnTapers || s.LogoutOnPyreals || s.LogoutOnArrows || s.LogoutOnKits)) return null;
@@ -104,7 +132,7 @@ public sealed class SafetyModule : BotModule<SafetySettings>
             return $"Running out of pyreals ({pyreals})";
         if (s.LogoutOnArrows && ctx.Macro.CombatType == CombatType.Archer && CarriedItems.Ammo(items) is var ammo && ammo < s.MinArrows)
             return $"Running out of arrows ({ammo})";
-        if (s.LogoutOnKits && CarriedItems.Count(items, s.KitName) == 0)
+        if (s.LogoutOnKits && KitNames(ctx).All(kit => CarriedItems.Count(items, kit) == 0))
             return "Out of healing items";
         return null;
     }
@@ -118,6 +146,7 @@ public sealed class SafetyModule : BotModule<SafetySettings>
 
     private void Trigger(BotContext ctx, string reason, bool allowSpell)
     {
+        if (_pendingReason is not null && allowSpell) return; // already on its way out
         if (Settings.LogOut && allowSpell && Settings.LogoutCastSpell && Settings.LogoutSpellId != 0)
         {
             // Take control (nothing may interrupt) and cast the recall first.

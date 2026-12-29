@@ -136,8 +136,7 @@ internal sealed class RechargeSequence
             heal.RechargeRules.Any(r => r.Stance == _stance && r.Vital == RechargeVital.Health && r.Method == RechargeMethod.Kit)
             && Belongings.FindFromList(host, heal.HealItems) is null)
         {
-            ctx.Log(owner, "Stopping. Out of healing kits.", BotLogLevel.Error);
-            ctx.Engine.Stop();
+            Options.SafetyModule.StopFor(ctx, owner, "Out of healing kits");
             return BotStatus.Failed;
         }
         // A change to peace or magic for the chosen action must not restart selection under a different list.

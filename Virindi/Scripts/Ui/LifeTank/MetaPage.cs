@@ -6,7 +6,7 @@ using Virindi.Ui.Options;
 namespace Virindi.Ui.LifeTank;
 
 /// <summary>
-/// The Meta page: VirindiTank metas (.met). Pick a folder and a meta, load it, turn it on or
+/// The Meta page: VirindiTank metas (.met). Pick a meta, load it, turn it on or
 /// off, and watch it run: its current state, that state's rules (condition → action) and a log
 /// of state changes and what the meta did.
 /// </summary>
@@ -16,13 +16,13 @@ public partial class MetaPage : LifeTankPage
     public override int Order => 55;
 
     private MetaModule _meta = null!;
-    private LineEdit _folder = null!, _filter = null!;
+    private LineEdit _filter = null!;
     private MenuTable _files = null!, _rules = null!, _log = null!;
     private CheckBox _enabled = null!;
     private Label _status = null!, _rulesTitle = null!;
     private MenuChoice _states = null!;
     private List<string> _paths = new();
-    private string _shownState = "", _shownMeta = "";
+    private string _shownState = "", _shownMeta = "", _listed = "";
     private int _shownLog = -1;
     private string _shownLast = "";
     private VTankMeta? _shownFor;
@@ -43,10 +43,6 @@ public partial class MetaPage : LifeTankPage
         columns.AddChild(left);
 
         left.AddChild(MenuKit.Heading("Metas"));
-        left.AddChild(_folder = MenuKit.Field("VirindiTank folder"));
-        _folder.Text = _meta.Settings.Folder;
-        _folder.TooltipText = "Where .met and .nav files are found (press Enter to look again)";
-        _folder.TextSubmitted += t => { _meta.Settings.Folder = t.Trim(); Changed(); RefreshFiles(); };
         left.AddChild(_filter = MenuKit.Field("Filter"));
         _filter.TextChanged += _ => RefreshFiles();
         _files = new MenuTable(false, ("File", 0)) { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -67,9 +63,7 @@ public partial class MetaPage : LifeTankPage
         linked.TooltipText = "Type /ub bc /command on one client and your other Virindi clients on this PC do it too. Off: this character ignores them.";
         left.AddChild(linked);
         var run = Row(left);
-        run.AddChild(MenuKit.Button("Start", Start, min: 90));
-        run.AddChild(MenuKit.Button("Stop", () => { _meta.Settings.Enabled = false; Changed(); Refresh(); }, min: 90));
-        run.AddChild(MenuKit.Button("Step", () => { _meta.Pass(Engine.Context); Refresh(); }, min: 90));
+        run.AddChild(MenuKit.Button("One step", () => { _meta.Pass(Engine.Context); Refresh(); }, min: 100, low: true));
         left.AddChild(_status = MenuKit.Text("", MenuKit.Gold));
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _status.CustomMinimumSize = new Vector2(300, 0);
@@ -95,6 +89,7 @@ public partial class MetaPage : LifeTankPage
         right.AddChild(_log);
 
         _shownFor = null;
+        _shownState = "";
         _shownLog = -1;
         RefreshFiles();
         Refresh();
@@ -122,21 +117,13 @@ public partial class MetaPage : LifeTankPage
         Refresh();
     }
 
-    private void Start()
-    {
-        _meta.Settings.Enabled = true;
-        if (!Engine.Running) Engine.Start(); else if (Engine.Paused) Engine.Resume();
-        Changed();
-        Refresh();
-    }
-
     // ------------------------------------------------------------------ refresh
 
     private void RefreshFiles()
     {
         _files.Clear();
         _paths = new();
-        string folder = _meta.Settings.Folder;
+        string folder = _listed = _meta.Settings.Folder;
         try
         {
             if (System.IO.Directory.Exists(folder))
@@ -150,12 +137,13 @@ public partial class MetaPage : LifeTankPage
             bool loaded = _paths[i].Equals(_meta.MetaPath, StringComparison.OrdinalIgnoreCase);
             _files.Add(i, (System.IO.Path.GetFileNameWithoutExtension(_paths[i]), loaded ? MenuKit.Value : null));
         }
-        if (_paths.Count == 0) _files.Add(null, (System.IO.Directory.Exists(folder) ? "No .met files here" : "Folder not found", MenuKit.Muted));
+        if (_paths.Count == 0) _files.Add(null, (System.IO.Directory.Exists(folder) ? "No .met files here" : "Folder not found (Profiles tab)", MenuKit.Muted));
     }
 
     public override void Refresh()
     {
         _enabled.SetPressedNoSignal(_meta.Settings.Enabled);
+        if (_listed != _meta.Settings.Folder) RefreshFiles(); // changed on the Profiles tab
         _status.Text = Status();
         var meta = _meta.Meta;
 
@@ -208,7 +196,7 @@ public partial class MetaPage : LifeTankPage
         var sb = new StringBuilder();
         sb.Append($"{m.Name}: {m.Rules.Count} rules, {m.States.Count} states. ");
         if (!_meta.Settings.Enabled) sb.Append("Meta off.");
-        else if (!Engine.Running) sb.Append("Start the macro to run it.");
+        else if (!Engine.Running) sb.Append("Start LifeTank to run it.");
         else if (Engine.Paused) sb.Append("Macro paused.");
         else sb.Append($"In \"{_meta.CurrentState}\" for {_meta.SecondsInState:0} s.");
         if (_meta.CallDepth > 0) sb.Append($" Calls: {_meta.CallDepth}.");

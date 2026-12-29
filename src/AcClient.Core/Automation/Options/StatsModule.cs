@@ -103,7 +103,7 @@ public sealed class StatsModule : BotModule
         if (_ctx is not null) _ctx.Log(this, "Stats reset");
     }
 
-    /// <summary>Lines for "/lt stats" and the Options page.</summary>
+    /// <summary>Lines for "/lt stats".</summary>
     public IEnumerable<string> Summary()
     {
         yield return $"Time running: {MacroFormat.Time(TimeRunning)}  Kills: {Kills}  Deaths: {Deaths}";

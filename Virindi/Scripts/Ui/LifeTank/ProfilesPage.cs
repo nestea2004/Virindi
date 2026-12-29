@@ -1,5 +1,7 @@
-using AcClient.Core.Automation.VTank;
+using AcClient.Core.Automation.Loot;
+using AcClient.Core.Automation.Nav;
 using AcClient.Core.Automation.VTank.Meta;
+using AcClient.Core.Automation.VTank;
 using Godot;
 using Virindi.Ui.Options;
 
@@ -17,18 +19,20 @@ public partial class ProfilesPage : LifeTankPage
     private ProfileStore _store = null!;
     private VBoxContainer _profiles = null!, _characters = null!;
     private Label _status = null!;
-    private string? _usdFolder;
+    private OptionButton _usd = null!;
+    private Button _import = null!;
+    private Label _folders = null!;
 
     protected override void Build(Control content)
     {
         _store = new ProfileStore(Driver);
         var column = SocialPageKit.Column(content);
 
-        column.AddChild(MenuKit.Heading("Save as"));
+        column.AddChild(MenuKit.Heading("LifeTank profiles"));
         var save = SocialPageKit.Row();
         var name = MenuKit.Field("Profile name", 300, 40);
         save.AddChild(name);
-        save.AddChild(MenuKit.Button("Save", () =>
+        save.AddChild(MenuKit.Button("Save as", () =>
         {
             string n = ProfileStore.Clean(name.Text);
             Say(n != "" && _store.Save(n) ? $"Saved \"{n}\"." : "Type a name (letters, digits, spaces).");
@@ -38,13 +42,12 @@ public partial class ProfilesPage : LifeTankPage
         column.AddChild(save);
         column.AddChild(_status = MenuKit.Text("", MenuKit.Value));
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        BuildUsd(column);
-        BuildGear(column);
 
-        column.AddChild(MenuKit.Heading("Saved profiles"));
         _profiles = new VBoxContainer();
         _profiles.AddThemeConstantOverride("separation", 4);
         column.AddChild(_profiles);
+
+        BuildVTank(column);
 
         column.AddChild(MenuKit.Heading("Copy from a character"));
         column.AddChild(MenuKit.Text("Loading replaces every LifeTank setting of this character; the macro stops first.", MenuKit.Muted));
@@ -54,129 +57,80 @@ public partial class ProfilesPage : LifeTankPage
         Fill();
     }
 
-    private void BuildUsd(Control column)
+    /// <summary>The one place for VirindiTank's folder: metas, routes, loot profiles and character settings are all read from it.</summary>
+    private void BuildVTank(Control column)
     {
-        column.AddChild(MenuKit.Heading("Virindi Tank character settings (.usd)"));
-        var help = MenuKit.Text("Import stops the macro and replaces the monster list and supported settings. " +
-            "Your equipment, route, meta and loot rules stay in place. Save a named profile first to keep a copy.", MenuKit.Muted);
-        help.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        column.AddChild(help);
-        _usdFolder ??= Engine.Context.TryModule<MetaModule>()?.Settings.Folder ?? new MetaSettings().Folder;
-        var path = SocialPageKit.Row();
+        column.AddChild(MenuKit.Heading("Virindi Tank"));
+        var place = SocialPageKit.Row();
+        place.AddChild(MenuKit.Text("Folder", MenuKit.Ink));
         var folder = MenuKit.Field("Virindi Tank folder");
-        folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        folder.Text = _usdFolder;
-        var pick = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        folder.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        folder.Text = Meta.Folder;
+        folder.TooltipText = "Where your .met, .nav, .utl and .usd files are. They are only read, never changed.";
+        void SetFolder()
+        {
+            string path = folder.Text.Trim().Trim('"');
+            if (path.Length == 0) path = new MetaSettings().Folder;
+            folder.Text = Meta.Folder = path;
+            if (Engine.TryModule<NavModule>() is { } nav) nav.Settings.VTankFolder = path;
+            if (Engine.TryModule<LootModule>() is { } loot) loot.Settings.VTankProfileFolder = path;
+            Changed();
+            ListUsd();
+        }
+        folder.TextSubmitted += _ => SetFolder();
+        place.AddChild(folder);
+        place.AddChild(MenuKit.Button("Use", SetFolder, min: 90));
+        column.AddChild(place);
+        column.AddChild(_folders = MenuKit.Text("", MenuKit.Muted));
+        _folders.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+
         var files = SocialPageKit.Row();
-        var import = MenuKit.Button("Import", () =>
-        {
-            if (pick.Selected < 0 || _usdFolder is null) return;
-            try
-            {
-                string file = pick.GetItemText(pick.Selected);
-                var profile = VTankCharacterProfile.Load(System.IO.Path.Combine(_usdFolder, file));
-                if (Engine.Running) Engine.Stop();
-                var result = profile.Apply(Engine.Context);
-                Engine.Load(Engine.Save()); // refresh the settings bound to the other pages
-                Changed();
-                Say($"{file}  {result.Summary}");
-            }
-            catch (Exception ex) { Say($"Couldn't import character settings. {ex.Message}"); }
-        });
-        void RefreshFiles()
-        {
-            _usdFolder = folder.Text.Trim();
-            pick.Clear();
-            try
-            {
-                if (System.IO.Directory.Exists(_usdFolder))
-                    foreach (string file in System.IO.Directory.EnumerateFiles(_usdFolder)
-                        .Where(f => f.EndsWith(".usd", StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                        pick.AddItem(System.IO.Path.GetFileName(file));
-                if (pick.ItemCount == 0) Say("No .usd profiles found. Choose another folder and refresh.");
-            }
-            catch (Exception ex) { Say($"Couldn't list .usd profiles. {ex.Message}"); }
-            import.Disabled = pick.ItemCount == 0;
-        }
-        folder.TextSubmitted += _ => RefreshFiles();
-        folder.TextChanged += _ => import.Disabled = true;
-        path.AddChild(folder);
-        path.AddChild(MenuKit.Button("Refresh", RefreshFiles, low: true));
-        column.AddChild(path);
-        files.AddChild(pick);
-        files.AddChild(import);
+        files.AddChild(MenuKit.Text("Character settings", MenuKit.Ink));
+        files.AddChild(_usd = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        files.AddChild(_import = MenuKit.Button("Import", ImportUsd, min: 90));
+        _import.TooltipText = "Stops the macro and replaces the monster list and the settings LifeTank knows. Your equipment, route, meta and loot rules stay. Save a profile first to keep a copy.";
         column.AddChild(files);
-        RefreshFiles();
+        ListUsd();
     }
 
-    private Label? _gearStatus;
+    private MetaSettings Meta => Engine.Module<MetaModule>().Settings;
 
-    public override void Refresh()
+    private void ListUsd()
     {
-        if (_gearStatus != null && Engine.TryModule<EquipmentModule>() is { } gear)
-            _gearStatus.Text = gear.Status;
+        _usd.Clear();
+        bool found = System.IO.Directory.Exists(Meta.Folder);
+        try
+        {
+            if (found)
+                foreach (string file in System.IO.Directory.EnumerateFiles(Meta.Folder)
+                    .Where(f => f.EndsWith(".usd", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                    _usd.AddItem(System.IO.Path.GetFileName(file));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { Say($"Couldn't list the .usd files. {ex.Message}"); }
+        _import.Disabled = _usd.ItemCount == 0;
+        // Older profiles could have a folder for each: say so until one is chosen for all.
+        var others = new List<string>();
+        if (Engine.TryModule<NavModule>() is { } nav && !Same(nav.Settings.VTankFolder)) others.Add("Routes: " + nav.Settings.VTankFolder);
+        if (Engine.TryModule<LootModule>() is { } loot && !Same(loot.Settings.VTankProfileFolder)) others.Add("Loot profiles: " + loot.Settings.VTankProfileFolder);
+        _folders.Text = !found ? "Folder not found." : others.Count > 0 ? string.Join("\n", others) + "\nPress Use to read everything from the folder above." : "";
+        _folders.Visible = _folders.Text.Length > 0;
+        bool Same(string other) => other.TrimEnd('\\', '/').Equals(Meta.Folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
     }
 
-    private void BuildGear(Control column)
+    private void ImportUsd()
     {
-        if (Engine.TryModule<EquipmentModule>() is not { } gear) return;
-        column.AddChild(MenuKit.Heading("Equipment profiles"));
-        var help = MenuKit.Text("Capture the gear you wear in this LifeTank profile. External .utl files use Keep rules. " +
-            "Loading replaces only conflicting slots and updates combat weapons.", MenuKit.Muted);
-        help.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        column.AddChild(help);
-        var name = MenuKit.Field("Current gear name", maxLength: 128);
-        var folder = MenuKit.Field("UtilityBelt equipment folder");
-        name.SizeFlagsHorizontal = folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        folder.Text = gear.Settings.Folder;
-        var pick = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        void ListGear()
+        if (_usd.Selected < 0) return;
+        try
         {
-            pick.Clear();
-            try
-            {
-                foreach (string n in gear.Profiles(Engine.Context)) pick.AddItem(n);
-            }
-            catch (Exception ex) { Say($"Could not list equipment profiles. {ex.Message}"); }
-        }
-        void ApplyFolder()
-        {
-            gear.Settings.Folder = folder.Text.Trim();
+            string file = _usd.GetItemText(_usd.Selected);
+            var profile = VTankCharacterProfile.Load(System.IO.Path.Combine(Meta.Folder, file));
+            if (Engine.Running) Engine.Stop();
+            var result = profile.Apply(Engine.Context);
+            Engine.Load(Engine.Save()); // refresh the settings bound to the other pages
             Changed();
-            ListGear();
+            Say($"{file}  {result.Summary}");
         }
-        var paths = SocialPageKit.Row();
-        paths.AddChild(folder);
-        paths.AddChild(MenuKit.Button("Refresh", ApplyFolder, low: true));
-        folder.TextSubmitted += _ => ApplyFolder();
-        column.AddChild(paths);
-
-        var capture = SocialPageKit.Row();
-        capture.AddChild(name);
-        capture.AddChild(MenuKit.Button("Capture", () =>
-        {
-            gear.Command(Engine.Context, "create " + name.Text.Trim());
-            Changed();
-            ListGear();
-            for (int i = 0; i < pick.ItemCount; i++)
-                if (pick.GetItemText(i).Equals(name.Text.Trim(), StringComparison.OrdinalIgnoreCase)) pick.Select(i);
-        }));
-        column.AddChild(capture);
-        void Run(string action)
-        {
-            if (pick.Selected >= 0) gear.Command(Engine.Context, action + " " + pick.GetItemText(pick.Selected));
-        }
-        var choose = SocialPageKit.Row();
-        choose.AddChild(pick);
-        choose.AddChild(MenuKit.Button("Test", () => Run("test"), 58, low: true));
-        choose.AddChild(MenuKit.Button("Equip", () => Run("load"), 66));
-        choose.AddChild(MenuKit.Button("Cancel", () => gear.Command(Engine.Context, "cancel"), 76, low: true));
-        column.AddChild(choose);
-        _gearStatus = MenuKit.Text(gear.Status, MenuKit.Value);
-        _gearStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        column.AddChild(_gearStatus);
-        ListGear();
+        catch (Exception ex) { Say($"Couldn't import character settings. {ex.Message}"); }
     }
 
     private void Fill()

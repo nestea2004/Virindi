@@ -5,95 +5,39 @@ using Virindi.Ui.Options;
 
 namespace Virindi.Ui.LifeTank;
 
-/// <summary>
-/// LifeTank's vitals settings (from its Macro tab): when and how to heal, restore stamina and
-/// mana, help the fellowship, and keep worn items in mana.
-/// </summary>
+/// <summary>When and how to heal: the thresholds, spells, kits and potions, and VTank's ordered recharge rules.</summary>
 public partial class VitalsPage : LifeTankPage
 {
-    public override string Title => "Vitals";
+    public override string Title => "Healing";
+    public override string Tab => "Vitals";
     public override int Order => 35;
-
-    private Label _vitals = null!;
-
-    private static readonly string[] ManaActions = ["Stamina to mana", "Health to mana", "Drain health, then health to mana", "Drain stamina", "Drain mana"];
 
     protected override void Build(Control content)
     {
         BuffsUi.EnsureSpellTable(Driver);
         var heal = Engine.Module<HealingModule>().Settings;
-        var restam = Engine.Module<RestamModule>().Settings;
-        var fellow = Engine.Module<FellowHealModule>().Settings;
-        var mana = Engine.Module<ManaModule>().Settings;
-        var (left, right) = BuffsUi.Columns(content, 410);
-
-        left.AddChild(_vitals = MenuKit.Text("", MenuKit.Value, bold: true));
+        var (left, right) = BuffsUi.Columns(content);
         left.AddChild(MenuKit.Heading("Healing"));
         left.AddChild(BuffsUi.Slider("Heal at health", 0, 100, 1, heal.MinHealthThreshold, BuffsUi.Percent, v => heal.MinHealthThreshold = (int)v, Changed));
+        left.AddChild(BuffsUi.Slider("With nothing to fight, heal at", 0, 100, 1, heal.NoTargetHealthThreshold, BuffsUi.Percent,
+            v => heal.NoTargetHealthThreshold = (int)v, Changed));
         left.AddChild(BuffsUi.Slider("Critical health", 0, 100, 1, heal.CriticalHealthThreshold, BuffsUi.Percent, v => heal.CriticalHealthThreshold = (int)v, Changed));
         left.AddChild(MenuKit.Check("Cast Heal Self", heal.UseHealSpell, on => { heal.UseHealSpell = on; Changed(); }));
-        left.AddChild(MenuKit.Check("Use healing kits", heal.UseHealingKits, on => { heal.UseHealingKits = on; Changed(); }));
-        left.AddChild(MenuKit.Check("Apply kits in peace stance", heal.UsePeaceHeal, on => { heal.UsePeaceHeal = on; Changed(); }));
-        left.AddChild(MenuKit.Check("Drink emergency potions at critical health", heal.UseEmergItem, on => { heal.UseEmergItem = on; Changed(); }));
-        left.AddChild(MenuKit.Check("Stop the macro when out of kits", heal.StopOnNoKits, on => { heal.StopOnNoKits = on; Changed(); }));
         left.AddChild(BuffsUi.Level("Heal spell level", heal.HealSpellsLevel, v => heal.HealSpellsLevel = v, Changed));
         left.AddChild(BuffsUi.Level("Emergency spell level", heal.EmergencySpellsLevel, v => heal.EmergencySpellsLevel = v, Changed));
-        left.AddChild(BuffsUi.NameList("Healing kits, in order", heal.HealItems, v => heal.HealItems = v, Changed));
-        left.AddChild(BuffsUi.NameList("Emergency items, in order", heal.EmergItems, v => heal.EmergItems = v, Changed));
-
-        left.AddChild(MenuKit.Heading("VTank recharge"));
-        BuildRechargeRules(left, heal);
-        left.AddChild(MenuKit.Check("Allow kits in magic stance", heal.UseKitsInMagicMode,
+        left.AddChild(MenuKit.Check("Use healing kits", heal.UseHealingKits, on => { heal.UseHealingKits = on; Changed(); }));
+        left.AddChild(MenuKit.Check("Leave combat stance to use a kit", heal.UsePeaceHeal, on => { heal.UsePeaceHeal = on; Changed(); }));
+        left.AddChild(MenuKit.Check("Use kits in magic stance too", heal.UseKitsInMagicMode,
             on => { heal.UseKitsInMagicMode = on; Changed(); }));
         left.AddChild(BuffsUi.Slider("Minimum kit chance", 0, 100, 1, heal.MinimumHealKitSuccessChance, BuffsUi.Percent,
             v => heal.MinimumHealKitSuccessChance = (int)v, Changed));
-        left.AddChild(BuffsUi.Slider("Idle health", 0, 100, 1, heal.NoTargetHealthThreshold, BuffsUi.Percent,
-            v => heal.NoTargetHealthThreshold = (int)v, Changed));
-        left.AddChild(BuffsUi.Slider("Idle stamina", 0, 100, 1, restam.NoTargetStamThreshold, BuffsUi.Percent,
-            v => restam.NoTargetStamThreshold = (int)v, Changed));
-        left.AddChild(BuffsUi.Slider("Idle mana", 0, 100, 1, restam.NoTargetManaThreshold, BuffsUi.Percent,
-            v => restam.NoTargetManaThreshold = (int)v, Changed));
+        left.AddChild(MenuKit.Check("Drink emergency potions at critical health", heal.UseEmergItem, on => { heal.UseEmergItem = on; Changed(); }));
 
-        left.AddChild(MenuKit.Heading("Fellowship"));
-        left.AddChild(MenuKit.Check("Heal fellows", fellow.HealFellow, on => { fellow.HealFellow = on; Changed(); }));
-        left.AddChild(MenuKit.Check("Revitalize fellows", fellow.StamFellow, on => { fellow.StamFellow = on; Changed(); }));
-        left.AddChild(BuffsUi.Slider("Heal fellows at health", 0, 100, 1, fellow.FellowHealthThreshold, BuffsUi.Percent, v => fellow.FellowHealthThreshold = (int)v, Changed));
-        left.AddChild(BuffsUi.Slider("Revitalize fellows at stamina", 0, 100, 1, fellow.FellowStamThreshold, BuffsUi.Percent, v => fellow.FellowStamThreshold = (int)v, Changed));
-        left.AddChild(MenuKit.Check("Infuse mana to fellows", fellow.ManaFellow, on => { fellow.ManaFellow = on; Changed(); }));
-        left.AddChild(BuffsUi.Slider("Give mana at", 0, 100, 1, fellow.FellowManaThreshold, BuffsUi.Percent,
-            v => fellow.FellowManaThreshold = (int)v, Changed));
-        left.AddChild(BuffsUi.Slider("Range", 5, 60, 1, fellow.AssistRange, BuffsUi.Metres, v => fellow.AssistRange = v, Changed));
-        left.AddChild(BuffsUi.Level("Spell level", fellow.SpellsLevel, v => fellow.SpellsLevel = v, Changed));
-
-        right.AddChild(MenuKit.Heading("Stamina and mana"));
-        right.AddChild(BuffsUi.Slider("Restore stamina at", 0, 100, 1, restam.MinStamThreshold, BuffsUi.Percent, v => restam.MinStamThreshold = (int)v, Changed));
-        right.AddChild(BuffsUi.Slider("Restore mana at", 0, 100, 1, restam.MinManaThreshold, BuffsUi.Percent, v => restam.MinManaThreshold = (int)v, Changed));
-        right.AddChild(MenuKit.Check("Cast stamina spells", restam.UseStamSpell, on => { restam.UseStamSpell = on; Changed(); }));
-        right.AddChild(MenuKit.Check("Drink stamina potions", restam.UseStamPotion, on => { restam.UseStamPotion = on; Changed(); }));
-        right.AddChild(MenuKit.Check("Restore mana by spell", restam.RegenMana, on => { restam.RegenMana = on; Changed(); }));
-        right.AddChild(BuffsUi.Level("Spell level", restam.MacroSpellsLevel, v => restam.MacroSpellsLevel = v, Changed));
-        right.AddChild(BuffsUi.Choice("Mana from", ManaActions, (int)restam.ManaRegenAction, i => restam.ManaRegenAction = (RegenAction)i, Changed, 230));
-        right.AddChild(BuffsUi.Choice("Stamina from", ["Revitalize", "Drain stamina"], restam.StamRegenAction == RegenAction.DrainStamina ? 1 : 0,
-            i => restam.StamRegenAction = i == 1 ? RegenAction.DrainStamina : RegenAction.Revitalize, Changed, 230));
-        right.AddChild(BuffsUi.Slider("Drain range", 5, 40, 1, restam.DrainRange, BuffsUi.Metres, v => restam.DrainRange = v, Changed));
-        right.AddChild(BuffsUi.NameList("Stamina potions, in order", restam.StamItems, v => restam.StamItems = v, Changed));
-
-        right.AddChild(BuffsUi.NameList("Stamina kits", restam.StamKits, v => restam.StamKits = v, Changed));
-        right.AddChild(BuffsUi.NameList("Mana kits", restam.ManaKits, v => restam.ManaKits = v, Changed));
-        right.AddChild(BuffsUi.NameList("Mana consumables", restam.ManaItems, v => restam.ManaItems = v, Changed));
-
-        right.AddChild(MenuKit.Heading("Item mana"));
-        var refill = MenuKit.Check("Refill worn items' mana", mana.UseManaCharge, on => { mana.UseManaCharge = on; Changed(); });
-        refill.TooltipText = "From mana charges and stones in your packs (side packs too)";
-        right.AddChild(refill);
-        var below = BuffsUi.Slider("Refill below", 0, 90, 5, mana.RefillBelowPercent, BuffsUi.Percent, v => mana.RefillBelowPercent = (int)v, Changed);
-        below.TooltipText = "Refill as soon as anything you wear drops below this much of its mana (checked every minute). 0: only when the game warns";
-        right.AddChild(below);
-        right.AddChild(MenuKit.Check("Use charged mana stones", mana.UseManaStone, on => { mana.UseManaStone = on; Changed(); }));
-        right.AddChild(MenuKit.Check("Use massive mana charges", mana.UseMassiveCharges, on => { mana.UseMassiveCharges = on; Changed(); }));
-        right.AddChild(MenuKit.Check("Fill empty stones (destroys the item drained)", mana.RechargeManaStones, on => { mana.RechargeManaStones = on; Changed(); }));
-        right.AddChild(BuffsUi.NameList("Items to drain", mana.ManaDrainItems, v => mana.ManaDrainItems = v, Changed, "item names, comma separated"));
-        Refresh();
+        right.AddChild(MenuKit.Heading("Kits and potions"));
+        right.AddChild(BuffsUi.NameList("Healing kits, in order", heal.HealItems, v => heal.HealItems = v, Changed));
+        right.AddChild(BuffsUi.NameList("Emergency items, in order", heal.EmergItems, v => heal.EmergItems = v, Changed));
+        right.AddChild(MenuKit.Heading("Recharge rules, in order"));
+        BuildRechargeRules(right, heal);
     }
 
     private void BuildRechargeRules(Control column, HealingSettings heal)
@@ -193,12 +137,56 @@ public partial class VitalsPage : LifeTankPage
         pick.ItemSelected += i => Select((int)i);
         Refill(0);
     }
+}
 
-    public override void Refresh()
+/// <summary>Restoring stamina and mana, what to use for it, and keeping worn items in mana.</summary>
+public partial class StaminaManaPage : LifeTankPage
+{
+    public override string Title => "Stamina and mana";
+    public override string Tab => "Vitals";
+    public override int Order => 36;
+
+    private static readonly string[] ManaActions = ["Stamina to mana", "Health to mana", "Drain health, then health to mana", "Drain stamina", "Drain mana"];
+
+    protected override void Build(Control content)
     {
-        var host = Engine.Host;
-        _vitals.Text = VitalsInfo.Known(host)
-            ? $"Health {VitalsInfo.HealthPercent(host):0}%   Stamina {VitalsInfo.StaminaPercent(host):0}%   Mana {VitalsInfo.ManaPercent(host):0}%"
-            : "Not in the world";
+        BuffsUi.EnsureSpellTable(Driver);
+        var restam = Engine.Module<RestamModule>().Settings;
+        var mana = Engine.Module<ManaModule>().Settings;
+        var (left, right) = BuffsUi.Columns(content);
+        left.AddChild(MenuKit.Heading("Stamina and mana"));
+        left.AddChild(BuffsUi.Slider("Restore stamina at", 0, 100, 1, restam.MinStamThreshold, BuffsUi.Percent, v => restam.MinStamThreshold = (int)v, Changed));
+        left.AddChild(BuffsUi.Slider("With nothing to fight, stamina at", 0, 100, 1, restam.NoTargetStamThreshold, BuffsUi.Percent,
+            v => restam.NoTargetStamThreshold = (int)v, Changed));
+        left.AddChild(BuffsUi.Slider("Restore mana at", 0, 100, 1, restam.MinManaThreshold, BuffsUi.Percent, v => restam.MinManaThreshold = (int)v, Changed));
+        left.AddChild(BuffsUi.Slider("With nothing to fight, mana at", 0, 100, 1, restam.NoTargetManaThreshold, BuffsUi.Percent,
+            v => restam.NoTargetManaThreshold = (int)v, Changed));
+        left.AddChild(MenuKit.Check("Cast stamina spells", restam.UseStamSpell, on => { restam.UseStamSpell = on; Changed(); }));
+        left.AddChild(MenuKit.Check("Drink stamina potions", restam.UseStamPotion, on => { restam.UseStamPotion = on; Changed(); }));
+        left.AddChild(MenuKit.Check("Restore mana by spell", restam.RegenMana, on => { restam.RegenMana = on; Changed(); }));
+        left.AddChild(BuffsUi.Level("Spell level", restam.MacroSpellsLevel, v => restam.MacroSpellsLevel = v, Changed));
+        left.AddChild(BuffsUi.Choice("Stamina from", ["Revitalize", "Drain stamina"], restam.StamRegenAction == RegenAction.DrainStamina ? 1 : 0,
+            i => restam.StamRegenAction = i == 1 ? RegenAction.DrainStamina : RegenAction.Revitalize, Changed, 230));
+        left.AddChild(BuffsUi.Choice("Mana from", ManaActions, (int)restam.ManaRegenAction, i => restam.ManaRegenAction = (RegenAction)i, Changed, 230));
+        left.AddChild(BuffsUi.Slider("Drain range", 5, 40, 1, restam.DrainRange, BuffsUi.Metres, v => restam.DrainRange = v, Changed));
+
+        right.AddChild(MenuKit.Heading("Potions and kits, in order"));
+        right.AddChild(BuffsUi.NameList("Stamina potions", restam.StamItems, v => restam.StamItems = v, Changed));
+
+        right.AddChild(BuffsUi.NameList("Stamina kits", restam.StamKits, v => restam.StamKits = v, Changed));
+        right.AddChild(BuffsUi.NameList("Mana kits", restam.ManaKits, v => restam.ManaKits = v, Changed));
+        right.AddChild(BuffsUi.NameList("Mana consumables", restam.ManaItems, v => restam.ManaItems = v, Changed));
+
+        right.AddChild(MenuKit.Heading("Item mana"));
+        var refill = MenuKit.Check("Refill worn items' mana", mana.UseManaCharge, on => { mana.UseManaCharge = on; Changed(); });
+        refill.TooltipText = "From mana charges and stones in your packs (side packs too)";
+        right.AddChild(refill);
+        var below = BuffsUi.Slider("Refill below", 0, 90, 5, mana.RefillBelowPercent, BuffsUi.Percent, v => mana.RefillBelowPercent = (int)v, Changed);
+        below.TooltipText = "Refill as soon as anything you wear drops below this much of its mana (checked every minute). 0: only when the game warns";
+        right.AddChild(below);
+        right.AddChild(MenuKit.Check("Use charged mana stones", mana.UseManaStone, on => { mana.UseManaStone = on; Changed(); }));
+        right.AddChild(MenuKit.Check("Use massive mana charges", mana.UseMassiveCharges, on => { mana.UseMassiveCharges = on; Changed(); }));
+        right.AddChild(MenuKit.Check("Fill empty stones (destroys the item drained)", mana.RechargeManaStones, on => { mana.RechargeManaStones = on; Changed(); }));
+        right.AddChild(BuffsUi.NameList("Items to drain", mana.ManaDrainItems, v => mana.ManaDrainItems = v, Changed, "item names, comma separated"));
     }
 }

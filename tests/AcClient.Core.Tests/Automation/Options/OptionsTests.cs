@@ -208,6 +208,62 @@ public class SafetyTests
     }
 
     [Fact]
+    public void One_death_limit_stands_for_both_of_LifeTanks_options()
+    {
+        var host = new FakeBotHost();
+        var safety = new SafetyModule();
+        var engine = new BotEngine(host, [safety]);
+        Assert.Equal(1, safety.DeathLimit(engine.Macro)); // "stop when I die" is on to begin with
+        safety.SetDeathLimit(engine.Macro, 0);
+        Assert.Equal(0, safety.DeathLimit(engine.Macro));
+        safety.SetDeathLimit(engine.Macro, 3);
+        Assert.Equal((3, false), (safety.DeathLimit(engine.Macro), engine.Macro.StopOnDeath));
+        safety.SetDeathLimit(engine.Macro, 1);
+        Assert.Equal((1, false), (safety.DeathLimit(engine.Macro), safety.Settings.LogoutOnDeath));
+
+        safety.Settings.LogOut = true;
+        engine.Start();
+        host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouDied, "You died!"));
+        Assert.False(engine.Running);
+        Assert.Contains(host.Sent, s => s.StartsWith("LogOut"));
+    }
+
+    [Fact]
+    public void Another_modules_stop_goes_the_way_chosen_for_all_stops()
+    {
+        var host = new FakeBotHost();
+        var safety = new SafetyModule();
+        var engine = new BotEngine(host, [safety]);
+        safety.Settings.LogOut = safety.Settings.LogoutCastSpell = true;
+        engine.Start();
+        engine.Tick(T0);
+        SafetyModule.StopFor(engine.Context, safety, "Out of arrows");
+        SafetyModule.StopFor(engine.Context, safety, "Out of arrows");
+        Assert.True(engine.Running); // the last spell comes first
+        for (int i = 1; i < 40 && engine.Running; i++) engine.Tick(T0.AddSeconds(i));
+        Assert.False(engine.Running);
+        Assert.Equal("Out of arrows", safety.LastReason);
+        Assert.Single(host.Sent, s => s.Contains("Cast", StringComparison.OrdinalIgnoreCase) && s.Contains("1635"));
+        Assert.Single(host.Sent, s => s.StartsWith("LogOut"));
+    }
+
+    [Fact]
+    public void Out_of_kits_looks_for_the_kits_the_healer_uses()
+    {
+        var host = new FakeBotHost();
+        var safety = new SafetyModule();
+        var healing = new AcClient.Core.Automation.Buffs.HealingModule();
+        var engine = new BotEngine(host, [safety, healing]);
+        healing.Settings.HealItems = ["Treated Bandage"];
+        safety.Settings.LogoutOnKits = true;
+        Carried(host, 0x70000002, "Treated Bandage", 1);
+        engine.Tick(T0);
+        Assert.Null(safety.MustLogOut(engine.Context));
+        healing.Settings.HealItems = ["Peerless Healing Kit"];
+        Assert.Equal("Out of healing items", safety.MustLogOut(engine.Context));
+    }
+
+    [Fact]
     public void Time_limit_casts_the_logout_spell_first()
     {
         var host = new FakeBotHost();

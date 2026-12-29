@@ -19,8 +19,8 @@ internal static class BuffsUi
         if (main?.Dats is { } dats) driver.Host.BuffsSpells = Combat.SpellData.For(dats).Table;
     }
 
-    /// <summary>Two scrolling columns side by side, filling the page.</summary>
-    public static (VBoxContainer Left, VBoxContainer Right) Columns(Control content, float leftWidth = 400)
+    /// <summary>Two scrolling columns side by side, filling the page; a left width of 0 makes them equal.</summary>
+    public static (VBoxContainer Left, VBoxContainer Right) Columns(Control content, float leftWidth = 0)
     {
         var row = new HBoxContainer();
         row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -54,6 +54,7 @@ internal static class BuffsUi
     public static MenuChoice Choice(string label, string[] items, int selected, Action<int> chosen, Action save, float width = 150)
     {
         var c = new MenuChoice(label, items, selected, width);
+        c.Drop.FitToLongestItem = false; // a long choice may not push the column past the window
         c.Drop.ItemSelected += i => { chosen((int)i); save(); };
         return c;
     }

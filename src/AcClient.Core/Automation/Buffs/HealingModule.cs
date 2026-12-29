@@ -196,8 +196,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
             ctx.Log(this, "No healing kits left", BotLogLevel.Warning);
             if (Settings.StopOnNoKits)
             {
-                ctx.Log(this, "Stopping: out of healing kits", BotLogLevel.Error);
-                ctx.Engine.Stop();
+                Options.SafetyModule.StopFor(ctx, this, "Out of healing kits");
                 return BotStatus.Failed;
             }
             // Fall back on the other ways, if any.

@@ -32,43 +32,47 @@ public partial class LifeTankPreview : Control
         driver.Engine.Log("Combat", "Attacking Drudge Slinker");
         driver.Engine.Log("Healing", "Health at 42%: drinking a Healing Potion", AcClient.Core.Automation.BotLogLevel.Warning);
 
-        var window = new LifeTankWindow(driver) { Visible = true, Position = new Vector2(40, 40) };
+        var window = new LifeTankWindow(driver) { Visible = true, Position = new Vector2(460, 40) };
         AddChild(window);
-        // The mini remote beside it (the window's own pages are the main thing here).
+        // The mini remote and the HUD beside it, clear of the window.
         AddChild(new MiniRemote(driver, window));
         AddChild(new MacroHud(driver));
-        // "--shot file.png": save one frame after a moment and quit (to look at a layout).
-        int shot = Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot");
-        if (shot >= 0 && shot + 1 < OS.GetCmdlineUserArgs().Length)
-        {
-            string file = OS.GetCmdlineUserArgs()[shot + 1];
-            GetTree().CreateTimer(2.0).Timeout += () =>
-            {
-                if (OS.GetCmdlineUserArgs().Contains("--fit-check")) FitCheck(window);
-                GetViewport().GetTexture().GetImage().SavePng(file);
-                GetTree().Quit();
-            };
-        }
         if (OS.GetCmdlineUserArgs().Contains("--reload"))
         {
-            // As at login: a profile loads and the pages rebuild; then every page refreshes.
+            // As at login: a profile loads and the pages rebuild.
             driver.Engine.Load(driver.Engine.Save());
-            for (int i = 0; ; i++)
-            {
-                Control shown;
-                try { shown = window.Page(i); } catch (ArgumentOutOfRangeException) { break; }
-                window.ShowPage(i);
-                if (shown is LifeTankPage page) page.Refresh();
-            }
-            GD.Print("LifeTank reload: every page refreshed after a rebuild.");
+            GD.Print("LifeTank reload: every page rebuilt.");
         }
-        if (_page is not null)
-            for (int i = 0; ; i++)
-            {
-                Control page;
-                try { page = window.Page(i); } catch (ArgumentOutOfRangeException) { break; }
-                if (page.Name.ToString().Equals(_page.Replace(" ", ""), StringComparison.OrdinalIgnoreCase)) { window.ShowPage(i); break; }
-            }
+        if (_page is not null && !_page.StartsWith("--") && !window.Open(_page)) GD.Print($"LifeTank has no page {_page}.");
+        string? After(string flag) => Array.IndexOf(OS.GetCmdlineUserArgs(), flag) is >= 0 and var at && at + 1 < OS.GetCmdlineUserArgs().Length ? OS.GetCmdlineUserArgs()[at + 1] : null;
+        if (After("--shot") is { } file) TakeOne(window, file);
+        if (After("--shots") is { } folder) TakeAll(window, folder);
+    }
+
+    /// <summary>"--shot file.png": saves one frame after a moment and quits (to look at a layout).</summary>
+    private async void TakeOne(LifeTankWindow window, string file)
+    {
+        await ToSignal(GetTree().CreateTimer(2.0), SceneTreeTimer.SignalName.Timeout);
+        if (OS.GetCmdlineUserArgs().Contains("--fit-check")) FitCheck(window);
+        GetViewport().GetTexture().GetImage().SavePng(file);
+        GetTree().Quit();
+    }
+
+    /// <summary>"--shots folder": every page in turn, checked for fit and saved as Tab-Page.png.</summary>
+    private async void TakeAll(LifeTankWindow window, string folder)
+    {
+        await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+        foreach (var page in window.Views.ToList())
+        {
+            window.Open(page.Title);
+            await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+            string name = page.Tab == page.Title ? page.Title : $"{page.Tab}-{page.Title}";
+            GD.Print(name);
+            FitCheck(window);
+            GetViewport().GetTexture().GetImage().GetRegion(new Rect2I((Vector2I)window.Position - new Vector2I(10, 10), (Vector2I)window.Size + new Vector2I(20, 20)))
+                .SavePng(System.IO.Path.Combine(folder, name.Replace(' ', '_') + ".png"));
+        }
+        GetTree().Quit();
     }
 
     /// <summary>

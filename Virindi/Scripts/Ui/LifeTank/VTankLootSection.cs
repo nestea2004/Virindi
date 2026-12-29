@@ -6,8 +6,8 @@ using Virindi.Ui.Options;
 namespace Virindi.Ui.LifeTank;
 
 /// <summary>
-/// The Loot page's VirindiTank part: the switch that lets a VTClassic loot profile (.utl) decide,
-/// the profile folder and its profiles (filtered), Load, and the loaded profile's rules.
+/// The VTank profile page's parts: the switch that lets a VTClassic loot profile (.utl) decide, the
+/// profiles in the VirindiTank folder (filtered), Load, and the loaded profile's rules.
 /// </summary>
 internal sealed class VTankLootSection(LootModule loot, Action changed)
 {
@@ -25,20 +25,15 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
     public Control BuildOptions()
     {
         var column = LootKit.Column(4);
-        column.AddChild(MenuKit.Heading("VTank loot profile"));
+        column.AddChild(MenuKit.Heading("Profiles (.utl)"));
         var use = MenuKit.Check("Use a VTank loot profile", S.UseVTankProfile, v =>
         {
             S.UseVTankProfile = v;
             changed();
             UpdateStatus();
         });
-        use.TooltipText = "The profile decides what to keep, salvage and sell; the Keep options and filters are not used.";
+        use.TooltipText = "The profile decides what to keep, salvage and sell; My rules are not used.";
         column.AddChild(use);
-
-        var folder = LootKit.Name(S.VTankProfileFolder, "Profile folder", v => { S.VTankProfileFolder = v; changed(); ShowFiles(); }, 0);
-        folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        folder.TooltipText = "Where your VirindiTank profiles (.utl) are";
-        column.AddChild(folder);
 
         var bar = LootKit.Row(8);
         var filter = LootKit.Name("", "Filter", v => { _fileFilter = v; ShowFiles(); }, 0);
@@ -47,7 +42,8 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         bar.AddChild(MenuKit.Button("Load", Load, min: 64, low: true));
         column.AddChild(bar);
 
-        var (box, rows) = LootKit.List(128);
+        var (box, rows) = LootKit.List(420);
+        box.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         _files = rows;
         column.AddChild(box);
 
@@ -69,6 +65,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
     public Control BuildRules()
     {
         var column = LootKit.Column(4);
+        column.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         var head = LootKit.Row(8);
         _rulesTitle = MenuKit.Text("", MenuKit.Gold, bold: true);
         _rulesTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -79,7 +76,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         head.AddChild(_ruleFilter);
         column.AddChild(head);
 
-        var box = new PanelContainer { CustomMinimumSize = new Vector2(0, 200) };
+        var box = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 400) };
         box.AddThemeStyleboxOverride("panel", MenuKit.DarkListBox());
         _rules = new ItemList
         {
@@ -114,15 +111,21 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); }
     }
 
+    private string _listed = "";
+
+    /// <summary>Lists the profiles again when the folder was changed (Profiles tab).</summary>
+    public void Refresh() { if (_listed != S.VTankProfileFolder) ShowFiles(); }
+
     private void ShowFiles()
     {
         if (_files is null) return;
+        _listed = S.VTankProfileFolder;
         LootKit.Clear(_files);
         string folder = S.VTankProfileFolder.Trim();
         var files = ProfileFiles().ToList();
         var shown = files.Where(f => _fileFilter.Length == 0 || Path.GetRelativePath(folder, f).Contains(_fileFilter, StringComparison.OrdinalIgnoreCase)).ToList();
         if (files.Count == 0)
-            _files.AddChild(MenuKit.Text(Directory.Exists(folder) ? "No .utl profiles in this folder." : "Folder not found.", MenuKit.Muted));
+            _files.AddChild(MenuKit.Text(Directory.Exists(folder) ? "No .utl profiles in this folder." : "Folder not found: set it on the Profiles tab.", MenuKit.Muted));
         else if (shown.Count == 0)
             _files.AddChild(MenuKit.Text("Nothing matches the filter.", MenuKit.Muted));
         foreach (string file in shown)
@@ -178,7 +181,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         _status.AddThemeColorOverride("font_color", MenuKit.Muted);
         if (_shown is not { } p)
         {
-            _status.Text = S.UseVTankProfile ? "On, but no profile is loaded: pick one and Load." : "Off: the options below decide.";
+            _status.Text = S.UseVTankProfile ? "On, but no profile is loaded: pick one and Load." : "Off: My rules decide.";
             return;
         }
         int off = p.Rules.Count(r => r.Disabled);

@@ -141,7 +141,7 @@ public partial class MenuWindow : Control
         }
     }
 
-    private bool ChromeShown => !_pinned || _quickShow;
+    protected bool ChromeShown => !_pinned || _quickShow;
 
     private void UpdateChrome()
     {

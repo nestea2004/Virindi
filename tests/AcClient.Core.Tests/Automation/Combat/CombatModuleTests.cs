@@ -531,7 +531,7 @@ public class CombatModuleTests
         rig.Host.Say(new ChatLine(ChatMessageType.System, "", "You are out of ammunition!"));
         rig.Run(1.5);
         Assert.False(rig.Engine.Running);
-        Assert.Contains(rig.Host.Notices, n => n.Contains("out of Arrow"));
+        Assert.Contains(rig.Host.Notices, n => n.Contains("Out of Arrow"));
         _ = bow;
     }
 

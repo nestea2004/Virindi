@@ -1,87 +1,116 @@
 using AcClient.Core.Automation;
+using AcClient.Core.Automation.Loot;
+using AcClient.Core.Automation.Options;
 using Godot;
 using Virindi.Ui.Options;
 
 namespace Virindi.Ui.LifeTank;
 
-/// <summary>LifeTank's main page: start, stop, pause; how the macro runs; what it is doing; the log.</summary>
+/// <summary>
+/// LifeTank's main page: how the macro runs, its panels on the screen, this session's counters, and
+/// everything that stops it by itself (LifeTank's logout conditions). The game is never closed.
+/// </summary>
 public partial class MainPage : LifeTankPage
 {
     public override string Title => "Main";
     public override int Order => 0;
 
-    private Label _state = null!;
-    private CheckBox _mini = null!;
-    private AcClient.Core.Automation.Options.OptionsSettings? Options => Engine.TryModule<AcClient.Core.Automation.Options.OptionsModule>()?.Settings;
-    private Button _start = null!, _pause = null!;
-    private RichTextLabel _log = null!;
-    private int _shownLines;
+    private SafetyModule Safety => Engine.Module<SafetyModule>();
+    private SafetySettings S => Safety.Settings;
+    private OptionsSettings Panels => Engine.Module<OptionsModule>().Settings;
+    private StatsModule Stats => Engine.Module<StatsModule>();
+    private Label _stats = null!, _reason = null!;
+    private CheckBox _hud = null!, _mini = null!;
+
+    private static readonly string[] StatNames =
+        ["Time running", "Kills", "Deaths", "Xp earned", "Xp/hour", "Last 5 minutes", "Level", "Next level in", "Tapers used", "Platinum scarabs used", "Arrows used"];
 
     protected override void Build(Control content)
     {
-        _shownLines = 0; // a rebuild starts with an empty log view
-        var column = new VBoxContainer();
-        column.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        column.AddThemeConstantOverride("separation", 10);
-        content.AddChild(column);
+        var (left, right) = BuffsUi.Columns(content);
 
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 12);
-        buttons.AddChild(_start = MenuKit.Button("Start", () => { if (Engine.Running) Engine.Stop(); else Engine.Start(); Refresh(); }));
-        buttons.AddChild(_pause = MenuKit.Button("Pause", () => { if (Engine.Paused) Engine.Resume(); else Engine.Pause(); Refresh(); }));
-        buttons.AddChild(_state = MenuKit.Text("Idle", MenuKit.Gold, bold: true));
-        _state.CustomMinimumSize = new Vector2(90, 0); // the switch beside it stays put as the state changes
-        buttons.AddChild(_mini = MenuKit.Check("Mini remote", Options?.EnableMiniRemote ?? true, on =>
+        left.AddChild(MenuKit.Heading("Macro"));
+        left.AddChild(BuffsUi.Choice("Mode", Enum.GetNames<MacroMode>(), (int)Engine.Macro.Mode, i => Engine.Macro.Mode = (MacroMode)i, Changed, 200));
+        left.AddChild(BuffsUi.Choice("Combat type", Enum.GetNames<CombatType>(), (int)Engine.Macro.CombatType, i => Engine.Macro.CombatType = (CombatType)i, Changed, 200));
+
+        left.AddChild(MenuKit.Heading("On the screen"));
+        left.AddChild(_hud = Check("Macro HUD", Panels.EnableHUD, on => Panels.EnableHUD = on, "State, kills, xp/hour and the next rebuff (also \"/lt hud\")"));
+        left.AddChild(_mini = Check("Mini remote", Panels.EnableMiniRemote, on => Panels.EnableMiniRemote = on,
+            "Switches for on, buff, combat, navigate, loot and meta (also \"/lt mini\")"));
+        var places = SocialPageKit.Row();
+        places.AddChild(MenuKit.Button("Reset positions", () =>
         {
-            if (Options is { } o) { o.EnableMiniRemote = on; Changed(); }
-        }));
-        _mini.TooltipText = "Show the mini remote: switches for on, buff, combat, navigate, loot and meta (also \"/lt mini\")";
-        column.AddChild(buttons);
+            Panels.MacroHudX = Panels.MacroHudY = Panels.MiniRemoteX = Panels.MiniRemoteY = -1;
+            Changed();
+        }, low: true));
+        left.AddChild(places);
 
-        column.AddChild(MenuKit.Heading("Macro"));
-        column.AddChild(Choice("Mode", Enum.GetNames<MacroMode>(), (int)Engine.Macro.Mode, i => Engine.Macro.Mode = (MacroMode)i));
-        column.AddChild(Choice("Combat type", Enum.GetNames<CombatType>(), (int)Engine.Macro.CombatType, i => Engine.Macro.CombatType = (CombatType)i));
-        column.AddChild(MenuKit.Check("Stop when I die", Engine.Macro.StopOnDeath, on => { Engine.Macro.StopOnDeath = on; Changed(); }));
+        left.AddChild(MenuKit.Heading("This session"));
+        var table = SocialPageKit.Row(24);
+        table.AddChild(MenuKit.Text(string.Join('\n', StatNames), MenuKit.Muted));
+        table.AddChild(_stats = MenuKit.Text("", MenuKit.Ink));
+        left.AddChild(table);
+        var reset = SocialPageKit.Row();
+        reset.AddChild(MenuKit.Button("Reset", () => { Stats.Reset(); Engine.TryModule<SupplyCounterModule>()?.Reset(); Refresh(); }, low: true));
+        left.AddChild(reset);
 
-        column.AddChild(MenuKit.Heading("Log"));
-        var (box, scroll) = MenuKit.ScrollBox(dark: true);
-        box.SizeFlagsVertical = SizeFlags.ExpandFill;
-        _log = new RichTextLabel { BbcodeEnabled = true, FitContent = true, ScrollFollowing = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        scroll.AddChild(_log);
-        column.AddChild(box);
+        BuildStops(right);
         Refresh();
     }
 
-    private Control Choice(string label, string[] items, int selected, Action<int> chosen)
+    private void BuildStops(Control column)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 12);
-        row.AddChild(MenuKit.Text(label, MenuKit.Ink));
-        var pick = new OptionButton { CustomMinimumSize = new Vector2(200, 0) };
-        foreach (var item in items) pick.AddItem(item);
-        pick.Selected = selected;
-        pick.ItemSelected += i => { chosen((int)i); Changed(); };
-        row.AddChild(pick);
-        return row;
+        column.AddChild(MenuKit.Heading("Stop the macro when..."));
+        int deaths = Safety.DeathLimit(Engine.Macro), limit = Math.Max(1, deaths > 0 ? deaths : S.MaxDeaths);
+        bool dying = deaths > 0;
+        void Deaths() { Safety.SetDeathLimit(Engine.Macro, dying ? limit : 0); Changed(); }
+        column.AddChild(SocialPageKit.CheckNumber("I have died", dying, on => { dying = on; Deaths(); },
+            limit, 1, 100, v => { limit = (int)v; Deaths(); }, "time(s)"));
+
+        var combat = Engine.Module<AcClient.Core.Automation.Combat.CombatModule>().Settings;
+        column.AddChild(SocialPageKit.CheckNumber("Fewer than", S.LogoutOnArrows || combat.StopOnNoArrows,
+            on => { S.LogoutOnArrows = combat.StopOnNoArrows = on; Changed(); },
+            S.LogoutOnArrows || !combat.StopOnNoArrows ? S.MinArrows : 1, 1, 100000, v => { S.MinArrows = (int)v; Changed(); }, "arrows (archers)"));
+
+        var comps = SocialPageKit.CheckNumber("Fewer than", S.LogoutOnTapers, on => { S.LogoutOnTapers = on; Changed(); },
+            S.MinComponents, 0, 100000, v => { S.MinComponents = (int)v; Changed(); });
+        var component = MenuKit.Field("Prismatic Taper", 40);
+        component.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        component.Text = S.ComponentName;
+        component.FocusExited += () => { S.ComponentName = component.Text.Trim(); Changed(); };
+        component.TextSubmitted += _ => { S.ComponentName = component.Text.Trim(); Changed(); };
+        comps.AddChild(component);
+        column.AddChild(comps);
+
+        column.AddChild(SocialPageKit.CheckNumber("Fewer than", S.LogoutOnPyreals, on => { S.LogoutOnPyreals = on; Changed(); },
+            S.MinPyreals, 0, 10000000, v => { S.MinPyreals = (int)v; Changed(); }, "pyreals carried"));
+        column.AddChild(SocialPageKit.CheckNumber("It has run for", S.LogoutOnTime, on => { S.LogoutOnTime = on; Changed(); },
+            S.MaxHours, 0, 240, v => { S.MaxHours = v; Changed(); }, "hours"));
+        var healing = Engine.Module<AcClient.Core.Automation.Buffs.HealingModule>().Settings;
+        column.AddChild(Check("I'm out of healing kits", S.LogoutOnKits || healing.StopOnNoKits, on => S.LogoutOnKits = healing.StopOnNoKits = on,
+            "None of the kits listed on the Vitals page is carried"));
+
+        column.AddChild(MenuKit.Heading("Then"));
+        column.AddChild(Check("Log out to character select", S.LogOut, on => S.LogOut = on, "The game itself stays open. Off: the macro only stops."));
+        var spell = SocialPageKit.CheckNumber("Cast a spell first, id", S.LogoutCastSpell, on => { S.LogoutCastSpell = on; Changed(); },
+            S.LogoutSpellId, 0, 100000, v => { S.LogoutSpellId = (uint)v; Changed(); });
+        foreach (var part in spell.GetChildren().OfType<Control>())
+            part.TooltipText = "1635 Lifestone Recall, 2645 Portal Recall. Cast before logging out, except when you died.";
+        column.AddChild(spell);
+        column.AddChild(_reason = MenuKit.Text("", MenuKit.Warning));
+        _reason.AutowrapMode = TextServer.AutowrapMode.WordSmart;
     }
 
     public override void Refresh()
     {
-        _start.Text = Engine.Running ? "Stop" : "Start";
-        _pause.Text = Engine.Paused ? "Resume" : "Pause";
-        _pause.Disabled = !Engine.Running;
-        _state.Text = !Engine.Running ? "Stopped" : Engine.Paused ? "Paused" : Engine.State.ToString();
-        if (Options is { } options && _mini.ButtonPressed != options.EnableMiniRemote) _mini.SetPressedNoSignal(options.EnableMiniRemote);
-
-        var lines = Engine.LogLines;
-        if (lines.Count < _shownLines) { _log.Clear(); _shownLines = 0; }
-        for (; _shownLines < lines.Count; _shownLines++)
-        {
-            var l = lines[_shownLines];
-            string colour = l.Level switch { BotLogLevel.Error => "#E06050", BotLogLevel.Warning => "#E6C85A", BotLogLevel.Action => "#79D279", _ => "#C8C4B8" };
-            _log.AppendText($"[color=#7D7A73]{l.Time.ToLocalTime():HH:mm:ss}[/color] [color=#CAB06D]{l.Module}[/color] [color={colour}]{EscapeBb(l.Text)}[/color]\n");
-        }
+        _hud.SetPressedNoSignal(Panels.EnableHUD); // "/lt hud" and "/lt mini" flip them too
+        _mini.SetPressedNoSignal(Panels.EnableMiniRemote);
+        var s = Stats;
+        var used = Engine.TryModule<SupplyCounterModule>();
+        static string Used(int n, double hour) => $"{n} ({hour:0}/hour)";
+        _stats.Text = string.Join('\n', MacroFormat.Time(s.TimeRunning), s.Kills, s.Deaths, MacroFormat.Xp(s.XpEarned), MacroFormat.Xp(s.XpPerHour),
+            MacroFormat.Xp(s.FiveMinXpPerHour) + "/hour", s.Level > 0 ? s.Level : "?", s.TimeUntilLevel is { } t ? MacroFormat.Time(t) : "Unknown",
+            Used(used?.TapersCount ?? 0, used?.TapersHour ?? 0), Used(used?.PlatsCount ?? 0, used?.PlatsHour ?? 0), Used(used?.ArrowsCount ?? 0, used?.ArrowsHour ?? 0));
+        _reason.Text = Safety.LastReason is { } r ? "Last stopped: " + r : "";
     }
-
-    private static string EscapeBb(string s) => s.Replace("[", "[lb]");
 }

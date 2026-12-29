@@ -356,11 +356,7 @@ public sealed partial class CombatModule
         _arrowRetryAt = ctx.Now + TimeSpan.FromSeconds(30);
         StopCombat(ctx, "out of arrows");
         if (Settings.StopOnNoArrows)
-        {
-            ctx.Log(this, $"No more {what} in inventory: stopping the macro.", BotLogLevel.Warning);
-            ctx.Host.Notify($"LifeTank: out of {what}, macro stopped.");
-            ctx.Engine.Stop();
-        }
+            Options.SafetyModule.StopFor(ctx, this, "Out of " + what);
         else WarnOnce(ctx, "noarrows" + what, $"No more {what} in inventory.");
         return false;
     }
