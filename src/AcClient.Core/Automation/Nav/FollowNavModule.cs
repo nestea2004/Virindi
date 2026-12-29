@@ -14,6 +14,36 @@ public sealed class FollowNavModule : BotModule
 {
     private readonly NavMover _mover = new();
     private bool _lostReported;
+    private uint _leader;
+    private readonly Queue<Position> _trail = new();
+    private Position? _last;
+
+    public override void Background(BotContext ctx)
+    {
+        if (ctx.TryModule<NavModule>()?.Settings is not { EnableFollow: true, FollowAroundCorners: true } s ||
+            ctx.Host.NavPosition is not { } me ||
+            FindTarget(ctx.Host, s.FollowName, me) is not { Position: { } pos } leader ||
+            NavGeometry.Distance2D(me, pos) > s.FollowDistanceLost)
+        {
+            _trail.Clear();
+            _last = null;
+            return;
+        }
+        if (_leader != leader.Guid || _last is { } last && NavGeometry.Distance2D(last, pos) > 12)
+        {
+            _leader = leader.Guid;
+            _trail.Clear();
+            _last = null;
+        }
+        if (_last is null || NavGeometry.Distance2D(_last.Value, pos) >= 1.5f)
+        {
+            _last = pos;
+            _trail.Enqueue(pos);
+            if (_trail.Count > 64) _trail.Dequeue();
+        }
+        while (_trail.TryPeek(out var point) && NavGeometry.Distance2D(me, point) <= 1.6f)
+            _trail.Dequeue();
+    }
 
     public override string Name => "FollowNav";
     public override MacroState State => MacroState.FollowNav;
@@ -97,7 +127,7 @@ public sealed class FollowNavModule : BotModule
             _mover.Stop(ctx);
             return BotStatus.Done;
         }
-        if (_mover.Step(ctx, me, NavGeometry.HeadingTo(me, tp), s) == NavMoveResult.GaveUp)
+        if (_mover.Step(ctx, me, NavGeometry.HeadingTo(me, s.FollowAroundCorners && _trail.TryPeek(out var next) ? next : tp), s) == NavMoveResult.GaveUp)
             ctx.Log(this, $"Stuck following {target.Name}", BotLogLevel.Warning);
         return BotStatus.Running;
     }

@@ -3,6 +3,7 @@ using AcClient.Core.Dat.Spells;
 using AcClient.Core.Messages;
 using AcClient.Core.World;
 using AcClient.Core.World.Combat;
+using AcClient.Core.World.Character;
 using AcClient.Core.World.Inventory;
 
 namespace AcClient.Core.Automation.Combat;
@@ -136,7 +137,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
 
     public override BotStatus Tick(BotContext ctx)
     {
-        if (ctx.Macro.Mode != MacroMode.Normal) { StopCombat(ctx, "not hunting"); return BotStatus.Done; }
+        if (!Enabled || ctx.Macro.Mode != MacroMode.Normal) { StopCombat(ctx, "not hunting"); return BotStatus.Done; }
         if (ctx.Host.Player is null) return BotStatus.Done;
 
         // Sub-states first: a weapon swap or stance change in progress.
@@ -166,8 +167,10 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             return BotStatus.Done;
         }
 
+        if (_approaching && (ctx.Busy || ctx.Host.NavPlayerControlling || ctx.Host.NavTeleporting))
+            StopCombatMovement(ctx);
         if (ctx.Busy) { Why(ctx, "waiting: busy"); return BotStatus.Running; }
-        if (!ValidState(ctx)) { Why(ctx, $"getting ready: stance {ctx.Host.BuffsCombatMode}, weapon or ammunition"); return BotStatus.Running; }
+        if (!ValidState(ctx)) { StopCombatMovement(ctx); Why(ctx, $"getting ready: stance {ctx.Host.BuffsCombatMode}, weapon or ammunition"); return BotStatus.Running; }
 
         RunState(ctx);
         return Target is not null || GoCombat(ctx) ? BotStatus.Running : BotStatus.Done;
@@ -175,6 +178,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
 
     public override void End(BotContext ctx, bool interrupted)
     {
+        StopCombatMovement(ctx);
         if (interrupted && _attackPushed && Targets.IsMelee) ctx.Host.CancelAttack();
         _attackPushed = false;
         _phase = Phase.NextThink;
@@ -185,6 +189,8 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
 
     public override void Background(BotContext ctx)
     {
+        if (_jiggle != 0 && (!Settings.DoJiggle || ctx.Now >= _jiggleUntil || ctx.Host.NavPlayerControlling))
+            StopCombatMovement(ctx);
         // Remember the ammunition in use, to reload with the same.
         if (ctx.Macro.CombatType == CombatType.Archer && WieldedAmmo(ctx) is { } ammo) _lastAmmoName = ammo.Name;
     }
@@ -212,7 +218,9 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         _phase = Phase.NextThink;
         _attackPushed = false;
         _scanFound = true;
-        Targets.Info(target.Guid);
+        _requireAttackWand = false;
+        Targets.Info(target.Guid).LastHealthAt = ctx.Now;
+        _nextHealthQuery = ctx.Now.AddSeconds(2);
         ctx.Host.QueryHealth(target.Guid); // so its health (and death) is reported to us
         ctx.Log(this, why.Length > 0 ? $"{why}: attacking {target.Name}" : $"Attacking {target.Name}", BotLogLevel.Action);
     }
@@ -220,6 +228,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     /// <summary>StopCombat: let the target go (the next tick looks for another).</summary>
     public void StopCombat(BotContext ctx, string why = "")
     {
+        StopCombatMovement(ctx);
         if (why.Length > 0 && Target is { } was) ctx.Log(this, $"Leaving {was.Name}: {why}");
         if (Target is { } t) LastTargetName = t.Name;
         Target = null;
@@ -234,7 +243,11 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         var objects = ctx.Host.Objects;
         var player = ctx.Host.Player;
-        var target = Targets.FindBestTarget(objects, player, ctx.Now);
+        WorldObject? target = null;
+        if (!Settings.SwitchIfBetterTarget && ctx.Host.ExprSelected is uint selected &&
+            ctx.Host.Find(selected) is { } locked && Targets.IsValidTarget(locked, player?.Guid, ctx.Now, mustBeInList: true) &&
+            Targets.CanBeReached(locked, player)) target = locked;
+        target ??= Targets.FindBestTarget(objects, player, ctx.Now);
         if (target is null && Settings.Vuln && Targets.IsCaster)
             target = Targets.FindNonDebuffedTarget(objects, player, ctx.Now, Settings.VulnRange);
         if (target is null && _lostCritter is { } name && Settings.FindLostCritters)
@@ -269,6 +282,10 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (Target is not { } target) return;
         if (!CurrentTargetValid(ctx, target)) { StopCombat(ctx, "invalid target"); return; }
 
+        if (Ghost(ctx, target)) return;
+        if (_jiggle != 0) return;
+        if (_phase == Phase.NextThink && Approach(ctx, target)) return;
+
         if (Targets.IsMelee)
         {
             if (_phase == Phase.NextThink || (_attackPushed && ctx.Now >= _attackCheckAt)) FireAttack(ctx, target);
@@ -288,7 +305,9 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (!Targets.CanBeReached(target, ctx.Host.Player)) return; // the secure timer drops it if it stays away
         if (archer && OutOfAmmo(ctx)) { OnOutOfArrow(ctx); return; }
 
-        float power = archer ? Settings.MissileAccuracy : Settings.AttackPower;
+        float power = archer ? Settings.MissileAccuracy : MeleePower(ctx, target);
+        if (Settings.UseRecklessness && ctx.Host.MagSkillTraining(50) is SkillTraining.Trained or SkillTraining.Specialized)
+            power = Math.Clamp(power, .11f, .89f);
         ctx.Host.Attack(target.Guid, Settings.AttackHeight, Math.Clamp(power, 0f, 1f), archer);
         _attackCheckAt = ctx.Now + AttackRetry;
         _nextAttackAt = ctx.Now + TimeSpan.FromSeconds(0.5);
@@ -311,7 +330,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         var now = ctx.Now;
         double longRange = Math.Max(s.VulnRange, s.MageRadius);
         DamageElement element = s.ForceDefaultDmg ? s.DefaultDamage : Targets.Element(target);
-        bool Knows(uint id) => ctx.Host.Spellbook.Knows(id);
+        bool Knows(uint id) => CanCast(ctx, catalog, id);
 
         // Debuffs.
         (SpellInfo Spell, CastKind Kind, string? Family)? debuff = null;
@@ -341,7 +360,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         }
 
         // All debuffed: debuff the others first, or leave it if we never shoot.
-        if (s.DebuffFirst && Targets.FindNonDebuffedTarget(ctx.Host.Objects, player, now, longRange) is { } other && other.Guid != target.Guid)
+        if (s.DebuffFirst && Targets.FindNonDebuffedTarget(ctx.Host.Objects, player, now, longRange, s.DebuffByPriority ? Targets.Priority(target) : null) is { } other && other.Guid != target.Guid)
         {
             Engage(ctx, other, "Debuffing first");
             return;
@@ -372,12 +391,17 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             ctx.Wait(TimeSpan.FromSeconds(5));
             return;
         }
+        if (!s.SwitchWandToDebuff && !_requireAttackWand)
+        {
+            _requireAttackWand = true;
+            if (!ValidState(ctx)) return;
+        }
         Cast(ctx, spell, CastKind.War, target, element, null);
     }
 
     private (SpellInfo, CastKind, string?)? Family(BotContext ctx, SpellCatalog catalog, string family, CastKind kind, int level)
     {
-        var spell = catalog.BestFamily(family, level, ctx.Host.Spellbook.Knows);
+        var spell = catalog.BestFamily(family, level, id => CanCast(ctx, catalog, id));
         if (spell is null) WarnOnce(ctx, "family" + family, $"You know no {family} spell (level {level} or under).");
         return spell is null ? null : (spell, kind, family);
     }
@@ -388,14 +412,14 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         var s = Settings;
         var school = s.School == AttackSchool.Void ? MagicSchool.Void : MagicSchool.War;
         if (school == MagicSchool.Void) element = DamageElement.Nether;
-        bool Knows(uint id) => ctx.Host.Spellbook.Knows(id);
+        bool Knows(uint id) => CanCast(ctx, catalog, id);
         SpellInfo? Best(WarShape shape) => catalog.BestAttack(shape, element, s.WarLevel, Knows, school);
 
         var rule = Targets.Entry(target.Name);
         var spell = Best(WarShape.Bolt);
         if ((rule?.Streak ?? s.UseStreaks) && Best(WarShape.Streak) is { } streak && (spell is null || streak.Level >= spell.Level)) spell = streak;
         if (s.UseArcs && Best(WarShape.Arc) is { } arc)
-            if (spell is null || (distance >= s.ArcRange && arc.Level >= spell.Level) || arc.Level > spell.Level) spell = arc;
+            if (spell is null || ((s.PreferArcs || distance >= s.ArcRange) && arc.Level >= spell.Level) || arc.Level > spell.Level) spell = arc;
         if ((rule?.Ring ?? s.UseRings) && Best(WarShape.Ring) is { } ring && Targets.RingWorthIt(ctx.Host.Objects, ctx.Host.Player)) spell = ring;
         return spell;
     }
@@ -493,6 +517,9 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         if (Targets.Known(guid) is not { } info) return;
         info.Health = health;
+        info.Ghost = false;
+        info.UnconfirmedSpells = 0;
+        info.LastHealthAt = _ctx?.Now;
         if (health <= 0 && Target?.Guid == guid && _ctx is { } ctx) StopCombat(ctx, "dead");
     }
 
@@ -560,6 +587,8 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     private void Reached(BotContext ctx)
     {
         if (Target is not { } t) return;
+        if (_cast is { Kind: CastKind.War } cast && cast.Target == t.Guid) cast.Resolved = true;
+        Targets.Info(t.Guid).UnconfirmedSpells = 0;
         Targets.Info(t.Guid).Misses = 0;
         Targets.Info(t.Guid).WallHits = 0;
         _secureUntil = ctx.Now + SecureTime;
@@ -588,6 +617,16 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         switch (error)
         {
             case 0:
+                if (cast.Kind == CastKind.War && !cast.Resolved && Targets.Known(cast.Target) is { } uncertain &&
+                    uncertain.LastHealthAt <= cast.SentAt) uncertain.UnconfirmedSpells++;
+                if (Settings.DoJiggle && Target is not null && !ctx.Host.NavAirborne &&
+                    !ctx.Host.NavPlayerControlling && !ctx.Host.NavTeleporting && ctx.Engine.Current == this)
+                {
+                    _jiggle = _side;
+                    _side = -_side;
+                    _jiggleUntil = ctx.Now.AddMilliseconds(140);
+                    ctx.Host.NavStrafe(_jiggle);
+                }
                 if (!cast.Resolved && cast.Kind != CastKind.War) Landed(ctx, cast); // no resist came: it took
                 OnLastAttackComplete(ctx);
                 break;
@@ -620,6 +659,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         cast.Resolved = true;
         var info = Targets.Info(cast.Target);
+        info.UnconfirmedSpells = 0;
         info.Misses = 0;
         switch (cast.Kind)
         {
@@ -682,10 +722,12 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             cast.Resolved = true;
             var info = Targets.Info(cast.Target);
             info.Misses = 0;
+            info.UnconfirmedSpells = 0;
             if (cast.Kind == CastKind.Yield) info.YieldTriesLeft--;
             if (Settings.TrackDamage && ctx.Host.Find(cast.Target) is { } o) Stats.TheyEvaded(o.Name);
             return;
         }
-        if (text.StartsWith("You cast " + cast.Spell.Name, StringComparison.OrdinalIgnoreCase)) Landed(ctx, cast);
+        if (cast.Kind != CastKind.War && text.StartsWith("You cast " + cast.Spell.Name, StringComparison.OrdinalIgnoreCase))
+            Landed(ctx, cast);
     }
 }

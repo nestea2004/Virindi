@@ -12,8 +12,15 @@ namespace AcClient.Core.Automation.VTank.Meta;
 /// settings where LifeTank has the same switch. Names are matched ignoring case, as VTank does.
 /// Options LifeTank doesn't have are remembered (so Get returns what was Set) and logged once.
 /// </summary>
-public static class MetaOptions
+public static partial class MetaOptions
 {
+    static MetaOptions()
+    {
+        RegisterCombat();
+        RegisterAdditional();
+        RegisterCraft();
+    }
+
     private sealed record Option(Func<BotContext, bool?> Get, Action<BotContext, bool> Set);
 
     private static readonly Dictionary<string, Option> Known = new(StringComparer.OrdinalIgnoreCase)
@@ -34,7 +41,7 @@ public static class MetaOptions
 
     // Distances in VTank files, commands and expressions are map units. LifeTank stores metres.
     private sealed record Numeric(Func<BotContext, double?> Get, Action<BotContext, double> Set,
-        double Max, bool Distance = false, double Min = 0);
+        double Max, bool Distance = false, double Min = 0, bool Fractional = false, bool AllowZero = false);
 
     private static readonly Dictionary<string, Numeric> Numbers = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -64,11 +71,20 @@ public static class MetaOptions
             (c,v) => c.Module<RebuffModule>().Settings.RebuffSecondsLeft = (int)v, 7200),
     };
 
-    public static IEnumerable<string> Supported => Known.Keys.Concat(Numbers.Keys);
-    public static bool IsSupported(string name) => Known.ContainsKey(name) || Numbers.ContainsKey(name);
+    public static IEnumerable<string> Supported => Known.Keys.Concat(Numbers.Keys)
+        .Concat(["BuffProfile-Prots", "BuffProfile-Banes"]);
+    public static bool IsSupported(string name) => Known.ContainsKey(name) || Numbers.ContainsKey(name) || CustomMask(name);
+    public static bool IsDistance(string name) => Numbers.TryGetValue(name, out var o) && o.Distance;
+    public static bool IsBoolean(string name) => Known.ContainsKey(name);
+
+    private static bool CustomMask(string name) =>
+        name.Equals("BuffProfile-Prots", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("BuffProfile-Banes", StringComparison.OrdinalIgnoreCase);
 
     public static string? Get(BotContext ctx, string name)
     {
+        if (CustomMask(name) && ctx.TryModule<RebuffModule>()?.Settings is { } b)
+            return name.EndsWith("Prots", StringComparison.OrdinalIgnoreCase) ? b.CustomProts : b.CustomBanes;
         if (Known.TryGetValue(name, out var o)) return o.Get(ctx)?.ToString();
         if (!Numbers.TryGetValue(name, out var n) || n.Get(ctx) is not double v) return null;
         return (n.Distance ? Math.Round(v / 240, 9) : v).ToString(CultureInfo.InvariantCulture);
@@ -76,6 +92,22 @@ public static class MetaOptions
 
     public static bool Set(BotContext ctx, string name, string value)
     {
+        if (CustomMask(name) && ctx.TryModule<RebuffModule>()?.Settings is { } b)
+        {
+            string mask = value.Trim().ToUpperInvariant();
+            if (mask.Length == 0 || mask.Any(x => !"BPSALFC".Contains(x))) return false;
+            if (name.EndsWith("Prots", StringComparison.OrdinalIgnoreCase))
+            {
+                b.CustomProts = mask;
+                b.BuffProfile_Prots = 7;
+            }
+            else
+            {
+                b.CustomBanes = mask;
+                b.BuffProfile_Banes = 7;
+            }
+            return true;
+        }
         if (Known.TryGetValue(name, out var o))
         {
             if (o.Get(ctx) is null || ParseBool(value) is not bool flag) return false;
@@ -86,7 +118,7 @@ public static class MetaOptions
             !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ||
             !double.IsFinite(v)) return false;
         if (n.Distance) v = Math.Round(v * 240, 4);
-        if (v < n.Min || v > n.Max || (n.Distance ? v <= 0 : v != Math.Truncate(v))) return false;
+        if (v < n.Min || v > n.Max || (n.Distance ? !n.AllowZero && v <= 0 : !n.Fractional && v != Math.Truncate(v))) return false;
         n.Set(ctx, v);
         return true;
     }

@@ -1,10 +1,13 @@
 using System.Numerics;
 using AcClient.Core.Automation;
 using AcClient.Core.Automation.Combat;
+using AcClient.Core.Automation.VTank.Meta;
 using AcClient.Core.Dat.Spells;
 using AcClient.Core.Messages;
 using AcClient.Core.World;
 using AcClient.Core.World.Combat;
+using AcClient.Core.World.Character;
+using AcClient.Core.World.Appraisal;
 using AcClient.Core.World.Interaction;
 using AcClient.Core.World.Inventory;
 
@@ -76,6 +79,178 @@ public class CombatModuleTests
 
     private static MonsterEntry Listed(string name, int priority = 1, DamageElement element = DamageElement.Slashing, bool enabled = true) =>
         new() { Name = name, Priority = priority, Element = element, Enabled = enabled };
+
+    [Fact]
+    public void Vtank_target_method_uses_angle_up_close_and_range_at_distance()
+    {
+        var rig = new Rig();
+        var target = rig.Combat.Targets;
+        var ctx = rig.Engine.Context;
+        var nearby = rig.Monster(0x80000001, "East", 12, 10);
+        var ahead = rig.Monster(0x80000002, "North", 10, 14);
+        WorldObject? Pick() => target.FindBestTarget(rig.Host.Objects, rig.Host.Player, rig.Now);
+        Assert.Same(nearby, Pick());
+        Assert.True(MetaOptions.Set(ctx, "TargetSelectMethod", "3"));
+        Assert.Same(ahead, Pick());
+        Assert.True(MetaOptions.Set(ctx, "TargetSelectAngleRange", "0.01"));
+        Assert.Same(nearby, Pick());
+        Assert.True(MetaOptions.Set(ctx, "AttackMinimumDistance", ".01"));
+        Assert.Same(ahead, Pick());
+        Assert.True(MetaOptions.Set(ctx, "AttackMinimumDistance", "0"));
+        Assert.Same(nearby, Pick());
+    }
+
+    [Fact]
+    public void Imported_approach_distance_closes_before_firing_and_releases_steering()
+    {
+        var rig = Caster();
+        Assert.True(MetaOptions.Set(rig.Engine.Context, "ApproachDistance", "0.0125"));
+        rig.Run();
+        Assert.True(rig.Host.FakeSteering.Running);
+        Assert.DoesNotContain(rig.Host.Sent, s => s.StartsWith("Cast"));
+        rig.Host.PlacePlayer(new Position(0xA9B40011, new Vector3(13, 10, 0), Quaternion.Identity));
+        rig.Run(.2);
+        Assert.False(rig.Host.FakeSteering.Running);
+        Assert.Contains("Cast 21 on 80000001", rig.Take());
+    }
+
+    [Fact]
+    public void Vtank_hunt_skill_margin_and_arc_mode_choose_the_best_castable_spell()
+    {
+        var rig = Caster();
+        var ctx = rig.Engine.Context;
+        rig.Host.LootCharacter.Buffed[34] = 115;
+        Assert.True(MetaOptions.Set(ctx, "SpellDiffExcessThreshold-Hunt", "25"));
+        Assert.True(MetaOptions.Set(ctx, "UseArcs", "2"));
+        Assert.False(MetaOptions.Set(ctx, "UseArcs", "4"));
+        Assert.Equal("2", MetaOptions.Get(ctx, "UseArcs"));
+        rig.Run();
+        Assert.Contains("Cast 22 on 80000001", rig.Take());
+    }
+
+    [Fact]
+    public void Ghost_exclusion_is_local_and_a_fresh_health_update_clears_it()
+    {
+        var rig = Caster(s => { s.DeleteGhostMonsters = true; s.GhostMonsterSpellAttemptCount = 1; });
+        rig.Run();
+        rig.Host.RaiseUseDone();
+        rig.Run(.2);
+        Assert.Null(rig.Combat.Target);
+        Assert.NotNull(rig.Host.Find(0x80000001));
+        rig.Host.RaiseHealth(0x80000001, .7f);
+        rig.Run(.7);
+        Assert.NotNull(rig.Combat.Target);
+    }
+
+    [Fact]
+    public void Vtank_blacklist_count_and_timeout_are_enforced()
+    {
+        var rig = Caster();
+        var ctx = rig.Engine.Context;
+        Assert.True(MetaOptions.Set(ctx, "BlacklistMonsterAttemptCount", "2"));
+        Assert.True(MetaOptions.Set(ctx, "BlacklistMonsterTimeoutSeconds", "180"));
+        var info = rig.Combat.Targets.Info(0x80000001);
+        info.Misses = 1;
+        Assert.False(rig.Combat.Targets.CheckBlacklist(info, rig.Now));
+        info.Misses++;
+        Assert.True(rig.Combat.Targets.CheckBlacklist(info, rig.Now));
+        Assert.Equal(rig.Now.AddSeconds(180), info.BlacklistedUntil);
+    }
+
+    [Fact]
+    public void Jiggle_releases_strafe_when_the_macro_pauses()
+    {
+        var rig = Caster(s => s.DoJiggle = true);
+        rig.Run();
+        rig.Host.RaiseUseDone();
+        Assert.NotEqual(0, rig.Host.NavStrafeDirection);
+        rig.Engine.Pause();
+        Assert.Equal(0, rig.Host.NavStrafeDirection);
+    }
+
+    [Fact]
+    public void Vtank_debuff_by_priority_keeps_the_higher_priority_target()
+    {
+        var rig = Caster(s => { s.Imperil = true; s.Monsters[0].Priority = 5; });
+        var lower = rig.Monster(0x80000002, "Other", 10, 11);
+        rig.Combat.Targets.Info(0x80000001).ImperiledAt = rig.Now;
+        WorldObject? Pick() => rig.Combat.Targets.FindBestTarget(rig.Host.Objects, rig.Host.Player, rig.Now);
+        Assert.True(MetaOptions.Set(rig.Engine.Context, "DebuffEachFirst", "2"));
+        Assert.Equal(0x80000001u, Pick()?.Guid);
+        Assert.True(MetaOptions.Set(rig.Engine.Context, "DebuffEachFirst", "3"));
+        Assert.Same(lower, Pick());
+    }
+
+    [Fact]
+    public void Monster_specific_equipment_overrides_the_loadout_only_when_owned_and_compatible()
+    {
+        var rig = new Rig(setup: s => s.Monsters.Add(new MonsterEntry
+            { Name = "Golem", PrimaryGuid = 0x80000012, SecondaryGuid = 0x80000013 }));
+        rig.Item(0x80000011, "Default", EquipMask.MeleeWeapon, ItemType.MeleeWeapon, wielded: true);
+        var sword = rig.Item(0x80000012, "Chosen", EquipMask.MeleeWeapon, ItemType.MeleeWeapon);
+        rig.Item(0x80000013, "Shield", EquipMask.Shield, ItemType.Armor);
+        rig.Monster(0x80000001, "Golem", 12, 10);
+        rig.Run();
+        Assert.Contains("Wield 80000012 MeleeWeapon", rig.Take());
+        Rig.Wield(sword);
+        rig.Run(.8);
+        Assert.Contains("Wield 80000013 Shield", rig.Take());
+        Assert.Equal(0x80000011u, rig.Combat.Settings.WeaponGuid);
+    }
+
+    [Fact]
+    public void Auto_power_prefers_thrust_for_piercing_on_a_dual_damage_sword()
+    {
+        var rig = new Rig(setup: s =>
+        {
+            s.AutoAttackPower = true;
+            s.Monsters.Add(Listed("Golem", element: DamageElement.Piercing));
+        });
+        rig.Host.CombatStance = Sword;
+        var blade = rig.Item(0x80000011, "Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon, wielded: true);
+        rig.Host.Appraisals[blade.Guid] = new ItemAppraisal().WithProfiles(weapon:
+            new WeaponProfile((uint)(DamageType.Slash | DamageType.Pierce), 0, 0, 0, 0, 0, 0, 0, 0));
+        rig.Monster(0x80000001, "Golem", 12, 10);
+        rig.Run();
+        Assert.Contains("Attack 80000001 Medium 0.49", rig.Take());
+    }
+
+    [Fact]
+    public void Minimum_ring_targets_is_inclusive_and_the_ghost_alias_is_shared()
+    {
+        var rig = Caster(s => s.UseRings = true);
+        var ctx = rig.Engine.Context;
+        Assert.True(MetaOptions.Set(ctx, "DeleteGhostMonsterByHPTracker", "true"));
+        Assert.Equal("True", MetaOptions.Get(ctx, "DeleteGhostMonstersByHPTracker"));
+        Assert.True(MetaOptions.Set(ctx, "MinimumRingTargets", "1"));
+        rig.Run();
+        Assert.Contains("Cast 24 on 80000001", rig.Take());
+    }
+
+    [Fact]
+    public void Peace_retry_count_bounds_requests_before_a_weapon_change()
+    {
+        var rig = new Rig();
+        rig.Host.CombatStance = Sword;
+        var item = rig.Item(0x80000011, "Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon);
+        rig.Combat.Settings.WeaponGuid = item.Guid;
+        Assert.True(MetaOptions.Set(rig.Engine.Context, "DropToPeaceModeRetryCount", "2"));
+        rig.Monster(0x80000001, "Golem", 12, 10);
+        rig.Run(.9);
+        Assert.Equal(["QueryHealth 80000001", "CombatMode NonCombat", "CombatMode NonCombat", "Wield 80000011 MeleeWeapon"], rig.Take());
+    }
+
+    [Fact]
+    public void Recklessness_limits_power_for_trained_characters()
+    {
+        var rig = new Rig();
+        rig.Host.CombatStance = Sword;
+        rig.Host.Training[50] = SkillTraining.Trained;
+        Assert.True(MetaOptions.Set(rig.Engine.Context, "UseRecklessness", "true"));
+        rig.Monster(0x80000001, "Golem", 12, 10);
+        rig.Run();
+        Assert.Contains("Attack 80000001 Medium 0.89", rig.Take());
+    }
 
     // ------------------------------------------------------------------ targeting
 

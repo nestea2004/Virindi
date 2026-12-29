@@ -20,8 +20,8 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
 
     // LifeTank's timings (seconds).
     private const double SearchCorpseTime = 3, OpenCorpseTime = 9, SearchItemTime = 9, PickupTime = 10;
-    private const double UseRetry = 3, PickupRetry = 2.5, AppraiseSpacing = 0.15, AppraiseTimeout = 4;
-    private const double IgnoreTime = 15, CheckInterval = 1, MaxZDiff = 8;
+    private const double PickupRetry = 2.5, AppraiseSpacing = 0.15, AppraiseTimeout = 4;
+    private const double CheckInterval = 1, MaxZDiff = 8;
     /// <summary>How long a corpse stays worth trying (ACE corpses of monsters last a few minutes).</summary>
     public static readonly TimeSpan CorpseLife = TimeSpan.FromMinutes(5);
 
@@ -38,6 +38,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         public bool HasRare;
         public bool Looted;
         public int Attempts;
+        public DateTime? OpenedAt;
         public int Appraisals;
     }
 
@@ -101,7 +102,10 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
     private void OnObjectAdded(WorldObject o)
     {
         if (!IsCorpse(o) || !o.IsInWorld || _corpses.ContainsKey(o.Guid)) return;
-        _corpses[o.Guid] = new CorpseInfo(o.Guid, _ctx.Now);
+        _corpses[o.Guid] = new CorpseInfo(o.Guid, _ctx.Now)
+        {
+            Expires = _ctx.Now.AddMinutes(Math.Clamp(Settings.CorpseCacheTimeoutMinutes, 1, 1440))
+        };
     }
 
     private void OnObjectRemoved(uint guid)
@@ -190,7 +194,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
 
     public override void End(BotContext ctx, bool interrupted)
     {
-        if (_corpse is { Looted: false } c && !interrupted && ++c.Attempts > 3) c.Looted = true;
+        if (_corpse is { Looted: false } c && !interrupted && _step == Step.OpenCorpse && c.IgnoreUntil <= ctx.Now) Ignore(c);
         ResetCorpse();
         _step = Step.Search;
     }
@@ -230,8 +234,9 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         double secure = step switch
         {
             Step.Search => SearchCorpseTime,
-            Step.OpenCorpse => OpenCorpseTime,
-            Step.SearchItems => SearchItemTime + 2 * _appraising.Count,
+            Step.OpenCorpse => Math.Max(OpenCorpseTime, Settings.CorpseOpenTimeoutSeconds + 1),
+            Step.SearchItems => Math.Max(SearchItemTime, Settings.CorpseItemAppearanceTimeoutSeconds + 1)
+                + 2 * _appraising.Count,
             Step.Pickup => PickupTime,
             _ => 8,
         };
@@ -264,17 +269,25 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         {
             ctx.Release();
             SetStep(ctx, Step.SearchItems);
+            corpse.OpenedAt = ctx.Now;
             return SearchItems(ctx);
         }
         if (ctx.Host.Find(corpse.Guid) is null || !CanLoot(ctx, corpse)) { SetStep(ctx, Step.Search); return BotStatus.Running; }
         if (ctx.Now < _nextTry || ctx.Busy) return BotStatus.Running;
+        if (corpse.Attempts >= Settings.BlacklistCorpseOpenAttemptCount)
+        {
+            Ignore(corpse);
+            SetStep(ctx, Step.Search);
+            return BotStatus.Running;
+        }
         if (_tries == 0) ctx.Log(this, $"Opening {Describe(corpse.Guid)}");
         // Using a corpse walks the character to it (the server moves us) and opens it.
         ctx.Host.Use(corpse.Guid);
         corpse.Attempts++;
         _tries++;
-        ctx.Wait(TimeSpan.FromSeconds(UseRetry));
-        _nextTry = ctx.Now + TimeSpan.FromSeconds(UseRetry);
+        var wait = TimeSpan.FromSeconds(Math.Clamp(Settings.CorpseOpenTimeoutSeconds, 1, 60));
+        ctx.Wait(wait);
+        _nextTry = ctx.Now + wait;
         return BotStatus.Running;
     }
 
@@ -303,14 +316,14 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
             {
                 if (_appraising.TryGetValue(obj.Guid, out var pending))
                 {
-                    if (ctx.Now - pending.Sent < TimeSpan.FromSeconds(AppraiseTimeout)) continue;
+                    if (ctx.Now - pending.Sent < TimeSpan.FromSeconds(Settings.CorpseItemIDTimeoutSeconds)) continue;
                     if (pending.Tries >= 2) { Decide(ctx, obj, null); progress = true; continue; }
                 }
                 if (ctx.Now < _nextAppraise) continue;
                 ctx.Host.Appraise(obj.Guid);
                 _appraising[obj.Guid] = (ctx.Now, (pending.Tries) + 1);
                 _nextAppraise = ctx.Now + TimeSpan.FromSeconds(AppraiseSpacing);
-                _secureUntil = Max(_secureUntil, ctx.Now + TimeSpan.FromSeconds(SearchItemTime));
+                _secureUntil = Max(_secureUntil, ctx.Now.AddSeconds(Math.Max(SearchItemTime, Settings.CorpseItemIDTimeoutSeconds + 1)));
                 continue;
             }
             Decide(ctx, obj, appraisal);
@@ -327,6 +340,8 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
             return BotStatus.Running;
         }
         if (_appraising.Count > 0) return BotStatus.Running;
+        if (corpse.OpenedAt is { } opened && (ctx.Now - opened).TotalSeconds < Settings.CorpseItemAppearanceTimeoutSeconds)
+            return BotStatus.Running;
 
         // Nothing more to loot: this corpse is done.
         corpse.Looted = true;
@@ -348,6 +363,8 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
     /// <summary>Why to pick an item up (null: leave it): the VTank profile when one is in use, else the filters.</summary>
     private string? WhyPickUp(BotContext ctx, LootItem item)
     {
+        if (ctx.TryModule<Buffs.ManaModule>()?.WantsStone(ctx.Host, item.Object) == true)
+            return "mana stone";
         if (Evaluator(ctx) is not { } vt)
             return LootRules.WhyPickUp(item, Settings, name => CarriedCount(ctx, name), ctx.Host.Spellbook.Knows);
         if (!LootRules.CanPickUp(item.Object)) return null;
@@ -455,7 +472,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         }
         if (obj is null) { GiveUpItem(ctx, "it is gone"); return BotStatus.Running; }
         if (ctx.Now < _nextTry) return BotStatus.Running;
-        if (_tries >= 4) { GiveUpItem(ctx, "it can't be picked up"); return BotStatus.Running; }
+        if (_tries >= Settings.CorpseLootItemMaxAttempts) { GiveUpItem(ctx, "it can't be picked up"); return BotStatus.Running; }
         if (ctx.Busy && _tries == 0) return BotStatus.Running;
         ctx.Host.MoveItem(_item, me, 0);
         _tries++;
@@ -501,13 +518,14 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         var obj = ctx.Host.Find(c.Guid);
         if (obj is null || !obj.IsInWorld) return false;
         if (!InRange(ctx, c.Guid, Settings.PickupRange)) return false;
+        if (_corpse != c && Settings.MinCorpseRange > 0 && Distance(ctx, c.Guid) < Settings.MinCorpseRange) return false;
         if (Settings.FilterCorpses && LootNameEntry.Find(Settings.Corpses, obj.Name) is not { Enabled: true }) return false;
         if (!c.Appraised)
         {
             // Who killed it is in the appraisal: wait for it a little, then just try (the server refuses what isn't ours).
             return c.Appraisals >= 2 && ctx.Now - c.AppraiseSent > TimeSpan.FromSeconds(AppraiseTimeout);
         }
-        if (IsMine(c)) return true;
+        if (Settings.LootAllCorpses || IsMine(c)) return true;
         // LifeTank's PlayerShareLoot: a fellow's kill, when that fellow shares loot.
         return Settings.LootFellowshipKills && c.Killer is { } killer && ctx.Host.SocialFellowship?.Find(killer) is { ShareLoot: true };
     }
@@ -568,8 +586,9 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
 
     private void Ignore(CorpseInfo c)
     {
-        c.IgnoreUntil = _ctx.Now + TimeSpan.FromSeconds(IgnoreTime);
-        if (c.Attempts > 3) c.Looted = true;
+        bool blocked = c.Attempts >= Settings.BlacklistCorpseOpenAttemptCount;
+        c.IgnoreUntil = _ctx.Now + TimeSpan.FromSeconds(blocked ? Settings.BlacklistCorpseOpenTimeoutSeconds : 15);
+        if (blocked) c.Attempts = 0;
     }
 
     private string Describe(uint guid) => _ctx.Host.Find(guid)?.Name is { Length: > 0 } n ? n : $"0x{guid:X8}";

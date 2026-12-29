@@ -7,6 +7,34 @@ namespace AcClient.Core.Tests.Automation.Nav;
 
 public class NavDoorTests
 {
+    [Fact]
+    public void Far_stop_disables_a_distant_route_without_steering()
+    {
+        var sim = Walking();
+        sim.Nav.Settings.NavFarStopRange = 12;
+        sim.Run(0.5);
+        Assert.False(sim.Nav.Settings.EnableNav);
+        Assert.False(sim.Host.FakeSteering.Running);
+    }
+
+    [Fact]
+    public void Following_the_trail_approaches_the_corner_before_turning()
+    {
+        var sim = new NavSim { Speed = 0 };
+        var buddy = sim.Host.Add(new WorldObject(2) { Name = "Buddy", Type = ItemType.Creature,
+            Position = NavGeometry.Move(sim.Player, MathF.PI / 2, 8) });
+        sim.Nav.Settings.FollowAroundCorners = true;
+        sim.Follow.SetFollow(sim.Engine.Context, "Buddy");
+        sim.Engine.Start();
+        sim.Step();
+        buddy.Position = NavGeometry.Move(buddy.Position!.Value, 0, 8);
+        sim.Run(0.5);
+        Assert.Equal(MathF.PI / 2, sim.Host.FakeSteering.Heading!.Value, 2);
+        sim.Nav.Settings.FollowAroundCorners = false;
+        sim.Run(0.5);
+        Assert.Equal(MathF.PI / 4, sim.Host.FakeSteering.Heading!.Value, 2);
+    }
+
     private static NavSim Walking()
     {
         var sim = new NavSim { Speed = 0 };

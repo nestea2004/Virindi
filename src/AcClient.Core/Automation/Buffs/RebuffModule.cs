@@ -11,6 +11,21 @@ namespace AcClient.Core.Automation.Buffs;
 /// <summary>The self-buffing settings (LifeTank's Buffs tab).</summary>
 public sealed class RebuffSettings
 {
+    public bool IdleBuffTopoff { get; set; }
+    public int IdleBuffTopoffTimeSeconds { get; set; } = 600;
+    public bool FastCastBuffs { get; set; }
+    public int RecastSeconds { get; set; }
+    public int RecastResetSeconds { get; set; }
+    public int? SpellDifficultyMargin { get; set; }
+    public int BuffProfile_Prots { get; set; }
+    public int BuffProfile_Banes { get; set; }
+    public string CustomProts { get; set; } = "BPSALFC";
+    public string CustomBanes { get; set; } = "BPSALFC";
+    public List<uint> ExtraSpells { get; set; } = [];
+    public List<uint> ExcludedSpells { get; set; } = [];
+    public Dictionary<uint, List<uint>> ItemSpells { get; set; } = new();
+    public bool HasBuffs => Buffs.Count > 0 || ExtraSpells.Count > 0 || ItemSpells.Count > 0 ||
+        BuffProfile_Prots > 0 || BuffProfile_Banes > 0;
     /// <summary>Keep the buffs up (chkEnableBuffing).</summary>
     public bool EnableBuffing { get; set; } = true;
     /// <summary>The families to keep up, in casting order ("Strength Self", "Armor Self", "Blood Drinker Self", ...).</summary>
@@ -70,7 +85,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     public override MacroState State => MacroState.Rebuff;
     public override int Priority => 70;
     public override bool RunsWhenStopped => true;
-    public override bool Enabled => (Settings.EnableBuffing || _forced.Count > 0) && Settings.Buffs.Count > 0;
+    public override bool Enabled => (Settings.EnableBuffing || _forced.Count > 0) && Settings.HasBuffs;
 
     /// <summary>The item buffs' cast times, kept in the settings so they outlast a restart.</summary>
     private Dictionary<string, DateTime> _itemCastAt
@@ -95,6 +110,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     private bool _wasRunning;
     private DateTime _pausedUntil;
     private DateTime _lastSentAt;
+    private DateTime _lastSuccess;
 
     // Worn items appraised when the macro starts, to see which item buffs are already on them.
     private readonly Dictionary<uint, ItemAppraisal?> _appraisedBefore = new();
@@ -123,7 +139,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     {
         get
         {
-            if (_ctx is not { } ctx || !Settings.EnableBuffing || Settings.Buffs.Count == 0) return null;
+            if (_ctx is not { } ctx || !Settings.EnableBuffing || !Settings.HasBuffs) return null;
             double? soonest = null;
             foreach (var s in Status(ctx))
             {
@@ -247,7 +263,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
     public void ForceRebuff()
     {
         _forced.Clear();
-        _forced.UnionWith(Settings.Buffs);
+        _forced.UnionWith(Ordered());
         _forcedByPlayer = true;
         _pausedUntil = DateTime.MinValue;
     }
@@ -261,10 +277,59 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
 
     public bool Forcing => _forced.Count > 0;
 
+    // An item id in a profile is meaningful only to the character actually wearing it.
+    private IEnumerable<string> ConfiguredFamilies()
+    {
+        if (_ctx is not { } ctx) return Settings.Buffs;
+        var catalog = SpellCatalog.For(ctx.Host);
+        var active = new HashSet<string>(Settings.Buffs, StringComparer.OrdinalIgnoreCase);
+        void Include(uint id)
+        {
+            if (catalog.FamilyOf(id) is { Beneficial: true, IsEnchantment: true } f && (f.Self || f.OnWornItems))
+                active.Add(f.Name);
+        }
+        foreach (var (guid, spells) in Settings.ItemSpells)
+            if (ctx.Host.Find(guid) is { } item && Belongings.IsWorn(ctx.Host, item))
+                foreach (uint id in spells) Include(id);
+        if (Settings.BuffProfile_Prots != 0 || Settings.BuffProfile_Banes != 0)
+        {
+            foreach (var f in SelfBuffFamilies(ctx.Host))
+            {
+                bool bane = f.School == MagicSchool.Item && f.Name.Contains("Bane", StringComparison.OrdinalIgnoreCase);
+                bool protection = f.School == MagicSchool.Life && f.Name.Contains("Protection", StringComparison.OrdinalIgnoreCase);
+                if (!bane && !protection) continue;
+                int mode = bane ? Settings.BuffProfile_Banes : Settings.BuffProfile_Prots;
+                if (mode == 0) continue;
+                string mask = mode switch { 1 => "BPSALFC", 2 => "", 3 => "B", 4 => "BPS", 5 => "BPSA", 6 => "ALFC",
+                    _ => bane ? Settings.CustomBanes : Settings.CustomProts };
+                char element = ElementOf(f.Name);
+                if (element == '?') continue;
+                if (mask.Contains(element)) active.Add(f.Name);
+                else active.Remove(f.Name);
+            }
+        }
+        foreach (uint id in Settings.ExtraSpells) Include(id);
+        foreach (uint id in Settings.ExcludedSpells)
+            if (catalog.FamilyOf(id) is { } f) active.Remove(f.Name);
+        return active;
+    }
+
+    private static char ElementOf(string family)
+    {
+        foreach (var (name, letter) in Elements)
+            if (family.Contains(name, StringComparison.OrdinalIgnoreCase)) return letter;
+        return '?';
+    }
+    private static readonly (string, char)[] Elements =
+    [
+        ("Bludgeon", 'B'), ("Blunt", 'B'), ("Pierc", 'P'), ("Slash", 'S'), ("Blade", 'S'),
+        ("Acid", 'A'), ("Lightn", 'L'), ("Electric", 'L'), ("Fire", 'F'), ("Flame", 'F'), ("Cold", 'C'), ("Frost", 'C')
+    ];
+
     /// <summary>The list in casting order (masteries first when asked).</summary>
     public IEnumerable<string> Ordered()
     {
-        var list = Settings.Buffs.Where(b => !string.IsNullOrWhiteSpace(b)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var list = ConfiguredFamilies().Where(b => !string.IsNullOrWhiteSpace(b)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (!Settings.MasteriesFirst) return list;
         int Rank(string f) { int i = Array.FindIndex(Masteries, m => m.Equals(f, StringComparison.OrdinalIgnoreCase)); return i < 0 ? Masteries.Length : i; }
         return list.Select((f, i) => (f, i)).OrderBy(p => Rank(p.f)).ThenBy(p => p.i).Select(p => p.f);
@@ -309,12 +374,23 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         // Revitalize, heals and other instant spells never stay on: as "buffs" they would always be missing and cast forever.
         if (!family.IsEnchantment) return new BuffStatus(familyName, null, null, false, "instant spell, not a buff");
         var spell = family.Best(host.Spellbook, Settings.BuffsSpellsLevel);
+        if (spell != null && Settings.SpellDifficultyMargin is int margin &&
+            host.VTankLootCharacter?.Skill(family.School switch
+            {
+                MagicSchool.Item => 32, MagicSchool.Life => 33, MagicSchool.Creature => 31, _ => 0
+            }, true) is int skill)
+            spell = family.Members.Where(m => m.Level <= Settings.BuffsSpellsLevel && host.Spellbook.Knows(m.Id)
+                && m.Power + (long)margin <= skill).OrderByDescending(m => m.Level).ThenByDescending(m => m.Power).FirstOrDefault();
         if (spell is null) return new BuffStatus(familyName, null, null, false, $"no level {Settings.BuffsSpellsLevel} or lower known");
 
         double? remaining = Remaining(ctx, spell);
         bool skipped = _skipUntil.TryGetValue(familyName, out var until) && ctx.Now < until;
         bool forced = _forced.Contains(familyName);
         double renewAt = Settings.RebuffSecondsLeft;
+        if (_lastSuccess <= ctx.Now && (ctx.Now - _lastSuccess).TotalSeconds < Settings.RecastResetSeconds)
+            renewAt += Settings.RecastSeconds;
+        if (Settings.IdleBuffTopoff && ctx.Engine.State is MacroState.Idle or MacroState.Rebuff && !Fighting(ctx))
+            renewAt = Math.Max(renewAt, Settings.IdleBuffTopoffTimeSeconds);
         // When the macro starts, wait for the worn items' appraisals before deciding an item buff is missing.
         if (spell.School == MagicSchool.Item && remaining is null && CheckingItems(ctx))
             return new BuffStatus(familyName, spell, null, false, "checking items");
@@ -400,7 +476,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
             return BotStatus.Done;
         }
         if (queue.Awaiting || ctx.Busy) return BotStatus.Running;
-        if (Settings.ContinuousBuffing && _castThisTurn >= Math.Max(1, Settings.NumContinuousBuffs))
+        if (!Settings.FastCastBuffs && Settings.ContinuousBuffing && _castThisTurn >= Math.Max(1, Settings.NumContinuousBuffs))
         {
             _pausedUntil = ctx.Now + TimeSpan.FromSeconds(Math.Max(1, Settings.ContinuousPauseSeconds));
             return BotStatus.Done;
@@ -431,6 +507,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         string family = req.Tag as string ?? req.Spell.Name;
         if (result.Success)
         {
+            _lastSuccess = ctx.Now;
             _failures.Remove(family);
             _forced.Remove(family);
             if (_forced.Count == 0) _forcedByPlayer = false;

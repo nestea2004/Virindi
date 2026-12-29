@@ -26,6 +26,11 @@ public sealed class RestamSettings
     public int MinStamThreshold { get; set; } = 50;
     /// <summary>Restore mana at or under this percent (sldMana).</summary>
     public int MinManaThreshold { get; set; } = 50;
+    public int NoTargetStamThreshold { get; set; }
+    public int NoTargetManaThreshold { get; set; }
+    public List<string> StamKits { get; set; } = ["Stamina Kit"];
+    public List<string> ManaKits { get; set; } = ["Mana Kit"];
+    public List<string> ManaItems { get; set; } = ["Mana Elixir", "Mana Potion"];
     public bool UseStamSpell { get; set; } = true;
     public bool UseStamPotion { get; set; }
     /// <summary>Stamina potions, tried in order (lstStamItems).</summary>
@@ -66,6 +71,8 @@ public sealed class RestamModule : BotModule<RestamSettings>
     public const int MaxFailures = 3;
     public static readonly TimeSpan FailurePause = TimeSpan.FromSeconds(30);
 
+    private readonly RechargeSequence _recharge = new();
+    private BotContext _ctx = null!;
     private bool _restoringStamina;
     private DateTime _lastProgress;
     private DateTime _nextItem;
@@ -79,19 +86,25 @@ public sealed class RestamModule : BotModule<RestamSettings>
     public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(1.5);
     private DateTime _settleUntil;
 
-    public override void Attach(BotContext ctx) =>
+    public override void Attach(BotContext ctx)
+    {
+        _ctx = ctx;
+        _recharge.Attach(ctx, this);
         SpellQueue.For(ctx).CastFinished += (req, result) =>
         {
-            if (req.Source != Name) return;
+            if (req.Source != Name || AdvancedRecharge.Active(ctx)) return;
             _failures = result.Success ? 0 : _failures + 1;
             if (result.Success) _settleUntil = ctx.Now + SettleTime;
         };
+    }
 
     public bool NeedStamina(IBotHost host, double? threshold = null) =>
-        VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(VitalsInfo.Stamina(host), threshold ?? Settings.MinStamThreshold);
+        VitalsInfo.Known(host) && AdvancedRecharge.Below(VitalsInfo.Stamina(host), threshold ??
+            AdvancedRecharge.Threshold(_ctx, Settings.MinStamThreshold, Settings.NoTargetStamThreshold));
 
     public bool NeedMana(IBotHost host) =>
-        Settings.RegenMana && VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(VitalsInfo.Mana(host), Settings.MinManaThreshold);
+        Settings.RegenMana && VitalsInfo.Known(host) && AdvancedRecharge.Below(VitalsInfo.Mana(host),
+            AdvancedRecharge.Threshold(_ctx, Settings.MinManaThreshold, Settings.NoTargetManaThreshold));
 
     /// <summary>LifeTank's CanUseStamItem.</summary>
     public bool CanUseStamItem(IBotHost host) => Settings.UseStamPotion && Belongings.FindFromList(host, Settings.StamItems) is not null;
@@ -102,12 +115,14 @@ public sealed class RestamModule : BotModule<RestamSettings>
     {
         var host = ctx.Host;
         if (ctx.Now < _pausedUntil || ctx.Now < _settleUntil) return false;
+        if (AdvancedRecharge.Active(ctx)) return NeedStamina(host) || NeedMana(host);
         if (NeedStamina(host) && (CanUseStamItem(host) || (Settings.UseStamSpell && ChooseRegenSpell(ctx, peek: true) is not null))) return true;
         return NeedMana(host) && ChooseRegenSpell(ctx, peek: true) is not null;
     }
 
     public override void Begin(BotContext ctx)
     {
+        _recharge.Begin(ctx);
         _restoringStamina = NeedStamina(ctx.Host);
         _lastProgress = ctx.Now;
         ctx.Log(this, $"Stamina {VitalsInfo.StaminaPercent(ctx.Host):0}%, mana {VitalsInfo.ManaPercent(ctx.Host):0}%: restoring");
@@ -121,6 +136,12 @@ public sealed class RestamModule : BotModule<RestamSettings>
     public override BotStatus Tick(BotContext ctx)
     {
         var host = ctx.Host;
+        if (AdvancedRecharge.Active(ctx))
+        {
+            var result = _recharge.Tick(ctx, this, false, NeedStamina(host), NeedMana(host));
+            if (result == BotStatus.Failed) _pausedUntil = ctx.Now + TimeSpan.FromSeconds(5);
+            return result;
+        }
         var queue = SpellQueue.For(ctx);
         if (queue.Awaiting || ctx.Busy || ctx.Now < _settleUntil)
         {

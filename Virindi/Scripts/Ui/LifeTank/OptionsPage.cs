@@ -1,4 +1,7 @@
 using AcClient.Core.Automation.Options;
+using AcClient.Core.Automation.VTank;
+using AcClient.Core.Automation.VTank.Meta;
+using System.Globalization;
 using Godot;
 using Virindi.Ui.Options;
 
@@ -24,6 +27,7 @@ public partial class OptionsPage : LifeTankPage
     protected override void Build(Control content)
     {
         var column = SocialPageKit.Column(content);
+        BuildVTank(column);
 
         column.AddChild(MenuKit.Heading("Macro HUD"));
         // One switch a line (side by side they ran past the window's edge), the reset beside the first.
@@ -76,6 +80,92 @@ public partial class OptionsPage : LifeTankPage
             S.LogoutSpellId, 0, 100000, v => { S.LogoutSpellId = (uint)v; Changed(); }, "(1635 Lifestone Recall, 2645 Portal Recall)"));
         column.AddChild(_reason = MenuKit.Text("", MenuKit.Warning));
         Refresh();
+    }
+
+    private void BuildVTank(Control column)
+    {
+        var ctx = Engine.Context;
+        if (ctx.TryModule<MaintenanceModule>() is not { } module) return;
+        var s = module.Settings;
+        column.AddChild(MenuKit.Heading("Virindi Tank settings"));
+        var keys = MetaOptions.Supported
+            .OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+        var pick = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var search = MenuKit.Field("Filter options", 135);
+        var top = SocialPageKit.Row();
+        top.AddChild(search);
+        top.AddChild(pick);
+        column.AddChild(top);
+        var input = MenuKit.Field("Value", 125);
+        var flag = new OptionButton();
+        flag.AddItem("Off");
+        flag.AddItem("On");
+        var info = MenuKit.Text("", MenuKit.Muted);
+        info.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        string Key() => pick.Selected < 0 ? "" : pick.GetItemText(pick.Selected);
+        void ShowValue()
+        {
+            string key = Key();
+            string value = MetaOptions.Get(ctx, key) ?? "";
+            flag.Visible = MetaOptions.IsBoolean(key);
+            input.Visible = !flag.Visible;
+            flag.Select(value == "True" ? 1 : 0);
+            input.Text = value;
+            info.Text = key switch
+            {
+                "" => "No matching setting",
+                "ManaChargesWhenOff" => "Uses charges and stones even after you stop LifeTank.",
+                "AutoCram" => "Moves loose items into side packs when idle.",
+                "AutoCraftItems" => "Uses carried ingredients to make configured supplies when idle.",
+                "AutoStack" => "Combines matching stacks in your packs.",
+                "UseDispelItems" => "Consumes a Gem of Stillness or Condensed Dispel Potion when vulnerable.",
+                "SummonPets" => "List your summoning devices below. Separate exact names with |.",
+                "BuffProfile-Prots" or "BuffProfile-Banes" => "Choose elements using B P S A L F C, for example BPS.",
+                "BuffProfile_Prots" or "BuffProfile_Banes" => "0 unchanged, 1 all, 2 none, 3 B, 4 BPS, 5 BPSA, 6 ALFC, 7 custom",
+                _ when MetaOptions.IsDistance(key) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)
+                    => $"VTank map units. Current distance is {d * 240:0.##} metres.",
+                _ => "Use Apply to change the active LifeTank profile."
+            };
+        }
+        void Filter(string query)
+        {
+            pick.Clear();
+            foreach (var k in keys.Where(k => k.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))) pick.AddItem(k);
+            if (pick.ItemCount > 0) pick.Select(0);
+            ShowValue();
+        }
+        void Apply()
+        {
+            string k = Key();
+            if (k.Length == 0) return;
+            string v = MetaOptions.IsBoolean(k) ? (flag.Selected == 1).ToString() : input.Text.Trim();
+            if (!MetaOptions.Set(ctx, k, v)) { info.Text = "Value out of range or module unavailable."; return; }
+            Changed();
+            ShowValue();
+            info.Text = $"Applied {k} = {MetaOptions.Get(ctx, k)}. " + info.Text;
+        }
+        search.TextChanged += Filter;
+        pick.ItemSelected += _ => ShowValue();
+        input.TextSubmitted += _ => Apply();
+        var actions = SocialPageKit.Row();
+        actions.AddChild(input);
+        actions.AddChild(flag);
+        actions.AddChild(MenuKit.Button("Apply", Apply));
+        actions.AddChild(MenuKit.Button("Read current", ShowValue, low: true));
+        column.AddChild(actions);
+        column.AddChild(info);
+        Filter("");
+        var pets = MenuKit.Field("Exact pet device names, separated by |");
+        pets.Text = string.Join(" | ", s.PetDevices);
+        pets.TooltipText = "Only these carried devices may be used when SummonPets is on.";
+        pets.FocusExited += () =>
+        {
+            s.PetDevices = pets.Text.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+            Changed();
+        };
+        column.AddChild(pets);
+        column.AddChild(MenuKit.Check("Use imported buff food and gems", s.UseBuffConsumables, on =>
+            { s.UseBuffConsumables = on; Changed(); }));
     }
 
     public override void Refresh()

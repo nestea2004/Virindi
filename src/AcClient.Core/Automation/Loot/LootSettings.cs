@@ -3,6 +3,15 @@ namespace AcClient.Core.Automation.Loot;
 /// <summary>The Loot page's settings (LifeTank's Loot tab: chkEnableLooting, txtPickupRange, the filters...).</summary>
 public sealed class LootSettings
 {
+    public bool LootAllCorpses { get; set; }
+    public double MinCorpseRange { get; set; }
+    public int CorpseCacheTimeoutMinutes { get; set; } = 5;
+    public double CorpseItemAppearanceTimeoutSeconds { get; set; }
+    public double CorpseItemIDTimeoutSeconds { get; set; } = 4;
+    public int BlacklistCorpseOpenAttemptCount { get; set; } = 4;
+    public int BlacklistCorpseOpenTimeoutSeconds { get; set; } = 15;
+    public int CorpseOpenTimeoutSeconds { get; set; } = 3;
+    public int CorpseLootItemMaxAttempts { get; set; } = 4;
     public bool EnableLooting { get; set; }
     /// <summary>Loot before fighting the next monster (LifeTank's chkBoostLootPriority). Off: loot only while combat has nothing to do.</summary>
     public bool BoostLootPriority { get; set; }

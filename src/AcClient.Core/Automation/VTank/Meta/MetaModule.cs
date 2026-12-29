@@ -585,7 +585,14 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             {
                 var (name, value) = Split(arg);
                 name = arg.Split(' ', 2)[0];
-                if (sub == "set") SetOption(ctx, name, value);
+                if (sub == "list")
+                {
+                    var matches = MetaOptions.Supported.Where(k => k.Contains(arg, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(k => k).Select(k => $"{k}={MetaOptions.Get(ctx, k) ?? "unavailable"}").ToArray();
+                    if (matches.Length == 0) Reply(ctx, "No matching options.");
+                    foreach (var group in matches.Chunk(5)) Reply(ctx, string.Join(", ", group));
+                }
+                else if (sub == "set") SetOption(ctx, name, value);
                 else if (sub == "get") Reply(ctx, $"{name} = {GetOption(ctx, name) ?? "(not set)"}");
                 else if (sub == "toggle") SetOption(ctx, name, MetaOptions.ParseBool(GetOption(ctx, name) ?? "false") == true ? "false" : "true");
                 else Warn("vt:opt:" + sub, $"Unknown \"/vt opt {sub}\".");

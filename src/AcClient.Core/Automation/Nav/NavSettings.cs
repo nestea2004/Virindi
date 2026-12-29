@@ -9,6 +9,9 @@ namespace AcClient.Core.Automation.Nav;
 /// </summary>
 public sealed class NavSettings
 {
+    public bool FollowAroundCorners { get; set; }
+    public double NavFarStopRange { get; set; }
+    public float UsePortalDistance { get; set; }
     // ---- route (chkEnableNav, ID_ROUTE_NAME, ID_ROUTE_NAVTYPE)
     /// <summary>Walk the route when nothing more important is going on.</summary>
     public bool EnableNav { get; set; }

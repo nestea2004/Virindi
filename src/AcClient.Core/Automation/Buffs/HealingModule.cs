@@ -11,6 +11,13 @@ public sealed class HealingSettings
     public bool Enabled { get; set; } = true;
     /// <summary>Heal at or under this percent of maximum health (sldHealth).</summary>
     public int MinHealthThreshold { get; set; } = 50;
+    public int NoTargetHealthThreshold { get; set; }
+    public bool UseRechargeRules { get; set; }
+    public List<RechargeRule> RechargeRules { get; set; } = [];
+    public bool UseKitsInMagicMode { get; set; } = true;
+    public int MinimumHealKitSuccessChance { get; set; }
+    public double StaminaToHealthMultiplier { get; set; } = 0.5;
+    public double ManaToHealthMultiplier { get; set; } = 1;
     /// <summary>At or under this percent, use emergency means first (sldCritHealth).</summary>
     public int CriticalHealthThreshold { get; set; } = 30;
     public bool UseHealSpell { get; set; } = true;
@@ -47,6 +54,8 @@ public sealed class HealingModule : BotModule<HealingSettings>
     public override bool Enabled => Settings.Enabled && !HealingDisabled;
 
     public HealMethod Method { get; private set; } = HealMethod.Spell;
+    private readonly RechargeSequence _recharge = new();
+    private BotContext _ctx = null!;
     private CombatMode _initialMode;
     private bool _haveEmergItems = true;
     private DateTime _lastProgress;
@@ -60,15 +69,18 @@ public sealed class HealingModule : BotModule<HealingSettings>
     /// <summary>All three ways are turned off (HealingDisabled).</summary>
     public bool HealingDisabled => !(Settings.UseHealSpell || Settings.UseHealingKits || Settings.UseEmergItem);
 
-    public bool NeedHealing(IBotHost host) => VitalsInfo.Known(host) && VitalsInfo.AtOrBelow(VitalsInfo.Health(host), Settings.MinHealthThreshold);
+    public bool NeedHealing(IBotHost host) => VitalsInfo.Known(host) && AdvancedRecharge.Below(VitalsInfo.Health(host),
+        AdvancedRecharge.Threshold(_ctx, Settings.MinHealthThreshold, Settings.NoTargetHealthThreshold));
     public bool Critical(IBotHost host) => VitalsInfo.AtOrBelow(VitalsInfo.Health(host), Settings.CriticalHealthThreshold);
 
     public override void Attach(BotContext ctx)
     {
+        _ctx = ctx;
+        _recharge.Attach(ctx, this);
         var queue = SpellQueue.For(ctx);
         queue.CastFinished += (req, result) =>
         {
-            if (req.Source != Name) return;
+            if (req.Source != Name || AdvancedRecharge.Active(ctx)) return;
             _spellFailures = result.Success ? 0 : _spellFailures + 1;
             OnHealingReady(ctx, result.Success);
         };
@@ -81,11 +93,17 @@ public sealed class HealingModule : BotModule<HealingSettings>
 
     public override void Begin(BotContext ctx)
     {
+        _recharge.Begin(ctx);
         _initialMode = ctx.Host.BuffsCombatMode;
         _haveEmergItems = true;
         _healing = false;
         _lastProgress = ctx.Now;
         _spellFailures = 0;
+        if (AdvancedRecharge.Active(ctx))
+        {
+            ctx.Log(this, $"Health at {VitalsInfo.HealthPercent(ctx.Host):0}%: VTank recharge", BotLogLevel.Warning);
+            return;
+        }
         ChooseBestHealingMethod(ctx);
         ctx.Log(this, $"Health at {VitalsInfo.HealthPercent(ctx.Host):0}%: healing [{Method}]", BotLogLevel.Warning);
     }
@@ -119,6 +137,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
     public override BotStatus Tick(BotContext ctx)
     {
         var host = ctx.Host;
+        if (AdvancedRecharge.Active(ctx)) return _recharge.Tick(ctx, this, NeedHealing(host));
         var queue = SpellQueue.For(ctx);
         if (queue.Awaiting || ctx.Busy)
         {
@@ -151,6 +170,12 @@ public sealed class HealingModule : BotModule<HealingSettings>
     {
         var host = ctx.Host;
         var kit = Belongings.FindFromList(host, Settings.HealItems);
+        if (kit is not null && !AdvancedRecharge.KitAllowed(host, kit, VitalsInfo.Health(host), Settings))
+        {
+            if (!Settings.UseHealSpell || _spellFailures > 0) return BotStatus.Failed;
+            Method = HealMethod.Spell;
+            return BotStatus.Running;
+        }
         if (kit is null)
         {
             ctx.Log(this, "No healing kits left", BotLogLevel.Warning);

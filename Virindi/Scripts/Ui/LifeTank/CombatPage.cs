@@ -54,6 +54,10 @@ public partial class CombatPage : LifeTankPage
         left.AddChild(MenuKit.Heading("Targets"));
         left.AddChild(Check("Attack any monster (not only the list)", S.AttackAny, v => S.AttackAny = v));
         left.AddChild(Check("Attack vulned monsters first", S.AttackVulnedFirst, v => S.AttackVulnedFirst = v));
+        left.AddChild(Choice("Target order", ["Nearest", "Least turn", "Both"], S.TargetSelectMethod - 1, i => S.TargetSelectMethod = i + 1));
+        left.AddChild(Slider("Use angle within", 1, 60, S.TargetSelectAngleRange, v => S.TargetSelectAngleRange = v));
+        left.AddChild(Slider("Minimum distance", 0, 60, S.AttackMinimumDistance, v => S.AttackMinimumDistance = v));
+        left.AddChild(Slider("Close to (0 = off)", 0, 60, S.ApproachDistance, v => S.ApproachDistance = v));
         left.AddChild(Check("Switch to a better target", S.SwitchIfBetterTarget, v => S.SwitchIfBetterTarget = v));
         left.AddChild(Check("Only targets on my level", S.AttackGroundOnly, v => S.AttackGroundOnly = v));
         left.AddChild(Check("Go after monsters that attack me", S.FindLostCritters, v => S.FindLostCritters = v));
@@ -68,6 +72,7 @@ public partial class CombatPage : LifeTankPage
 
         left.AddChild(MenuKit.Heading("Melee and missile"));
         left.AddChild(Choice("Attack height", ["High", "Medium", "Low"], (int)S.AttackHeight - 1, i => S.AttackHeight = (AttackHeight)(i + 1)));
+        left.AddChild(Check("Choose power by weapon damage", S.AutoAttackPower, v => S.AutoAttackPower = v));
         left.AddChild(Percent("Melee power", S.AttackPower, v => S.AttackPower = v));
         left.AddChild(Percent("Missile accuracy", S.MissileAccuracy, v => S.MissileAccuracy = v));
         left.AddChild(Check("Blacklist targets my arrows never reach", S.EnableArcherBlacklist, v => S.EnableArcherBlacklist = v));
@@ -82,11 +87,15 @@ public partial class CombatPage : LifeTankPage
         debuffs.AddChild(Check("Imperil", S.Imperil, v => S.Imperil = v));
         debuffs.AddChild(Check("Yield", S.Yield, v => S.Yield = v));
         right.AddChild(debuffs);
-        right.AddChild(Check("Debuff every monster before attacking", S.DebuffFirst, v => S.DebuffFirst = v));
+        right.AddChild(Choice("Debuff first", ["Current", "Same priority", "All"], !S.DebuffFirst ? 0 : S.DebuffByPriority ? 1 : 2,
+            i => { S.DebuffFirst = i != 0; S.DebuffByPriority = i == 1; }));
+        right.AddChild(Check("Switch wands before debuffing", S.SwitchWandToDebuff, v => S.SwitchWandToDebuff = v));
+        right.AddChild(Check("Sidestep between casts", S.DoJiggle, v => S.DoJiggle = v));
         right.AddChild(Check("No war: only debuff", S.NoWar, v => S.NoWar = v));
         var shapes = new HBoxContainer();
         shapes.AddThemeConstantOverride("separation", 18);
-        shapes.AddChild(Check("Arcs", S.UseArcs, v => S.UseArcs = v));
+        right.AddChild(Choice("Projectiles", ["Bolts", "Prefer arcs", "By range"], !S.UseArcs ? 0 : S.PreferArcs ? 1 : 2,
+            i => { S.UseArcs = i != 0; S.PreferArcs = i == 1; }));
         shapes.AddChild(Check("Streaks", S.UseStreaks, v => S.UseStreaks = v));
         shapes.AddChild(Check("Rings", S.UseRings, v => S.UseRings = v));
         right.AddChild(shapes);

@@ -8,6 +8,11 @@ namespace AcClient.Core.Automation.Buffs;
 /// <summary>Mana stone and mana charge settings (LifeTank's chkUseManaCharge, chkUseManaStone, chkUseMassiveCharges, chkRechargeManaStones).</summary>
 public sealed class ManaSettings
 {
+    public bool ManaChargesWhenOff { get; set; }
+    public int ManaStoneLootCount { get; set; }
+    public int ManaTankMinimumMana { get; set; }
+    public List<string> ChargeNames { get; set; } = [];
+    public List<string> StoneNames { get; set; } = [];
     /// <summary>Refill worn items when the game says one is low on mana (chkUseManaCharge).</summary>
     public bool UseManaCharge { get; set; } = true;
     /// <summary>
@@ -64,6 +69,13 @@ public sealed class ManaModule : BotModule<ManaSettings>
         };
         SpellQueue.For(ctx).UseFinished += (item, result) =>
         {
+            if (_offCharge == item)
+            {
+                _offCharge = null;
+                if (result.Success) { NeedManaCharge = false; WornRefilled(ctx.Host); }
+                else _refused[item] = ctx.Now + RefusedTime;
+                return;
+            }
             if (ctx.Engine.Current != this) return;
             _used = true;
             if (!result.Success) _refused[item] = ctx.Now + RefusedTime;
@@ -79,7 +91,36 @@ public sealed class ManaModule : BotModule<ManaSettings>
     /// <summary>Lets another module (looting) offer an item to be drained into an empty stone.</summary>
     public void OfferDrainItem(uint guid) => _offered.Add(guid);
 
-    public override void Background(BotContext ctx) => SpellQueue.For(ctx).Update();
+    public override bool RunsWhenStopped => Settings.ManaChargesWhenOff;
+    private DateTime _offCheck;
+    private uint? _offCharge;
+
+    public override void Background(BotContext ctx)
+    {
+        var queue = SpellQueue.For(ctx);
+        queue.Update();
+        // While stopped, only refill worn equipment. Never drain carried items or override Pause.
+        if (ctx.Engine.Running || !Settings.ManaChargesWhenOff || !Settings.UseManaCharge ||
+            ctx.Host.PlayerGuid == null || ctx.Busy || queue.Awaiting || ctx.Now < _offCheck) return;
+        _offCheck = ctx.Now.AddSeconds(3);
+        _now = ctx.Now;
+        CheckWornMana(ctx);
+        if (!NeedManaCharge) return;
+        IdManaStones(ctx);
+        if (FindManaCharge(ctx.Host) is not { } charge) return;
+        _offCharge = charge.Guid;
+        if (!queue.TryUse(charge.Guid, onSelf: true, source: Name)) { _offCharge = null; return; }
+        if (IsStone(charge)) MarkUsed(ctx.Host, charge.Guid);
+        ctx.Log(this, "Refilling equipment with " + charge.Name, BotLogLevel.Action);
+    }
+
+    public bool WantsStone(IBotHost host, WorldObject item) =>
+        Settings.ManaStoneLootCount > 0 && IsStone(item) && ListedStone(item) &&
+        Belongings.Items(host).Count(o => IsStone(o) && ListedStone(o)) < Settings.ManaStoneLootCount;
+
+    private bool ListedStone(WorldObject o) => Settings.StoneNames.Count == 0 ||
+        Settings.StoneNames.Contains(o.Name, StringComparer.OrdinalIgnoreCase);
+
 
     // Stones used since their last appraisal: what is known of their mana is out of date.
     private readonly Dictionary<uint, ItemAppraisal?> _stale = new();
@@ -186,11 +227,12 @@ public sealed class ManaModule : BotModule<ManaSettings>
         var items = Belongings.Items(host).Where(o => !Belongings.IsWorn(host, o)).ToList();
         if (Settings.UseManaStone)
         {
-            var stone = items.Where(o => IsStone(o) && !Refused(o) && ManaOf(host, o) is > 1).OrderBy(o => ManaOf(host, o)).FirstOrDefault();
+            var stone = items.Where(o => IsStone(o) && ListedStone(o) && !Refused(o) && ManaOf(host, o) is > 1).OrderBy(o => ManaOf(host, o)).FirstOrDefault();
             if (stone is not null) return stone;
         }
         return items.FirstOrDefault(o => !Refused(o) && o.Name.EndsWith("Mana Charge", StringComparison.OrdinalIgnoreCase)
-            && (Settings.UseMassiveCharges || !o.Name.Contains("Massive", StringComparison.OrdinalIgnoreCase)));
+            && (Settings.ChargeNames.Count > 0 ? Settings.ChargeNames.Contains(o.Name, StringComparer.OrdinalIgnoreCase)
+                : Settings.UseMassiveCharges || !o.Name.Contains("Massive", StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>getEmptyManaStone: a carried stone known to hold no mana.</summary>
@@ -201,11 +243,13 @@ public sealed class ManaModule : BotModule<ManaSettings>
     public WorldObject? FindDrainItem(IBotHost host)
     {
         _offered.RemoveWhere(g => host.Find(g) is not { } o || !Belongings.IsMine(host, o));
-        var offered = _offered.Select(host.Find).FirstOrDefault(o => o is not null && !Belongings.IsWorn(host, o));
+        bool CanDrain(WorldObject o) => !Belongings.IsWorn(host, o) && !IsStone(o) &&
+            (Settings.ManaTankMinimumMana <= 0 || ManaOf(host, o) >= Settings.ManaTankMinimumMana);
+        var offered = _offered.Select(host.Find).FirstOrDefault(o => o is not null && CanDrain(o));
         if (offered is not null) return offered;
         if (Settings.ManaDrainItems.Count == 0) return null;
-        var item = Belongings.FindFromList(host, Settings.ManaDrainItems);
-        return item is not null && !IsStone(item) ? item : null;
+        return Belongings.Items(host).FirstOrDefault(o => CanDrain(o) &&
+            Settings.ManaDrainItems.Contains(o.Name, StringComparer.OrdinalIgnoreCase));
     }
 
     public override bool WantsControl(BotContext ctx)

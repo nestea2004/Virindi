@@ -39,6 +39,7 @@ public partial class ProfilesPage : LifeTankPage
         column.AddChild(_status = MenuKit.Text("", MenuKit.Value));
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         BuildUsd(column);
+        BuildGear(column);
 
         column.AddChild(MenuKit.Heading("Saved profiles"));
         _profiles = new VBoxContainer();
@@ -107,6 +108,75 @@ public partial class ProfilesPage : LifeTankPage
         files.AddChild(import);
         column.AddChild(files);
         RefreshFiles();
+    }
+
+    private Label? _gearStatus;
+
+    public override void Refresh()
+    {
+        if (_gearStatus != null && Engine.TryModule<EquipmentModule>() is { } gear)
+            _gearStatus.Text = gear.Status;
+    }
+
+    private void BuildGear(Control column)
+    {
+        if (Engine.TryModule<EquipmentModule>() is not { } gear) return;
+        column.AddChild(MenuKit.Heading("Equipment profiles"));
+        var help = MenuKit.Text("Capture the gear you wear in this LifeTank profile. External .utl files use Keep rules. " +
+            "Loading replaces only conflicting slots and updates combat weapons.", MenuKit.Muted);
+        help.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        column.AddChild(help);
+        var name = MenuKit.Field("Current gear name", maxLength: 128);
+        var folder = MenuKit.Field("UtilityBelt equipment folder");
+        name.SizeFlagsHorizontal = folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        folder.Text = gear.Settings.Folder;
+        var pick = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        void ListGear()
+        {
+            pick.Clear();
+            try
+            {
+                foreach (string n in gear.Profiles(Engine.Context)) pick.AddItem(n);
+            }
+            catch (Exception ex) { Say($"Could not list equipment profiles. {ex.Message}"); }
+        }
+        void ApplyFolder()
+        {
+            gear.Settings.Folder = folder.Text.Trim();
+            Changed();
+            ListGear();
+        }
+        var paths = SocialPageKit.Row();
+        paths.AddChild(folder);
+        paths.AddChild(MenuKit.Button("Refresh", ApplyFolder, low: true));
+        folder.TextSubmitted += _ => ApplyFolder();
+        column.AddChild(paths);
+
+        var capture = SocialPageKit.Row();
+        capture.AddChild(name);
+        capture.AddChild(MenuKit.Button("Capture", () =>
+        {
+            gear.Command(Engine.Context, "create " + name.Text.Trim());
+            Changed();
+            ListGear();
+            for (int i = 0; i < pick.ItemCount; i++)
+                if (pick.GetItemText(i).Equals(name.Text.Trim(), StringComparison.OrdinalIgnoreCase)) pick.Select(i);
+        }));
+        column.AddChild(capture);
+        void Run(string action)
+        {
+            if (pick.Selected >= 0) gear.Command(Engine.Context, action + " " + pick.GetItemText(pick.Selected));
+        }
+        var choose = SocialPageKit.Row();
+        choose.AddChild(pick);
+        choose.AddChild(MenuKit.Button("Test", () => Run("test"), 58, low: true));
+        choose.AddChild(MenuKit.Button("Equip", () => Run("load"), 66));
+        choose.AddChild(MenuKit.Button("Cancel", () => gear.Command(Engine.Context, "cancel"), 76, low: true));
+        column.AddChild(choose);
+        _gearStatus = MenuKit.Text(gear.Status, MenuKit.Value);
+        _gearStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        column.AddChild(_gearStatus);
+        ListGear();
     }
 
     private void Fill()

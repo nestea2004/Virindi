@@ -6,6 +6,7 @@ namespace AcClient.Core.Automation.Loot;
 public sealed class SalvageSettings
 {
     public bool EnableSalvage { get; set; }
+    public bool CombineSalvage { get; set; } = true;
     /// <summary>Salvage every <see cref="SalvagerFrequency"/> items looted (besides when the packs fill up).</summary>
     public bool SalvageFrequency { get; set; } = true;
     public int SalvagerFrequency { get; set; } = 10;
@@ -244,7 +245,7 @@ public sealed class SalvageModule : BotModule<SalvageSettings>, Options.IMacroCo
 
         var partials = carried
             .Select(o => new LootItem(o, ctx.Host.LootAppraisal(o.Guid)))
-            .Where(b => b.IsSalvageBag && b.Material == material && b.Units < MaxUnitsPerBag
+            .Where(b => Settings.CombineSalvage && b.IsSalvageBag && b.Material == material && b.Units < MaxUnitsPerBag
                         && b.Workmanship >= minWork && b.Workmanship <= maxWork
                         && _attempts.GetValueOrDefault(b.Guid) <= MaxAttempts
                         && b.Object.Details.CurrentWieldedLocation == World.Inventory.EquipMask.None

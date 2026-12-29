@@ -21,6 +21,8 @@ public sealed partial class CombatModule
     public static readonly TimeSpan ModeTransition = TimeSpan.FromSeconds(1);
 
     private bool _equipSent;
+    private int _peaceRequests;
+    private DateTime _nextPeaceRequest;
     private DateTime _equipSecureUntil, _equipRetryAt;
     private DateTime? _equipDoneAt;
     private readonly Dictionary<uint, DateTime> _equipFailed = new();
@@ -60,6 +62,13 @@ public sealed partial class CombatModule
     /// <summary>The weapon, bow or wand for this fight: the one set for the target's element when switching, else the default.</summary>
     private WorldObject? WantedWeapon(BotContext ctx, uint defaultGuid)
     {
+        if (Target is { } monster && Targets.Entry(monster.Name) is { PrimaryGuid: > 0 } rule &&
+            Owned(ctx, rule.PrimaryGuid) is { } item && (item.Type & (ctx.Macro.CombatType switch
+            {
+                CombatType.Melee => ItemType.MeleeWeapon,
+                CombatType.Archer => ItemType.MissileWeapon,
+                _ => ItemType.Caster
+            })) != 0 && SlotFor(item) != EquipMask.MissileAmmo) return item;
         if (Settings.AutoSwitch && Target is { } t && Settings.ElementWeapons.TryGetValue(Targets.Element(t), out uint g) && Owned(ctx, g) is { } special)
             return special;
         return Owned(ctx, defaultGuid);
@@ -99,7 +108,9 @@ public sealed partial class CombatModule
                 var want = WantedWeapon(ctx, weapon);
                 if (want is not null && !IsWielded(ctx, want) && CanTry(ctx, want)) { RequestEquip(ctx, want); return false; }
                 bool twoHanded = want is not null && SlotFor(want) == EquipMask.TwoHanded;
-                if (!twoHanded && Owned(ctx, s.ShieldGuid) is { } shield && !IsWielded(ctx, shield) && CanTry(ctx, shield)) { RequestEquip(ctx, shield); return false; }
+                var offhand = Target is { } t ? Owned(ctx, Targets.Entry(t.Name)?.SecondaryGuid ?? 0) : null;
+                var secondary = offhand is not null && SlotFor(offhand) == EquipMask.Shield ? offhand : Owned(ctx, s.ShieldGuid);
+                if (!twoHanded && secondary is { } shield && !IsWielded(ctx, shield) && CanTry(ctx, shield)) { RequestEquip(ctx, shield); return false; }
                 return StanceOk(ctx, CombatMode.Melee);
             }
             case CombatType.Archer:
@@ -124,6 +135,10 @@ public sealed partial class CombatModule
             default:
             {
                 uint wand = Default(ctx, s.WandGuid, EquipMask.Held, "wand", g => s.WandGuid = g, ItemType.Caster);
+                // With the switch off, retain the current wand for actual debuffs only.
+                if (!s.SwitchWandToDebuff && Target is { } t && WieldedAt(ctx, EquipMask.Held) is { } held &&
+                    (held.Type & ItemType.Caster) != 0 && !Targets.IsDebuffed(t, ctx.Now) && !_requireAttackWand)
+                    return StanceOk(ctx, CombatMode.Magic);
                 var want = WantedWeapon(ctx, wand);
                 if (want is not null && !IsWielded(ctx, want) && CanTry(ctx, want)) { RequestEquip(ctx, want); return false; }
                 return StanceOk(ctx, CombatMode.Magic);
@@ -183,6 +198,8 @@ public sealed partial class CombatModule
         if (Equipping is not null || IsWielded(ctx, item)) return;
         Equipping = item;
         _equipSent = false;
+        _peaceRequests = 0;
+        _nextPeaceRequest = default;
         _equipDoneAt = null;
         _equipSecureUntil = ctx.Now + EquipSecure;
         ctx.Log(this, "Equipping " + item.Name);
@@ -208,6 +225,23 @@ public sealed partial class CombatModule
         {
             _equipDoneAt = ctx.Now + EquipTransition;
             return;
+        }
+        if (!_equipSent && Settings.DropToPeaceModeRetryCount > 0 &&
+            CombatStances.ModeOf(ctx.Host.CombatStance) != CombatMode.NonCombat)
+        {
+            if (ctx.Now < _nextPeaceRequest) return;
+            if (_peaceRequests < Settings.DropToPeaceModeRetryCount)
+            {
+                ctx.Host.SetCombatMode(CombatMode.NonCombat);
+                _peaceRequests++;
+                _nextPeaceRequest = ctx.Now.AddSeconds(.25);
+                _equipSecureUntil = _nextPeaceRequest + EquipSecure;
+                _secureUntil = _equipSecureUntil;
+                _assumeModeUntil = default;
+                return;
+            }
+            // A server may omit the stance update. Fall back to a normal, confirmed wield.
+            ctx.Log(this, "Peace mode unconfirmed. Trying the equipment change.", BotLogLevel.Warning);
         }
         if (!_equipSent || ctx.Now >= _equipRetryAt)
         {

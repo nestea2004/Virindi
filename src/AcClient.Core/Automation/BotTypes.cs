@@ -22,6 +22,8 @@ public enum MacroState
     Salvage,
     LearnScrolls,
     Travel,
+    Equipment,
+    Craft,
 }
 
 /// <summary>How the macro runs (LifeTank's eMacroModes): normal hunting, buffing only, or only staying alive.</summary>

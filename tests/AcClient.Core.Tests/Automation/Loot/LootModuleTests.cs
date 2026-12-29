@@ -12,6 +12,27 @@ namespace AcClient.Core.Tests.Automation.Loot;
 
 public class LootModuleTests
 {
+    [Fact]
+    public void Loot_all_respects_range_and_open_blacklist_expiry()
+    {
+        var rig = new Rig();
+        rig.Loot.Settings.LootAllCorpses = true;
+        rig.Loot.Settings.MinCorpseRange = 6;
+        rig.Loot.Settings.BlacklistCorpseOpenAttemptCount = 1;
+        rig.Loot.Settings.BlacklistCorpseOpenTimeoutSeconds = 5;
+        rig.Loot.Settings.CorpseOpenTimeoutSeconds = 1;
+        rig.AddCorpse(killer: "Stranger");
+        rig.Run(0.3);
+        rig.AnswerCorpse();
+        rig.Run(1.5);
+        Assert.DoesNotContain($"Use {Corpse:X}", rig.Host.Sent);
+        rig.Loot.Settings.MinCorpseRange = 0;
+        rig.Run(4);
+        Assert.Single(rig.Host.Sent, s => s == $"Use {Corpse:X}");
+        rig.Run(4);
+        Assert.Equal(2, rig.Host.Sent.Count(s => s == $"Use {Corpse:X}"));
+    }
+
     private const uint Corpse = 0x80001000;
     private static readonly DateTime T0 = new(2026, 1, 1);
 

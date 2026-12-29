@@ -30,6 +30,9 @@ public sealed class TargetInfo
     public bool Dangerous { get; set; }
     /// <summary>All its debuffs are on and "no war" is set: leave it (B_WAR_CHECK).</summary>
     public bool WarChecked { get; set; }
+    public DateTime? LastHealthAt { get; set; }
+    public int UnconfirmedSpells { get; set; }
+    public bool Ghost { get; set; }
     public float Health { get; set; } = 1f;
     public bool Dead => Health <= 0f;
 }
@@ -111,7 +114,7 @@ public sealed class Targeting
     {
         if (o is null || !IsMonster(o, self) || Entry(o.Name) is { NeverAttack: true }) return false;
         var info = Known(o.Guid);
-        if (info is { Dead: true }) return false;
+        if (info is { Dead: true } or { Ghost: true }) return false;
         bool dangerous = info?.Dangerous == true;
         if (!ignoreBlacklist && !dangerous && info is not null && info.BlacklistedUntil > now) return false;
         if (info is not null && info.BehindWallUntil > now) return false;
@@ -144,7 +147,7 @@ public sealed class Targeting
         (PlayerPosition() ?? player?.Position) is { } p && target.Position is { } t ? System.Numerics.Vector3.Distance(p.Global, t.Global) : double.MaxValue;
 
     public bool WithinRuleRange(WorldObject target, double distance) =>
-        Entry(target.Name) is not { Range: > 0 } rule || distance <= rule.Range;
+        distance >= Settings().AttackMinimumDistance && (Entry(target.Name) is not { Range: > 0 } rule || distance <= rule.Range);
 
     /// <summary>TargetCanBeReached: within <paramref name="range"/> (default: the attack range) and, if asked, on the same ground.</summary>
     public bool CanBeReached(WorldObject target, WorldObject? player, double range, out double distance)
@@ -167,12 +170,14 @@ public sealed class Targeting
         return CountVulns(info, now) > 0 || (IsMelee && Active(info.ImperiledAt, now));
     }
 
-    public bool Active(DateTime? castAt, DateTime now) => castAt is { } t && (now - t).TotalSeconds < Settings().DebuffSeconds;
+    private double DebuffLifetime => Math.Max(1, Settings().DebuffSeconds - Settings().DebuffPrecastSeconds);
 
-    public int CountVulns(TargetInfo info, DateTime now) => info.Vulns.Values.Count(t => (now - t).TotalSeconds < Settings().DebuffSeconds);
+    public bool Active(DateTime? castAt, DateTime now) => castAt is { } t && (now - t).TotalSeconds < DebuffLifetime;
+
+    public int CountVulns(TargetInfo info, DateTime now) => info.Vulns.Values.Count(t => (now - t).TotalSeconds < DebuffLifetime);
 
     public bool IsVulnedTo(TargetInfo info, DamageElement e, DateTime now) =>
-        info.Vulns.TryGetValue(e, out var t) && (now - t).TotalSeconds < Settings().DebuffSeconds;
+        info.Vulns.TryGetValue(e, out var t) && (now - t).TotalSeconds < DebuffLifetime;
 
     /// <summary>TargetDebuffed: every debuff we are set to cast and it may receive is on it.</summary>
     public bool IsDebuffed(WorldObject o, DateTime now)
@@ -193,7 +198,7 @@ public sealed class Targeting
     /// beats any that isn't; ties go to the nearest.
     /// </summary>
     public WorldObject? FindTarget(IEnumerable<WorldObject> objects, WorldObject? player, DateTime now, double radius = -1,
-        bool mustBeInList = false, bool danger = false, bool priorityToVulned = false, bool nonDebuffedOnly = false)
+        bool mustBeInList = false, bool danger = false, bool priorityToVulned = false, bool nonDebuffedOnly = false, int? requiredPriority = null)
     {
         uint? self = player?.Guid;
         WorldObject? best = null;
@@ -204,6 +209,7 @@ public sealed class Targeting
         foreach (var o in objects)
         {
             if (!IsValidTarget(o, self, now, mustBeInList, danger)) continue;
+            if (requiredPriority.HasValue && Priority(o) != requiredPriority.Value) continue;
             if (nonDebuffedOnly && IsDebuffed(o, now)) continue;
 
             bool vulned = priorityToVulned && IsVulned(o.Guid, now);
@@ -217,7 +223,7 @@ public sealed class Targeting
                 if (!skipCompare && priority < bestPriority) continue;
             }
             if (!CanBeReached(o, player, radius, out double range)) continue;
-            if (best is not null && !skipCompare && priority == bestPriority && range > bestRange) continue;
+            if (best is not null && !skipCompare && priority == bestPriority && !Prefer(o, range, best, bestRange, player)) continue;
 
             best = o;
             bestRange = range;
@@ -228,17 +234,32 @@ public sealed class Targeting
         return best;
     }
 
+    private bool Prefer(WorldObject candidate, double range, WorldObject best, double bestRange, WorldObject? player)
+    {
+        var s = Settings();
+        if (s.TargetSelectMethod == 1 ||
+            (s.TargetSelectMethod == 3 && Math.Max(range, bestRange) > s.TargetSelectAngleRange) ||
+            (PlayerPosition() ?? player?.Position) is not { } p ||
+            candidate.Position is not { } a || best.Position is not { } b)
+            return range <= bestRange;
+        double turn = Math.Abs(Nav.NavGeometry.TurnBetween(p.Heading, Nav.NavGeometry.HeadingTo(p, a)));
+        double previous = Math.Abs(Nav.NavGeometry.TurnBetween(p.Heading, Nav.NavGeometry.HeadingTo(p, b)));
+        return turn < previous || (turn == previous && range <= bestRange);
+    }
+
     /// <summary>FindBestTarget: non-debuffed first for a "debuff all first" caster, then the best target.</summary>
     public WorldObject? FindBestTarget(IEnumerable<WorldObject> objects, WorldObject? player, DateTime now, double radius = -1)
     {
         var list = objects as IReadOnlyCollection<WorldObject> ?? objects.ToList();
         var s = Settings();
-        if (s.DebuffFirst && IsCaster && FindNonDebuffedTarget(list, player, now, radius) is { } fresh) return fresh;
-        return FindTarget(list, player, now, radius, mustBeInList: !s.AttackAny, priorityToVulned: s.AttackVulnedFirst);
+        var best = FindTarget(list, player, now, radius, mustBeInList: !s.AttackAny,
+            priorityToVulned: s.AttackVulnedFirst && !(s.DebuffFirst && s.DebuffByPriority));
+        if (best is null || !s.DebuffFirst || !IsCaster) return best;
+        return FindNonDebuffedTarget(list, player, now, radius, s.DebuffByPriority ? Priority(best) : null) ?? best;
     }
 
-    public WorldObject? FindNonDebuffedTarget(IEnumerable<WorldObject> objects, WorldObject? player, DateTime now, double radius = -1) =>
-        FindTarget(objects, player, now, radius, mustBeInList: !Settings().AttackAny, nonDebuffedOnly: true);
+    public WorldObject? FindNonDebuffedTarget(IEnumerable<WorldObject> objects, WorldObject? player, DateTime now, double radius = -1, int? priority = null) =>
+        FindTarget(objects, player, now, radius, mustBeInList: !Settings().AttackAny, nonDebuffedOnly: true, requiredPriority: priority);
 
     /// <summary>TargetScanner: is any valid target within the scan range?</summary>
     public bool AnyTarget(IEnumerable<WorldObject> objects, WorldObject? player, DateTime now)
@@ -281,10 +302,10 @@ public sealed class Targeting
     /// </summary>
     public bool CheckBlacklist(TargetInfo info, DateTime now)
     {
-        if (info.Misses <= BlacklistMaxCount) return false;
+        if (info.Misses < Settings().BlacklistMonsterAttemptCount) return false;
         info.Misses = 0;
         info.BlacklistCount++;
-        info.BlacklistedUntil = now + (info.BlacklistCount > BlacklistMaxCount ? LongBlacklistTime : BlacklistTime);
+        info.BlacklistedUntil = now + (info.BlacklistCount > BlacklistMaxCount ? LongBlacklistTime : TimeSpan.FromSeconds(Settings().BlacklistMonsterTimeoutSeconds));
         return true;
     }
 }

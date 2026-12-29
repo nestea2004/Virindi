@@ -211,6 +211,14 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
 
         float distance = NavGeometry.Distance2D(pos, wp.Position);
         float radius = Math.Max(0.5f, Settings.WaypointHitRadius);
+        if (Settings.NavFarStopRange > 0 && distance > Settings.NavFarStopRange)
+        {
+            SetEnableNav(false);
+            ctx.Log(this, $"Route stopped. {wp.Name} is {distance:0.#} metres away.", BotLogLevel.Warning);
+            return BotStatus.Done;
+        }
+        if (wp.Kind == NavWaypointKind.Portal && Settings.UsePortalDistance > 0)
+            radius = Settings.UsePortalDistance;
         // Reached, or just ran past it (close and getting farther: turning back would circle it).
         bool reached = distance <= radius || (distance <= radius * 2 && distance > _lastDistance + 0.05f);
         _lastDistance = distance;

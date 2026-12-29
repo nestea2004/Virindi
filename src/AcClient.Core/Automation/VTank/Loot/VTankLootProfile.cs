@@ -56,7 +56,7 @@ public sealed class VTankLootProfile
         int version = ParseInt(r.Next(), "version");
         if (version != 1) warnings.Add($"File version {version}; only version 1 is known.");
         int count = ParseInt(r.Next(), "rule count");
-        var rules = new List<VTankLootRule>(Math.Max(0, count));
+        var rules = new List<VTankLootRule>(Math.Clamp(count, 0, 4096));
         bool cut = false;
         for (int i = 0; i < count && !r.End; i++)
         {

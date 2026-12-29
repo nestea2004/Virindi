@@ -87,6 +87,11 @@ public static class VTankChatCommands
 
     internal static bool TryUtilityUse(BotContext ctx, string verb, string rest, Action<string> log)
     {
+        if (verb == "equip")
+        {
+            log(ctx.TryModule<EquipmentModule>()?.Command(ctx, rest) ?? "Equipment module unavailable.");
+            return true;
+        }
         if (verb is not ("use" or "usei" or "usel" or "usep" or "useip" or "usepi" or "uselp" or "usepl")) return false;
         Use(ctx, rest, inventory: !verb.Contains('l'), ground: !verb.Contains('i'), log, partial: verb.Contains('p'));
         return true;

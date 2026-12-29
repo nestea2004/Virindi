@@ -51,6 +51,8 @@ public sealed class MonsterEntry
     public bool NeverAttack { get; set; }
     /// <summary>Cap attack and debuff distance, in metres. Zero inherits the global ranges.</summary>
     public double Range { get; set; }
+    public uint PrimaryGuid { get; set; }
+    public uint SecondaryGuid { get; set; }
     public bool UseDefaultDamage { get; set; }
     /// <summary>Null inherits the caster's spell shape setting.</summary>
     public bool? Ring { get; set; }
@@ -70,6 +72,27 @@ public sealed class MonsterEntry
 public sealed class CombatSettings
 {
     public bool Enabled { get; set; } = true;
+
+    // VTank distance settings are stored as metres, like the native LifeTank controls.
+    public double AttackMinimumDistance { get; set; }
+    public double ApproachDistance { get; set; }
+    public int TargetSelectMethod { get; set; } = 1; // distance, angle, both
+    public double TargetSelectAngleRange { get; set; } = 5;
+    public bool PreferArcs { get; set; }
+    public bool DebuffByPriority { get; set; }
+    public double DebuffPrecastSeconds { get; set; }
+    public bool UseRecklessness { get; set; }
+    public int DropToPeaceModeRetryCount { get; set; }
+    public bool AutoAttackPower { get; set; }
+    public bool SwitchWandToDebuff { get; set; } = true;
+    public bool DoJiggle { get; set; }
+    public int? HuntDifficultyMargin { get; set; }
+    public int BlacklistMonsterAttemptCount { get; set; } = 4;
+    public int BlacklistMonsterTimeoutSeconds { get; set; } = 30;
+    public bool DeleteGhostMonsters { get; set; }
+    public bool DeleteGhostMonstersByHPTracker { get; set; }
+    public int GhostDeleteHPTrackerSeconds { get; set; } = 600;
+    public int GhostMonsterSpellAttemptCount { get; set; } = 20;
 
     // ---- targeting (chkAttackAny, chkAttackGroundOnly, chkSwitchIfBetterTarget, chkAttackVulnedOnly, chkDangerZone)
     /// <summary>Attack monsters that are not on the monster list (or disabled there).</summary>
