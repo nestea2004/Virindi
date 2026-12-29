@@ -210,13 +210,25 @@ public partial class Hud : CanvasLayer
     {
         if (HideChatLine?.Invoke(line) != true) _chat.Append(line);
         if (Alerts.Classify(line) is { } severity) _alerts.Push(line.Text, severity);
-        if (CombatText.FromChat(line) is { } text) _combatText.Add(text);
+        if (CombatText.FromChat(line) is { } text) ShowCombat(text);
+    }
+
+    /// <summary>A blow was dealt, taken, evaded or resisted.</summary>
+    public event Action? Fought;
+
+    /// <summary>The player is in a dungeon, as the minimap has it.</summary>
+    public bool InDungeon => _minimap.InDungeon;
+
+    private void ShowCombat(CombatTextEvent text)
+    {
+        _combatText.Add(text);
+        if (text.Style is CombatTextStyle.Damage or CombatTextStyle.DamageTaken or CombatTextStyle.Miss) Fought?.Invoke();
     }
 
     /// <summary>A melee or missile hit, evade or death: floating text (deaths flash as an alert). The chat line comes separately.</summary>
     public void OnCombatNotice(CombatNotice notice)
     {
-        if (CombatText.From(notice) is { } text) _combatText.Add(text);
+        if (CombatText.From(notice) is { } text) ShowCombat(text);
         if (notice.Kind == CombatNoticeKind.YouDied) _alerts.Push(notice.Name, AlertSeverity.Error);
     }
 

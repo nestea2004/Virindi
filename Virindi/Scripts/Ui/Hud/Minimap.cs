@@ -148,6 +148,9 @@ public partial class Minimap : VBoxContainer
         WorldMapService.Changed += OnMapsChanged;
     }
 
+    /// <summary>Whether the player is in a dungeon (not outdoors or in a building).</summary>
+    public bool InDungeon => _radar.InDungeon;
+
     public override void _ExitTree() => WorldMapService.Changed -= OnMapsChanged;
 
     public override void _Process(double delta) => WorldMapService.Poll();

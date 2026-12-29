@@ -215,11 +215,16 @@ public partial class OptionsWindow : MenuWindow
         grid.Group("Sound Options");
         static string Percent(double v) => v <= 0 ? "Muted" : $"{v:0}%";
         Slider(grid, "Master volume", 0, 100, 1, s.MasterVolume * 100, Percent, v => s.MasterVolume = (float)v / 100f);
-        Slider(grid, "Music", 0, 100, 1, s.MusicVolume * 100, Percent, v => s.MusicVolume = (float)v / 100f);
+        Slider(grid, "Music", 0, 100, 1, s.MusicVolume * 100, Percent, v => s.MusicVolume = (float)v / 100f)
+            .TooltipText = "Your own music, from the music folder.";
         Slider(grid, "Effects", 0, 100, 1, s.EffectsVolume * 100, Percent, v => s.EffectsVolume = (float)v / 100f);
         grid.Group("World and Interface Sounds", right: true);
         Slider(grid, "Ambient", 0, 100, 1, s.AmbientVolume * 100, Percent, v => s.AmbientVolume = (float)v / 100f);
         Slider(grid, "Interface sounds", 0, 100, 1, s.UiVolume * 100, Percent, v => s.UiVolume = (float)v / 100f);
+        grid.Group("Your Music");
+        var open = grid.Row(MenuKit.Button("Open music folder", Virindi.Audio.MusicPlayer.OpenFolder, 180, low: true));
+        open.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        open.TooltipText = "Put MP3, OGG or WAV files in its Login, Town, Wilderness, Dungeon and Combat folders.\n/music says what is playing, /music next plays another.";
         grid.Group("Background");
         Check(grid, "Mute when Virindi isn't the active window", s.MuteInBackground, v => s.MuteInBackground = v);
     }

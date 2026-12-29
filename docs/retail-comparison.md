@@ -10,7 +10,6 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 
 | Retail feature | Notes |
 |---|---|
-| Music | Retail's zone music. Sound effects and ambient sound work; there is no music player. |
 | Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
 
 ## Partial
@@ -56,6 +55,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Options: video, audio, interface, keybindings | Yes |
 | Sound effects and ambient sound, spell casting sounds | Spell sounds not yet |
 | Mute while in the background | Not yet |
+| Music: retail had none (no music in its dats). Virindi plays your own files by place: login, town, wilderness, dungeon, combat | Not yet |
 | Screenshots | Yes |
 | Unlocking (lockpicks, keys) | Check |
 | Player killer status on frames | Check |

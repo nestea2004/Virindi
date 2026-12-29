@@ -271,6 +271,7 @@ public partial class WorldScreen : Node3D
         _gestures.Chosen += _player.Gesture;
         _player.GestureRefused += why => _hud.Alert(why, AcClient.Core.World.Combat.AlertSeverity.Notice);
         AddChild(_gestures);
+        _hud.Fought += () => MusicPlayer.Instance?.Fought();
         _hud.Chat.Commands.FillComponents = () => _inventory.Backpack.Components.Refill();
         _hud.Chat.Commands.LocationText = () => _player.PredictedPosition is { } at
             ? $"0x{at.Cell:X8} [{at.Local.X:F6} {at.Local.Y:F6} {at.Local.Z:F6}] {at.Rotation.W:F6} {at.Rotation.X:F6} {at.Rotation.Y:F6} {at.Rotation.Z:F6} ("
@@ -809,6 +810,9 @@ public partial class WorldScreen : Node3D
         {
             _ambienceTimer = 1.0;
             _audio.UpdateAmbience(here, _main.Dats!.GetLandblock);
+            MusicPlayer.Instance?.At(_hud.InDungeon ? AcClient.Core.World.Map.MusicPlace.Dungeon
+                : AcClient.Core.World.Map.Towns.Near(here.Global.X, here.Global.Y) is not null ? AcClient.Core.World.Map.MusicPlace.Town
+                : AcClient.Core.World.Map.MusicPlace.Wilderness);
         }
     }
 

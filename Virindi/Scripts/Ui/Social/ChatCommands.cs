@@ -304,6 +304,7 @@ public sealed class ChatCommands
             case "loadfile": LoadFile(rest); break;
             case "objinfo": Say(ObjectInfoText?.Invoke() ?? "Select something first."); break;
             case "loc": Say(LocationText?.Invoke() is { } here ? "Your location is: " + here : "You are not in the world."); break;
+            case "music": Say(Virindi.Audio.MusicPlayer.Instance?.Command(rest) ?? "The music player isn't running."); break;
             case "fillcomps": Say(FillComponents?.Invoke() ?? "You are not in the world."); break;
             case "version":
                 Say($"Virindi {ProjectSettings.GetSetting("application/config/version", "").AsString()} (Godot {Engine.GetVersionInfo()["string"]})".Replace("  ", " "));

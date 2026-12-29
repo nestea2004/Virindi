@@ -48,7 +48,7 @@ public partial class Main : Node
         var args = OS.GetCmdlineUserArgs();
         // Dev views are rendered offline (often with --write-movie): never take keyboard focus from
         // a game window the user is typing in.
-        if (args.Any(a => a is "--map-preview" or "--login-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
+        if (args.Any(a => a is "--map-preview" or "--music-check" or "--login-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
             DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         int login = Array.IndexOf(args, "--login-check"); // e.g. "--login-check 01300113"
         if (login >= 0)
@@ -56,6 +56,11 @@ public partial class Main : Node
             OpenDats();
             Client = LoginCheck.Client(this, args.Skip(login + 1).ToArray());
             AddChild(new LoginCheck());
+            return;
+        }
+        if (args.Contains("--music-check"))
+        {
+            AddChild(new Virindi.Audio.MusicCheck());
             return;
         }
         int effects = Array.IndexOf(args, "--effects");
@@ -221,6 +226,7 @@ public partial class Main : Node
         }
         try { OpenDats(); }
         catch (Exception ex) { GD.PushWarning($"Dats not opened yet ({ex.Message}); the login screen has no backdrop."); }
+        AddChild(new Virindi.Audio.MusicPlayer());
         ShowLogin();
     }
 
@@ -250,6 +256,7 @@ public partial class Main : Node
     /// </summary>
     public void ShowLogin(string? message = null)
     {
+        Virindi.Audio.MusicPlayer.Instance?.At(AcClient.Core.World.Map.MusicPlace.Login);
         if (Dats is null)
         {
             Swap(new LoginScreen(this, message));
@@ -270,6 +277,7 @@ public partial class Main : Node
 
     public void ShowCharacterSelect()
     {
+        Virindi.Audio.MusicPlayer.Instance?.At(AcClient.Core.World.Map.MusicPlace.Login);
         Virindi.Plugins.PluginDriver.Prepare(); // for the next character: the last one's plugins are gone
         Swap(new CharacterSelectScreen(this));
     }
