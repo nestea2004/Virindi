@@ -118,6 +118,18 @@ public partial class CollisionViewer : Node3D
         AddChild(layer);
         var args = OS.GetCmdlineUserArgs();
         if (Array.IndexOf(args, "--drop-check") is >= 0 and var drop) CheckDrops(args[(drop + 1)..]);
+        if (Array.IndexOf(args, "--chase") is >= 0 and var chase && ParsePath([args[chase + 1]]).FirstOrDefault() is var pack)
+        {
+            _avatar.Visible = false;
+            SysVector3 Ground(SysVector3 at)
+            {
+                var space = GetWorld3D().DirectSpaceState;
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(AcSpace.ToGodot(new SysVector3(_x * 192f + at.X, _y * 192f + at.Y, at.Z + 1.5f)),
+                    AcSpace.ToGodot(new SysVector3(_x * 192f + at.X, _y * 192f + at.Y, at.Z - 4)), CollisionCache.WorldLayer));
+                return hit.Count > 0 ? at with { Z = hit["position"].AsVector3().Y } : at;
+            }
+            GetTree().CreateTimer(1).Timeout += () => AddChild(new ChaseCheck(_main, _x, _y, local, new SysVector3(pack.At.X, pack.At.Y, pack.Z ?? _terrain.HeightAt(_x * 192f + pack.At.X, _y * 192f + pack.At.Y) ?? local.Z), Ground));
+        }
     }
 
     /// <summary>

@@ -2,6 +2,8 @@ using AcClient.Core.Dat.Animation;
 using AcClient.Core.Dat.Models;
 using AcClient.Core.World;
 using AcClient.Core.World.Appearance;
+using AcClient.Core.World.Movement;
+using AcClient.Core.Messages;
 using Godot;
 using Virindi.Audio;
 using Virindi.Effects;
@@ -69,8 +71,9 @@ public partial class ObjectMarker : Node3D
 
     // Remote objects move by their animation's root motion between position updates.
     private readonly bool _isSelf;
-    private System.Numerics.Vector3 _moveVelocity; // AC object axes, m/s
-    private float _turnRate;                       // rad/s, clockwise
+    private readonly RemoteBody _mover = new();    // where it goes between the server's updates
+    private MotionState _motion = MotionState.Idle;
+    private bool _standing;                        // it reached what it ran at, and is shown standing
     private double _sinceSync;
     private float? _faceHeading;                   // AC heading a server TurnTo is turning us toward
     private const float FaceTurnRate = 4f;         // rad/s
@@ -123,6 +126,7 @@ public partial class ObjectMarker : Node3D
             if (IsLifeStone(obj) && obj.IsInWorld) { _alwaysSolid = true; BuildBodyCylinder(); }
             else if (WantsCollision(obj)) BuildCollision();
             else if (!isSelf && (obj.IsCreature || obj.IsPlayer) && obj.IsInWorld) BuildBodyCylinder();
+            if ((obj.IsCreature || obj.IsPlayer || isSelf) && obj.IsInWorld && !_alwaysSolid) MeasureBody();
             StartAnimation();
             ApplyPose(_sequencer?.Pose ?? _rest);
             // The setup records the model's real height; posed-part bounds can be thrown far off
@@ -272,37 +276,22 @@ public partial class ObjectMarker : Node3D
     /// swing open as it appears); later ones play their transition, e.g. a door swinging, and
     /// held poses stay put. Ignored for objects without a motion table.
     /// </summary>
-    private Func<Vector3?>? _chase;
-    /// <summary>The server measures a MoveTo's distance between the bodies' edges: about this much between their centres.</summary>
-    private const float ChaseAllowance = 0.9f;
-    private float _chaseStop;
-
-    /// <summary>
-    /// The server sent this object running at another (a monster at the player): between updates it
-    /// is carried toward where that one is now and stops at <paramref name="stopDistance"/>, rather
-    /// than straight on along its heading, which ran monsters through the player until the next
-    /// update put them back. A new motion ends it.
-    /// </summary>
-    public void Chase(Func<Vector3?> target, float stopDistance)
-    {
-        _chase = target;
-        _chaseStop = stopDistance;
-    }
-
     public void SetMotion(MotionState state)
     {
-        _chase = null;
+        _mover.Carry(default, 0);
         if (_sequencer is null) return;
         _sequencer.SetMotion(state, immediate: !_hasMotion);
         _hasMotion = true;
+        _motion = state;
+        _standing = false;
         if (!_isSelf)
         {
+            // The animation's own steps, longer the larger the body.
             var (v, w) = _sequencer.StateMotion(state);
-            _moveVelocity = v;
-            _turnRate = -w.Z;
+            _mover.Carry(new System.Numerics.Vector2(v.X, v.Y) * _body.Scale.X, -w.Z);
         }
         if (_sequencer.IsStill) ApplyPose(_sequencer.Pose);
-        SetProcess(_sequencer.IsPlaying || _spin != default || _effectHooks is not null); // a still pose rests after one step
+        SetProcess(_sequencer.IsPlaying || _spin != default || _effectHooks is not null || _mover.Busy); // a still pose rests after one step
     }
 
     /// <summary>Plays the state's one-shot actions (a spell gesture, an attack swing) over its current motion.</summary>
@@ -396,12 +385,30 @@ public partial class ObjectMarker : Node3D
         ApplyPose(_sequencer?.Pose ?? _rest);
     }
 
-    /// <summary>Moves the marker to the object's current position and heading.</summary>
-    public void Sync()
+    /// <summary>
+    /// Takes the position and heading the server last gave. Creatures and other players glide
+    /// there (<see cref="RemoteBody"/>); everything else, and all of it with <paramref name="jump"/>
+    /// (the world was re-centred), is put there.
+    /// </summary>
+    public void Sync(bool jump = false)
     {
         if (Object.Position is not { } p) return;
-        Position = AcSpace.ToGodot(p);
-        if (_faceHeading is null) Rotation = new Vector3(0, -p.Heading, 0);
+        var at = AcSpace.ToGodot(p);
+        _serverAt = at;
+        _floorY = at.Y;
+        if (!jump && _hasBody && !_isSelf && _mover.Correct(Flat(at), _faceHeading is null ? p.Heading : -Rotation.Y))
+        {
+            _lift = Position.Y - at.Y; // measured from the floor next (FollowFloor)
+            Rotation = new Vector3(0, -_mover.Heading, 0);
+            if (_mover.Busy || Math.Abs(_lift) > 0.001f) SetProcess(true);
+        }
+        else
+        {
+            Position = at;
+            _lift = 0;
+            if (_faceHeading is null) Rotation = new Vector3(0, -p.Heading, 0);
+            _mover.Place(Flat(at), -Rotation.Y);
+        }
         if (_spin != default) _body.Quaternion = Quaternion.Identity; // the server's heading has the spin so far
         _sinceSync = 0;
         _floorGap = null;
@@ -649,6 +656,8 @@ public partial class ObjectMarker : Node3D
     {
         Position = AcSpace.ToGodot(p);
         Rotation = new Vector3(0, -p.Heading, 0);
+        _floorY = Position.Y;
+        _mover.Place(Flat(Position), p.Heading);
     }
 
     /// <summary>
@@ -659,7 +668,7 @@ public partial class ObjectMarker : Node3D
     public void FaceHeading(float heading)
     {
         _faceHeading = heading;
-        _turnRate = 0;
+        _mover.Carry(default, 0);
         SetProcess(true);
     }
 
@@ -686,31 +695,7 @@ public partial class ObjectMarker : Node3D
             var v = Object.FlightVelocity;
             Position += new Vector3(v.X, v.Z, -v.Y) * (float)delta;
         }
-        // Dead reckoning: carry a running/turning remote object along between server updates.
-        else
-        if (!_isSelf && _sinceSync < 2.0 && (_moveVelocity != default || _turnRate != 0))
-        {
-            _sinceSync += delta;
-            float dt = (float)delta, h = -Rotation.Y; // AC heading, clockwise from north
-            if (_chase?.Invoke() is { } goal)
-            {
-                var to = new Vector3(goal.X - GlobalPosition.X, 0, goal.Z - GlobalPosition.Z);
-                float gap = to.Length();
-                // Within reach (a little allowance for the two bodies): stand and face it.
-                if (gap > 1e-3f) Rotation = new Vector3(0, Mathf.Atan2(-to.X, -to.Z), 0);
-                float step = Math.Abs(_moveVelocity.Y) * dt;
-                float room = gap - _chaseStop - ChaseAllowance;
-                if (room > 0) GlobalPosition += AlongWalls(to / Math.Max(gap, 1e-3f) * Math.Min(step, room));
-                FollowFloor();
-                goto animate;
-            }
-            var ac = new System.Numerics.Vector3(MathF.Sin(h), MathF.Cos(h), 0) * _moveVelocity.Y
-                   + new System.Numerics.Vector3(MathF.Cos(h), -MathF.Sin(h), 0) * _moveVelocity.X;
-            GlobalPosition += AlongWalls(new Vector3(ac.X, 0, -ac.Y) * dt);
-            Rotation = new Vector3(0, Rotation.Y - _turnRate * dt, 0);
-            FollowFloor();
-        }
-        animate:
+        else if (_hasBody && !_isSelf) Travel((float)delta);
         if (_sequencer is null) return;
 
         // Distant objects animate less often: the motion is too small to see and it saves the CPU.
@@ -738,7 +723,7 @@ public partial class ObjectMarker : Node3D
             WatchGestureFade(fired, s.CurrentAnimation);
         }
         ApplyPose(_sequencer.Pose);
-        if (_sequencer.IsStill && Object.FlightVelocity == default && _spin == default) SetProcess(false); // a held pose (a door at rest): nothing more to do
+        if (_sequencer.IsStill && Object.FlightVelocity == default && _spin == default && !_mover.Busy && _lift == 0) SetProcess(false); // a held pose (a door at rest): nothing more to do
     }
 
     // ------------------------------------------------------------------ floor
@@ -749,24 +734,145 @@ public partial class ObjectMarker : Node3D
     /// <summary>A floor further than this from where the creature would be is another storey, not this slope.</summary>
     private const float FloorReach = 1.5f;
 
+    /// <summary>The height it is on its way to, and how far above that it is still drawn.</summary>
+    private float _floorY, _lift;
+    private Vector3 _serverAt;
+
     /// <summary>
     /// Between server updates, keeps a creature running over a slope, ramp or stairs at its
     /// height above the floor, instead of at the height of its last update (where it sank into a
     /// rising floor, or hung over a falling one). Flying creatures keep their gap above it.
     /// </summary>
-    private void FollowFloor()
+    private void FollowFloor(float dt)
     {
-        if (!Object.IsCreature) return;
-        if (_measureGap)
+        if (Object.IsCreature)
         {
-            _measureGap = false;
-            _floorGap = FloorBelow(GlobalPosition) is { } at ? GlobalPosition.Y - at : null;
-            return;
+            if (_measureGap)
+            {
+                _measureGap = false;
+                _floorGap = FloorBelow(_serverAt) is { } under ? _serverAt.Y - under : null;
+                // Still on its way there, it stands on the floor where it is, up or down the slope from that.
+                float away = new Vector2(Position.X - _serverAt.X, Position.Z - _serverAt.Z).Length();
+                if (_floorGap is { } above && FloorBelow(Position) is { } own && Math.Abs(own + above - _serverAt.Y) <= 0.5f + 1.5f * away)
+                {
+                    _floorY = own + above;
+                    _lift = Position.Y - _floorY;
+                }
+            }
+            if (_floorGap is { } gap && FloorBelow(new Vector3(Position.X, _floorY, Position.Z)) is { } floor
+                && Math.Abs(floor + gap - _floorY) <= FloorReach) _floorY = floor + gap;
         }
-        if (_floorGap is not { } gap || FloorBelow(GlobalPosition) is not { } floor) return;
-        float y = floor + gap;
-        if (Math.Abs(y - GlobalPosition.Y) <= FloorReach) GlobalPosition = new Vector3(GlobalPosition.X, y, GlobalPosition.Z);
+        _lift *= MathF.Exp(-10 * dt);
+        if (Math.Abs(_lift) < 0.005f) _lift = 0;
+        Position = new Vector3(Position.X, _floorY + _lift, Position.Z);
     }
+
+    // ------------------------------------------------------------------ bodies
+
+    // Every creature and player in the world: what the moving ones go round.
+    private static readonly List<ObjectMarker> Bodies = new();
+    private static readonly List<BodyObstacle> Around = new();
+    private bool _hasBody;
+
+    public override void _ExitTree() => Bodies.Remove(this);
+
+    private static System.Numerics.Vector2 Flat(Vector3 v) => new(v.X, -v.Z);
+
+    /// <summary>
+    /// The sizes its movement goes by. Distances are measured from the Setup's radius; what bodies stop
+    /// each other at is its collision spheres or cylinders, which are narrower.
+    /// </summary>
+    private void MeasureBody()
+    {
+        _hasBody = true;
+        Bodies.Add(this);
+        float scale = _body.Scale.X;
+        float radius = _setup is { Radius: > 0.05f and < 20f } ? _setup.Radius : 0.68f;
+        _mover.Radius = radius * scale;
+        _mover.SolidRadius = SolidRadius(radius) * scale;
+        _mover.Height = (_setup is { Height: > 0.2f and < 60f } ? _setup.Height : 1.8f) * scale;
+    }
+
+    private float SolidRadius(float radius)
+    {
+        float solid = 0;
+        if (_setup is not null)
+        {
+            foreach (var c in _setup.CylSpheres) solid = Math.Max(solid, c.Radius);
+            if (solid == 0) foreach (var s in _setup.Spheres) solid = Math.Max(solid, s.Radius);
+        }
+        return solid > 0.05f ? Math.Min(solid, radius) : radius * 0.7f;
+    }
+
+    private RemoteBody.Goal? AsGoal(bool edges) => !IsInstanceValid(this) || !IsInsideTree() ? null
+        : new RemoteBody.Goal(_mover.Position, edges ? _mover.Radius : 0);
+
+    /// <summary>
+    /// The server sent this one running at another (a monster at the player) or to a spot: it goes to
+    /// where that is now and stops as far off as the server asked, measured from both bodies' edges.
+    /// </summary>
+    public void Chase(Func<ObjectMarker?> target, MotionTarget order)
+    {
+        bool edges = (order.Flags & MoveToFlags.UseSpheres) != 0;
+        Pursue(() => target()?.AsGoal(edges), order);
+    }
+
+    public void GoTo(AcClient.Core.World.Position spot, MotionTarget order) =>
+        Pursue(() => new RemoteBody.Goal(Flat(AcSpace.ToGodot(spot)), 0), order);
+
+    private void Pursue(Func<RemoteBody.Goal?> goal, MotionTarget order)
+    {
+        if (!_hasBody || _isSelf || goal() is not { } first) return;
+        _faceHeading = null;
+        bool edges = (order.Flags & MoveToFlags.UseSpheres) != 0;
+        float own = edges ? _mover.Radius : 0;
+        if (order.Walks(System.Numerics.Vector2.Distance(first.Centre, _mover.Position) - own - first.Radius))
+            SetMotion(_motion with { ForwardCommand = MotionCommands.WalkForward, ForwardSpeed = order.Speed });
+        // Measured between middles, its own radius doesn't count.
+        _mover.Chase(goal, edges ? order.StopDistance : order.StopDistance - _mover.Radius, (order.Flags & MoveToFlags.Sticky) != 0 && order.TargetGuid != 0);
+        SetProcess(true);
+    }
+
+    /// <summary>It strikes at <paramref name="target"/> and keeps at arm's length of it for a moment.</summary>
+    public void StickTo(Func<ObjectMarker?> target)
+    {
+        if (!_hasBody || _isSelf) return;
+        _faceHeading = null;
+        _mover.StickTo(() => target()?.AsGoal(true));
+        SetProcess(true);
+    }
+
+    /// <summary>Metres between the solid parts of this body and <paramref name="other"/>'s; less than 0 when they overlap.</summary>
+    public float SolidGap(ObjectMarker other) =>
+        System.Numerics.Vector2.Distance(_mover.Position, other._mover.Position) - _mover.SolidRadius - other._mover.SolidRadius;
+
+    private void Travel(float dt)
+    {
+        if (!_mover.Busy && _lift == 0 && !_measureGap) return;
+        _mover.Heading = -Rotation.Y;
+        Around.Clear();
+        var here = _mover.Position;
+        foreach (var other in Bodies)
+        {
+            if (other == this) continue;
+            var apart = other._mover.Position - here;
+            float reach = other._mover.SolidRadius + _mover.SolidRadius + 3f;
+            if (Math.Abs(apart.X) > reach || Math.Abs(apart.Y) > reach || other.Object.IsEthereal) continue;
+            Around.Add(new BodyObstacle(other._mover.Position, other._mover.SolidRadius, other._floorY, other._floorY + other._mover.Height));
+        }
+        _walls ??= step => Flat(AlongWalls(new Vector3(step.X, 0, -step.Y)));
+        _mover.Step(dt, _floorY, Object.IsEthereal ? [] : Around, _walls);
+        Position = new Vector3(_mover.Position.X, Position.Y, -_mover.Position.Y);
+        Rotation = new Vector3(0, -_mover.Heading, 0);
+        FollowFloor(dt);
+
+        // What it ran at is reached: it stands, until that runs off again.
+        if (_mover.Arrived == _standing || _sequencer is null) return;
+        _standing = _mover.Arrived;
+        _sequencer.SetMotion(_standing ? MotionState.Idle with { Stance = _motion.Stance } : _motion, immediate: false);
+    }
+
+    private Func<System.Numerics.Vector2, System.Numerics.Vector2>? _walls;
 
     /// <summary>
     /// The part of a creature's guessed step that the world's walls allow: it stops at one, sliding
@@ -968,6 +1074,7 @@ public partial class ObjectMarker : Node3D
         float radius = _setup is { Radius: > 0.05f and < 20f } ? _setup.Radius : 0.5f;
         if (_alwaysSolid) radius = Math.Max(radius, 0.7f); // a lifestone's base is wider than a person
         float height = _setup is { Height: > 0.2f and < 60f } ? _setup.Height : 1.8f;
+        if (!_alwaysSolid) radius = SolidRadius(radius);
         // Setup sizes are already in the object's units; the body node carries the scale.
         // Creatures and players are moved by the server, so they go on the obstacle layer: they stop
         // the player but never push them (CollisionCache.ObstacleLayer). A lifestone never moves and

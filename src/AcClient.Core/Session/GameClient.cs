@@ -1213,9 +1213,11 @@ public sealed class GameClient : IAsyncDisposable
         UpdateSequences(update.Guid, s => s with { Instance = update.InstanceSequence, ServerControl = update.ServerControlSequence });
         _motions[update.Guid] = update.State;
         ObjectMotionChanged?.Invoke(update.Guid, update.State);
-        if (update.Target is { } target && update.Type is MovementType.MoveToObject or MovementType.MoveToPosition
-                or MovementType.TurnToObject or MovementType.TurnToHeading)
-            ObjectMoveToOrdered?.Invoke(update.Guid, update.Type, target);
+        if (update.Target is not null && update.Type is MovementType.MoveToObject or MovementType.MoveToPosition
+                or MovementType.TurnToObject or MovementType.TurnToHeading
+                // An attack that keeps its attacker at arm's length of its foe; our own character goes where the player steers.
+                || update.Target is { TargetGuid: not 0 } && update.Type == MovementType.General && update.Guid != PlayerGuid)
+            ObjectMoveToOrdered?.Invoke(update.Guid, update.Type, update.Target.Value);
     }
 
     /// <summary>

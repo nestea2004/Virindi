@@ -116,9 +116,33 @@ public readonly record struct RawMotionState
 /// </summary>
 public readonly record struct RawMotionAction(uint Motion, ushort Stamp, float Speed = 1f);
 
-/// <summary>Where a MoveTo/TurnTo motion is headed: an object, a spot, or a heading.</summary>
-/// <summary>Where a move or turn goes. <paramref name="StopDistance"/>: a MoveTo stops this far from its target.</summary>
-public readonly record struct MotionTarget(uint TargetGuid, uint Cell, Vector3 Origin, float Heading, float RunRate, float StopDistance = 0);
+/// <summary>How a MoveTo is carried out (the retail client's movement parameters); only the flags used here.</summary>
+[Flags]
+public enum MoveToFlags : uint
+{
+    None = 0,
+    CanWalk = 0x1,
+    CanRun = 0x2,
+    CanCharge = 0x10,
+    /// <summary>On arriving it keeps at arm's length of its target for a moment.</summary>
+    Sticky = 0x80,
+    /// <summary>The distance to stop at is measured between the bodies' edges, not their middles.</summary>
+    UseSpheres = 0x400,
+}
+
+/// <summary>
+/// Where a move or turn goes: an object, a spot, or a heading. <paramref name="StopDistance"/>: a MoveTo
+/// stops this far from its target. <paramref name="WalkWithin"/>: one that may walk does so when it has no
+/// further than this to go, at <paramref name="Speed"/>.
+/// </summary>
+public readonly record struct MotionTarget(uint TargetGuid, uint Cell, Vector3 Origin, float Heading, float RunRate, float StopDistance = 0,
+    MoveToFlags Flags = MoveToFlags.None, float WalkWithin = 0, float Speed = 1)
+{
+    /// <summary>Whether the retail client would walk rather than run the <paramref name="distance"/> left.</summary>
+    public bool Walks(float distance) =>
+        (Flags & MoveToFlags.CanCharge) == 0 && (Flags & MoveToFlags.CanWalk) != 0
+        && ((Flags & MoveToFlags.CanRun) == 0 || distance - StopDistance <= WalkWithin);
+}
 
 /// <summary>A parsed UpdateMotion (0xF74C), or the motion carried in an ObjectCreate.</summary>
 public sealed record MotionUpdate(
@@ -281,13 +305,15 @@ public static class MovementMessages
                 uint target = type == MovementType.MoveToObject ? r.ReadUInt32() : 0;
                 uint cell = r.ReadUInt32();
                 var origin = ReadVector3(ref r);
-                r.ReadUInt32();                 // movement parameter flags
+                var how = (MoveToFlags)r.ReadUInt32();
                 float distance = r.ReadSingle(); // distance to object: where the move stops
-                r.Skip(4 * 4);                  // min distance, fail distance, speed, walk/run threshold
+                r.Skip(2 * 4);                  // min distance, fail distance
+                float speed = r.ReadSingle();
+                float walkWithin = r.ReadSingle(); // walk/run threshold
                 float heading = r.ReadSingle(); // desired heading
                 float runRate = r.ReadSingle();
-                var state = new MotionState { Stance = stance, ForwardCommand = MotionCommands.RunForward, ForwardSpeed = runRate };
-                return (type, state, new MotionTarget(target, cell, origin, heading, runRate, distance));
+                var state = new MotionState { Stance = stance, ForwardCommand = MotionCommands.RunForward, ForwardSpeed = runRate * (speed > 0 ? speed : 1) };
+                return (type, state, new MotionTarget(target, cell, origin, heading, runRate, distance, how, walkWithin, speed > 0 ? speed : 1));
             }
             case MovementType.TurnToObject:
             case MovementType.TurnToHeading:

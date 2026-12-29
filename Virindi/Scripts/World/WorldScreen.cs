@@ -349,15 +349,14 @@ public partial class WorldScreen : Node3D
         float? heading = type switch
         {
             MovementType.TurnToHeading => target.Heading * MathF.PI / 180f,
-            MovementType.TurnToObject or MovementType.MoveToObject => HeadingFromTo(marker.Object, target.TargetGuid),
+            MovementType.TurnToObject => HeadingFromTo(marker.Object, target.TargetGuid),
             _ => null,
         };
         if (heading is { } h) marker.FaceHeading(h);
-        if (type == MovementType.MoveToObject && target.TargetGuid != 0)
-        {
-            uint chased = target.TargetGuid;
-            marker.Chase(() => _markers.TryGetValue(chased, out var t) && GodotObject.IsInstanceValid(t) ? t.GlobalPosition : null, target.StopDistance);
-        }
+        ObjectMarker? Goal() => _markers.TryGetValue(target.TargetGuid, out var t) && GodotObject.IsInstanceValid(t) ? t : null;
+        if (type == MovementType.MoveToObject) marker.Chase(Goal, target);
+        else if (type == MovementType.MoveToPosition) marker.GoTo(new AcClient.Core.World.Position(target.Cell, target.Origin, System.Numerics.Quaternion.Identity), target);
+        else if (type == MovementType.General) marker.StickTo(Goal);
     });
 
     private float? HeadingFromTo(WorldObject from, uint toGuid)
@@ -774,7 +773,7 @@ public partial class WorldScreen : Node3D
         {
             AcSpace.Origin = new System.Numerics.Vector3(p.LandblockX * 192f, p.LandblockY * 192f, 0);
             _terrain.Reposition();
-            foreach (var marker in _markers.Values) marker.Sync();
+            foreach (var marker in _markers.Values) marker.Sync(jump: true);
             if (_player.PredictedPosition is { } predicted && _client.PlayerGuid is { } self && _markers.TryGetValue(self, out var own))
                 own.SyncTo(predicted);
         }
