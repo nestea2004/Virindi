@@ -95,6 +95,23 @@ public sealed record SpellInfo(
 
     public bool IsBeneficial => (Flags & SpellFlags.Beneficial) != 0;
 
+    /// <summary>The highest level of the retail spells. Some servers add level IX ones of their own.</summary>
+    public const int TopRetailLevel = 8;
+
+    /// <summary>
+    /// Whether a "highest level to cast" setting allows this spell. The setting's top choice, VIII,
+    /// means no limit, so a server's own level IX spells are used too.
+    /// </summary>
+    public bool IsWithin(int maxLevel) => maxLevel >= TopRetailLevel || Level <= maxLevel;
+
+    /// <summary>
+    /// Whether an active enchantment of the same kind (its power, and its spell if known) makes
+    /// casting this one needless. Added level IX spells have the power of a level VIII, so between
+    /// equals the level decides for them.
+    /// </summary>
+    public bool IsCoveredBy(uint power, SpellInfo? active) =>
+        power > Power || (power == Power && (Level <= TopRetailLevel || active is null || active.Level >= Level));
+
     /// <summary>
     /// True for spells that take you somewhere: the recalls (Lifestone Recall and Sending, Portal
     /// Recall, Primary and Secondary Portal Recall) and the sendings (town recalls such as Aerlinthe
@@ -172,7 +189,7 @@ public sealed class SpellTable
         r.ReadUInt32(); // extra mana per target
 
         return new SpellInfo(id, name, description, school, icon, category, flags, mana, power, type,
-            targetMask, displayOrder, LevelOf(formula, power), formula)
+            targetMask, displayOrder, LevelOf(name, formula, power), formula)
             { BaseRange = range, RangePerSkill = rangePerSkill };
     }
 
@@ -220,8 +237,15 @@ public sealed class SpellTable
 
     /// <summary>
     /// Spell level as the client shows it: from the first component when it is a scarab
-    /// (lead 1 .. mana 8), otherwise from the spell's power.
+    /// (lead 1 .. mana 8), otherwise from the spell's power. A spell named "... IX" with a level VIII's
+    /// formula is a level IX one added by the server (Tethana's 9001 to 9125).
     /// </summary>
+    internal static int LevelOf(string name, IReadOnlyList<uint> formula, uint power)
+    {
+        int level = LevelOf(formula, power);
+        return level == SpellInfo.TopRetailLevel && name.EndsWith(" IX", StringComparison.Ordinal) ? level + 1 : level;
+    }
+
     private static int LevelOf(IReadOnlyList<uint> formula, uint power)
     {
         if (formula.Count > 0)

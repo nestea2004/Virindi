@@ -6,7 +6,7 @@ using AcClient.Core.World.Combat;
 namespace AcClient.Core.Automation.Buffs;
 
 /// <summary>
-/// A spell family (LifeTank's clsSpellFamily): the levels of one spell, I to VIII, cast the same
+/// A spell family (LifeTank's clsSpellFamily): the levels of one spell, I to VIII (IX on some servers), cast the same
 /// way. "Strength Self" holds Strength Self I..VI, Might of the Lugians and Incantation of
 /// Strength Self. Built from the spell table: spells of one category, aimed alike (self or other,
 /// fellowship or not), and of one base name; the lore-named levels join the family of their
@@ -46,11 +46,11 @@ public sealed class SpellFamily
 
     /// <summary>
     /// The best spell of the family the character can cast (LifeTank's FindSpellInFamily): the
-    /// highest level at or under <paramref name="maxLevel"/> that the spellbook holds; the
+    /// highest level at or under <paramref name="maxLevel"/> (8: no limit) that the spellbook holds; the
     /// stronger one if two share a level. Null when none is known.
     /// </summary>
     public SpellInfo? Best(Spellbook book, int maxLevel = 8) =>
-        Members.Where(m => m.Level <= Math.Max(1, maxLevel) && book.Knows(m.Id))
+        Members.Where(m => m.IsWithin(Math.Max(1, maxLevel)) && book.Knows(m.Id))
             .OrderByDescending(m => m.Level).ThenByDescending(m => m.Power).ThenByDescending(m => m.Id)
             .FirstOrDefault();
 

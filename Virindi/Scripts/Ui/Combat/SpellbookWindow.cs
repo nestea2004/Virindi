@@ -80,8 +80,14 @@ public partial class SpellbookWindow : Control
         _beneficial = Check("Beneficial", 3, 159, false, "Only beneficial spells");
         _recalls = Check("Recalls", 1, 188, false, "Only recall spells: Lifestone Recall and Sending, portal recalls, town and quest sendings");
         _byName = Check("Sort by Name", 2, 188, false, "Sort by name, else by level, highest first");
-        for (int level = 1; level <= 8; level++)
-            _levelChecks[level] = Check(level.ToString(), (level - 1) % 4, level <= 4 ? 261 : 290, true, $"Show level {Roman(level)} spells");
+        int top = Math.Max(8, data?.Table?.Spells.Values.Max(s => s.Level) ?? 8), across = (top + 1) / 2; // level IX on some servers
+        for (int level = 1; level <= top; level++)
+        {
+            var check = Check(level.ToString(), 0, level <= across ? 261 : 290, true, $"Show level {Roman(level)} spells");
+            check.Position += new Vector2((level - 1) % across * (400 / across), 0);
+            check.Size = new Vector2(400 / across - 4, 24);
+            _levelChecks[level] = check;
+        }
 
         _details = new Details().At(452, 363, 408, 317);
         AddChild(_details);
@@ -129,7 +135,7 @@ public partial class SpellbookWindow : Control
         Rebuild();
     }
 
-    /// <summary>A spell level as the game writes it: I to VIII.</summary>
+    /// <summary>A spell level as the game writes it: I to IX.</summary>
     public static string Roman(int level) => SpellText.Roman(level);
 
     public void SetSortByName(bool byName) => _byName.ButtonPressed = byName;

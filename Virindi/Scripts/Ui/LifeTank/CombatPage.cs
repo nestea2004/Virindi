@@ -96,7 +96,7 @@ public partial class CombatSpellsPage : CombatSettingsPage
     public override string Title => "Spells";
     public override int Order => 21;
 
-    private static readonly string[] Levels = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+    private static readonly string[] Levels = BuffsUi.Levels;
     private static readonly string[] ElementNames = DamageElements.Physical.Select(e => e.ToString()).ToArray();
 
     protected override void Build(Control content)

@@ -5,10 +5,10 @@ namespace AcClient.Core.World.Combat;
 /// <summary>Words for a spell's tooltip: its level as the game writes it, what it can be cast on, and whether it is usable now.</summary>
 public static class SpellText
 {
-    /// <summary>A spell level as the game writes it: I to VIII (other levels as digits, 0 as nothing).</summary>
+    /// <summary>A spell level as the game writes it: I to IX (other levels as digits, 0 as nothing).</summary>
     public static string Roman(int level) => level switch
     {
-        1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", 6 => "VI", 7 => "VII", 8 => "VIII",
+        1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", 6 => "VI", 7 => "VII", 8 => "VIII", 9 => "IX",
         _ => level > 0 ? level.ToString() : "",
     };
 

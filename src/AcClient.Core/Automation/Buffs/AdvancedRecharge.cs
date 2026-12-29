@@ -209,9 +209,9 @@ internal sealed class RechargeSequence
             if (vital == RechargeVital.Health && !heal.UseHealSpell || vital == RechargeVital.Stamina && restam?.UseStamSpell != true) continue;
             var mana = VitalsInfo.Mana(host).Current;
             var stam = VitalsInfo.Stamina(host).Current;
-            int level = vital == RechargeVital.Health ? heal.HealSpellsLevel : restam?.MacroSpellsLevel ?? 7;
+            int level = vital == RechargeVital.Health ? heal.HealSpellsLevel : restam?.MacroSpellsLevel ?? 8;
             SpellInfo? Best(string family) => SpellCatalog.For(host).Family(family, host.Spellbook, self: true)?.Members
-                .Where(s => s.Level <= level && host.Spellbook.Knows(s.Id) && s.BaseMana <= mana && !_failedSpells.Contains(s.Id))
+                .Where(s => s.IsWithin(level) && host.Spellbook.Knows(s.Id) && s.BaseMana <= mana && !_failedSpells.Contains(s.Id))
                 .OrderByDescending(s => s.Level).ThenByDescending(s => s.Power).FirstOrDefault();
             var spell = rule.Method switch
             {

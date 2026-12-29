@@ -24,7 +24,7 @@ public sealed class FellowHealSettings
     /// <summary>Only fellows this close, in metres (txtAssistRange).</summary>
     public double AssistRange { get; set; } = 20;
     /// <summary>Highest level of Heal Other / Revitalize Other (LifeTank used chHealSpellsLevel).</summary>
-    public int SpellsLevel { get; set; } = 7;
+    public int SpellsLevel { get; set; } = 8;
 }
 
 /// <summary>

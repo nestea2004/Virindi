@@ -77,7 +77,7 @@ public sealed partial class CombatModule
         {
             if (!known.TryGetValue(item.Name, out var g) || (item.Details.ValidLocations & EquipMask.MissileWeapon) == 0) continue;
             if (!CanTry(ctx, item) || _grenadeUnavailable.GetValueOrDefault(item.Guid) > ctx.Now || !MeetsWield(ctx, g.WieldType, g.WieldStat, g.WieldValue)) continue;
-            if (spells.FirstOrDefault(s => s.Id == g.Spell && !s.IsBeneficial && s.Level <= level) is { } spell)
+            if (spells.FirstOrDefault(s => s.Id == g.Spell && !s.IsBeneficial && s.IsWithin(level)) is { } spell)
                 yield return new DebuffChoice(spell, kind, family, 0, g.Spellcraft) { Grenade = item.Guid };
         }
     }

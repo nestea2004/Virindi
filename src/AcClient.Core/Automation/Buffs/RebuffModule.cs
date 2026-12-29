@@ -260,7 +260,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
             if (!Fresh(ctx, item.Guid) || ctx.Host.BuffsAppraisal(item.Guid) is not { } appraisal) return null;
             bool on = appraisal.Spells.Any(id => (id & ItemAppraisal.ActiveEnchantment) != 0
                 && table.TryGetValue(id & ~ItemAppraisal.ActiveEnchantment, out var e)
-                && (e.Id == spell.Id || (spell.Category != 0 && e.Category == spell.Category && e.Power >= spell.Power)));
+                && (e.Id == spell.Id || (spell.Category != 0 && e.Category == spell.Category && spell.IsCoveredBy(e.Power, e))));
             if (!on) return false;
         }
         return true;
@@ -403,7 +403,7 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
             {
                 MagicSchool.Item => 32, MagicSchool.Life => 33, MagicSchool.Creature => 31, _ => 0
             }, true) is int skill)
-            spell = family.Members.Where(m => m.Level <= Settings.BuffsSpellsLevel && host.Spellbook.Knows(m.Id)
+            spell = family.Members.Where(m => m.IsWithin(Settings.BuffsSpellsLevel) && host.Spellbook.Knows(m.Id)
                 && m.Power + (long)margin <= skill).OrderByDescending(m => m.Level).ThenByDescending(m => m.Power).FirstOrDefault();
         if (spell is null) return new BuffStatus(familyName, null, null, false, $"no level {Settings.BuffsSpellsLevel} or lower known");
 
@@ -448,7 +448,8 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         foreach (var e in ctx.Host.Enchantments.Snapshot())
         {
             if (e.Spell.IsCooldown || e.Spell.IsVitae) continue;
-            bool same = e.Spell.SpellId == spell.Id || (spell.Category != 0 && e.Spell.Category == spell.Category && e.Spell.Power >= spell.Power);
+            bool same = e.Spell.SpellId == spell.Id || (spell.Category != 0 && e.Spell.Category == spell.Category
+                && spell.IsCoveredBy(e.Spell.Power, ctx.Host.BuffsSpellTable.GetValueOrDefault(e.Spell.SpellId)));
             if (!same) continue;
             if (best is null || e.Remaining > best) best = e.Remaining;
         }

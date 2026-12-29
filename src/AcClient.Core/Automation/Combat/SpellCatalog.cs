@@ -36,7 +36,7 @@ public enum WarShape { Bolt, Streak, Arc, Blast, Volley, Ring, Wall }
 /// </summary>
 public sealed class SpellCatalog
 {
-    private static readonly string[] Romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+    private static readonly string[] Romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
 
     private readonly IReadOnlyDictionary<uint, SpellInfo> _table;
     private readonly Dictionary<uint, (WarShape Shape, DamageElement Element)> _war = new();
@@ -46,7 +46,8 @@ public sealed class SpellCatalog
         _table = table;
         // Classify war/void projectiles by name, then let their families (categories) cover the oddly named ones.
         var byCategory = new Dictionary<uint, (WarShape, DamageElement)>();
-        foreach (var s in table.Values)
+        // In id order: a server's added spells (Flame Arc IX in the bolts' category) must not decide for the older ones.
+        foreach (var s in table.Values.OrderBy(s => s.Id))
             if (IsAttackSchool(s) && Classify(s.Name) is { } c)
             {
                 _war[s.Id] = c;
@@ -96,7 +97,7 @@ public sealed class SpellCatalog
     public SpellInfo? BestAttack(WarShape shape, DamageElement element, int maxLevel, Func<uint, bool> known, MagicSchool? school = null) =>
         _war.Where(p => p.Value.Shape == shape && p.Value.Element == element)
             .Select(p => _table[p.Key])
-            .Where(s => (school is null || s.School == school) && s.Level <= maxLevel && known(s.Id))
+            .Where(s => (school is null || s.School == school) && s.IsWithin(maxLevel) && known(s.Id))
             .OrderByDescending(s => s.Level).ThenByDescending(s => s.Power)
             .FirstOrDefault();
 
@@ -106,7 +107,7 @@ public sealed class SpellCatalog
     /// "Incantation of Imperil Other", and every spell sharing their category, school and helpfulness.
     /// </summary>
     public SpellInfo? BestFamily(string baseName, int maxLevel, Func<uint, bool> known) =>
-        Family(baseName).Where(s => s.Level <= maxLevel && known(s.Id))
+        Family(baseName).Where(s => s.IsWithin(maxLevel) && known(s.Id))
             .OrderByDescending(s => s.Level).ThenByDescending(s => s.Power)
             .FirstOrDefault();
 

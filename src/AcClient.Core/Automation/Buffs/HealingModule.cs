@@ -32,7 +32,7 @@ public sealed class HealingSettings
     /// <summary>Stop the macro when no healing kits are left (LifeTank logged out: chkLogoutOnKits).</summary>
     public bool StopOnNoKits { get; set; }
     /// <summary>Highest level of Heal Self to cast (chHealSpellsLevel).</summary>
-    public int HealSpellsLevel { get; set; } = 7;
+    public int HealSpellsLevel { get; set; } = 8;
     /// <summary>Level of the quick emergency spells: stamina to health, stamina to mana, revitalize (chEmergencySpellsLevel).</summary>
     public int EmergencySpellsLevel { get; set; } = 3;
     /// <summary>Healing kits, tried in order (lstHealItems); a name matches exactly or as part of an item's name.</summary>

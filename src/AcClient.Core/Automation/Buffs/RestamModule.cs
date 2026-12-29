@@ -38,7 +38,7 @@ public sealed class RestamSettings
     /// <summary>Also restore mana (by spell) when it is low, whatever the combat type.</summary>
     public bool RegenMana { get; set; } = true;
     /// <summary>Highest level of the regeneration spells (chMacroSpellsLevel).</summary>
-    public int MacroSpellsLevel { get; set; } = 7;
+    public int MacroSpellsLevel { get; set; } = 8;
     public RegenAction ManaRegenAction { get; set; } = RegenAction.Revitalize;
     public RegenAction StamRegenAction { get; set; } = RegenAction.Revitalize;
     /// <summary>How far away a monster may be for the drain actions, in metres.</summary>

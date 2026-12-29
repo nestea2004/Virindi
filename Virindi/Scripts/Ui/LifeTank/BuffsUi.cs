@@ -59,11 +59,12 @@ internal static class BuffsUi
         return c;
     }
 
-    public static readonly string[] Levels = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+    /// <summary>Spell level choices; the last allows everything known, a server's own level IX spells too.</summary>
+    public static readonly string[] Levels = ["I", "II", "III", "IV", "V", "VI", "VII", "Highest"];
 
-    /// <summary>A spell level drop-down (1..8).</summary>
+    /// <summary>A spell level drop-down (1..7, 8 for the highest known).</summary>
     public static MenuChoice Level(string label, int level, Action<int> set, Action save) =>
-        Choice(label, Levels, Math.Clamp(level, 1, 8) - 1, i => set(i + 1), save, 90);
+        Choice(label, Levels, Math.Clamp(level, 1, 8) - 1, i => set(i + 1), save, 100);
 
     /// <summary>A labelled field holding a list of names, comma separated.</summary>
     public static Control NameList(string label, List<string> list, Action<List<string>> set, Action save, string placeholder = "names, comma separated")

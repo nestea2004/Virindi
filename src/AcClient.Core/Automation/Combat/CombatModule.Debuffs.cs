@@ -68,7 +68,7 @@ public sealed partial class CombatModule
 
         foreach (var s in spells)
         {
-            if (s.Level > level || _missingComponents.GetValueOrDefault(s.Id) > ctx.Now || !CanCast(ctx, catalog, s.Id)) continue;
+            if (!s.IsWithin(level) || _missingComponents.GetValueOrDefault(s.Id) > ctx.Now || !CanCast(ctx, catalog, s.Id)) continue;
             Consider(new(s, kind, family, 0, host.VTankLootCharacter?.Skill(SkillOf(s.School), true) ?? 0));
         }
 
@@ -84,7 +84,7 @@ public sealed partial class CombatModule
             var app = host.BuffsAppraisal(id);
             uint active = app?.DataId(Prop.Did.Spell) ?? wand.Details.SpellId;
             if (active == 0 || app?.Int(Prop.Int.ItemCurMana) is <= 0 || wand.Details.Structure == 0) continue;
-            var spell = spells.FirstOrDefault(s => s.Id == active && !s.IsBeneficial && !s.IsUntargeted && s.Level <= level);
+            var spell = spells.FirstOrDefault(s => s.Id == active && !s.IsBeneficial && !s.IsUntargeted && s.IsWithin(level));
             if (spell == null) continue;
             if (app == null && _askedForCraft.GetValueOrDefault(id) <= ctx.Now)
             {
