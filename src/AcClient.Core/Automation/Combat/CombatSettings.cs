@@ -84,6 +84,7 @@ public sealed class CombatSettings
     public bool UseRecklessness { get; set; }
     public int DropToPeaceModeRetryCount { get; set; }
     public bool AutoAttackPower { get; set; }
+    public int DebuffSelectionMethod { get; set; } = 1;
     public bool SwitchWandToDebuff { get; set; } = true;
     public bool DoJiggle { get; set; }
     public int? HuntDifficultyMargin { get; set; }

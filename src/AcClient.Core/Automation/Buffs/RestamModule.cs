@@ -100,11 +100,11 @@ public sealed class RestamModule : BotModule<RestamSettings>
 
     public bool NeedStamina(IBotHost host, double? threshold = null) =>
         VitalsInfo.Known(host) && AdvancedRecharge.Below(VitalsInfo.Stamina(host), threshold ??
-            AdvancedRecharge.Threshold(_ctx, Settings.MinStamThreshold, Settings.NoTargetStamThreshold));
+            AdvancedRecharge.Threshold(_ctx, Settings.MinStamThreshold, Settings.NoTargetStamThreshold), _ctx?.TryModule<HealingModule>()?.Bonus(_ctx) ?? 0);
 
     public bool NeedMana(IBotHost host) =>
         Settings.RegenMana && VitalsInfo.Known(host) && AdvancedRecharge.Below(VitalsInfo.Mana(host),
-            AdvancedRecharge.Threshold(_ctx, Settings.MinManaThreshold, Settings.NoTargetManaThreshold));
+            AdvancedRecharge.Threshold(_ctx, Settings.MinManaThreshold, Settings.NoTargetManaThreshold), _ctx?.TryModule<HealingModule>()?.Bonus(_ctx) ?? 0);
 
     /// <summary>LifeTank's CanUseStamItem.</summary>
     public bool CanUseStamItem(IBotHost host) => Settings.UseStamPotion && Belongings.FindFromList(host, Settings.StamItems) is not null;

@@ -158,6 +158,8 @@ public sealed class SpellQueue
         if (_ctx.Host.BuffsCombatMode == CombatMode.Magic) return true;
         if (_ctx.Now - _lastStanceRequest < StanceWait) return false;
         _lastStanceRequest = _ctx.Now;
+        if (_ctx.Engine.State is MacroState.Healing or MacroState.Restam)
+            _ctx.TryModule<HealingModule>()?.EnterRechargeStance(_ctx);
         _ctx.Host.SetCombatMode(CombatMode.Magic);
         _ctx.Wait(StanceWait);
         return false;

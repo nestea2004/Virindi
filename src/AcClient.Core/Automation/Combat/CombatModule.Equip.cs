@@ -135,6 +135,12 @@ public sealed partial class CombatModule
             default:
             {
                 uint wand = Default(ctx, s.WandGuid, EquipMask.Held, "wand", g => s.WandGuid = g, ItemType.Caster);
+                // Keep the selected debuff implement through the asynchronous swap.
+                if (_debuffWand != 0 && Owned(ctx, _debuffWand) is { } source && CanTry(ctx, source))
+                {
+                    if (!IsWielded(ctx, source)) { RequestEquip(ctx, source); return false; }
+                    return StanceOk(ctx, CombatMode.Magic);
+                }
                 // With the switch off, retain the current wand for actual debuffs only.
                 if (!s.SwitchWandToDebuff && Target is { } t && WieldedAt(ctx, EquipMask.Held) is { } held &&
                     (held.Type & ItemType.Caster) != 0 && !Targets.IsDebuffed(t, ctx.Now) && !_requireAttackWand)

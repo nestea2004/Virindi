@@ -591,6 +591,64 @@ public class CombatModuleTests
         Assert.Contains("Cast 21 on 80000001", rig.Take());
     }
 
+    [Theory]
+    [InlineData(1, 400, "Cast 2 on 80000001")]
+    [InlineData(2, 400, "UseWith 60000001 80000001")]
+    [InlineData(2, 150, "Cast 2 on 80000001")]
+    public void Debuff_selection_compares_book_skill_and_held_wand_spellcraft(int mode, int craft, string expected)
+    {
+        var rig = Caster(s => s.Imperil = true, 2u, 20u);
+        rig.Host.LootCharacter.Buffed[33] = 250;
+        rig.Host.Appraisals[0x60000001] = new ItemAppraisal
+        {
+            Guid = 0x60000001, Success = true, DataIds = { [Prop.Did.Spell] = 1 },
+            Ints = { [Prop.Int.ItemSpellcraft] = craft, [Prop.Int.ItemCurMana] = 1000 }
+        };
+        Assert.True(MetaOptions.Set(rig.Engine.Context, "DebuffSelectionMethod", mode.ToString()));
+        Assert.False(MetaOptions.Set(rig.Engine.Context, "DebuffSelectionMethod", "3"));
+        rig.Run();
+        Assert.Contains(expected, rig.Take());
+        rig.Host.RaiseUseDone();
+        Assert.NotNull(rig.Combat.Targets.Info(0x80000001).ImperiledAt);
+    }
+
+    [Fact]
+    public void Debuff_wand_failure_falls_back_to_a_known_lower_tier()
+    {
+        var rig = Caster(s => s.Imperil = true, 1u, 20u);
+        rig.Host.Find(0x60000001)!.Details.SpellId = 2;
+        rig.Run();
+        Assert.Contains("UseWith 60000001 80000001", rig.Take());
+        rig.Host.RaiseUseDone(0x0401);
+        rig.Run(2.1);
+        Assert.Contains("Cast 1 on 80000001", rig.Take());
+    }
+
+    [Fact]
+    public void An_unanswered_debuff_wand_does_not_stall_the_next_spell()
+    {
+        var rig = Caster(s => s.Imperil = true, 1u, 20u);
+        rig.Host.Find(0x60000001)!.Details.SpellId = 2;
+        rig.Run();
+        Assert.Contains("UseWith 60000001 80000001", rig.Take());
+        rig.Run(8.5);
+        Assert.Contains("Cast 1 on 80000001", rig.Take());
+    }
+
+    [Fact]
+    public void Empty_or_unconfigured_wands_cannot_supply_a_debuff()
+    {
+        var rig = Caster(s => s.Imperil = true, 1u, 20u);
+        rig.Host.Find(0x60000001)!.Details.SpellId = 2;
+        rig.Host.Appraisals[0x60000001] = new ItemAppraisal
+        {
+            Guid = 0x60000001, Success = true, Ints = { [Prop.Int.ItemCurMana] = 0 }
+        };
+        rig.Item(0x60000002, "Other", EquipMask.Held, ItemType.Caster).Details.SpellId = 2;
+        rig.Run();
+        Assert.Contains("Cast 1 on 80000001", rig.Take());
+    }
+
     [Fact]
     public void Caster_imperils_and_vulns_then_casts_the_best_bolt_of_the_monsters_element()
     {

@@ -13,6 +13,9 @@ public sealed class MaintenanceSettings
     public bool IdlePeaceMode { get; set; }
     public bool UseDispelItems { get; set; }
     public bool SummonPets { get; set; }
+    // Both thresholds are inclusive. -1 opts out, 0 refills only empty devices.
+    public int PetRefillIdle { get; set; } = -1;
+    public int PetRefillNormal { get; set; } = -1;
     public int PetRangeMode { get; set; }
     public double PetCustomRange { get; set; } = 15;
     public int PetMonsterDensity { get; set; } = 1;
@@ -22,16 +25,20 @@ public sealed class MaintenanceSettings
 }
 
 /// <summary>Utility actions take a turn through the same queue as healing and casting.</summary>
-public sealed class MaintenanceModule : BotModule<MaintenanceSettings>
+public sealed partial class MaintenanceModule : BotModule<MaintenanceSettings>
 {
     public override int Priority => 60;
     public override MacroState State => MacroState.Idle;
     private DateTime _dispel, _pet, _check, _gem;
     private uint? _item;
-    private enum ActionKind { Dispel, Pet, Buff }
+    private enum ActionKind { Dispel, Pet, Buff, Refill }
     private ActionKind _action;
 
-    public override void Background(BotContext ctx) => SpellQueue.For(ctx).Update();
+    public override void Background(BotContext ctx)
+    {
+        SpellQueue.For(ctx).Update();
+        ObserveRefill(ctx);
+    }
 
     public override bool WantsControl(BotContext ctx)
     {
@@ -51,6 +58,7 @@ public sealed class MaintenanceModule : BotModule<MaintenanceSettings>
             _action = ActionKind.Dispel;
             return true;
         }
+        if (PrepareRefill(ctx)) return true;
         if (Settings.SummonPets && Settings.PetDevices.Count > 0 && ctx.Now >= _pet &&
             ctx.TryModule<CombatModule>() is { Enabled: true } combat &&
             !h.Objects.Any(o => o.IsInWorld && o.Details.PetOwner == h.PlayerGuid))
@@ -58,7 +66,9 @@ public sealed class MaintenanceModule : BotModule<MaintenanceSettings>
             double range = Settings.PetRangeMode == 1 ? Settings.PetCustomRange : combat.Targets.AttackRange();
             int count = h.Objects.Count(o => combat.Targets.IsValidTarget(o, h.PlayerGuid, ctx.Now) &&
                 combat.Targets.MonsterEnabled(o) && Belongings.FromMe(h, o) <= range);
-            if (count >= Math.Max(1, Settings.PetMonsterDensity) && Find(Settings.PetDevices) is { } pet)
+            if (count >= Math.Max(1, Settings.PetMonsterDensity) && Belongings.Items(h).FirstOrDefault(o =>
+                !Belongings.IsWorn(h, o) && Settings.PetDevices.Contains(o.Name, StringComparer.OrdinalIgnoreCase) &&
+                Charges(h, o) is not 0) is { } pet)
             {
                 _item = pet.Guid;
                 _action = ActionKind.Pet;
@@ -84,6 +94,7 @@ public sealed class MaintenanceModule : BotModule<MaintenanceSettings>
     {
         if (_item is not { } guid || ctx.Host.Find(guid) is not { } item ||
             !Belongings.IsMine(ctx.Host, item) || Belongings.IsWorn(ctx.Host, item)) return BotStatus.Done;
+        if (_action == ActionKind.Refill) return Refill(ctx, item);
         if (SpellQueue.For(ctx).TryUse(guid, source: Name))
         {
             if (_action == ActionKind.Pet) _pet = ctx.Now.AddSeconds(30);

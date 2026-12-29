@@ -10,6 +10,9 @@ public sealed class HealingSettings
 {
     public bool Enabled { get; set; } = true;
     /// <summary>Heal at or under this percent of maximum health (sldHealth).</summary>
+    public int RechargeBoostAmount { get; set; }
+    public int RechargeBoostTimeSeconds { get; set; }
+    public bool ClearLevelBoostFlagOnCast { get; set; }
     public int MinHealthThreshold { get; set; } = 50;
     public int NoTargetHealthThreshold { get; set; }
     public bool UseRechargeRules { get; set; }
@@ -69,15 +72,27 @@ public sealed class HealingModule : BotModule<HealingSettings>
     /// <summary>All three ways are turned off (HealingDisabled).</summary>
     public bool HealingDisabled => !(Settings.UseHealSpell || Settings.UseHealingKits || Settings.UseEmergItem);
 
+    private DateTime _boostUntil;
+    internal void EnterRechargeStance(BotContext ctx)
+    {
+        _boostUntil = ctx.Now.AddSeconds(Math.Clamp(Settings.RechargeBoostTimeSeconds, 0, 300));
+    }
+
+    internal int Bonus(BotContext ctx) => ctx.Now < _boostUntil && ctx.Host.BuffsCombatMode == CombatMode.Magic
+        ? Settings.RechargeBoostAmount : 0;
+
     public bool NeedHealing(IBotHost host) => VitalsInfo.Known(host) && AdvancedRecharge.Below(VitalsInfo.Health(host),
-        AdvancedRecharge.Threshold(_ctx, Settings.MinHealthThreshold, Settings.NoTargetHealthThreshold));
+        AdvancedRecharge.Threshold(_ctx, Settings.MinHealthThreshold, Settings.NoTargetHealthThreshold), _ctx == null ? 0 : Bonus(_ctx));
     public bool Critical(IBotHost host) => VitalsInfo.AtOrBelow(VitalsInfo.Health(host), Settings.CriticalHealthThreshold);
 
     public override void Attach(BotContext ctx)
     {
         _ctx = ctx;
         _recharge.Attach(ctx, this);
+        ctx.Engine.Loaded += () => _boostUntil = default;
+        ctx.Engine.StateChanged += () => { if (!ctx.Engine.Running || ctx.Engine.Paused) _boostUntil = default; };
         var queue = SpellQueue.For(ctx);
+        queue.CastFinished += (_, _) => { if (Settings.ClearLevelBoostFlagOnCast) _boostUntil = default; };
         queue.CastFinished += (req, result) =>
         {
             if (req.Source != Name || AdvancedRecharge.Active(ctx)) return;

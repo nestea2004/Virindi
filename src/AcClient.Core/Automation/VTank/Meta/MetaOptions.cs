@@ -19,6 +19,22 @@ public static partial class MetaOptions
         RegisterCombat();
         RegisterAdditional();
         RegisterCraft();
+        RegisterPets();
+        RegisterHelpers();
+        Known["SplitPeas"] = new(c => c.TryModule<ComponentModule>()?.Settings.SplitPeas,
+            (c,v) => c.Module<ComponentModule>().Settings.SplitPeas = v);
+        Numbers["SpellCompMin-Critical"] = new(c => c.TryModule<ComponentModule>()?.Settings.Critical,
+            (c,v) => c.Module<ComponentModule>().Settings.Critical = (int)v, 10000);
+        Numbers["SpellCompMin-Normal"] = new(c => c.TryModule<ComponentModule>()?.Settings.Normal,
+            (c,v) => c.Module<ComponentModule>().Settings.Normal = (int)v, 10000);
+        Numbers["SpellCompMin-Idle"] = new(c => c.TryModule<ComponentModule>()?.Settings.Idle,
+            (c,v) => c.Module<ComponentModule>().Settings.Idle = (int)v, 10000);
+        Numbers["RechargeBoostAmount"] = new(c => c.TryModule<HealingModule>()?.Settings.RechargeBoostAmount,
+            (c,v) => c.Module<HealingModule>().Settings.RechargeBoostAmount = (int)v, 1000);
+        Numbers["RechargeBoostTimeSeconds"] = new(c => c.TryModule<HealingModule>()?.Settings.RechargeBoostTimeSeconds,
+            (c,v) => c.Module<HealingModule>().Settings.RechargeBoostTimeSeconds = (int)v, 300);
+        Known["ClearLevelBoostFlagOnCast"] = new(c => c.TryModule<HealingModule>()?.Settings.ClearLevelBoostFlagOnCast,
+            (c,v) => c.Module<HealingModule>().Settings.ClearLevelBoostFlagOnCast = v);
     }
 
     private sealed record Option(Func<BotContext, bool?> Get, Action<BotContext, bool> Set);

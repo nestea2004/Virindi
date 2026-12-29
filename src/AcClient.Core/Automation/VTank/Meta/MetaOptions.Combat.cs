@@ -9,6 +9,8 @@ public static partial class MetaOptions
         static CombatSettings? Read(BotContext ctx) => ctx.TryModule<CombatModule>()?.Settings;
         static CombatSettings Write(BotContext ctx) => ctx.Module<CombatModule>().Settings;
 
+        Numbers["DebuffSelectionMethod"] = new(c => Read(c)?.DebuffSelectionMethod,
+            (c, v) => Write(c).DebuffSelectionMethod = (int)v, 2, Min: 1);
         Known["UseRecklessness"] = new(c => Read(c)?.UseRecklessness, (c,v) => Write(c).UseRecklessness = v);
         Numbers["DropToPeaceModeRetryCount"] = new(c => Read(c)?.DropToPeaceModeRetryCount,
             (c,v) => Write(c).DropToPeaceModeRetryCount = (int)v, 100);

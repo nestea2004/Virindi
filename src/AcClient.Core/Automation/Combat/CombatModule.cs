@@ -35,6 +35,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
 
     private sealed record PendingCast(SpellInfo Spell, CastKind Kind, uint Target, DamageElement Element, string? Family, DateTime SentAt)
     {
+        public uint Wand { get; init; }
         public bool Resolved { get; set; }
     }
 
@@ -161,6 +162,14 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             return BotStatus.Done;
         }
 
+        if (_cast is { Wand: > 0 } waiting && ctx.Now - waiting.SentAt >= CastTimeout)
+        {
+            _wandUnavailable[waiting.Wand] = ctx.Now.AddSeconds(30);
+            _cast = null;
+            _phase = Phase.NextThink;
+            _secureUntil = ctx.Now + SecureTime;
+            ctx.Log(this, "Debuff wand timed out. Trying another source.", BotLogLevel.Warning);
+        }
         if (ctx.Now > _secureUntil)
         {
             StopCombat(ctx, "no progress");
@@ -219,6 +228,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         _attackPushed = false;
         _scanFound = true;
         _requireAttackWand = false;
+        _debuffWand = 0;
         Targets.Info(target.Guid).LastHealthAt = ctx.Now;
         _nextHealthQuery = ctx.Now.AddSeconds(2);
         ctx.Host.QueryHealth(target.Guid); // so its health (and death) is reported to us
@@ -231,6 +241,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         StopCombatMovement(ctx);
         if (why.Length > 0 && Target is { } was) ctx.Log(this, $"Leaving {was.Name}: {why}");
         if (Target is { } t) LastTargetName = t.Name;
+        _debuffWand = 0;
         Target = null;
         _phase = Phase.NextThink;
         _attackPushed = false;
@@ -333,7 +344,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         bool Knows(uint id) => CanCast(ctx, catalog, id);
 
         // Debuffs.
-        (SpellInfo Spell, CastKind Kind, string? Family)? debuff = null;
+        DebuffChoice? debuff = null;
         if (s.Yield && !Targets.Active(info.YieldedAt, now) && info.YieldTriesLeft > 0 && Targets.CanYield(target))
             debuff = Family(ctx, catalog, "Magic Yield Other", CastKind.Yield, s.VulnLevel);
         if (debuff is null && s.Imperil && Targets.CanImperil(target) && !Targets.Active(info.ImperiledAt, now))
@@ -355,8 +366,17 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (debuff is { } db)
         {
             if (!Targets.CanBeReached(target, player, longRange)) { StopCombat(ctx, "out of debuff range"); return; }
-            Cast(ctx, db.Spell, db.Kind, target, element, db.Family);
+            _debuffWand = db.Wand;
+            if (_debuffWand != 0 && !ValidState(ctx)) return;
+            Cast(ctx, db.Spell, db.Kind, target, element, db.Family, db.Wand);
+            _debuffWand = 0;
             return;
+        }
+
+        if (_debuffWand != 0)
+        {
+            _debuffWand = 0;
+            if (!ValidState(ctx)) return;
         }
 
         // All debuffed: debuff the others first, or leave it if we never shoot.
@@ -399,13 +419,6 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         Cast(ctx, spell, CastKind.War, target, element, null);
     }
 
-    private (SpellInfo, CastKind, string?)? Family(BotContext ctx, SpellCatalog catalog, string family, CastKind kind, int level)
-    {
-        var spell = catalog.BestFamily(family, level, id => CanCast(ctx, catalog, id));
-        if (spell is null) WarnOnce(ctx, "family" + family, $"You know no {family} spell (level {level} or under).");
-        return spell is null ? null : (spell, kind, family);
-    }
-
     /// <summary>SetupWarSpellForDamage: a bolt, or an arc (far targets), streak or ring (when surrounded) if set and known.</summary>
     private SpellInfo? ChooseAttack(BotContext ctx, SpellCatalog catalog, WorldObject target, DamageElement element, double distance)
     {
@@ -424,10 +437,11 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         return spell;
     }
 
-    private void Cast(BotContext ctx, SpellInfo spell, CastKind kind, WorldObject target, DamageElement element, string? family)
+    private void Cast(BotContext ctx, SpellInfo spell, CastKind kind, WorldObject target, DamageElement element, string? family, uint wand = 0)
     {
-        ctx.Host.Cast(spell.Id, spell.IsUntargeted ? null : target.Guid);
-        _cast = new PendingCast(spell, kind, target.Guid, element, family, ctx.Now);
+        _cast = new PendingCast(spell, kind, target.Guid, element, family, ctx.Now) { Wand = wand };
+        if (wand == 0) ctx.Host.Cast(spell.Id, spell.IsUntargeted ? null : target.Guid);
+        else ctx.Host.UseWithTarget(wand, target.Guid);
         ctx.Wait(CastTimeout);
         _secureUntil = ctx.Now + CastTimeout + SecureTime;
         _phase = Phase.Attacking;
@@ -614,6 +628,10 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         ctx.Release();
         _phase = Phase.NextThink;
         _secureUntil = ctx.Now + SecureTime;
+        if (cast.Wand != 0 && error != 0 && error is not (ErrBusy or ErrOutOfRange or ErrTargetMissing or ErrUnprepared))
+            _wandUnavailable[cast.Wand] = ctx.Now.AddSeconds(30);
+        if (cast.Wand == 0 && cast.Kind != CastKind.War && error == ErrNoComponents)
+            _missingComponents[cast.Spell.Id] = ctx.Now.AddSeconds(30);
         switch (error)
         {
             case 0:

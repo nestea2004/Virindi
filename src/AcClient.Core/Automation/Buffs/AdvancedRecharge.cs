@@ -55,8 +55,9 @@ public static class AdvancedRecharge
     internal static int Threshold(BotContext? ctx, int normal, int idle) =>
         idle > normal && ctx?.TryModule<CombatModule>()?.Target is null ? idle : normal;
 
-    internal static bool Below(Vital vital, double threshold) =>
-        threshold > 0 && vital.Current < vital.Max && VitalsInfo.AtOrBelow(vital, threshold);
+    internal static bool Below(Vital vital, double threshold, int bonus = 0) =>
+        threshold > 0 && vital.Current < vital.Max && (VitalsInfo.AtOrBelow(vital, threshold) ||
+            bonus > 0 && vital.Current <= vital.Max * threshold / 100.0 + bonus);
 
     internal static bool KitAllowed(IBotHost host, WorldObject item, Vital vital, HealingSettings settings)
     {

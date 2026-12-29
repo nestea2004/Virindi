@@ -119,6 +119,12 @@ public partial class OptionsPage : LifeTankPage
                 "AutoCraftItems" => "Uses carried ingredients to make configured supplies when idle.",
                 "AutoStack" => "Combines matching stacks in your packs.",
                 "UseDispelItems" => "Consumes a Gem of Stillness or Condensed Dispel Potion when vulnerable.",
+                "DebuffSelectionMethod" => "1 prefers higher spell level. 2 prefers higher casting skill or wand spellcraft.",
+                "PetRefillCount-Idle" or "PetRefillCount-Normal" => "Use an Encapsulated Spirit at or below this many charges. −1 disables refills, 0 means empty.",
+                "RandomHelperBuffs" => "Casts helpful spells on nearby players while idle.",
+                "CastDispelSelf" => "Cast Dispel Life Magic Self when vulnerable.",
+                "SplitPeas" => "Use a splitting tool on peas for the listed spell components. Set SpellCompMin thresholds.",
+                "RechargeBoostAmount" => "Extra vital points to recover after switching to magic for recharge.",
                 "SummonPets" => "List your summoning devices below. Separate exact names with |.",
                 "BuffProfile-Prots" or "BuffProfile-Banes" => "Choose elements using B P S A L F C, for example BPS.",
                 "BuffProfile_Prots" or "BuffProfile_Banes" => "0 unchanged, 1 all, 2 none, 3 B, 4 BPS, 5 BPSA, 6 ALFC, 7 custom",
@@ -164,6 +170,9 @@ public partial class OptionsPage : LifeTankPage
             Changed();
         };
         column.AddChild(pets);
+        if (ctx.TryModule<ComponentModule>() is { } supplies)
+            column.AddChild(BuffsUi.NameList("Spell components to replenish", supplies.Settings.Components,
+                names => supplies.Settings.Components = names, Changed, "Prismatic Taper, Diamond Scarab"));
         column.AddChild(MenuKit.Check("Use imported buff food and gems", s.UseBuffConsumables, on =>
             { s.UseBuffConsumables = on; Changed(); }));
     }
