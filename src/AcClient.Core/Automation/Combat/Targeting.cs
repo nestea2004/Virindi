@@ -59,6 +59,8 @@ public sealed class Targeting
     public Func<Position?> PlayerPosition { get; init; } = () => null;
     /// <summary>Nothing solid between the player and the target (see <see cref="IBotHost.InSight"/>).</summary>
     public Func<WorldObject, bool> InSight { get; init; } = _ => true;
+    /// <summary>A caster's reach, whatever the ranges set (see <see cref="CombatSettings.SpellRangeFudge"/>).</summary>
+    public Func<double> SpellRange { get; init; } = () => double.MaxValue;
 
     public bool IsMelee => CombatType() is Automation.CombatType.Melee or Automation.CombatType.Archer;
     public bool IsCaster => CombatType() == Automation.CombatType.Caster;
@@ -150,12 +152,13 @@ public sealed class Targeting
         distance >= Settings().AttackMinimumDistance && (Entry(target.Name) is not { Range: > 0 } rule || distance <= rule.Range);
 
     /// <summary>TargetCanBeReached: within <paramref name="range"/> (default: the attack range) and, if asked, on the same ground.</summary>
-    public bool CanBeReached(WorldObject target, WorldObject? player, double range, out double distance)
+    public bool CanBeReached(WorldObject target, WorldObject? player, double range, out double distance, bool throughWalls = false)
     {
         distance = DistanceTo(player, target);
         if (range < 0) range = AttackRange();
+        if (IsCaster) range = Math.Min(range, SpellRange());
         if (distance > range || !WithinRuleRange(target, distance)) return false;
-        if (!InSight(target)) return false; // seen through a wall: an arrow would hit the wall
+        if (!throughWalls && !InSight(target)) return false; // seen through a wall: an arrow would hit the wall
         if (Settings().AttackGroundOnly && (PlayerPosition() ?? player?.Position) is { } pp && target.Position is { } tp && Math.Abs(tp.Global.Z - pp.Global.Z) > 1)
             return false;
         return true;

@@ -75,7 +75,9 @@ public sealed partial class CombatModule
     }
 
     /// <summary>The arrows to shoot: the ones set for the target's element when switching, else the default, else what was last nocked.</summary>
-    public string WantedArrows()
+    public string WantedArrows() => SpecialAmmo() ?? UsualArrows();
+
+    private string UsualArrows()
     {
         if (Settings.AutoSwitch && Target is { } t && Settings.ElementArrows.TryGetValue(Targets.Element(t), out var name) && !string.IsNullOrWhiteSpace(name))
             return name.Trim();
@@ -87,7 +89,7 @@ public sealed partial class CombatModule
     {
         if (guid != 0 && Owned(ctx, guid) is not null) return guid;
         var held = WieldedAt(ctx, slot);
-        if (held is null || (type is { } t && (held.Type & t) == 0)) return guid;
+        if (held is null || IsGrenade(ctx, held) || (type is { } t && (held.Type & t) == 0)) return guid;
         set(held.Guid);
         ctx.Log(this, $"No {what} set: using your current {what} ({held.Name}). You can choose another on the Combat page.");
         return held.Guid;
@@ -100,6 +102,7 @@ public sealed partial class CombatModule
     private bool ValidState(BotContext ctx)
     {
         var s = Settings;
+        if (ThrowReady(ctx) is bool ready) return ready;
         switch (ctx.Macro.CombatType)
         {
             case CombatType.Melee:
@@ -118,7 +121,7 @@ public sealed partial class CombatModule
                 uint bow = Default(ctx, s.BowGuid, EquipMask.MissileWeapon, "bow", g => s.BowGuid = g);
                 var want = WantedWeapon(ctx, bow);
                 if (want is not null && !IsWielded(ctx, want) && CanTry(ctx, want)) { RequestEquip(ctx, want); return false; }
-                if (s.Arrows.Length == 0 && WieldedAmmo(ctx) is { } nocked) s.Arrows = nocked.Name;
+                if (s.Arrows.Length == 0 && WieldedAmmo(ctx) is { } nocked && !IsSpecialAmmo(ctx, nocked)) s.Arrows = nocked.Name;
                 if (!ThrownWeapon(ctx))
                 {
                     string arrows = WantedArrows();

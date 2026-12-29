@@ -61,6 +61,7 @@ public partial class CombatPage : LifeTankPage
         left.AddChild(Check("Switch to a better target", S.SwitchIfBetterTarget, v => S.SwitchIfBetterTarget = v));
         left.AddChild(Check("Only targets on my level", S.AttackGroundOnly, v => S.AttackGroundOnly = v));
         left.AddChild(Check("Go after monsters that attack me", S.FindLostCritters, v => S.FindLostCritters = v));
+        left.AddChild(Check("Don't shoot at walls", S.UseProjectileAwareness, v => S.UseProjectileAwareness = v));
         left.AddChild(Check("Danger zone: fight what hits me first", S.DangerZone, v => S.DangerZone = v));
         left.AddChild(Slider("Danger zone radius", 1, 20, S.DangerZoneRadius, v => S.DangerZoneRadius = v));
 
@@ -76,6 +77,7 @@ public partial class CombatPage : LifeTankPage
         left.AddChild(Percent("Melee power", S.AttackPower, v => S.AttackPower = v));
         left.AddChild(Percent("Missile accuracy", S.MissileAccuracy, v => S.MissileAccuracy = v));
         left.AddChild(Check("Blacklist targets my arrows never reach", S.EnableArcherBlacklist, v => S.EnableArcherBlacklist = v));
+        left.AddChild(Choice("Special arrows", ["None", "Raider", "Currency", "Both"], S.UseSpecialAmmo, i => S.UseSpecialAmmo = i));
         left.AddChild(Check("Stop the macro when out of arrows", S.StopOnNoArrows, v => S.StopOnNoArrows = v));
 
         // ---- right: caster
@@ -90,6 +92,10 @@ public partial class CombatPage : LifeTankPage
         right.AddChild(Choice("Debuff first", ["Current", "Same priority", "All"], !S.DebuffFirst ? 0 : S.DebuffByPriority ? 1 : 2,
             i => { S.DebuffFirst = i != 0; S.DebuffByPriority = i == 1; }));
         right.AddChild(Check("Switch wands before debuffing", S.SwitchWandToDebuff, v => S.SwitchWandToDebuff = v));
+        right.AddChild(Check("Debuff behind walls when the spell can", S.AllowDebuffFallback, v => S.AllowDebuffFallback = v));
+        right.AddChild(Check("Use grenades (phials) to debuff, also as melee or archer", S.UseGrenades, v => S.UseGrenades = v));
+        right.AddChild(Slider("Throw phials within", 2, 40, S.GrenadeRange, v => S.GrenadeRange = v));
+        right.AddChild(Check("Count debuffs my weapon lands by itself", S.TrackWeaponDebuffs, v => S.TrackWeaponDebuffs = v));
         right.AddChild(Check("Sidestep between casts", S.DoJiggle, v => S.DoJiggle = v));
         right.AddChild(Check("No war: only debuff", S.NoWar, v => S.NoWar = v));
         var shapes = new HBoxContainer();
