@@ -16,5 +16,9 @@ public sealed partial class FakeBotHost
 
     public bool CombatIsEquipped(uint guid) => Objects.Any(o => o.Guid == guid && o.WielderId == Me);
 
+    /// <summary>Monsters a wall hides.</summary>
+    public HashSet<uint> BehindWalls { get; } = [];
+    public bool InSight(WorldObject target) => !BehindWalls.Contains(target.Guid);
+
     public IReadOnlyDictionary<uint, SpellInfo>? CombatSpellTable { get; set; }
 }

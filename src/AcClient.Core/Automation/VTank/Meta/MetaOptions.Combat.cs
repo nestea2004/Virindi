@@ -33,8 +33,15 @@ public static partial class MetaOptions
             (c,v) => Write(c).TargetSelectMethod = (int)v, 3, Min: 1);
         Numbers["ArcRange"] = new(c => Read(c)?.ArcRange, (c,v) => Write(c).ArcRange = v, 240, Distance: true, AllowZero: true);
         Numbers["RingDistance"] = new(c => Read(c)?.RingRange, (c,v) => Write(c).RingRange = v, 240, Distance: true);
-        Numbers["UseArcs"] = new(c => Read(c) is { } s ? !s.UseArcs ? 1 : s.PreferArcs ? 2 : 3 : null,
-            (c,v) => { Write(c).UseArcs = v != 1; Write(c).PreferArcs = v == 2; }, 3, Min: 1);
+        Numbers["UseArcs"] = new(c => Read(c) is { } s ? !s.UseArcs ? 1 : s.PreferArcs ? 3 : 2 : null, // No, At Range, Yes
+            (c,v) => { Write(c).UseArcs = v != 1; Write(c).PreferArcs = v == 3; }, 3, Min: 1);
+        Known["AllowDebuffFallback"] = new(c => Read(c)?.AllowDebuffFallback, (c,v) => Write(c).AllowDebuffFallback = v);
+        Known["UseProjectileAwareness"] = new(c => Read(c)?.UseProjectileAwareness, (c,v) => Write(c).UseProjectileAwareness = v);
+        // Plain metres in VTank too. Setting it turns the range calculation on.
+        Numbers["SpellRangeFudge"] = new(c => Read(c) is { } s ? s.SpellRangeFudge ?? 0 : null,
+            (c,v) => Write(c).SpellRangeFudge = v, 75, Fractional: true);
+        // None, Raider, SCurrency, Both.
+        Numbers["UseSpecialAmmo"] = new(c => Read(c)?.UseSpecialAmmo, (c,v) => Write(c).UseSpecialAmmo = (int)v, 3);
         Numbers["DebuffEachFirst"] = new(c => Read(c) is { } s ? !s.DebuffFirst ? 1 : s.DebuffByPriority ? 2 : 3 : null,
             (c,v) => { Write(c).DebuffFirst = v != 1; Write(c).DebuffByPriority = v == 2; }, 3, Min: 1);
         Numbers["DebuffPrecastSeconds"] = new(c => Read(c)?.DebuffPrecastSeconds, (c,v) => Write(c).DebuffPrecastSeconds = v, 120, Fractional: true);

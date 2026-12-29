@@ -77,6 +77,10 @@ public sealed record SpellInfo(
 {
     public const uint CreatureTarget = 0x10;
 
+    /// <summary>How far it reaches in metres: this, plus <see cref="RangePerSkill"/> for each point of the school's skill (0: not known).</summary>
+    public float BaseRange { get; init; }
+    public float RangePerSkill { get; init; }
+
     /// <summary>
     /// True for spells cast without a target (recalls, portal summons, rings), sent as
     /// CastUntargetedSpell: no target type, or self-only spells that don't act on a creature.
@@ -146,8 +150,7 @@ public sealed class SpellTable
         uint category = r.ReadUInt32();
         var flags = (SpellFlags)r.ReadUInt32();
         uint mana = r.ReadUInt32();
-        r.ReadSingle(); // base range
-        r.ReadSingle(); // range per skill point
+        float range = r.ReadSingle(), rangePerSkill = r.ReadSingle();
         uint power = r.ReadUInt32();
         r.ReadSingle(); // spell economy
         r.ReadUInt32(); // formula version
@@ -169,7 +172,8 @@ public sealed class SpellTable
         r.ReadUInt32(); // extra mana per target
 
         return new SpellInfo(id, name, description, school, icon, category, flags, mana, power, type,
-            targetMask, displayOrder, LevelOf(formula, power), formula);
+            targetMask, displayOrder, LevelOf(formula, power), formula)
+            { BaseRange = range, RangePerSkill = rangePerSkill };
     }
 
     /// <summary>A ushort length, then bytes whose nibbles are swapped (0xAB stored as 0xBA), then 4-byte alignment.</summary>

@@ -86,6 +86,20 @@ public sealed class CombatSettings
     public bool AutoAttackPower { get; set; }
     public int DebuffSelectionMethod { get; set; } = 1;
     public bool SwitchWandToDebuff { get; set; } = true;
+    /// <summary>Throw carried phials (VirindiTank's grenade list) as another way to debuff, in any combat type.</summary>
+    public bool UseGrenades { get; set; }
+    /// <summary>How far phials are thrown, in metres.</summary>
+    public double GrenadeRange { get; set; } = 20;
+    /// <summary>Count a debuff the held weapon itself puts on the target when it hits ("Cast on strike") as cast.</summary>
+    public bool TrackWeaponDebuffs { get; set; }
+    /// <summary>Cast a debuff that is not a projectile at a target a wall hides, rather than leave it.</summary>
+    public bool AllowDebuffFallback { get; set; }
+    /// <summary>Only shoot or cast at what no wall hides (VTank's "Don't Shoot at Walls").</summary>
+    public bool UseProjectileAwareness { get; set; } = true;
+    /// <summary>Stay this many metres inside the calculated range of the spells; null: don't calculate it.</summary>
+    public double? SpellRangeFudge { get; set; }
+    /// <summary>Special ammunition to prefer when carried: 0 none, 1 Raider, 2 bought with a special currency, 3 both.</summary>
+    public int UseSpecialAmmo { get; set; }
     public bool DoJiggle { get; set; }
     public int? HuntDifficultyMargin { get; set; }
     public int BlacklistMonsterAttemptCount { get; set; } = 4;

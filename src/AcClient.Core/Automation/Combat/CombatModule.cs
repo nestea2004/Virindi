@@ -57,7 +57,8 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
             Settings = () => Settings,
             CombatType = () => _ctx?.Macro.CombatType ?? CombatType.Melee,
             PlayerPosition = () => _ctx?.Host.NavPosition,
-            InSight = o => _ctx?.Host.InSight(o) ?? true,
+            InSight = o => !Settings.UseProjectileAwareness || (_ctx?.Host.InSight(o) ?? true),
+            SpellRange = SpellRange,
         };
     }
 
@@ -79,6 +80,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     public string Status =>
         Equipping is { } e ? "Equipping " + e.Name
         : _modeWanted is { } m ? "Changing to " + m + " mode"
+        : Target is { } thrownAt && _throw is { } thrown ? $"Throwing {thrown.ItemName} at {thrownAt.Name}"
         : Target is { } t ? (_cast is { } c ? $"Casting {c.Spell.Name} on {t.Name}" : $"{(_phase == Phase.Attacking ? "Attacking" : "Engaging")} {t.Name}")
         : NeedArrows ? "Out of arrows" : "No target";
 
@@ -188,6 +190,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     public override void End(BotContext ctx, bool interrupted)
     {
         StopCombatMovement(ctx);
+        EndThrow(ctx);
         if (interrupted && _attackPushed && Targets.IsMelee) ctx.Host.CancelAttack();
         _attackPushed = false;
         _phase = Phase.NextThink;
@@ -201,7 +204,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (_jiggle != 0 && (!Settings.DoJiggle || ctx.Now >= _jiggleUntil || ctx.Host.NavPlayerControlling))
             StopCombatMovement(ctx);
         // Remember the ammunition in use, to reload with the same.
-        if (ctx.Macro.CombatType == CombatType.Archer && WieldedAmmo(ctx) is { } ammo) _lastAmmoName = ammo.Name;
+        if (ctx.Macro.CombatType == CombatType.Archer && WieldedAmmo(ctx) is { } ammo && !IsSpecialAmmo(ctx, ammo)) _lastAmmoName = ammo.Name;
     }
 
     // ------------------------------------------------------------------ target
@@ -227,6 +230,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         _phase = Phase.NextThink;
         _attackPushed = false;
         _scanFound = true;
+        EndThrow(ctx);
         _requireAttackWand = false;
         _debuffWand = 0;
         Targets.Info(target.Guid).LastHealthAt = ctx.Now;
@@ -241,6 +245,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         StopCombatMovement(ctx);
         if (why.Length > 0 && Target is { } was) ctx.Log(this, $"Leaving {was.Name}: {why}");
         if (Target is { } t) LastTargetName = t.Name;
+        EndThrow(ctx);
         _debuffWand = 0;
         Target = null;
         _phase = Phase.NextThink;
@@ -293,12 +298,15 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (Target is not { } target) return;
         if (!CurrentTargetValid(ctx, target)) { StopCombat(ctx, "invalid target"); return; }
 
+        WatchWeapons(ctx);
+        if (_throw is not null) { RunThrow(ctx, target); return; }
         if (Ghost(ctx, target)) return;
         if (_jiggle != 0) return;
         if (_phase == Phase.NextThink && Approach(ctx, target)) return;
 
         if (Targets.IsMelee)
         {
+            if (_phase == Phase.NextThink && ThrowDebuff(ctx, target)) return;
             if (_phase == Phase.NextThink || (_attackPushed && ctx.Now >= _attackCheckAt)) FireAttack(ctx, target);
         }
         else if (_cast is null)
@@ -343,29 +351,14 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         DamageElement element = s.ForceDefaultDmg ? s.DefaultDamage : Targets.Element(target);
         bool Knows(uint id) => CanCast(ctx, catalog, id);
 
-        // Debuffs.
-        DebuffChoice? debuff = null;
-        if (s.Yield && !Targets.Active(info.YieldedAt, now) && info.YieldTriesLeft > 0 && Targets.CanYield(target))
-            debuff = Family(ctx, catalog, "Magic Yield Other", CastKind.Yield, s.VulnLevel);
-        if (debuff is null && s.Imperil && Targets.CanImperil(target) && !Targets.Active(info.ImperiledAt, now))
-            debuff = Family(ctx, catalog, "Imperil Other", CastKind.Imperil, s.VulnLevel);
-        if (debuff is null && s.Vuln && Targets.CanVuln(target) && Targets.CountVulns(info, now) == 0)
-        {
-            debuff = Family(ctx, catalog, DamageElements.VulnFamily(element), CastKind.Vuln, s.VulnLevel);
-            if (debuff is null) WarnOnce(ctx, "vuln" + element, $"Could not find a valid {element} vuln spell for {target.Name}.");
-        }
-        if (debuff is null)
-            foreach (string family in s.ExtraDebuffs.Where(f => f.Trim().Length > 0))
-                if (!Targets.Active(info.Debuffs.TryGetValue(family.Trim(), out var at) ? at : null, now)
-                    && Family(ctx, catalog, family.Trim(), CastKind.Debuff, s.VulnLevel) is { } d)
-                {
-                    debuff = d;
-                    break;
-                }
+        // A wall hides it: only a debuff that is not a projectile gets there, and only if that is wanted.
+        bool blocked = s.AllowDebuffFallback && !Targets.InSight(target);
+        var debuff = NextDebuff(ctx, catalog, target, element, blocked ? DebuffSources.ThroughWalls : DebuffSources.All);
 
         if (debuff is { } db)
         {
-            if (!Targets.CanBeReached(target, player, longRange)) { StopCombat(ctx, "out of debuff range"); return; }
+            if (!Targets.CanBeReached(target, player, longRange, out _, throughWalls: blocked)) { StopCombat(ctx, "out of debuff range"); return; }
+            if (db.Grenade != 0) { StartThrow(ctx, target, db, element); return; }
             _debuffWand = db.Wand;
             if (_debuffWand != 0 && !ValidState(ctx)) return;
             Cast(ctx, db.Spell, db.Kind, target, element, db.Family, db.Wand);
@@ -541,6 +534,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         if (Target?.Guid == guid && _ctx is { } ctx) StopCombat(ctx, "gone");
         Targets.Forget(guid);
+        foreach (var key in _throwMisses.Keys.Where(k => k.Target == guid).ToList()) _throwMisses.Remove(key);
     }
 
     /// <summary>InitMonster: a new monster not on the list is added to it, if set to.</summary>
@@ -570,6 +564,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
                 break;
             case CombatNoticeKind.TheyEvaded:
                 if (track) Stats.TheyEvaded(n.Name);
+                if (onTarget && _throw is { SentAt: not null } thrown) thrown.Landed ??= false;
                 if (onTarget) Reached(ctx);
                 break;
             case CombatNoticeKind.YouWereHit:
@@ -612,7 +607,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     /// <summary>OnMeleeAttackComplete: AttackDone for a melee or missile attack.</summary>
     private void OnAttackDone(uint error)
     {
-        if (_ctx is not { } ctx || !Targets.IsMelee) return;
+        if (_ctx is not { } ctx || ThrowAttackDone(ctx) || !Targets.IsMelee) return;
         if (error == ErrAlreadyAttacking) { _attackPushed = false; return; } // the server is still swinging
         if (error == ErrTooTired) { ctx.Log(this, "Too fatigued to attack", BotLogLevel.Warning); StopCombat(ctx, "tired"); return; }
         if (error == ErrBusy) { _attackPushed = false; _phase = Phase.NextThink; return; }
@@ -679,13 +674,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         var info = Targets.Info(cast.Target);
         info.UnconfirmedSpells = 0;
         info.Misses = 0;
-        switch (cast.Kind)
-        {
-            case CastKind.Vuln: info.Vulns[cast.Element] = ctx.Now; break;
-            case CastKind.Imperil: info.ImperiledAt = ctx.Now; break;
-            case CastKind.Yield: info.YieldedAt = ctx.Now; break;
-            case CastKind.Debuff when cast.Family is { } f: info.Debuffs[f.Trim()] = ctx.Now; break;
-        }
+        Mark(ctx, info, cast.Kind, cast.Element, cast.Family);
     }
 
     [GeneratedRegex(@"^(?:Critical hit!\s*)?You \w+ (?<name>.+?) for (?<damage>\d+) points? with (?<spell>.+?)\.?$", RegexOptions.IgnoreCase)]
@@ -703,6 +692,8 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         if (_ctx is not { } ctx || !IsGameText(line.Type) || line.Sender.Length > 0) return;
         string text = line.Text.Trim();
+        if (ThrowChat(ctx, text)) return;
+        WeaponChat(ctx, text);
 
         if (text.Contains("out of ammunition", StringComparison.OrdinalIgnoreCase) || text.Contains("out of ammo", StringComparison.OrdinalIgnoreCase))
         {
