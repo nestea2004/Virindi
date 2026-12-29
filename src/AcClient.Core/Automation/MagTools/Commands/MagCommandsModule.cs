@@ -1,3 +1,4 @@
+using AcClient.Core.Automation.Nav;
 using System.Globalization;
 using System.Text;
 using AcClient.Core.Automation.Buffs;
@@ -250,21 +251,12 @@ public sealed class MagCommandsModule : MagToolsFeature<MagCommandSettings>, IMa
 
     private void Jump(BotContext ctx, string verb, string rest, Action<string> reply)
     {
-        var host = ctx.Host;
-        double ms = double.TryParse(Words(rest).FirstOrDefault(), NumberStyles.Float, CultureInfo.InvariantCulture, out double m) ? m : 0;
-        if (verb.StartsWith('s')) WarnOnce(reply, "sjump", "Shift (walking) jumps aren't separate here: a normal jump is done.");
-        // While the jump is held: run forward (w), or sidestep left (z) or right (c).
-        char dir = verb.Length > (verb.StartsWith('s') ? 5 : 4) ? verb[^1] : ' ';
-        if (dir is 'w' or 'z' or 'c' && CurrentHeading(host) is { } heading)
-        {
-            host.Steering.Steer(heading, run: dir == 'w');
-            if (dir != 'w') host.NavStrafe(dir == 'z' ? -1 : 1);
-            _faceDegrees = null;
-            _motionActive = true;
-            _motionUntil = ctx.Now + TimeSpan.FromMilliseconds(Math.Max(ms, 0) + 1000);
-        }
-        else if (dir == 'x') WarnOnce(reply, "jumpx", "Jumping backwards isn't supported: jumping in place.");
-        host.NavJump((float)Math.Clamp(ms / 1000.0, 0, 1));
+        // "sjumpw 250" is jumpsw: the keys held, and for how long. Mag-Tools' jumps take no heading.
+        bool shift = verb.StartsWith('s');
+        string keys = shift ? verb[5..] + "s" : verb[4..];
+        if (JumpOrder.Parse("jump" + keys, Words(rest).FirstOrDefault() ?? "", out string error) is not { } order) { reply(error); return; }
+        if (_motionActive) StopMoving(ctx.Host);
+        if (ctx.TryModule<JumpModule>() is { } jumps) jumps.Jump(ctx, order);
     }
 
     private void Movement(BotContext ctx, string rest, Action<string> reply)
@@ -311,7 +303,11 @@ public sealed class MagCommandsModule : MagToolsFeature<MagCommandSettings>, IMa
             double now = h * 180 / Math.PI, diff = Math.Abs(((want - now) % 360 + 540) % 360 - 180);
             done = diff <= FaceTolerance;
         }
-        if (!done) return;
+        if (done) StopMoving(host);
+    }
+
+    private void StopMoving(IBotHost host)
+    {
         host.NavStrafe(0);
         host.Steering.Stop();
         _motionActive = false;

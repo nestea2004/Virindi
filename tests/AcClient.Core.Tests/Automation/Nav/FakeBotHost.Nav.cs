@@ -1,3 +1,4 @@
+using AcClient.Core.Automation.Nav;
 using AcClient.Core.World;
 
 namespace AcClient.Core.Tests.Automation;
@@ -10,6 +11,11 @@ public sealed partial class FakeBotHost
     public bool NavTeleporting { get; set; }
     public int NavStrafeDirection { get; private set; }
     public void NavJump(float power) { LastJumpPower = power; Sent.Add("Jump"); }
+    public void NavJump(NavLeap leap) { LastLeap = leap; NavJump(leap.Power); }
+    /// <summary>The last jump with its keys and heading; the test says when it left the ground (<see cref="NavJumps"/>).</summary>
+    public NavLeap? LastLeap { get; private set; }
+    public int NavJumps { get; set; }
+    public bool NavAirborne { get; set; }
     public void NavChat(string text) => Sent.Add($"Chat {text}");
     /// <summary>The power of the last jump.</summary>
     public float? LastJumpPower { get; private set; }

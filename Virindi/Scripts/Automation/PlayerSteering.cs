@@ -23,6 +23,7 @@ public sealed class PlayerSteering : INavSteering
     private readonly PlayerController _player;
     private bool _jump;
     private float _jumpPower;
+    private NavLeap? _leap;
 
     public PlayerSteering(PlayerController player)
     {
@@ -52,11 +53,22 @@ public sealed class PlayerSteering : INavSteering
         Run = false;
         StrafeDirection = _forward = _turn = 0;
         _jump = false;
+        _leap = null;
+    }
+
+    public int Jumps => _player.Jumps;
+    public bool Airborne => _player.Airborne;
+
+    public void Jump(NavLeap leap)
+    {
+        Jump(leap.Power);
+        _leap = leap;
     }
 
     public void Jump(float power)
     {
         _jump = true;
+        _leap = null;
         _jumpPower = Math.Clamp(power, PlayerController.MinimumJump, 1f);
     }
 
@@ -65,12 +77,23 @@ public sealed class PlayerSteering : INavSteering
 
     /// <summary>
     /// The keys to hold this frame for a character facing <paramref name="heading"/>, or null
-    /// when the macro isn't steering. <paramref name="jumpPower"/> is set when a jump is asked for.
+    /// when the macro isn't steering. <paramref name="jumpPower"/> is set when a jump is asked for,
+    /// <paramref name="face"/> when it is to go at an exact heading.
     /// </summary>
-    public MovementInput? Keys(float heading, float delta, out float jumpPower)
+    public MovementInput? Keys(float heading, float delta, out float jumpPower, out float? face)
     {
         jumpPower = 0;
+        face = null;
         if (!IsSteering && !_jump) return null;
+        if (_jump && _leap is { } leap)
+        {
+            // The keys count on the frame the jump is let go: there is no steering in the air.
+            jumpPower = _jumpPower;
+            face = leap.Heading;
+            _jump = false;
+            _leap = null;
+            return new MovementInput(Math.Sign(leap.Forward), Math.Sign(leap.Strafe), 0, leap.Walk, Jump: true);
+        }
         int turn = _turn, forward = _forward;
         if (Heading is { } wanted)
         {

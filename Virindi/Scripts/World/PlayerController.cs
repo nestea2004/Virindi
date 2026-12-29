@@ -213,7 +213,8 @@ public partial class PlayerController : Node
     private MovementInput? MacroKeys(double delta)
     {
         if (MacroSteering is not { } macro || _motion.Position is null) return null;
-        var keys = macro.Keys(_motion.Heading, (float)delta, out float jump);
+        var keys = macro.Keys(_motion.Heading, (float)delta, out float jump, out float? face);
+        if (face is { } heading) _motion.Face(heading);
         if (keys is { Jump: true }) { _motion.JumpExtent = jump; LastJump = jump; }
         return keys;
     }
@@ -270,7 +271,7 @@ public partial class PlayerController : Node
         bool landed = _collision?.End(_motion, (float)delta) ?? false;
         if (_motion.Position is not { } position) return;
 
-        if (step.Jumped) { _client.SendJump(_motion.JumpExtent, _motion.JumpVelocity); InJump = true; }
+        if (step.Jumped) { _client.SendJump(_motion.JumpExtent, _motion.JumpVelocity); InJump = true; Jumps++; }
         AirTime = _motion.OnGround ? 0 : AirTime + delta;
         if (_motion.OnGround) InJump = false;
         if (steered)
@@ -344,6 +345,9 @@ public partial class PlayerController : Node
     /// fall (a moment in the air, not a step down a slope).
     /// </summary>
     public bool Airborne => !_motion.OnGround && (InJump || AirTime > 0.25);
+
+    /// <summary>How many jumps the character has made.</summary>
+    public int Jumps { get; private set; }
 
     /// <summary>A jump is under way (from takeoff to landing).</summary>
     public bool InJump { get; private set; }

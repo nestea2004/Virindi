@@ -19,6 +19,12 @@ namespace AcClient.Core.Automation
         DoorState NavDoorState(WorldObject door) => Interactions.GetDoorState(door, null);
         /// <summary>Jumps (power 0..1), as a stuck recovery.</summary>
         void NavJump(float power);
+        /// <summary>Leaps the way the keys in <paramref name="leap"/> point, at its exact heading.</summary>
+        void NavJump(NavLeap leap);
+        /// <summary>How many times the character has left the ground by jumping.</summary>
+        int NavJumps { get; }
+        /// <summary>The character is in the air, jumping or falling.</summary>
+        bool NavAirborne { get; }
         /// <summary>Holds a sidestep: -1 left, 1 right, 0 none.</summary>
         void NavStrafe(int direction);
         /// <summary>Holds the forward (-1 back) and turn (-1 left) keys, for a macro that steers by keys; 0 none.</summary>
@@ -48,6 +54,9 @@ namespace AcClient.Core.Automation
         /// </summary>
         public bool NavTeleporting => PortalSpace.SeenAsPortaling(Client.IsTeleporting, Client.TeleportEndedAt, Environment.TickCount64);
         public void NavJump(float power) => NavSteering?.Jump(power);
+        public void NavJump(NavLeap leap) => NavSteering?.Jump(leap);
+        public int NavJumps => NavSteering?.Jumps ?? 0;
+        public bool NavAirborne => NavSteering?.Airborne ?? false;
         public void NavStrafe(int direction) => NavSteering?.Strafe(direction);
         public void NavHold(int forward, int turn) => NavSteering?.Hold(forward, turn);
 
@@ -82,6 +91,10 @@ namespace AcClient.Core.Automation.Nav
         /// <summary>True while the player's own movement keys override the macro.</summary>
         bool PlayerControlling { get; }
         void Jump(float power);
+        void Jump(NavLeap leap);
+        /// <summary>Jumps made so far, the player's own too.</summary>
+        int Jumps { get; }
+        bool Airborne { get; }
         void Strafe(int direction);
         void Hold(int forward, int turn);
     }

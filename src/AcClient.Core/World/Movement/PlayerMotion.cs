@@ -42,6 +42,9 @@ public sealed class PlayerMotion
     /// <summary>Heading in radians clockwise from north.</summary>
     public float Heading => _heading;
 
+    /// <summary>Turns to <paramref name="heading"/> at once: the last few degrees of a turn the client makes itself.</summary>
+    public void Face(float heading) => _heading = NormalizeAngle(heading);
+
     /// <summary>Multiplier on the 4 m/s run speed. Defaults to a guess; the server's own motion echo or the Run skill can refine it.</summary>
     public float RunRate { get; set; } = MotionSpeeds.DefaultRunRate;
 

@@ -23,7 +23,7 @@ public class MagCommandsTests
 
     public MagCommandsTests()
     {
-        _engine = new BotEngine(_host, [_mt]);
+        _engine = new BotEngine(_host, [_mt, new AcClient.Core.Automation.Nav.JumpModule()]);
         _engine.Tick(_now); // the engine's clock is the test's from here on
     }
 
@@ -145,12 +145,18 @@ public class MagCommandsTests
     [Fact]
     public void Jump_holds_for_the_time_given()
     {
-        Run("jump 500");
-        Assert.Equal(0.5f, (float)_host.LastJumpPower!, 3);
-        Run("jumpw 250");
-        Assert.True(_host.FakeSteering.Running);
-        _engine.Tick(_now = _now.AddSeconds(2));
-        Assert.False(_host.FakeSteering.IsSteering);
+        void Leap(string line)
+        {
+            Run(line);
+            for (int i = 0; i < 8; i++) _engine.Tick(_now = _now.AddSeconds(0.1));
+            _host.NavJumps++;
+            _engine.Tick(_now = _now.AddSeconds(0.1));
+            _engine.Tick(_now = _now.AddSeconds(0.1));
+        }
+        Leap("jump 500");
+        Assert.Equal(new AcClient.Core.Automation.Nav.NavLeap(0.5f), _host.LastLeap);
+        Leap("sjumpx 250");
+        Assert.Equal(new AcClient.Core.Automation.Nav.NavLeap(0.25f, Forward: -1, Walk: true), _host.LastLeap);
     }
 
     [Fact]

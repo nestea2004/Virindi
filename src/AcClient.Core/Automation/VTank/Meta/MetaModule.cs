@@ -619,15 +619,19 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case "start": ctx.Engine.Start(); break;
             case "stop": ctx.Engine.Stop(); break;
             case "mexec": Evaluate(rest); break;
-            case "jump" or "jumps" or "jumpw" or "jumpsw":
-            {
-                var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                double ms = parts.Length > 1 && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : 500;
-                ctx.Host.NavJump((float)Math.Clamp(ms / 1000.0, 0.1, 1));
+            // "/vt jump 330 false 500": as a route's jump waypoint does it, forward unless shift is held.
+            case "jump" or "jumps" when VTankChatCommands.TryParseJump($"/vt {verb} {rest}", out var vt):
+                ctx.TryModule<JumpModule>()?.Jump(ctx, new JumpOrder(vt.Heading, Math.Clamp(vt.Milliseconds, 0, 1000), vt.Shift ? 0 : 1));
                 break;
-            }
+            case var _ when verb.StartsWith("jump"): Jump(ctx, verb, rest); break;
             default: Warn("vt:" + verb, $"\"/vt {verb}\" isn't supported (skipped)."); break;
         }
+    }
+
+    private void Jump(BotContext ctx, string verb, string rest)
+    {
+        if (JumpOrder.Parse(verb, rest, out string error) is { } order) ctx.TryModule<JumpModule>()?.Jump(ctx, order);
+        else Note($"\"{verb} {rest}\": {error}", BotLogLevel.Warning);
     }
 
     /// <summary>UtilityBelt's chat commands ("/ub ...") that metas use most.</summary>
@@ -669,9 +673,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                     mag.Run(ctx, text, line => Note(line));
                 else Warn("mag:" + verb, $"/ub {verb} needs the Mag-Tools commands module.");
                 break;
-            case "jump" or "jumps" or "jumpw" or "jumpsx" or "jumpsw" or "jumpswz":
-                Vt(ctx, $"jump {rest}");
-                break;
+            case var _ when verb.StartsWith("jump"): Jump(ctx, verb, rest); break;
             default: Warn("ub:" + verb, $"\"/ub {verb}\" isn't supported (skipped)."); break;
         }
     }
