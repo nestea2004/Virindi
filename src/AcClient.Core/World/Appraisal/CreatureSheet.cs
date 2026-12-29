@@ -67,6 +67,7 @@ public static class CreatureSheet
         var rows = new List<(string, string)>();
         if (a.Int(Ids.CharacterTitleId) is int title and > 0) rows.Add(("Title", titleName?.Invoke((uint)title) ?? $"Title {title}"));
         if (a.Int(Ids.NumCharacterTitles) is int titles and > 0) rows.Add(("Titles", titles.ToString(Inv)));
+        if (Character.Society.From(a.Int) is { } society) rows.Add(("Society", society.Title));
         if (PkStatus(a.Int(Ids.PlayerKillerStatus)) is { } pk) rows.Add(("Status", pk));
         if (a.Int(Ids.Age) is int age and > 0) rows.Add(("Played", Played(age)));
         if (a.String(Ids.DateOfBirth) is { Length: > 0 } born) rows.Add(("Born", born));

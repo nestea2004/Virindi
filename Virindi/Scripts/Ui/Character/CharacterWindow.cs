@@ -72,11 +72,16 @@ public partial class CharacterWindow : PanelContainer
         Buffs?.Invoke() is { } b ? AcClient.Core.World.Combat.BuffedSkills.Skill(_stats, id, info, b.Spells) : _stats.SkillBuffed(id, info);
 
     /// <summary>The sheet's tabs, down its right edge.</summary>
-    public enum Page { Character, Skills, Untrained, Spellbook, Vassals, Info }
+    public enum Page { Character, Skills, Untrained, Spellbook, Vassals, Society, Info }
 
     /// <summary>The burden carried and the capacity at 100%, for the Info tab; null until known.</summary>
     public Func<(int Carried, int Capacity)?>? Burden { get; set; }
 
+    /// <summary>How many commendation ribbons are carried, for the Society tab.</summary>
+    public Func<int>? Ribbons { get; set; }
+
+    private readonly SocietyView _society = new();
+    private double _societyAge;
     private VBoxContainer _info = null!;
     private string _infoShown = "";
 
@@ -114,7 +119,7 @@ public partial class CharacterWindow : PanelContainer
             tab.SetPressedNoSignal(p == page);
         }
         if (page == Page.Character) _refreshEquipment?.Invoke();
-        if (page == Page.Info) _dirty = true;
+        if (page is Page.Info or Page.Society) _dirty = true;
     }
 
     /// <summary>The character's overall ratings as last appraised; null before that.</summary>
@@ -246,6 +251,8 @@ public partial class CharacterWindow : PanelContainer
     public override void _Process(double delta)
     {
         if (Visible) RefreshTitles();
+        // Ribbons come and go with the pack: look again twice a second while the tab is read.
+        if (Visible && Current == Page.Society && (_societyAge += delta) > 0.5) { _societyAge = 0; _dirty = true; }
         if (!_dirty || !Visible) return;
         _dirty = false;
         lock (_stats.SyncRoot) Refresh();
@@ -338,6 +345,13 @@ public partial class CharacterWindow : PanelContainer
         noVassals.AddThemeColorOverride("font_color", Acpp.Muted);
         _vassalsHost.AddChild(noVassals);
         AddPage(pages, tabs, Page.Vassals, "Vassals", _vassalsHost);
+
+        var societyScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var societyMargin = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) societyMargin.AddThemeConstantOverride($"margin_{side}", 14);
+        societyMargin.AddChild(_society);
+        societyScroll.AddChild(societyMargin);
+        AddPage(pages, tabs, Page.Society, "Society", Framed(societyScroll));
 
         // Info: the retail Character Information panel (birth, time played, deaths, endurance benefits, augmentations...).
         var infoScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -510,6 +524,7 @@ public partial class CharacterWindow : PanelContainer
     private void Refresh()
     {
         if (Current == Page.Info) RefreshInfo();
+        if (Current == Page.Society) _society.Show(AcClient.Core.World.Character.Society.From(_stats.Int), Ribbons?.Invoke() ?? 0);
         var s = _stats;
         _name.Text = s.Name == "" ? "Character" : s.Name;
         string heritage = CharacterStats.HeritageName(s.Heritage);

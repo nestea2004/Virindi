@@ -186,6 +186,7 @@ public partial class WorldScreen : Node3D
             // The Info tab shows the burden too.
             (int, int)? lastBurden = null;
             characterLayer.Window.Burden = () => lastBurden;
+            characterLayer.Window.Ribbons = () => inventory.Context.Model.AllCarried().Where(AcClient.Core.World.Character.Society.IsRibbon).Sum(i => Math.Max(1, i.Details.StackSize ?? 1));
             // And the ratings, which the server only adds up when a character is appraised.
             characterLayer.Window.AskRatings = () =>
             {

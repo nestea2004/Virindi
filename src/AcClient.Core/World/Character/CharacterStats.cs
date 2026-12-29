@@ -225,6 +225,7 @@ public sealed class CharacterStats
             case PropDeaths: Deaths = value; return true;
             case PropAge: Age = value; return true;
             case PropContainersCapacity: PackSlots = value; return true;
+            case Society.FactionProperty or Society.CelestialHandProperty or Society.EldrytchWebProperty or Society.RadiantBloodProperty: return true;
             default: return false;
         }
     }

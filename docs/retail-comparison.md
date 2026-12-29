@@ -12,7 +12,6 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 |---|---|
 | Music | Retail's zone music. Sound effects and ambient sound work; there is no music player. |
 | Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
-| Society panel | Society rank, ribbons and standing. Society chat works. |
 
 ## Partial
 
@@ -50,6 +49,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Contracts (quest log, Contracts tab: progress, places on the map, tracking, abandon) | Not yet |
 | Spell components: a drawer at the side of the backpack with what you carry and how many to keep, Refill at vendors, @fillcomps | Not yet |
 | Buffs and debuffs bar; Vitae shown first | Vitae order not yet |
+| Society tab on the character panel: society, rank, standing, ribbons carried and the way to the next rank; also on inspected players | Not yet |
 | Burden readout | Not yet |
 | Floating combat text, low health warning | Yes |
 | Options: video, audio, interface, keybindings | Yes |

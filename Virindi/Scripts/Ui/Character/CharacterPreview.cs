@@ -76,6 +76,14 @@ public partial class CharacterPreview : Node
         int page = Array.IndexOf(args, "--page");
         if (page >= 0 && page + 1 < args.Length && Enum.TryParse<CharacterWindow.Page>(args[page + 1], true, out var p)) _layer.Window.ShowPage(p);
         _layer.Window.Burden = () => (4_500, 6_000);
+        // "--society 345": a member with that standing.
+        _layer.Window.Ribbons = () => 37;
+        int society = Array.IndexOf(args, "--society");
+        if (society >= 0 && society + 1 < args.Length && int.TryParse(args[society + 1], out int standing))
+        {
+            _stats.SetPropertyInt(AcClient.Core.World.Character.Society.FactionProperty, 1);
+            _stats.SetPropertyInt(AcClient.Core.World.Character.Society.CelestialHandProperty, standing);
+        }
         // "--shot file.png": save one frame after a moment and quit.
         int shot = Array.IndexOf(args, "--shot");
         if (shot >= 0 && shot + 1 < args.Length)
