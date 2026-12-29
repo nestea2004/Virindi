@@ -20,6 +20,7 @@ public sealed partial class MetaModule
         ClearBuyList();
         _gifts.Clear();
         _giftTries = 0;
+        _passedOn.Clear();
     }
 
     private void CancelPreparedClick()
@@ -69,6 +70,8 @@ public sealed partial class MetaModule
 
     private readonly Queue<Gift> _gifts = new();
     private int _giftTries, _giftStack;
+    /// <summary>Asked for with the macro stopped: then they are all handed over without it. Stopping the macro still ends a meta's own.</summary>
+    private bool _giftsWhileStopped;
     private DateTime _giftSent;
     private static readonly TimeSpan GiftWait = TimeSpan.FromSeconds(1.5);
     private const int GiftTries = 3;
@@ -106,6 +109,7 @@ public sealed partial class MetaModule
 
         // What is worn or wielded is never given away.
         bool idle = _gifts.Count == 0;
+        if (idle) _giftsWhileStopped = !ctx.Engine.Running;
         int given = 0;
         foreach (var item in CarriedItems.All(ctx.Host).Where(o => o.WielderId == 0 && o.ContainerId != 0 && Matches(o.Name, name, 'p')).ToList())
         {
@@ -163,23 +167,51 @@ public sealed partial class MetaModule
     }
 
     private bool _broadcasting;
+    private readonly List<(DateTime At, string Command)> _passedOn = new();
 
-    /// <summary>"/ub bc [delay ms] command": done here at once. Other clients aren't reached, so the delay between them means nothing.</summary>
+    /// <summary>The player's other clients on this PC, when the game has linked them.</summary>
+    public IClientLink? Link { get; set; }
+
+    /// <summary>"/ub bc [delay ms] command": done here at once, then on each other client, each that much later than the one before.</summary>
     private void Broadcast(BotContext ctx, string rest)
     {
         string command = rest.Trim();
         var (first, tail) = Split(command);
-        if (uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out _)) command = tail;
+        if (uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out uint delay)) command = tail;
         // A chat line without a slash would be said aloud. One broadcast can't start another.
         if (_broadcasting || !command.StartsWith('/') || Split(command) is ("/ub" or "/utilitybelt", var inner) && Split(inner).Verb == "bc")
         {
             Note("Use /ub bc [delay] /command, without another bc inside.", BotLogLevel.Warning);
             return;
         }
-        Warn("bc", "/ub bc runs the command in this client only: other clients aren't reached.");
+        int others = Link?.Send(command, TimeSpan.FromMilliseconds(delay)) ?? 0;
+        if (others == 0) Warn("bc", "/ub bc: no other Virindi client is running on this PC.");
+        else Note($"Passed on to {others} other client(s): {command}", BotLogLevel.Action);
+        RunBroadcast(ctx, command);
+    }
+
+    private void RunBroadcast(BotContext ctx, string command)
+    {
         _broadcasting = true;
         try { Command(ctx, command); }
         finally { _broadcasting = false; }
+    }
+
+    /// <summary>Does what other clients passed on, once its delay is over. Never passed on again: <see cref="_broadcasting"/> refuses a bc inside.</summary>
+    private void StepBroadcasts(BotContext ctx)
+    {
+        if (Link is not { } link) return;
+        if (link.TakeProblem() is { } problem) Note("/ub bc: " + problem, BotLogLevel.Warning);
+        while (link.TryReceive(out string command, out var wait))
+            if (Settings.TakeBroadcasts && ctx.Host.PlayerGuid is not null) _passedOn.Add((ctx.Now + wait, command));
+        if (_passedOn.Count == 0) return;
+        if (!Settings.TakeBroadcasts || ctx.Host.PlayerGuid is null) { _passedOn.Clear(); return; }
+        foreach (var due in _passedOn.Where(p => p.At <= ctx.Now).ToList())
+        {
+            _passedOn.Remove(due);
+            Note("From another client: " + due.Command, BotLogLevel.Action);
+            RunBroadcast(ctx, due.Command);
+        }
     }
 
     /// <summary>"/ub listpvars": the variables kept for this character, shown to the player only.</summary>

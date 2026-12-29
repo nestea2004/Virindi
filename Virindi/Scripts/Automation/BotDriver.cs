@@ -15,6 +15,7 @@ public partial class BotDriver : Node
     private readonly AcClient.Core.Dat.DatCollection? _dats;
     private string _profileName = "";
     private double _saveIn = 30;
+    private AcClient.Core.Automation.VTank.ClientLink? _link;
 
     public BotDriver(GameClient client, Main main, ISteering? steering, Action<string> notify)
     {
@@ -94,6 +95,10 @@ public partial class BotDriver : Node
             if (_profileName.Length > 0) Save();
             _profileName = name;
             Load();
+            // Joined once in the game (never in a preview): "/ub bc" on one client then reaches the others on this PC.
+            if (_link is null && Engine.TryModule<AcClient.Core.Automation.VTank.Meta.MetaModule>() is { } meta &&
+                !OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--") && a.EndsWith("-preview")))
+                meta.Link = _link = new AcClient.Core.Automation.VTank.ClientLink();
         }
         Engine.Tick(DateTime.UtcNow);
         if ((_saveIn -= delta) <= 0) { _saveIn = 30; Save(); }
@@ -101,6 +106,7 @@ public partial class BotDriver : Node
 
     public override void _ExitTree()
     {
+        _link?.Dispose();
         Engine.Stop();
         Save();
         _logFile?.Dispose();

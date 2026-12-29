@@ -16,6 +16,8 @@ public sealed class MetaSettings
     public bool Enabled { get; set; } = true;
     /// <summary>Use the older LifeTank convention where a quest on cooldown returns 1.</summary>
     public bool LegacyQuestStatus { get; set; }
+    /// <summary>Do what "/ub bc" on another of the player's clients on this PC passes on.</summary>
+    public bool TakeBroadcasts { get; set; } = true;
     /// <summary>Where .met (and .nav) files are looked for by name.</summary>
     public string Folder { get; set; } = @"C:\Turbine\Plugins-Dev\VirindiTank";
     /// <summary>The meta file loaded, loaded again at the next login.</summary>
@@ -229,9 +231,18 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
 
     // ------------------------------------------------------------------ running
 
+    /// <summary>For commands from chat and from other clients; the meta itself only runs with the macro.</summary>
+    public override bool RunsWhenStopped => true;
+
     public override void Background(BotContext ctx)
     {
         _ctx = ctx;
+        StepBroadcasts(ctx);
+        if (!ctx.Engine.Running || ctx.Engine.Paused || ctx.Host.PlayerGuid is null)
+        {
+            if (_giftsWhileStopped && ctx.Host.PlayerGuid is not null && !ctx.Engine.Running) StepGifts(ctx);
+            return;
+        }
         if (_vendor != ctx.Host.MagVendor?.Guid) ClearBuyList();
         if (!Listening) CancelPreparedClick();
         StepGifts(ctx);

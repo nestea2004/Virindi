@@ -337,7 +337,7 @@ public sealed class UtilityItemsTests : IDisposable
         Ub("bc hello");
         Ub("bc");
         Assert.Equal(2, _host.Sent.Count);
-        Assert.Single(_engine.LogLines, l => l.Text.Contains("other clients aren't reached"));
+        Assert.Single(_engine.LogLines, l => l.Text.Contains("no other Virindi client"));
     }
 
     [Fact]

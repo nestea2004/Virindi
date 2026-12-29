@@ -62,6 +62,10 @@ public partial class MetaPage : LifeTankPage
             on => { _meta.Settings.LegacyQuestStatus = on; Changed(); });
         legacy.TooltipText = "Off: getqueststatus returns 1 when ready. On: use older LifeTank rules where 1 means on cooldown or flagged.";
         left.AddChild(legacy);
+        var linked = MenuKit.Check("Take /ub bc from my other clients", _meta.Settings.TakeBroadcasts,
+            on => { _meta.Settings.TakeBroadcasts = on; Changed(); });
+        linked.TooltipText = "Type /ub bc /command on one client and your other Virindi clients on this PC do it too. Off: this character ignores them.";
+        left.AddChild(linked);
         var run = Row(left);
         run.AddChild(MenuKit.Button("Start", Start, min: 90));
         run.AddChild(MenuKit.Button("Stop", () => { _meta.Settings.Enabled = false; Changed(); Refresh(); }, min: 90));
