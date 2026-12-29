@@ -65,6 +65,15 @@ public sealed class QuestEntry
         : NextSolveAt is { } next && next > now ? QuestStatus.Cooldown
         : QuestStatus.Ready;
 
+    /// <summary>
+    /// Whether UtilityBelt calls it ready: off its timer, and not a flag that is only ever given
+    /// once. A kill task counts as ready off its timer even with every kill made.
+    /// </summary>
+    public bool IsReadyAsUtilityBelt(DateTimeOffset now) =>
+        !(NextSolveAt is { } next && next > now) && (MaxSolves != 1 || Solves > 1 || KillTask.IsMatch(Name));
+
+    private static readonly Regex KillTask = new("killtask|killcount|slayerquest|totalgolem.*dead|kills$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     /// <summary>When it can next be solved, or null when it has never been solved or has no wait.</summary>
     [JsonIgnore]
     public DateTimeOffset? NextSolveAt => LastSolved is { } last && Cooldown > TimeSpan.Zero ? last + Cooldown : null;
@@ -106,6 +115,12 @@ public sealed class QuestLog
     /// <summary>The server said quest info is turned off (its quest_info_enabled setting).</summary>
     public bool ServerDisabled { get; private set; }
 
+    /// <summary>A server reply (including an empty list) or a cached quest entry exists.
+    /// A timeout alone is not evidence that every quest is available.</summary>
+    public bool HasQuestData => _receivedEmptyList || (_quests.Count != 0 && !(Refreshing && _firstList));
+    private bool _receivedEmptyList;
+    private bool _firstList; // the list being received is the first: what isn't in it yet may still come
+
     /// <summary>A refresh is waiting for the server's lines.</summary>
     public bool Refreshing => _refreshStarted is not null;
 
@@ -140,6 +155,7 @@ public sealed class QuestLog
     /// <summary>Starts a refresh: send <see cref="RefreshCommand"/> right after.</summary>
     public void BeginRefresh(DateTimeOffset now)
     {
+        _firstList = _quests.Count == 0;
         _refreshStarted = now;
         _lastRefreshLine = null;
     }
@@ -162,6 +178,7 @@ public sealed class QuestLog
         }
         if (text == "Quest list is empty.")
         {
+            _receivedEmptyList = true;
             ServerDisabled = false;
             EndRefresh(now);
             Changed?.Invoke();

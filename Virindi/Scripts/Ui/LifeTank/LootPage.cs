@@ -65,6 +65,7 @@ public partial class LootPage : LifeTankPage
         left.AddChild(Check("Pick up items on the ground", S.LootGround, v => S.LootGround = v));
         left.AddChild(Check("Loot fellowship kills", S.LootFellowshipKills, v => S.LootFellowshipKills = v));
         left.AddChild(Check("Always loot rares", S.LootRares, v => S.LootRares = v));
+        left.AddChild(Check("Only open corpses with rares", S.LootOnlyRareCorpses, v => S.LootOnlyRareCorpses = v));
         left.AddChild(Check("Only corpses in the corpse list", S.FilterCorpses, v => S.FilterCorpses = v));
         left.AddChild(Check("Close corpses when done", S.CloseCorpses, v => S.CloseCorpses = v));
         left.AddChild(LootKit.Number("Loot range (m)", S.PickupRange, 5, 100, v => { S.PickupRange = v; Changed(); }));

@@ -1,5 +1,6 @@
 using AcClient.Core.Automation.Nav;
 using AcClient.Core.World;
+using AcClient.Core.World.Interaction;
 
 namespace AcClient.Core.Automation
 {
@@ -15,6 +16,7 @@ namespace AcClient.Core.Automation
         bool NavPlayerControlling { get; }
         /// <summary>A teleport (portal, recall) is under way.</summary>
         bool NavTeleporting { get; }
+        DoorState NavDoorState(WorldObject door) => Interactions.GetDoorState(door, null);
         /// <summary>Jumps (power 0..1), as a stuck recovery.</summary>
         void NavJump(float power);
         /// <summary>Holds a sidestep: -1 left, 1 right, 0 none.</summary>
@@ -38,6 +40,8 @@ namespace AcClient.Core.Automation
 
         public Position? NavPosition => NavSteering?.Position ?? Player?.Position;
         public bool NavPlayerControlling => NavSteering?.PlayerControlling ?? false;
+        public DoorState NavDoorState(WorldObject door) =>
+            Interactions.GetDoorState(door, Client.Motions.GetValueOrDefault(door.Guid));
         /// <summary>
         /// In portal space, as bots and plugins see it: from the teleport until a moment after
         /// landing (see <see cref="PortalSpace.SeenAsPortaling"/>).

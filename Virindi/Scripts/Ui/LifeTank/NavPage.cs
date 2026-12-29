@@ -36,12 +36,15 @@ public partial class NavPage : LifeTankPage
     private Label _vtStatus = null!, _vtCount = null!;
     private List<NavRouteFiles.VTankRouteFile>? _vtFiles;
 
+    private void MarkRouteDirty() => _routeDirty = true;
+
     protected override void Build(Control content)
     {
+        if (_nav is not null) _nav.RouteChanged -= MarkRouteDirty;
         _nav = Engine.Module<NavModule>();
         _stick = Engine.Module<StickNavModule>();
         _follow = Engine.Module<FollowNavModule>();
-        _nav.RouteChanged += () => _routeDirty = true;
+        _nav.RouteChanged += MarkRouteDirty;
         Hud.Minimap.RouteSource = RouteOnRadar;
         if (_nav.Route.Count == 0 && OS.GetCmdlineUserArgs().Contains("--lifetank-preview")) _nav.Settings.Route = SampleRoute();
 
@@ -51,9 +54,11 @@ public partial class NavPage : LifeTankPage
         content.AddChild(columns);
 
         // ---------------------------------------------------------------- left: route and travel
-        var left = new VBoxContainer { CustomMinimumSize = new Vector2(330, 0) };
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(350, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = SizeFlags.ExpandFill };
+        columns.AddChild(scroll);
+        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         left.AddThemeConstantOverride("separation", 8);
-        columns.AddChild(left);
+        scroll.AddChild(left);
 
         left.AddChild(MenuKit.Heading("Route"));
         _routes = new MenuChoice("Saved routes", [], 0, 190);
@@ -84,6 +89,12 @@ public partial class NavPage : LifeTankPage
             + "through the game's own rooms and doorways; outdoors on RynthNav's walking maps (its NavData tiles in Virindi's rynth/navdata folder). "
             + "Off: straight at each waypoint.";
         left.AddChild(round);
+        left.AddChild(MenuKit.Check("Route before combat and loot", _nav.Settings.NavPriorityBoost,
+            on => { _nav.Settings.NavPriorityBoost = on; Changed(); }));
+        var doors = MenuKit.Check("Open doors on route", _nav.Settings.OpenDoors, on => { _nav.Settings.OpenDoors = on; Changed(); });
+        doors.TooltipText = "Use closed, unlocked doors directly ahead on walking segments. Scripted waypoint actions keep control.";
+        left.AddChild(doors);
+        left.AddChild(Slider("Door range", 0.5, 10, 0.5, _nav.Settings.DoorOpenRange, v => $"{v:0.0} m", v => _nav.Settings.DoorOpenRange = v));
 
         left.AddChild(MenuKit.Heading("Sticky and follow"));
         var sticky = Row(left);

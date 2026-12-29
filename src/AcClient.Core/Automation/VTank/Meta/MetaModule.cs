@@ -14,6 +14,8 @@ public sealed class MetaSettings
 {
     /// <summary>Run the loaded meta while the macro runs (VTank's EnableMeta).</summary>
     public bool Enabled { get; set; } = true;
+    /// <summary>Use the older LifeTank convention where a quest on cooldown returns 1.</summary>
+    public bool LegacyQuestStatus { get; set; }
     /// <summary>Where .met (and .nav) files are looked for by name.</summary>
     public string Folder { get; set; } = @"C:\Turbine\Plugins-Dev\VirindiTank";
     /// <summary>The meta file loaded, loaded again at the next login.</summary>
@@ -37,7 +39,7 @@ public sealed class MetaSettings
 /// <item>"/vt" and "/ub" chat commands are carried out here; other lines are sent as typed.</item>
 /// </list>
 /// </summary>
-public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
+public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
 {
     private const int MaxLog = 200;
 
@@ -96,6 +98,10 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     public override void Attach(BotContext ctx)
     {
         _ctx = ctx;
+        ctx.Engine.StateChanged += () =>
+        {
+            if (!ctx.Engine.Running || ctx.Engine.Paused) ResetUtilityCommands();
+        };
         ctx.Host.Chat += line =>
         {
             if (!Listening) return;
@@ -120,6 +126,7 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
 
     public override void LoadSettings(BotProfile profile)
     {
+        ResetUtilityCommands();
         base.LoadSettings(profile);
         _loadedFromProfile = false;
         if (_ctx is not null) TryLoadProfileMeta();
@@ -168,6 +175,7 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     /// <summary>Makes <paramref name="meta"/> the running meta, in its Default state.</summary>
     public void Load(VTankMeta meta, string path = "")
     {
+        ResetUtilityCommands();
         Meta = meta;
         MetaPath = path;
         if (path.Length > 0) Settings.MetaFile = path;
@@ -186,6 +194,7 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     /// <summary>Forgets the meta.</summary>
     public void Unload()
     {
+        ResetUtilityCommands();
         Meta = null;
         MetaPath = "";
         Settings.MetaFile = "";
@@ -223,6 +232,9 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     public override void Background(BotContext ctx)
     {
         _ctx = ctx;
+        if (_vendor != ctx.Host.MagVendor?.Guid) ClearBuyList();
+        if (!Listening) CancelPreparedClick();
+        StepGifts(ctx);
         bool teleporting = ctx.Host.NavTeleporting;
         if (teleporting && !_wasTeleporting) _portalEntered = true;
         if (!teleporting && _wasTeleporting) _portalExited = true;
@@ -515,11 +527,17 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     public string? GetOption(BotContext ctx, string name) =>
         MetaOptions.Get(ctx, name) ?? (_otherOptions.TryGetValue(name, out var v) ? v : null);
 
-    public void SetOption(BotContext ctx, string name, string value)
+    public bool SetOption(BotContext ctx, string name, string value)
     {
-        if (MetaOptions.Set(ctx, name, value)) return;
+        if (MetaOptions.Set(ctx, name, value)) return true;
+        if (MetaOptions.IsSupported(name))
+        {
+            Warn("invalid:" + name.ToLowerInvariant(), $"Cannot apply VTank option {name} = {value}. Check value and module availability.");
+            return false;
+        }
         _otherOptions[name] = value;
         Warn("opt:" + name.ToLowerInvariant(), $"VTank option {name} isn't in LifeTank: kept, not used.");
+        return true;
     }
 
     // ------------------------------------------------------------------ chat commands
@@ -575,6 +593,10 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
             }
             case "echo": Reply(ctx, rest); break;
             case "setmetastate": SetState(rest, "/vt setmetastate"); break;
+            case "settings" when sub == "load":
+                try { Note(VTankCharacterProfile.Load(Resolve(arg, ".usd")).Apply(ctx).Summary); }
+                catch (Exception e) { Note($"Couldn't load settings {arg}: {e.Message}", BotLogLevel.Warning); }
+                break;
             case "meta" when sub == "load":
                 try { LoadFile(arg); }
                 catch (Exception e) { Note($"Couldn't load meta {arg}: {e.Message}", BotLogLevel.Warning); }
@@ -612,6 +634,7 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
     public void Ub(BotContext ctx, string text)
     {
         var (verb, rest) = Split(text);
+        if (VTankChatCommands.TryUtilityUse(ctx, verb, rest, l => Note(l, BotLogLevel.Action))) return;
         switch (verb)
         {
             case "mexec": Evaluate(rest); break;
@@ -624,16 +647,30 @@ public sealed class MetaModule : BotModule<MetaSettings>, IMacroCommandHandler
                 else if (sub == "get") Reply(ctx, $"{name} = {(_otherOptions.TryGetValue("ub:" + name, out var v) ? v : "(not set)")}");
                 break;
             }
-            case "use" or "usep" or "usel" or "uselp" or "usei" or "useip":
+            case "select" or "selectp" or "selecti" or "selectip" or "selectl" or "selectlp":
             {
-                bool partial = verb.EndsWith('p');
-                bool? inventory = verb.StartsWith("usel") ? false : verb.StartsWith("usei") ? true : null;
-                if (FindByName(ctx.Host, rest, partial, inventory) is { } o) ctx.Host.Use(o.Guid);
-                else Note($"/ub {verb}: nothing called \"{rest}\" found", BotLogLevel.Warning);
+                var item = VTankChatCommands.Find(ctx.Host, rest, !verb.StartsWith("selectl"), !verb.StartsWith("selecti"), verb.EndsWith('p'));
+                if (item is null || !ctx.Host.ExprSelect(item.Guid))
+                    Note($"Couldn't select \"{rest}\".", BotLogLevel.Warning);
                 break;
             }
-            case "jump" or "jumps" or "jumpw" or "jumpsx" or "jumpswz":
-                ctx.Host.NavJump(0.5f);
+            case "give" or "givep" or "givepp" or "givei" or "giveip":
+                Give(ctx, rest, text.TrimStart().Split(' ', 2)[0][4..]); // p and P differ
+                break;
+            case "portal": UsePortal(ctx, rest); break;
+            case "myquests": RefreshQuests(ctx); break;
+            case "vendor": Vendor(ctx, rest); break;
+            case "prepclick": PrepareClick(ctx, rest); break;
+            case "fellow" when rest.Equals("quit", StringComparison.OrdinalIgnoreCase):
+                ctx.Host.MagFellowQuit(disband: false);
+                break;
+            case "face" or "combatstate":
+                if (ctx.TryModule<MagTools.Commands.MagCommandsModule>() is { } mag)
+                    mag.Run(ctx, text, line => Note(line));
+                else Warn("mag:" + verb, $"/ub {verb} needs the Mag-Tools commands module.");
+                break;
+            case "jump" or "jumps" or "jumpw" or "jumpsx" or "jumpsw" or "jumpswz":
+                Vt(ctx, $"jump {rest}");
                 break;
             default: Warn("ub:" + verb, $"\"/ub {verb}\" isn't supported (skipped)."); break;
         }

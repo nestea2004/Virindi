@@ -58,6 +58,10 @@ public partial class MetaPage : LifeTankPage
 
         left.AddChild(MenuKit.Heading("Run"));
         left.AddChild(_enabled = MenuKit.Check("Run the meta while the macro runs", _meta.Settings.Enabled, on => { _meta.Settings.Enabled = on; Changed(); }));
+        var legacy = MenuKit.Check("Legacy quest status", _meta.Settings.LegacyQuestStatus,
+            on => { _meta.Settings.LegacyQuestStatus = on; Changed(); });
+        legacy.TooltipText = "Off: getqueststatus returns 1 when ready. On: use older LifeTank rules where 1 means on cooldown or flagged.";
+        left.AddChild(legacy);
         var run = Row(left);
         run.AddChild(MenuKit.Button("Start", Start, min: 90));
         run.AddChild(MenuKit.Button("Stop", () => { _meta.Settings.Enabled = false; Changed(); Refresh(); }, min: 90));

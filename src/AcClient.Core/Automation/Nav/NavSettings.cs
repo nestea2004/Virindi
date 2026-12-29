@@ -12,6 +12,8 @@ public sealed class NavSettings
     // ---- route (chkEnableNav, ID_ROUTE_NAME, ID_ROUTE_NAVTYPE)
     /// <summary>Walk the route when nothing more important is going on.</summary>
     public bool EnableNav { get; set; }
+    /// <summary>Let the route take priority over combat and looting, below healing and buffs.</summary>
+    public bool NavPriorityBoost { get; set; }
     public NavType NavType { get; set; } = NavType.Loop;
     /// <summary>The route being walked, kept in the profile too so it is there at the next login.</summary>
     public NavRoute Route { get; set; } = new();
@@ -37,6 +39,10 @@ public sealed class NavSettings
     /// Off, it walks straight, as LifeTank did.
     /// </summary>
     public bool UseNavMesh { get; set; } = true;
+    /// <summary>Use closed, unlocked doors directly ahead while walking a route.</summary>
+    public bool OpenDoors { get; set; }
+    /// <summary>Maximum distance to the door in metres.</summary>
+    public double DoorOpenRange { get; set; } = 2.0;
 
     // ---- stuck detection (not in LifeTank, which only retimed its run key)
     /// <summary>No progress (less than <see cref="StuckDistance"/> moved) for this long counts as stuck.</summary>

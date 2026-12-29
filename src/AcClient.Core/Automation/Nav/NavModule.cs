@@ -1,6 +1,7 @@
 using AcClient.Core.Automation.Options;
 using AcClient.Core.Automation.VTank;
 using AcClient.Core.World;
+using AcClient.Core.World.Interaction;
 
 namespace AcClient.Core.Automation.Nav;
 
@@ -41,7 +42,7 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
 
     public override string Name => "Nav";
     public override MacroState State => MacroState.Nav;
-    public override int Priority => 10;
+    public override int Priority => Settings.NavPriorityBoost ? 55 : 10;
     public override bool Enabled => Settings.EnableNav;
     public override bool RunsWhenStopped => true; // recording works with the macro stopped
 
@@ -220,6 +221,7 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
         float heading = _detour.Heading(ctx, this, pos, wp.Position, Settings, _stuck, out bool planned);
         if (planned && _stuck) _mover.Reset(ctx);
         _stuck = false;
+        if (Settings.OpenDoors) OpenDoorAhead(ctx, wp, pos, heading, distance);
         int tries = _mover.Tries;
         var step = _mover.Step(ctx, pos, heading, Settings);
         if (_mover.Tries > tries) _stuck = true; // looked for a way round on the next tick
@@ -235,6 +237,38 @@ public sealed class NavModule : BotModule<NavSettings>, IMacroCommandHandler
     }
 
     private bool _stuck;
+    private DateTime _nextDoorScan;
+
+    private void OpenDoorAhead(BotContext ctx, NavWaypoint waypoint, Position pos, float heading, float distance)
+    {
+        // Leave object uses, commands and other scripted waypoint actions to the arrival handler.
+        if (waypoint.Kind is not (NavWaypointKind.Point or NavWaypointKind.Checkpoint or NavWaypointKind.Pause)
+            || ctx.Now < _nextDoorScan || ctx.Host.NavPlayerControlling || ctx.Host.NavTeleporting
+            || !double.IsFinite(Settings.DoorOpenRange) || Settings.DoorOpenRange <= 0) return;
+        _nextDoorScan = ctx.Now.AddMilliseconds(200);
+        var direction = NavGeometry.Step(heading);
+        var origin = pos.Global;
+        double closest = Math.Pow(Math.Min(10, Settings.DoorOpenRange), 2);
+        WorldObject? candidate = null;
+        foreach (var door in ctx.Host.Objects)
+        {
+            // Require the flag. Names like "Gate Key" alone are unsafe for automatic use.
+            if (!door.IsDoor || !door.IsInWorld || door.Position is not { } at || !Interactions.CanUse(door)) continue;
+            var delta = at.Global - origin;
+            float squared = delta.LengthSquared();
+            if (squared > closest || Math.Abs(delta.Z) > 1.5f) continue;
+            float ahead = delta.X * direction.X + delta.Y * direction.Y;
+            float lateral = Math.Abs(delta.X * direction.Y - delta.Y * direction.X);
+            if (ahead <= 0 || ahead > distance || lateral > Math.Min(ahead, 1.25f)) continue;
+            if (ctx.Host.NavDoorState(door) != DoorState.Closed) continue;
+            candidate = door;
+            closest = squared;
+        }
+        if (candidate is null) return;
+        // Use toggles a door. Allow time for its motion to arrive before considering a retry.
+        _nextDoorScan = ctx.Now.AddSeconds(2);
+        ctx.Host.Use(candidate.Guid);
+    }
 
     public override void End(BotContext ctx, bool interrupted)
     {

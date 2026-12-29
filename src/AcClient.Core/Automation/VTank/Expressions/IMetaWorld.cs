@@ -95,6 +95,7 @@ public interface IMetaWorld
 /// </summary>
 public interface IMetaControl
 {
+    bool LegacyQuestStatus => false;
     string MetaState { get; }
     /// <summary>Changes state (as the SetState action does). False if there is no such state.</summary>
     bool SetMetaState(string state);

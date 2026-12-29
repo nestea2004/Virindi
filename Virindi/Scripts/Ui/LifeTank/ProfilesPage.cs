@@ -1,3 +1,5 @@
+using AcClient.Core.Automation.VTank;
+using AcClient.Core.Automation.VTank.Meta;
 using Godot;
 using Virindi.Ui.Options;
 
@@ -15,6 +17,7 @@ public partial class ProfilesPage : LifeTankPage
     private ProfileStore _store = null!;
     private VBoxContainer _profiles = null!, _characters = null!;
     private Label _status = null!;
+    private string? _usdFolder;
 
     protected override void Build(Control content)
     {
@@ -34,6 +37,8 @@ public partial class ProfilesPage : LifeTankPage
         }));
         column.AddChild(save);
         column.AddChild(_status = MenuKit.Text("", MenuKit.Value));
+        _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        BuildUsd(column);
 
         column.AddChild(MenuKit.Heading("Saved profiles"));
         _profiles = new VBoxContainer();
@@ -46,6 +51,62 @@ public partial class ProfilesPage : LifeTankPage
         _characters.AddThemeConstantOverride("separation", 4);
         column.AddChild(_characters);
         Fill();
+    }
+
+    private void BuildUsd(Control column)
+    {
+        column.AddChild(MenuKit.Heading("Virindi Tank character settings (.usd)"));
+        var help = MenuKit.Text("Import stops the macro and replaces the monster list and supported settings. " +
+            "Your equipment, route, meta and loot rules stay in place. Save a named profile first to keep a copy.", MenuKit.Muted);
+        help.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        column.AddChild(help);
+        _usdFolder ??= Engine.Context.TryModule<MetaModule>()?.Settings.Folder ?? new MetaSettings().Folder;
+        var path = SocialPageKit.Row();
+        var folder = MenuKit.Field("Virindi Tank folder");
+        folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        folder.Text = _usdFolder;
+        var pick = new OptionButton { FitToLongestItem = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var files = SocialPageKit.Row();
+        var import = MenuKit.Button("Import", () =>
+        {
+            if (pick.Selected < 0 || _usdFolder is null) return;
+            try
+            {
+                string file = pick.GetItemText(pick.Selected);
+                var profile = VTankCharacterProfile.Load(System.IO.Path.Combine(_usdFolder, file));
+                if (Engine.Running) Engine.Stop();
+                var result = profile.Apply(Engine.Context);
+                Engine.Load(Engine.Save()); // refresh the settings bound to the other pages
+                Changed();
+                Say($"{file}  {result.Summary}");
+            }
+            catch (Exception ex) { Say($"Couldn't import character settings. {ex.Message}"); }
+        });
+        void RefreshFiles()
+        {
+            _usdFolder = folder.Text.Trim();
+            pick.Clear();
+            try
+            {
+                if (System.IO.Directory.Exists(_usdFolder))
+                    foreach (string file in System.IO.Directory.EnumerateFiles(_usdFolder)
+                        .Where(f => f.EndsWith(".usd", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                        pick.AddItem(System.IO.Path.GetFileName(file));
+                if (pick.ItemCount == 0) Say("No .usd profiles found. Choose another folder and refresh.");
+            }
+            catch (Exception ex) { Say($"Couldn't list .usd profiles. {ex.Message}"); }
+            import.Disabled = pick.ItemCount == 0;
+        }
+        folder.TextSubmitted += _ => RefreshFiles();
+        folder.TextChanged += _ => import.Disabled = true;
+        path.AddChild(folder);
+        path.AddChild(MenuKit.Button("Refresh", RefreshFiles, low: true));
+        column.AddChild(path);
+        files.AddChild(pick);
+        files.AddChild(import);
+        column.AddChild(files);
+        RefreshFiles();
     }
 
     private void Fill()

@@ -158,24 +158,32 @@ public sealed class MetaReader
     }
 
     /// <summary>A table: column count, names, one flag per column, row count, then each row's values.</summary>
-    public MetaTable ReadTable()
+    public MetaTable ReadTable() => ReadTable(0);
+
+    private MetaTable ReadTable(int depth)
     {
+        if (depth > 64) throw Error("table nesting exceeds 64 levels");
         var t = new MetaTable();
         int columns = Count("column count");
+        if (columns > 4096) throw Error("too many columns");
         for (int i = 0; i < columns; i++) t.Columns.Add(Line());
         for (int i = 0; i < columns; i++) t.Flags.Add(Line());
         int rows = Count("row count");
+        if ((columns == 0 && rows > 0) || (long)rows * columns > _bytes.Length - _at)
+            throw Error("impossible table dimensions");
         for (int i = 0; i < rows; i++)
         {
             var row = new MetaValue[columns];
-            for (int c = 0; c < columns; c++) row[c] = ReadValue();
+            for (int c = 0; c < columns; c++) row[c] = ReadValue(depth);
             t.Rows.Add(row);
         }
         return t;
     }
 
     /// <summary>One typed value: its type code line, then the value.</summary>
-    public MetaValue ReadValue()
+    public MetaValue ReadValue() => ReadValue(0);
+
+    private MetaValue ReadValue(int depth)
     {
         string code = Line();
         switch (code)
@@ -198,7 +206,7 @@ public sealed class MetaReader
                 string s = Line().Trim();
                 return MetaValue.Of(s.Equals("True", StringComparison.OrdinalIgnoreCase) || s == "1");
             }
-            case "TABLE": return MetaValue.Of(ReadTable());
+            case "TABLE": return MetaValue.Of(ReadTable(depth + 1));
             case "ba": return MetaValue.Of(ReadBytes(Count("byte count")));
             default: throw Error($"unknown value type \"{Clip(code)}\"");
         }

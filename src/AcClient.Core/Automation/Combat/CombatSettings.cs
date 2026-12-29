@@ -45,12 +45,22 @@ public static class DamageElements
 public sealed class MonsterEntry
 {
     public string Name { get; set; } = "";
+    /// <summary>Match a family of names. Exact matches take precedence, then longest prefix, then &lt;DEFAULT&gt;.</summary>
+    public bool Prefix { get; set; }
+    /// <summary>Exclude even when AttackAny, danger or retaliation would otherwise override the list.</summary>
+    public bool NeverAttack { get; set; }
+    /// <summary>Cap attack and debuff distance, in metres. Zero inherits the global ranges.</summary>
+    public double Range { get; set; }
+    public bool UseDefaultDamage { get; set; }
+    /// <summary>Null inherits the caster's spell shape setting.</summary>
+    public bool? Ring { get; set; }
+    public bool? Streak { get; set; }
     /// <summary>The element the monster is weakest to: picks the war spell, vuln and weapon.</summary>
     public DamageElement Element { get; set; } = DamageElement.Slashing;
     public bool Vuln { get; set; } = true;
     public bool Yield { get; set; } = true;
     public bool Imperil { get; set; } = true;
-    /// <summary>1 (lowest) to 4; monsters not on the list have priority 0.</summary>
+    /// <summary>Higher numbers win. Monsters without a matching rule have priority 0.</summary>
     public int Priority { get; set; } = 1;
     /// <summary>Attack it at all.</summary>
     public bool Enabled { get; set; } = true;

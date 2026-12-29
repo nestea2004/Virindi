@@ -66,6 +66,23 @@ public class LootModuleTests
     }
 
     [Fact]
+    public void Rare_only_requires_a_confirmed_rare_before_opening()
+    {
+        var rig = new Rig();
+        rig.Loot.Settings.LootOnlyRareCorpses = true;
+        rig.AddCorpse();
+        rig.Run(0.3);
+        rig.AnswerCorpse();
+        rig.Run(1.5);
+        Assert.DoesNotContain($"Use {Corpse:X}", rig.Host.Sent);
+        rig.AddCorpse(Corpse + 1, extra: " Contains a rare.");
+        rig.Run(0.5);
+        rig.AnswerCorpse();
+        rig.Run(1.5);
+        Assert.Contains($"Use {Corpse + 1:X}", rig.Host.Sent);
+    }
+
+    [Fact]
     public void Opens_my_corpse_appraises_items_and_moves_the_wanted_ones_to_the_pack()
     {
         var rig = new Rig();

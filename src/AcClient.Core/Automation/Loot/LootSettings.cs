@@ -14,6 +14,8 @@ public sealed class LootSettings
     public bool FilterCorpses { get; set; }
     /// <summary>Open a corpse with a rare in it even when looting is off (LifeTank always did).</summary>
     public bool LootRares { get; set; } = true;
+    /// <summary>Require an appraisal confirming a rare before opening a corpse.</summary>
+    public bool LootOnlyRareCorpses { get; set; }
     /// <summary>How far (metres) to look for corpses and items.</summary>
     public double PickupRange { get; set; } = 25;
     /// <summary>Stop picking up while fewer item slots than this are free in the packs.</summary>

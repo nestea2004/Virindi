@@ -49,6 +49,9 @@ public sealed partial class AutoConfirmModule : MagToolsFeature<AutoConfirmSetti
 
     private ConfirmationRequest? _unanswered;
 
+    // Meta preparation is separate from crafts: it applies once, to a YesNo dialog only.
+    internal Func<bool?>? PreparedYesNo { get; set; }
+
     /// <summary>"/mt click yes|no|ok": answers the last confirmation left for the player.</summary>
     public bool Click(BotContext ctx, string answer)
     {
@@ -68,6 +71,15 @@ public sealed partial class AutoConfirmModule : MagToolsFeature<AutoConfirmSetti
         ctx.Host.MagConfirmationRequested += request =>
         {
             _unanswered = request;
+            if (request.Kind == ConfirmationKind.YesNo && PreparedYesNo is { } prepared)
+            {
+                PreparedYesNo = null;
+                if (prepared() is { } yes)
+                {
+                    Answer(ctx, request, "/ub prepclick", yes);
+                    return;
+                }
+            }
             if (ctx.Now < _expectUntil)
             {
                 _expectUntil = DateTime.MinValue;
@@ -81,11 +93,11 @@ public sealed partial class AutoConfirmModule : MagToolsFeature<AutoConfirmSetti
         };
     }
 
-    private void Answer(BotContext ctx, ConfirmationRequest request, string why)
+    private void Answer(BotContext ctx, ConfirmationRequest request, string why, bool yes = true)
     {
         if (ReferenceEquals(_unanswered, request)) _unanswered = null;
-        ctx.Host.MagAnswerConfirmation(request, true);
-        LastAnswer = $"Yes ({why}): \"{request.Text}\"";
+        ctx.Host.MagAnswerConfirmation(request, yes);
+        LastAnswer = $"{(yes ? "Yes" : "No")} ({why}): \"{request.Text}\"";
         ctx.Log(this, LastAnswer, BotLogLevel.Action);
     }
 }

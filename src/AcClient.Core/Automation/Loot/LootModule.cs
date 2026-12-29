@@ -496,6 +496,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
     /// <summary>LifeTank's IsValidCorpse / CanLootCorpse: ours (or a fellow's), on the ground, near, not looted, not ignored, not expired.</summary>
     private bool CanLoot(BotContext ctx, CorpseInfo c)
     {
+        if (Settings.LootOnlyRareCorpses && !c.HasRare) return false;
         if (c.Looted || ctx.Now < c.IgnoreUntil || ctx.Now > c.Expires) return false;
         var obj = ctx.Host.Find(c.Guid);
         if (obj is null || !obj.IsInWorld) return false;

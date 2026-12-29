@@ -51,7 +51,17 @@ public static class VTankChatCommands
             mag.Run(ctx, string.Join(' ', words.Skip(1)), log);
             return true;
         }
-        if ((plugin is "/ub" or "/mt") && verb is "use" or "usei" or "usel")
+        if (plugin is "/ub" or "/utilitybelt")
+        {
+            string rest = string.Join(' ', words.Skip(2));
+            if (TryUtilityUse(ctx, verb, rest, log)) return true;
+            if (ctx.TryModule<Meta.MetaModule>() is { } meta)
+            {
+                meta.Ub(ctx, string.Join(' ', words.Skip(1)));
+                return true;
+            }
+        }
+        if (plugin == "/mt" && verb is "use" or "usei" or "usel")
         {
             string rest = string.Join(' ', words.Skip(2));
             Use(ctx, rest, inventory: verb != "usel", ground: verb != "usei", log);
@@ -75,17 +85,24 @@ public static class VTankChatCommands
         return false;
     }
 
+    internal static bool TryUtilityUse(BotContext ctx, string verb, string rest, Action<string> log)
+    {
+        if (verb is not ("use" or "usei" or "usel" or "usep" or "useip" or "usepi" or "uselp" or "usepl")) return false;
+        Use(ctx, rest, inventory: !verb.Contains('l'), ground: !verb.Contains('i'), log, partial: verb.Contains('p'));
+        return true;
+    }
+
     /// <summary>"/ub use A" or "/ub use A on B": in the pack first, then the nearest on the ground.</summary>
-    private static void Use(BotContext ctx, string rest, bool inventory, bool ground, Action<string> log)
+    private static void Use(BotContext ctx, string rest, bool inventory, bool ground, Action<string> log, bool partial = true)
     {
         string first = rest, second = "";
         int on = rest.IndexOf(" on ", StringComparison.OrdinalIgnoreCase);
         if (on > 0) { first = rest[..on]; second = rest[(on + 4)..]; }
-        var a = Find(ctx.Host, first.Trim(), inventory, ground);
+        var a = Find(ctx.Host, first.Trim(), inventory, ground, partial);
         if (a is null) { log($"Nothing named \"{first.Trim()}\" to use"); return; }
         if (second.Length > 0)
         {
-            var b = Find(ctx.Host, second.Trim(), inventory: true, ground: true);
+            var b = Find(ctx.Host, second.Trim(), inventory: true, ground: true, partial, skip: a.Guid);
             if (b is null) { log($"Nothing named \"{second.Trim()}\" to use {a.Name} on"); return; }
             ctx.Host.UseWithTarget(a.Guid, b.Guid);
             log($"Using {a.Name} on {b.Name}");
@@ -100,10 +117,10 @@ public static class VTankChatCommands
     /// first, then the nearest in the world within <see cref="UseRange"/>. The lookup Mag-Tools'
     /// commands use (<see cref="MagTools.Commands.MagFinder"/>).
     /// </summary>
-    public static WorldObject? Find(IBotHost host, string name, bool inventory, bool ground) =>
+    public static WorldObject? Find(IBotHost host, string name, bool inventory, bool ground, bool partial = true, uint skip = 0) =>
         MagTools.Commands.MagFinder.Find(host, name,
             (inventory ? MagTools.Commands.MagSearch.Inventory : 0) | (ground ? MagTools.Commands.MagSearch.Landscape : 0),
-            partial: true, maxDistance: UseRange);
+            partial: partial, skip: skip, maxDistance: UseRange);
 
     private static bool IsVt(string word) => word.Equals("/vt", StringComparison.OrdinalIgnoreCase) || word.Equals("/vtank", StringComparison.OrdinalIgnoreCase);
 

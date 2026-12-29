@@ -55,6 +55,7 @@ public sealed class MetaExpressionBridge : IMetaExpressions, IMetaVariables, IMe
     public void Tick() => _engine?.Tick();
 
     // IMetaControl: the meta runner's state and VTank options, for vtgetmetastate and friends.
+    public bool LegacyQuestStatus => _meta?.Settings.LegacyQuestStatus ?? false;
     public string MetaState => _meta?.CurrentState ?? "";
 
     public bool SetMetaState(string state)
@@ -69,7 +70,6 @@ public sealed class MetaExpressionBridge : IMetaExpressions, IMetaVariables, IMe
     public bool SetSetting(string name, string value)
     {
         if (_ctx is null || _meta is null) return false;
-        _meta.SetOption(_ctx, name, value);
-        return true;
+        return _meta.SetOption(_ctx, name, value);
     }
 }

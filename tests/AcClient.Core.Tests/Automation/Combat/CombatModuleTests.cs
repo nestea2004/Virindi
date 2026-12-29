@@ -80,6 +80,61 @@ public class CombatModuleTests
     // ------------------------------------------------------------------ targeting
 
     [Fact]
+    public void Exact_then_longest_prefix_then_default_apply_to_damage_debuffs_and_priority()
+    {
+        var rig = new Rig(setup: s =>
+        {
+            s.DefaultDamage = DamageElement.Lightning;
+            s.Monsters.AddRange([
+                new() { Name = "<DEFAULT>", UseDefaultDamage = true, Yield = false, Priority = 0 },
+                new() { Name = "Fallen", Prefix = true, Element = DamageElement.Fire, Priority = 10 },
+                new() { Name = "Fallen Mite", Prefix = true, Priority = 27, Vuln = false, Range = 9, Ring = false },
+                Listed("Fallen Mite Scout", 52, DamageElement.Cold)
+            ]);
+        });
+        var targets = rig.Combat.Targets;
+        var scout = rig.Monster(0x80000001, "Fallen Mite Scout", 18, 10);
+        var mite = rig.Monster(0x80000002, "FALLEN MITE Queen", 15, 10);
+        var other = rig.Monster(0x80000003, "Rift", 12, 10);
+        Assert.Equal(4, rig.Combat.Settings.Monsters.Count);
+        Assert.Null(targets.ExactEntry("Fallen Mite Queen"));
+        Assert.Equal(DamageElement.Cold, targets.Element(scout));
+        Assert.Equal(27, targets.Priority(mite));
+        Assert.False(targets.CanVuln(mite));
+        Assert.False(targets.CanYield(other));
+        Assert.Equal(DamageElement.Lightning, targets.Element(other));
+        Assert.Same(scout, targets.FindBestTarget(rig.Host.Objects, rig.Host.Player, T0));
+        var again = new CombatModule();
+        _ = new BotEngine(new FakeBotHost(), [again], BotProfile.FromJson(rig.Engine.Save().ToJson()));
+        Assert.Equal(27, again.Targets.Priority(mite));
+        Assert.Equal(9, again.Targets.Entry(mite.Name)!.Range);
+        Assert.False(again.Targets.Entry(mite.Name)!.Ring);
+        Assert.Null(again.Targets.Entry(mite.Name)!.Streak);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 3)]
+    public void Explicit_exclusion_and_range_survive_attack_any_retaliation_and_long_range_debuffs(bool never, double range)
+    {
+        var rig = new Rig(CombatType.Caster, s =>
+        {
+            s.AttackAny = s.Vuln = true;
+            s.VulnRange = 60;
+            s.Monsters.Add(new MonsterEntry { Name = "Sniper", NeverAttack = never, Range = range });
+        });
+        var target = rig.Monster(0x80000001, "Sniper", 15, 10);
+        var targets = rig.Combat.Targets;
+        targets.Info(target.Guid).Dangerous = true;
+        Assert.False(targets.AnyTarget(rig.Host.Objects, rig.Host.Player, T0));
+        Assert.Null(targets.FindNonDebuffedTarget(rig.Host.Objects, rig.Host.Player, T0, 60));
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouWereHit, "Sniper", DamageType.Pierce, 0.1, 10));
+        rig.Run(0.6);
+        Assert.Null(rig.Combat.Target);
+        Assert.Empty(rig.Take());
+    }
+
+    [Fact]
     public void Picks_the_highest_priority_monster_in_range_then_the_nearest()
     {
         var rig = new Rig(setup: s =>
@@ -320,6 +375,8 @@ public class CombatModuleTests
         (20, "Flame Bolt I", MagicSchool.War, 102, 1),
         (21, "Flame Bolt II", MagicSchool.War, 102, 2),
         (22, "Flame Arc I", MagicSchool.War, 103, 1),
+        (23, "Flame Streak II", MagicSchool.War, 106, 2),
+        (24, "Ring of Fire II", MagicSchool.War, 107, 2),
         (30, "Force Bolt I", MagicSchool.War, 104, 1),
         (40, "Corrosion I", MagicSchool.Void, 105, 1));
 
@@ -332,6 +389,31 @@ public class CombatModuleTests
         rig.Item(0x60000001, "Wand", EquipMask.Held, ItemType.Caster, wielded: true);
         rig.Monster(0x80000001, "Golem", 15, 10);
         return rig;
+    }
+
+    [Fact]
+    public void Spell_shape_overrides_apply_per_target_and_never_exclusions_prevent_rings()
+    {
+        Rig Setup(bool ring, bool streak) => Caster(s =>
+        {
+            s.UseRings = !ring;
+            s.UseStreaks = !streak;
+            s.RingNum = 0;
+            s.RingRange = 10;
+            s.Monsters[0].Ring = ring;
+            s.Monsters[0].Streak = streak;
+            s.Monsters.Add(new MonsterEntry { Name = "Avoid", NeverAttack = true });
+        }, 21, 23, 24);
+        var rig = Setup(false, true);
+        rig.Run();
+        Assert.Contains("Cast 23 on 80000001", rig.Take());
+        rig = Setup(true, false);
+        rig.Run();
+        Assert.Contains("Cast 24 on 80000001", rig.Take());
+        rig = Setup(true, false);
+        rig.Monster(0x80000002, "Avoid", 14, 10);
+        rig.Run();
+        Assert.Contains("Cast 21 on 80000001", rig.Take());
     }
 
     [Fact]

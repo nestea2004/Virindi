@@ -231,17 +231,24 @@ internal static partial class MetaFunctions
         // ---- quests (from the @myquests log)
         add("getqueststatus", 1, 1, c =>
         {
-            // UB's meaning, as metas use it ("...wait]==0" = timer over, "...flagged]==0" = not flagged):
-            // 1 when the quest is in the log and not doable again yet (on its timer, used up, or a flag
-            // with no timer); 0 when it is not in the log or its timer has run out.
-            var q = Quests(c).Find(c.Str(0));
-            if (q is null || q.Solves <= 0) return MetaValue.False;
-            return MetaValue.Bool(q.Cooldown <= TimeSpan.Zero || q.StatusAt(DateTimeOffset.UtcNow) != QuestStatus.Ready);
+            var log = c.World.Quests;
+            if (log is null) return MetaValue.False;
+            var q = log.Find(c.Str(0));
+            var now = new DateTimeOffset(DateTime.SpecifyKind(c.Engine.Clock(), DateTimeKind.Utc));
+            if (c.Engine.Control?.LegacyQuestStatus == true)
+                return MetaValue.Bool(q is { Solves: > 0 } &&
+                    (q.Cooldown <= TimeSpan.Zero || q.StatusAt(now) != QuestStatus.Ready));
+
+            // UtilityBelt returns 1 when the quest can be done: its timer has run out, or it isn't in
+            // the list (once there is a list). What is known holds while the list is asked for again.
+            if (log.ServerDisabled) return MetaValue.False;
+            if (q is null) return MetaValue.Bool(log.HasQuestData);
+            return MetaValue.Bool(q.IsReadyAsUtilityBelt(now));
         });
-        add("testquestflag", 1, 1, c => MetaValue.Bool(Quests(c).Find(c.Str(0)) is { Solves: > 0 }));
+        add("testquestflag", 1, 1, c => MetaValue.Bool(Quests(c).Find(c.Str(0)) is not null));
         add("isrefreshingquests", 0, 0, c => MetaValue.Bool(c.World.Quests?.Refreshing ?? false));
-        no("getquestktprogress", 1, 1);
-        no("getquestktrequired", 1, 1);
+        add("getquestktprogress", 1, 1, c => Quests(c).Find(c.Str(0))?.Solves ?? 0);
+        add("getquestktrequired", 1, 1, c => Quests(c).Find(c.Str(0))?.MaxSolves ?? 0);
 
         // ---- world and game calendar
         add("getworldname", 0, 0, c => c.World.WorldName);

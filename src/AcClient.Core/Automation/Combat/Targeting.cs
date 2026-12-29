@@ -46,7 +46,9 @@ public sealed class Targeting
     public static readonly TimeSpan LongBlacklistTime = TimeSpan.FromSeconds(600);
 
     private readonly Dictionary<uint, TargetInfo> _info = new();
-    private Dictionary<string, MonsterEntry> _monsters = new(StringComparer.OrdinalIgnoreCase);
+    public const string DefaultName = "<DEFAULT>";
+    private readonly Dictionary<string, MonsterEntry> _monsters = new(StringComparer.OrdinalIgnoreCase);
+    private (string Name, MonsterEntry Rule)[] _prefixes = [];
 
     public Func<CombatSettings> Settings { get; init; } = () => new CombatSettings();
     public Func<CombatType> CombatType { get; init; } = () => Automation.CombatType.Melee;
@@ -59,11 +61,25 @@ public sealed class Targeting
     public bool IsCaster => CombatType() == Automation.CombatType.Caster;
 
     /// <summary>Rebuilds the name index after the monster list changed.</summary>
-    public void MonstersChanged() =>
-        _monsters = Settings().Monsters.Where(m => m.Name.Length > 0).GroupBy(m => m.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+    public void MonstersChanged()
+    {
+        _monsters.Clear();
+        foreach (var m in Settings().Monsters)
+            if (!string.IsNullOrWhiteSpace(m.Name)) _monsters.TryAdd(m.Name.Trim(), m);
+        _prefixes = _monsters.Where(p => p.Value.Prefix && !p.Key.Equals(DefaultName, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.Key.Length).Select(p => (p.Key, p.Value)).ToArray();
+    }
 
-    public MonsterEntry? Entry(string name) => _monsters.GetValueOrDefault(name.Trim());
+    public MonsterEntry? ExactEntry(string name) => _monsters.GetValueOrDefault(name.Trim());
+
+    public MonsterEntry? Entry(string name)
+    {
+        name = name.Trim();
+        if (_monsters.TryGetValue(name, out var exact)) return exact;
+        foreach (var prefix in _prefixes)
+            if (name.StartsWith(prefix.Name, StringComparison.OrdinalIgnoreCase)) return prefix.Rule;
+        return _monsters.GetValueOrDefault(DefaultName);
+    }
 
     public TargetInfo Info(uint guid) => _info.TryGetValue(guid, out var i) ? i : _info[guid] = new TargetInfo(guid);
     public TargetInfo? Known(uint guid) => _info.GetValueOrDefault(guid);
@@ -73,7 +89,7 @@ public sealed class Targeting
     public int Priority(WorldObject o) => Entry(o.Name)?.Priority ?? 0;
 
     /// <summary>The element to hit it with: its monster list entry, or the default damage.</summary>
-    public DamageElement Element(WorldObject o) => Entry(o.Name)?.Element ?? Settings().DefaultDamage;
+    public DamageElement Element(WorldObject o) => Entry(o.Name) is { UseDefaultDamage: false } m ? m.Element : Settings().DefaultDamage;
 
     public bool CanVuln(WorldObject o) => Entry(o.Name)?.Vuln ?? true;
     public bool CanImperil(WorldObject o) => Entry(o.Name)?.Imperil ?? true;
@@ -87,12 +103,13 @@ public sealed class Targeting
         && (o.DescriptionFlags & ObjectDescriptionFlags.Attackable) != 0;
 
     /// <summary>Whether the list lets us attack it (MonsterEnabled): AttackAny, or listed and enabled.</summary>
-    public bool MonsterEnabled(WorldObject o) => Settings().AttackAny || Entry(o.Name)?.Enabled == true;
+    public bool MonsterEnabled(WorldObject o) => Entry(o.Name) is not { NeverAttack: true }
+        && (Settings().AttackAny || Entry(o.Name)?.Enabled == true);
 
     /// <summary>IsValidTarget: alive, a monster, not blacklisted, allowed by the list, not done with ("no war").</summary>
     public bool IsValidTarget(WorldObject? o, uint? self, DateTime now, bool mustBeInList = false, bool ignoreBlacklist = false)
     {
-        if (o is null || !IsMonster(o, self)) return false;
+        if (o is null || !IsMonster(o, self) || Entry(o.Name) is { NeverAttack: true }) return false;
         var info = Known(o.Guid);
         if (info is { Dead: true }) return false;
         bool dangerous = info?.Dangerous == true;
@@ -126,12 +143,15 @@ public sealed class Targeting
     public double DistanceTo(WorldObject? player, WorldObject target) =>
         (PlayerPosition() ?? player?.Position) is { } p && target.Position is { } t ? System.Numerics.Vector3.Distance(p.Global, t.Global) : double.MaxValue;
 
+    public bool WithinRuleRange(WorldObject target, double distance) =>
+        Entry(target.Name) is not { Range: > 0 } rule || distance <= rule.Range;
+
     /// <summary>TargetCanBeReached: within <paramref name="range"/> (default: the attack range) and, if asked, on the same ground.</summary>
     public bool CanBeReached(WorldObject target, WorldObject? player, double range, out double distance)
     {
         distance = DistanceTo(player, target);
         if (range < 0) range = AttackRange();
-        if (distance > range) return false;
+        if (distance > range || !WithinRuleRange(target, distance)) return false;
         if (!InSight(target)) return false; // seen through a wall: an arrow would hit the wall
         if (Settings().AttackGroundOnly && (PlayerPosition() ?? player?.Position) is { } pp && target.Position is { } tp && Math.Abs(tp.Global.Z - pp.Global.Z) > 1)
             return false;
@@ -244,7 +264,14 @@ public sealed class Targeting
     public bool RingWorthIt(IEnumerable<WorldObject> objects, WorldObject? player)
     {
         var s = Settings();
-        int count = objects.Count(o => IsMonster(o, player?.Guid) && Known(o.Guid) is not { Dead: true } && CanBeReached(o, player, s.RingRange));
+        int count = 0;
+        foreach (var o in objects)
+        {
+            if (!IsMonster(o, player?.Guid) || Known(o.Guid) is { Dead: true }) continue;
+            if (DistanceTo(player, o) > s.RingRange) continue;
+            if (Entry(o.Name) is { NeverAttack: true } or { Ring: false }) return false;
+            if (CanBeReached(o, player, s.RingRange)) count++;
+        }
         return count > s.RingNum;
     }
 

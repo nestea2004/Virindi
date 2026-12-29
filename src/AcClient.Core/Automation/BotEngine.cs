@@ -91,6 +91,21 @@ public sealed class BotEngine
         if (!active || now < _nextDecision) return;
         _nextDecision = now + TimeSpan.FromSeconds(Math.Clamp(Macro.TickSeconds, 0.02, 2));
 
+        // A meta can change a module's priority in Background, including mid-route.
+        // Keep the normal decision path allocation-free and preserve order for ties.
+        for (int i = 1; i < _modules.Count; i++)
+        {
+            if (_modules[i - 1].Priority >= _modules[i].Priority) continue;
+            var item = _modules[i];
+            int j = i;
+            while (j > 0 && _modules[j - 1].Priority < item.Priority)
+            {
+                _modules[j] = _modules[j - 1];
+                j--;
+            }
+            _modules[j] = item;
+        }
+
         // Does someone more important want control?
         var wanted = _modules.FirstOrDefault(m => m != _current && m.Enabled && Safe(() => m.WantsControl(Context)));
         if (wanted is not null && (_current is null || (wanted.Priority > _current.Priority && _current.CanBeInterrupted)))

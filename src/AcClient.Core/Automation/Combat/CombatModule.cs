@@ -255,10 +255,12 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     private WorldObject? FindLostCritter(IEnumerable<WorldObject> objects, WorldObject? player, string name, DateTime now) =>
         objects.Where(o => o.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && Targets.IsValidTarget(o, player?.Guid, now, ignoreBlacklist: true))
             .OrderBy(o => Targets.DistanceTo(player, o))
-            .FirstOrDefault(o => Targets.DistanceTo(player, o) <= 60);
+            .FirstOrDefault(o => Targets.DistanceTo(player, o) is var d && d <= 60 && Targets.WithinRuleRange(o, d));
 
     private bool CurrentTargetValid(BotContext ctx, WorldObject target) =>
-        ctx.Host.Find(target.Guid) is { } live && Targets.IsValidTarget(live, ctx.Host.PlayerGuid, ctx.Now, ignoreBlacklist: Targets.Known(target.Guid)?.Dangerous == true);
+        ctx.Host.Find(target.Guid) is { } live
+        && Targets.IsValidTarget(live, ctx.Host.PlayerGuid, ctx.Now, ignoreBlacklist: Targets.Known(target.Guid)?.Dangerous == true)
+        && Targets.WithinRuleRange(live, Targets.DistanceTo(ctx.Host.Player, live));
 
     // ------------------------------------------------------------------ combat state (clsMacroCombat.RunState)
 
@@ -389,11 +391,12 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         bool Knows(uint id) => ctx.Host.Spellbook.Knows(id);
         SpellInfo? Best(WarShape shape) => catalog.BestAttack(shape, element, s.WarLevel, Knows, school);
 
+        var rule = Targets.Entry(target.Name);
         var spell = Best(WarShape.Bolt);
-        if (s.UseStreaks && Best(WarShape.Streak) is { } streak && (spell is null || streak.Level >= spell.Level)) spell = streak;
+        if ((rule?.Streak ?? s.UseStreaks) && Best(WarShape.Streak) is { } streak && (spell is null || streak.Level >= spell.Level)) spell = streak;
         if (s.UseArcs && Best(WarShape.Arc) is { } arc)
             if (spell is null || (distance >= s.ArcRange && arc.Level >= spell.Level) || arc.Level > spell.Level) spell = arc;
-        if (s.UseRings && Best(WarShape.Ring) is { } ring && Targets.RingWorthIt(ctx.Host.Objects, ctx.Host.Player)) spell = ring;
+        if ((rule?.Ring ?? s.UseRings) && Best(WarShape.Ring) is { } ring && Targets.RingWorthIt(ctx.Host.Objects, ctx.Host.Player)) spell = ring;
         return spell;
     }
 

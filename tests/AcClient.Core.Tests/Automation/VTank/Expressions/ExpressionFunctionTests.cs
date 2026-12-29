@@ -514,13 +514,17 @@ public class ExpressionFunctionTests
     public void Quest_status_from_the_quest_log()
     {
         var log = new QuestLog();
-        var now = DateTimeOffset.UtcNow;
+        var now = new DateTimeOffset(_now);
         long recent = now.AddMinutes(-5).ToUnixTimeSeconds(), old = now.AddDays(-3).ToUnixTimeSeconds();
         log.Offer(new ChatLine(ChatMessageType.System, "", $"aerbaxcompletedwait - 1 solves ({recent})\"wait\" -1 86400"), now);
         log.Offer(new ChatLine(ChatMessageType.System, "", $"stipendtimer_monthly - 4 solves ({old})\"stipend\" -1 3600"), now);
         log.Offer(new ChatLine(ChatMessageType.System, "", $"darkisleflagged - 1 solves ({old})\"flag\" -1 0"), now);
         _host.ExprQuests = log;
 
+        Assert.Equal(0.0, Num("getqueststatus[aerbaxcompletedwait]"));
+        Assert.Equal(1.0, Num("getqueststatus[`stipendtimer_monthly`]==1"));
+        Assert.Equal(1.0, Num("getqueststatus[broodmatronclawpickedup]"));
+        _control.LegacyQuestStatus = true;
         Assert.Equal(1.0, Num("getqueststatus[aerbaxcompletedwait]!=0"));   // on its timer
         Assert.Equal(0.0, Num("getqueststatus[`stipendtimer_monthly`]"));   // timer ran out
         Assert.Equal(1.0, Num("getqueststatus[darkisleflagged]"));          // a flag the character has
@@ -528,6 +532,56 @@ public class ExpressionFunctionTests
         Assert.Equal(1.0, Num("testquestflag[darkisleflagged]"));
         Assert.Equal(0.0, Num("testquestflag[nothing]"));
         Assert.Equal(0.0, Num("isrefreshingquests[]"));
+    }
+
+    [Fact]
+    public void Quest_status_as_utilitybelt_has_it()
+    {
+        var log = _host.ExprQuests = new QuestLog();
+        var now = new DateTimeOffset(_now);
+        long recent = now.AddMinutes(-5).ToUnixTimeSeconds();
+        void Line(string s) => log.Offer(new ChatLine(ChatMessageType.System, "", s), now);
+        Line($"waiting - 1 solves ({recent})\"wait\" -1 86400");
+        Line($"ready - 1 solves ({recent})\"again\" -1 60");
+        Line($"once - 1 solves ({recent})\"flag\" 1 0");
+        Line($"tuskerkilltask - 25 solves ({recent})\"kills\" 25 0");
+        void Check()
+        {
+            Assert.Equal(0.0, Num("getqueststatus[waiting]"));
+            Assert.Equal(1.0, Num("getqueststatus[ready]"));
+            Assert.Equal(0.0, Num("getqueststatus[once]"));
+            Assert.Equal(1.0, Num("getqueststatus[tuskerkilltask]"));
+            Assert.Equal(1.0, Num("getqueststatus[neverheardof]"));
+        }
+        Check();
+        log.BeginRefresh(now); // asking for the list again changes none of it
+        Check();
+    }
+
+    [Fact]
+    public void Monthly_stipend_uses_live_counts_and_timer_boundaries()
+    {
+        var log = _host.ExprQuests = new QuestLog();
+        var now = new DateTimeOffset(_now);
+        const string monthly = "getquestktprogress[stipendscollectedinamonth]<4 || getqueststatus[`stipendtimer_monthly`]==1";
+        Assert.Equal(0.0, Num("getqueststatus[missing]"));
+        log.BeginRefresh(now);
+        log.Tick(now.AddSeconds(15));
+        Assert.Equal(0.0, Num("getqueststatus[missing]"));
+        log.BeginRefresh(now);
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", $"StipendsCollectedInAMonth - 4 solves ({now.ToUnixTimeSeconds()})\"count\" 4 0"), now);
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", $"stipendtimer_monthly - 1 solves ({now.ToUnixTimeSeconds()})\"timer\" -1 3600"), now);
+        Assert.Equal(1.0, Num("isrefreshingquests[]"));
+        Assert.Equal(0.0, Num("getqueststatus[missing]"));
+        log.Tick(now.AddSeconds(5));
+        Assert.Equal(4.0, Num("getquestktprogress[stipendscollectedinamonth]"));
+        Assert.Equal(4.0, Num("getquestktrequired[stipendscollectedinamonth]"));
+        Assert.Equal(0.0, Num("getquestktrequired[missing]"));
+        Assert.Equal(0.0, Num(monthly));
+        _now = _now.AddHours(1);
+        Assert.Equal(1.0, Num(monthly));
+        log.Offer(new ChatLine(ChatMessageType.Broadcast, "", "The command \"myquests\" is not currently enabled on this server."), now);
+        Assert.Equal(0.0, Num("getqueststatus[missing]"));
     }
 
     [Fact]
@@ -571,9 +625,9 @@ public class ExpressionFunctionTests
     {
         Assert.Equal(0.0, Num("uisetlabel[uigetcontrol[BuffCaster, Pause], Pause]"));
         Assert.Equal(1.0, Num("getquestktprogress[stipendscollectedinamonth]<4 || 0"));
-        Assert.Equal(3, _log.Count); // uigetcontrol, uisetlabel, getquestktprogress
+        Assert.Equal(2, _log.Count); // uigetcontrol, uisetlabel
         Num("uisetlabel[uigetcontrol[BuffCaster, Pause], Pause]");
-        Assert.Equal(3, _log.Count);
+        Assert.Equal(2, _log.Count);
         Assert.True(MetaExpressionEngine.IsKnownFunction("uisetlabel"));
         Assert.False(MetaExpressionEngine.IsSupportedFunction("uisetlabel"));
         Assert.True(MetaExpressionEngine.IsSupportedFunction("GetVar"));
@@ -581,6 +635,7 @@ public class ExpressionFunctionTests
 
     private sealed class FakeControl : IMetaControl
     {
+        public bool LegacyQuestStatus { get; set; }
         public Dictionary<string, string> Settings { get; } = new(StringComparer.OrdinalIgnoreCase) { ["AttackDistance"] = "10" };
         public string MetaState { get; private set; } = "Default";
         public bool SetMetaState(string state) { MetaState = state; return true; }

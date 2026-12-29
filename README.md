@@ -151,6 +151,7 @@ LifeTank reads the files you already have from VirindiTank, read-only, from the 
 
 | File | Where | What it does |
 | --- | --- | --- |
+| **Character profiles** (`.usd`) | Profiles page | Imports supported options, monster rules and healing kit names. Check the log for skipped entries. |
 | **Routes** (`.nav`) | Nav page, "VTank routes" | Circular, linear, once and follow routes, with every waypoint kind: points, portals, recalls, pauses, chat lines, NPC talk, vendors, jumps and checkpoints. |
 | **Metas** (`.met`) | Meta page | States and rules run as VTank runs them: all its conditions and actions, call/return, watchdogs, embedded routes and VTank options. |
 | **Expressions** | in metas, `/ub mexec` | VTank's expression language with UtilityBelt's functions: variables (`$` memory, `@` per character, `&` per server), lists, dictionaries, world objects, actions, fellowship, quests, stopwatches and the game calendar. |
@@ -158,7 +159,20 @@ LifeTank reads the files you already have from VirindiTank, read-only, from the 
 
 Typed `/vt` and `/ub` lines (for example `/vt opt set EnableNav true`, `/ub mexec setvar[x,1]`)
 work in chat and from metas and routes. A few UtilityBelt functions that need things Virindi
-doesn't have yet (views, network clients, kill-task progress) answer 0.
+doesn't have yet (views and network clients) answer 0.
+
+Press **K**, save your current LifeTank profile, then open **Profiles** and select a `.usd`
+from your VTank folder. **Import** stops the macro. Review the monster list and settings
+before restarting. Gear IDs, active routes, metas and loot profiles stay in place. In a
+running meta, `/vt settings load Name` loads Name.usd from the Meta folder without stopping.
+VTank distances use map units, so `/vt opt set AttackDistance 0.1` means 24 metres.
+Enable OpenDoors to use nearby doors along the route. NavPriorityBoost puts travel ahead of normal combat.
+
+Quest status returns 1 when ready. Use **Legacy quest status** for older LifeTank metas
+that expected the reverse. Kill task progress uses the server quest counters.
+Review unfamiliar metas before running them. Commands such as `/ub give` can transfer items
+and `/ub prepclick yes 5` can accept the next yes/no prompt within five seconds.
+Equipment profiles, custom recharge logic and vendor selling remain incomplete.
 
 ---
 
