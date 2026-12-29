@@ -33,8 +33,8 @@ internal static partial class MetaFunctions
         add("getcharattribute_buffed", 1, 1, c => c.World.AttributeBuffed(c.Int(0)));
         add("getcharburden", 0, 0, c =>
         {
-            // Burden as a percent of what the character can carry (150 per point of strength).
-            double capacity = 150.0 * c.World.AttributeBuffed(1);
+            // Burden as a percent of what the character can carry.
+            double capacity = World.Inventory.Burden.Capacity(c.World.AttributeBuffed(1), c.World.CharacterInt(World.Inventory.Burden.AugmentationProperty) ?? 0);
             int burden = c.World.CharacterInt(Prop.Int.EncumbranceVal) ?? 0;
             return capacity <= 0 ? 0.0 : Math.Round(burden * 100.0 / capacity);
         });

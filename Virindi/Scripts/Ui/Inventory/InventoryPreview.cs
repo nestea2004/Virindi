@@ -56,6 +56,17 @@ public partial class InventoryPreview : Node
         ui.Context.SpellName = id => spells?.Spell(id)?.Name;
         ui.Context.Wielder = new SampleWielder();
         ui.Context.BurdenCapacity = () => Burden.Capacity(20); // a weakling, so the meter shows something
+        // "--components": the drawer open, with a few components carried and wanted.
+        if (OS.GetCmdlineUserArgs().Contains("--components") && _main.Dats is { } files)
+        {
+            var drawer = ui.Backpack.Components;
+            drawer.Known = AcClient.Core.Dat.Spells.SpellComponents.Load(files.Portal);
+            var keep = new DesiredComponents();
+            foreach (var (wcid, n) in new (uint, int)[] { (691, 10), (8897, 25), (20631, 1500), (37155, 4), (43350, 5) }) keep.Set(wcid, n);
+            drawer.Levels = () => keep.Levels;
+            drawer.Keep = (wcid, n) => { keep.Set(wcid, n); GD.Print($"KEEP {wcid} {n}"); };
+            drawer.Visible = true;
+        }
         AddChild(ui);
 
         // The quick bar with a few shortcuts from the sample packs (kept locally: no server here).
@@ -77,6 +88,7 @@ public partial class InventoryPreview : Node
             ui.ToggleBackpack();
             ui.TogglePaperdoll();
             ui.PlaceBackpack();
+            if (OS.GetCmdlineUserArgs().Contains("--components")) { ui.Paperdoll.Visible = false; model.CloseContainer(Chest); }
             ui.Paperdoll.Position = new Vector2(ui.Backpack.Position.X - ui.Paperdoll.Size.X - 16, 40);
             // "--open-pack" shows the first side pack instead of the main pack.
             if (OS.GetCmdlineUserArgs().Contains("--open-pack") && model.SidePacks.Count > 0) ui.Backpack.Open(model.SidePacks[0].Guid);
@@ -96,11 +108,19 @@ public partial class InventoryPreview : Node
             // "--pick N": backpack slot N clicked once, to see it marked as the selected item.
             if (Arg("--pick") is { } pk && int.TryParse(pk, out int picked) && ui.Backpack.GridSlot(picked) is { } chosen) ui.Context.Clicked(chosen);
             if (Arg("--tooltip-slot") is { } name && ui.Paperdoll.SlotNamed(name) is { } worn) ui.Context.Hover(worn);
+            if (OS.GetCmdlineUserArgs().Contains("--components-all")) ui.Backpack.Components.ShowAll();
             if (Arg("--vendor") is { } page)
             {
                 // A made-up shop stocked with copies of the sample items.
                 var stock = new List<VendorItem>();
                 uint id = 0x7A000001;
+                if (OS.GetCmdlineUserArgs().Contains("--components"))
+                    foreach (var k in ui.Backpack.Components.Known.Where(k => k.Wcid is 691 or 8897 or 20631))
+                    {
+                        var sold = new WorldObject(id++) { Name = k.Name, Type = ItemType.SpellComponents, WeenieClassId = k.Wcid };
+                        (sold.Details.IconId, sold.Details.Value) = (k.Icon, 20);
+                        stock.Add(new(-1, sold));
+                    }
                 foreach (var original in model.AllCarried().Where(o => !o.Type.HasFlag(ItemType.Container)).Take(12))
                 {
                     var copy = new WorldObject(id++) { Name = original.Name, Type = original.Type, WeenieClassId = original.WeenieClassId };
@@ -111,7 +131,12 @@ public partial class InventoryPreview : Node
                 var shop = new VendorInfo(0x7A000000, ItemType.Armor | ItemType.Clothing | ItemType.Jewelry | ItemType.Misc | ItemType.Food | ItemType.Gem | ItemType.MeleeWeapon,
                     0, 100000, true, 0.6f, 1.4f, 0, 0, "", stock);
                 ui.Vendor.ShowShop(shop, "Fispur Ansel the Grocer");
-                ui.Vendor.Position = new Vector2(40, 40);
+                if (page == "refill")
+                {
+                    ui.ClearOfComponents();
+                    Refill(ui);
+                }
+                else ui.Vendor.Position = new Vector2(40, 40);
                 // "buy": an item picked; "list": a few on the Buying list; "sell": the main pack on the Selling list.
                 if (page == "buy") ui.Vendor.SelectSlot(1);
                 if (page == "buy" && Arg("--qty") is { } q && int.TryParse(q, out int qty)) ui.Vendor.SetQuantity(qty);
@@ -192,6 +217,25 @@ public partial class InventoryPreview : Node
         };
     }
 
+    /// <summary>"--vendor refill": types an amount in the drawer, then presses its Refill, with the mouse and keys.</summary>
+    private async void Refill(InventoryUi ui)
+    {
+        var drawer = ui.Backpack.Components;
+        async System.Threading.Tasks.Task Click(Control c)
+        {
+            var at = c.GetGlobalRect().GetCenter();
+            GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, inLocalCoords: true);
+            foreach (bool down in new[] { true, false })
+                GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at }, inLocalCoords: true);
+            await ToSignal(GetTree().CreateTimer(0.2), SceneTreeTimer.SignalName.Timeout);
+        }
+        await ToSignal(GetTree().CreateTimer(0.2), SceneTreeTimer.SignalName.Timeout);
+        await Click(drawer.FindChildren("*", "LineEdit", true, false).OfType<LineEdit>().First());
+        foreach (var key in new[] { Key.Key3, Key.Key0, Key.Enter })
+            GetViewport().PushInput(new InputEventKey { Keycode = key, Unicode = key == Key.Enter ? 0 : (long)key, Pressed = true });
+        await Click(drawer.FindChildren("*", "Button", true, false).OfType<Button>().First(b => b.Text == "Refill"));
+    }
+
     internal static PlayerInventory SampleInventory()
     {
         var model = new PlayerInventory { PlayerGuid = Player };
@@ -221,6 +265,13 @@ public partial class InventoryPreview : Node
         Carry(Make("Linen Shirt", ItemType.Clothing, 0x06001227, 30, 50));
         Carry(Make("Coin Pouch", ItemType.Money, 0x0600102C, 500, 0, d => { d.StackSize = 500; d.MaxStackSize = 25000; d.PluralName = "Pyreals"; }));
         // Covers three places: its comparison is the worn piece sharing the most of them (the hauberk, not the bracers).
+        foreach (var (name, wcid, icon, count) in new[] { ("Platinum Scarab", 8897u, 0x060013E7u, 7), ("Prismatic Taper", 20631u, 0x060013E7u, 412), ("Lead Scarab", 691u, 0x060013E7u, 12) })
+        {
+            var comp = new WorldObject(next++) { Name = name, Type = ItemType.SpellComponents, WeenieClassId = wcid };
+            (comp.Details.IconId, comp.Details.StackSize, comp.Details.MaxStackSize) = (icon, count, 1000);
+            model.Track(comp);
+            if (OS.GetCmdlineUserArgs().Contains("--components")) Carry(comp);
+        }
         Carry(Make("Scale Coat", ItemType.Armor, 0x0600121A, 1200, 1100, d => d.ValidLocations = EquipMask.ChestArmor | EquipMask.UpperArmArmor | EquipMask.LowerArmArmor));
 
         var pack = Make("Leather Backpack", ItemType.Container, 0x0600127E, 250, 100, d => d.ItemsCapacity = 24);

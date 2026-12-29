@@ -1,3 +1,4 @@
+using AcClient.Core.World.Inventory;
 using System.Numerics;
 using AcClient.Core.Automation.VTank.Expressions;
 using AcClient.Core.Messages;
@@ -226,6 +227,8 @@ public class ExpressionFunctionTests
         _host.Add(new WorldObject(0x7001) { Name = "Anvil", ContainerId = FakeBotHost.Me }).Details.Burden = 7500;
         Assert.Equal(50.0, Num("getcharburden[]"));
         Assert.Equal(7500.0, Num("getcharintprop[5]"));
+        _host.ExprCharacter.SetPropertyInt(Burden.AugmentationProperty, 5); // five Mights of the Seventh Mule: 300 a point
+        Assert.Equal(25.0, Num("getcharburden[]"));
 
         _host.Enchantments.Update(new Enchantment(Enchantment.VitaeSpell, 1, 0, 0, 0, -1, 0, 0, 0, 0.9f, 0));
         Assert.Equal(10.0, Num("vitae[]"));

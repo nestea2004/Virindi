@@ -39,6 +39,9 @@ public partial class InventoryUi : Node
         Trade = new TradeWindow(_context);
         Salvage = new SalvageWindow(_context);
         Tinkering = new TinkeringWindow(_context);
+        Backpack.Components.Shop = () => Vendor.Visible ? Vendor.Shop : null;
+        Backpack.Components.Buy = Vendor.ListToBuy;
+        Backpack.Components.Opened += ClearOfComponents;
         Salvage.ItemsChanged += _context.RaiseOfferedChanged;
         _context.SalvageRequested = OpenSalvage;
         // Items in the sell box or the trade are marked in your packs.
@@ -188,7 +191,6 @@ public partial class InventoryUi : Node
         }
         var stats = client.Character;
         context.Wielder = new CharacterWielder(stats, rules is null ? null : rules.Skill);
-        // Augmentations aren't tracked yet, so this is the capacity without Might of the Seventh Mule.
         // Side-pack slots: the character's ContainersCapacity (7, +1 with the augmentation), from
         // the PlayerDescription and its updates, else what the player object was created with.
         context.SidePackSlots = () =>
@@ -205,8 +207,13 @@ public partial class InventoryUi : Node
             string? name = client.Objects.TryGetValue(shop.Guid, out var v) ? v.Name : null;
             ui.Vendor.ShowShop(shop, name);
             if (!ui.Backpack.Visible) { ui.Backpack.Open(client.Inventory.PlayerGuid); }
+            ui.ClearOfComponents();
         }).CallDeferred();
-        context.BurdenCapacity = () => { lock (stats.SyncRoot) return stats.Loaded ? Burden.Capacity(stats.AttributeCurrent(AttributeId.Strength)) : 0; };
+        context.BurdenCapacity = () => client.BurdenCapacity;
+        var components = ui.Backpack.Components;
+        if (dats is not null) components.Known = AcClient.Core.Dat.Spells.SpellComponents.Load(dats.Portal);
+        components.Levels = () => client.Components.Levels;
+        components.Keep = (wcid, amount) => { try { client.KeepComponents(wcid, amount); } catch (InvalidOperationException) { /* not connected */ } };
         return ui;
     }
 
@@ -291,6 +298,17 @@ public partial class InventoryUi : Node
         if (_bags is null) return;
         _bags.PackClicked -= OnBagClicked;
         _bags.ItemDropped -= OnBagDrop;
+    }
+
+    /// <summary>Moves the vendor window off the open components drawer, when it covers it and there is room beside it.</summary>
+    public void ClearOfComponents()
+    {
+        if (!Vendor.Visible || !Backpack.Components.IsVisibleInTree()) return;
+        var drawer = Backpack.Components.GetGlobalRect().Grow(28); // and the tab on its edge
+        if (!drawer.Intersects(Vendor.GetGlobalRect())) return;
+        float left = drawer.Position.X - Vendor.Size.X;
+        if (left >= 0) Vendor.Position = new Vector2(left, Vendor.Position.Y);
+        else if (drawer.End.X + Vendor.Size.X <= _root.Size.X) Vendor.Position = new Vector2(drawer.End.X, Vendor.Position.Y);
     }
 
     private void MarkDirty() => _dirty = true;

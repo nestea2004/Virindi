@@ -509,10 +509,10 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         return Math.Max(0, capacity - used);
     }
 
-    /// <summary>Burden carried as a percent of what the character can carry (150 per point of strength).</summary>
+    /// <summary>Burden carried as a percent of what the character can carry.</summary>
     public static double BurdenPercent(IBotHost host)
     {
-        double capacity = host.Sheet.Strength * 150.0;
+        double capacity = host.BurdenCapacity;
         if (capacity <= 0) return 0;
         return CarriedItems.All(host).Sum(o => o.Details.Burden ?? 0) * 100.0 / capacity;
     }

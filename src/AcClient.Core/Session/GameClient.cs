@@ -265,6 +265,7 @@ public sealed class GameClient : IAsyncDisposable
         Enchantments = new();
         Social = new();
         Contracts = new();
+        Components = new();
         Shortcuts = new();
         Inventory = new();
     }
@@ -302,6 +303,32 @@ public sealed class GameClient : IAsyncDisposable
 
     /// <summary>Fellowship, friends, squelches and TurbineChat rooms (see <see cref="World.Social.SocialState"/>).</summary>
     public World.Social.SocialState Social { get; private set; } = new();
+
+    /// <summary>How many of each spell component the character keeps (the components panel).</summary>
+    public World.Inventory.DesiredComponents Components { get; private set; } = new();
+
+    /// <summary>Sets how many of a component to keep, here and on the server; 0 takes it off the list.</summary>
+    public void KeepComponents(uint wcid, int amount)
+    {
+        if (Components.Set(wcid, amount)) SendAction(seq => World.Inventory.DesiredComponents.SetMessage(seq, wcid, amount));
+    }
+
+    /// <summary>
+    /// Burden units the character carries at 100%, with buffs on Strength and the Might of the
+    /// Seventh Mule augmentations; 0 until the server has sent the character.
+    /// </summary>
+    public int BurdenCapacity
+    {
+        get
+        {
+            var stats = Character;
+            lock (stats.SyncRoot)
+                return stats.Loaded
+                    ? World.Inventory.Burden.Capacity(World.Combat.BuffedSkills.Attribute(stats, World.Character.AttributeId.Strength, Enchantments),
+                        stats.Int(World.Inventory.Burden.AugmentationProperty) ?? 0)
+                    : 0;
+        }
+    }
 
     /// <summary>The contracts the character holds (the quests panel's Contracts tab).</summary>
     public World.Quests.ContractBook Contracts { get; private set; } = new();
@@ -1146,6 +1173,7 @@ public sealed class GameClient : IAsyncDisposable
             CharacterOptions1 = snapshot.CharacterOptions1;
             CharacterOptionsChanged?.Invoke();
             Shortcuts.Reset(snapshot.Shortcuts);
+            Components.Reset(snapshot.DesiredComponents);
             Enchantments.Reset(snapshot.Enchantments);
             EnchantmentsChanged?.Invoke();
         }

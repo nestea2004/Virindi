@@ -33,6 +33,8 @@ public sealed class ChatCommands
     public Action<uint>? GestureRequested { get; set; }
     /// <summary>"@loc": where the player is, as text; null when not in the world.</summary>
     public Func<string?>? LocationText { get; set; }
+    /// <summary>@fillcomps: puts the components to refill on the vendor's list; says what happened.</summary>
+    public Func<string>? FillComponents { get; set; }
 
     /// <summary>@objinfo: what the client knows about the selected object and what it drew for it.</summary>
     public Func<string?>? ObjectInfoText { get; set; }
@@ -302,6 +304,7 @@ public sealed class ChatCommands
             case "loadfile": LoadFile(rest); break;
             case "objinfo": Say(ObjectInfoText?.Invoke() ?? "Select something first."); break;
             case "loc": Say(LocationText?.Invoke() is { } here ? "Your location is: " + here : "You are not in the world."); break;
+            case "fillcomps": Say(FillComponents?.Invoke() ?? "You are not in the world."); break;
             case "version":
                 Say($"Virindi {ProjectSettings.GetSetting("application/config/version", "").AsString()} (Godot {Engine.GetVersionInfo()["string"]})".Replace("  ", " "));
                 break;

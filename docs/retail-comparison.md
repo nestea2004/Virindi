@@ -24,7 +24,6 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Vault and chests | Opened from the ground container window, with a quantity slider. | Check in game. |
 | Housing | My House (H): houses for sale by type with location, nearest town and map; upkeep, guests and storage, open house, allegiance access, boot, hooks, recalls, abandon. House sign window: price, requirements, Buy, Pay upkeep. | Not tried in game yet. Apartments aren't in the for-sale list, and your own house's location isn't shown. |
 | Tinkering and other server questions | When the server asks before a craft, the Tinkering window shows the tool and the item (workmanship, times tinkered), the chance of success and Apply or Cancel. Fellowship invites, allegiance oaths, augmentations and other yes/no questions get a question window. Ones Mag-Tools or a plugin answers at once don't show. | Not tried in game yet. The server only asks when your character's "use crafting chance of success dialog" option is on,: turn it on under Settings, Interface, "Ask before crafting". |
-| Spell components | Shown in packs. | Retail's components panel with buy/refill lists only exists through LifeTank. |
 
 ## Done
 
@@ -49,6 +48,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Map, minimap / radar (floor plans in dungeons, names on hover, click to target) | Yes |
 | Quests and quest timers | Yes |
 | Contracts (quest log, Contracts tab: progress, places on the map, tracking, abandon) | Not yet |
+| Spell components: a drawer at the side of the backpack with what you carry and how many to keep, Refill at vendors, @fillcomps | Not yet |
 | Buffs and debuffs bar; Vitae shown first | Vitae order not yet |
 | Burden readout | Not yet |
 | Floating combat text, low health warning | Yes |

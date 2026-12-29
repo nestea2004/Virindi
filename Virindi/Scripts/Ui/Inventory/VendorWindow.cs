@@ -334,6 +334,15 @@ public partial class VendorWindow : FramelessWindow
         ShowText();
     }
 
+    /// <summary>Puts a refill on the Buying list, each at its amount, and shows the list.</summary>
+    public void ListToBuy(IReadOnlyList<(WorldObject Item, int Amount)> items)
+    {
+        if (Shop is null) return;
+        foreach (var (item, amount) in items) _cart[item.Guid] = amount;
+        SetPage(Page.Buying);
+        MoveToFront();
+    }
+
     private void ClearItem()
     {
         if (_page == Page.Buying) _cart.Remove(_selected);

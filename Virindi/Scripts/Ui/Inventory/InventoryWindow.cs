@@ -96,6 +96,7 @@ public partial class InventoryWindow : FramelessWindow
         AddChild(_grid);
 
         EnsureTabs(PlayerInventory.DefaultSidePacks);
+        AddChild(Components = new ComponentsPanel(context, this));
 
         context.SlotClicked += OnSlotClicked;
         context.OpenPackRequested += Open;
@@ -132,6 +133,9 @@ public partial class InventoryWindow : FramelessWindow
         PackArt.DrawRule(this, Inside, RuleTop, inside.Size.X);
     }
 
+    /// <summary>The spell components, in a drawer at the side.</summary>
+    public ComponentsPanel Components { get; }
+
     /// <summary>The window's title text (the shown pack's name).</summary>
     public string Title => _title.Text;
 
@@ -151,6 +155,7 @@ public partial class InventoryWindow : FramelessWindow
     /// <summary>Redraws from the model.</summary>
     public void Refresh()
     {
+        Components.Refresh();
         var model = _context.Model;
         uint player = model.PlayerGuid;
         var packs = model.SidePacks;

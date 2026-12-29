@@ -11,6 +11,9 @@ public sealed record SpellbookSnapshot(IReadOnlyList<uint> Known, IReadOnlyList<
     /// <summary>The character's first options word (CharacterOptions1), kept on the server.</summary>
     public uint CharacterOptions1 { get; init; }
 
+    /// <summary>How many of each spell component to keep, by item class (empty when none are set).</summary>
+    public IReadOnlyDictionary<uint, int> DesiredComponents { get; init; } = new Dictionary<uint, int>();
+
     /// <summary>The shortcut bar at login (empty when none).</summary>
     public IReadOnlyList<Shortcuts.Entry> Shortcuts { get; init; } = Array.Empty<Shortcuts.Entry>();
 }
@@ -19,7 +22,7 @@ public sealed record SpellbookSnapshot(IReadOnlyList<uint> Known, IReadOnlyList<
 /// Walks a whole PlayerDescription (0x0013) to the spell book and spell bars. The layout, in order:
 /// property tables (int, int64, bool, double, string, did, iid, position), the vector flags and
 /// "has health", attributes and vitals, skills, the spell book, enchantments, then the option
-/// flags, options 1, shortcuts and the spell bars. Everything else is skipped.
+/// flags, options 1, shortcuts, the spell bars and the components to keep. Everything else is skipped.
 /// </summary>
 public static class PlayerDescriptionSpells
 {
@@ -27,7 +30,7 @@ public static class PlayerDescriptionSpells
     private enum Vectors : uint { Attribute = 0x1, Skill = 0x2, Spell = 0x100, Enchantment = 0x200 }
 
     [Flags]
-    private enum Options : uint { Shortcut = 0x1, MultiSpellList = 0x4, SpellLists8 = 0x400 }
+    private enum Options : uint { Shortcut = 0x1, MultiSpellList = 0x4, DesiredComponents = 0x8, SpellLists8 = 0x400 }
 
     private const int SkillEntrySize = 4 + 2 + 2 + 4 + 4 + 4 + 4 + 8; // id, ranks, 1, training, xp, init, resistance, last used
 
@@ -90,7 +93,13 @@ public static class PlayerDescriptionSpells
             for (int i = 0; i < count; i++) spells[i] = r.ReadUInt32();
             bars.Add(spells);
         }
-        return new SpellbookSnapshot(known, bars) { Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1 };
+        var desired = new Dictionary<uint, int>();
+        if ((options & Options.DesiredComponents) != 0)
+        {
+            int count = TableCount(ref r);
+            for (int i = 0; i < count; i++) desired[r.ReadUInt32()] = r.ReadInt32();
+        }
+        return new SpellbookSnapshot(known, bars) { DesiredComponents = desired, Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1 };
     }
 
     private static int TableCount(ref PacketReader r)

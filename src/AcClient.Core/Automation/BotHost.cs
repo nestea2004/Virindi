@@ -19,6 +19,8 @@ public partial interface IBotHost
     IReadOnlyCollection<WorldObject> Objects { get; }
     WorldObject? Find(uint guid);
     CharacterSheet Sheet { get; }
+    /// <summary>Burden units carried at 100%, with buffs and augmentations where they are known.</summary>
+    int BurdenCapacity => World.Inventory.Burden.Capacity(Sheet.Strength);
     Spellbook Spellbook { get; }
     EnchantmentRegistry Enchantments { get; }
     ISteering Steering { get; }
@@ -88,6 +90,7 @@ public sealed partial class GameClientBotHost : IBotHost
     public IReadOnlyCollection<WorldObject> Objects => _client.Objects.Values.ToList();
     public WorldObject? Find(uint guid) => _client.Objects.TryGetValue(guid, out var o) ? o : null;
     public CharacterSheet Sheet => _client.Sheet;
+    public int BurdenCapacity => _client.BurdenCapacity is > 0 and var known ? known : World.Inventory.Burden.Capacity(_client.Sheet.Strength);
     public Spellbook Spellbook => _client.Spellbook;
     public EnchantmentRegistry Enchantments => _client.Enchantments;
     public ISteering Steering { get; set; }

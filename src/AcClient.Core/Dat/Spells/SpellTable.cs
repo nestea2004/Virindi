@@ -177,7 +177,7 @@ public sealed class SpellTable
     }
 
     /// <summary>A ushort length, then bytes whose nibbles are swapped (0xAB stored as 0xBA), then 4-byte alignment.</summary>
-    private static string ReadObfuscated(ref PacketReader r)
+    internal static string ReadObfuscated(ref PacketReader r)
     {
         int length = r.ReadUInt16();
         var bytes = r.ReadBytes(length).ToArray();

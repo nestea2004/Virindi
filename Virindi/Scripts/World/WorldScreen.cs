@@ -270,6 +270,7 @@ public partial class WorldScreen : Node3D
         _gestures.Chosen += _player.Gesture;
         _player.GestureRefused += why => _hud.Alert(why, AcClient.Core.World.Combat.AlertSeverity.Notice);
         AddChild(_gestures);
+        _hud.Chat.Commands.FillComponents = () => _inventory.Backpack.Components.Refill();
         _hud.Chat.Commands.LocationText = () => _player.PredictedPosition is { } at
             ? $"0x{at.Cell:X8} [{at.Local.X:F6} {at.Local.Y:F6} {at.Local.Z:F6}] {at.Rotation.W:F6} {at.Rotation.X:F6} {at.Rotation.Y:F6} {at.Rotation.Z:F6} ("
               + AcClient.Core.Automation.Nav.NavGeometry.Coords(at) + ")"
@@ -733,7 +734,7 @@ public partial class WorldScreen : Node3D
         }
     }
 
-    private const uint JumpSkillId = 22, CarryMoreAugmentation = 230;
+    private const uint JumpSkillId = 22;
 
     /// <summary>The player's jump skill with buffs, and what their burden leaves of it; null until the server has sent the sheet.</summary>
     private (int, float)? JumpAbility(AcClient.Core.World.Character.SkillInfo? info)
@@ -744,8 +745,7 @@ public partial class WorldScreen : Node3D
         lock (stats.SyncRoot)
         {
             if (!stats.Loaded) return null;
-            uint strength = AcClient.Core.World.Combat.BuffedSkills.Attribute(stats, AcClient.Core.World.Character.AttributeId.Strength, _client.Enchantments);
-            int capacity = AcClient.Core.World.Inventory.Burden.Capacity(strength, stats.Int(CarryMoreAugmentation) ?? 0);
+            int capacity = _client.BurdenCapacity;
             return ((int)AcClient.Core.World.Combat.BuffedSkills.Skill(stats, JumpSkillId, info, _client.Enchantments),
                 AcClient.Core.World.Movement.MotionSpeeds.BurdenFactor(AcClient.Core.World.Inventory.Burden.Fraction(carried, capacity)));
         }

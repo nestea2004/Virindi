@@ -226,12 +226,13 @@ public class PlayerDescriptionSpellTests
             Enchantment(w, 666, hasSet: false); // vitae (single)
         }
 
-        w.Write(0x1u | 0x20u | 0x40u | 0x400u); // options: shortcut, filters, options 2, 8 spell lists
+        w.Write(0x1u | 0x8u | 0x20u | 0x40u | 0x400u); // options: shortcut, components, filters, options 2, 8 spell lists
         w.Write(0x1234u);                       // options 1
         w.Write(1).Write(0u).Write(0x80000010u).Write((ushort)0).Write((ushort)0); // one shortcut
         w.Write(2).Write(27u).Write(1u);        // bar 0
         w.Write(1).Write(1234u);                // bar 1
         for (int i = 2; i < 8; i++) w.Write(0);
+        w.Write((ushort)2).Write((ushort)256).Write(691u).Write(10).Write(20631u).Write(500); // components to keep
         w.Write(0x3FFFu);                       // spellbook filters
         w.Write(0u);                            // options 2
         w.Write(0u).Write(0u);                  // inventory, equipped
@@ -259,6 +260,7 @@ public class PlayerDescriptionSpellTests
         Assert.Equal(new uint[] { 27, 1 }, snapshot.Bars[0]);
         Assert.Equal(new uint[] { 1234 }, snapshot.Bars[1]);
         Assert.All(snapshot.Bars.Skip(2), bar => Assert.Empty(bar));
+        Assert.Equal(new Dictionary<uint, int> { [691] = 10, [20631] = 500 }, snapshot.DesiredComponents);
         Assert.Equal(0x3FFFu, r.ReadUInt32()); // left exactly at the spellbook filters
         Assert.Equal(withEnchantments ? new ushort[] { 2, 5, 666 } : Array.Empty<ushort>(), snapshot.Enchantments.Select(e => e.SpellId));
         if (withEnchantments) Assert.Equal(99u, snapshot.Enchantments[1].SpellSet);

@@ -9,6 +9,9 @@ public static class Burden
 {
     public const int UnitsPerStrength = 150, UnitsPerStrengthPerAugmentation = 30;
 
+    /// <summary>The character's count of those augmentations (PropertyInt AugmentationIncreasedCarryingCapacity).</summary>
+    public const uint AugmentationProperty = 230;
+
     /// <summary>Burden (as a fraction of capacity) past which movement slows, stops, and pick-ups are refused.</summary>
     public const double Slowed = 1.0, Immobile = 2.0, Limit = 3.0;
 

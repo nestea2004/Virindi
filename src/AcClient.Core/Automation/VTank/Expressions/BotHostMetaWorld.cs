@@ -67,7 +67,7 @@ public sealed class BotHostMetaWorld : IMetaWorld, IDisposable
             case CharacterStats.PropContainersCapacity: return s.PackSlots ?? PlayerInventory.DefaultSidePacks;
             case Prop.Int.EncumbranceVal: return Carried.Sum(o => o.Details.Burden ?? 0);
         }
-        return Self?.Int(key);
+        return s.Int(key) ?? Self?.Int(key); // the sheet is kept up to date; an appraisal of oneself is of its moment
     }
 
     public long? CharacterInt64(uint key) => key switch
