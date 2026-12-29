@@ -406,7 +406,7 @@ public sealed class LootModule : BotModule<LootSettings>, Options.IMacroCommandH
         }
     }
 
-    /// <summary>Reads a profile (the Loot page's Load button); the error is in <see cref="ProfileError"/> when it can't be.</summary>
+    /// <summary>Reads a profile (the VTank profile page); the error is in <see cref="ProfileError"/> when it can't be.</summary>
     public VTankLootProfile? LoadProfile(string path)
     {
         _profilePath = path;

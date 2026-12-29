@@ -7,7 +7,7 @@ namespace Virindi.Ui.LifeTank;
 
 /// <summary>
 /// The VTank profile page's parts: the switch that lets a VTClassic loot profile (.utl) decide, the
-/// profiles in the VirindiTank folder (filtered), Load, and the loaded profile's rules.
+/// profiles in the VirindiTank folder (filtered; a click loads one and puts it in use), and its rules.
 /// </summary>
 internal sealed class VTankLootSection(LootModule loot, Action changed)
 {
@@ -17,7 +17,9 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
     private ItemList _rules = null!;
     private LineEdit _ruleFilter = null!;
     private string _fileFilter = "";
-    private string? _selected;
+    private readonly List<(string File, Button Pick)> _picks = new();
+    private CheckBox _use = null!;
+    private string _shownPath = "";
     private VTankLootProfile? _shown;
     private string _shownName = "";
 
@@ -26,7 +28,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
     {
         var column = LootKit.Column(4);
         column.AddChild(MenuKit.Heading("Profiles (.utl)"));
-        var use = MenuKit.Check("Use a VTank loot profile", S.UseVTankProfile, v =>
+        var use = _use = MenuKit.Check("Use a VTank loot profile", S.UseVTankProfile, v =>
         {
             S.UseVTankProfile = v;
             changed();
@@ -35,14 +37,11 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         use.TooltipText = "The profile decides what to keep, salvage and sell; My rules are not used.";
         column.AddChild(use);
 
-        var bar = LootKit.Row(8);
         var filter = LootKit.Name("", "Filter", v => { _fileFilter = v; ShowFiles(); }, 0);
         filter.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        bar.AddChild(filter);
-        bar.AddChild(MenuKit.Button("Load", Load, min: 64, low: true));
-        column.AddChild(bar);
+        column.AddChild(filter);
 
-        var (box, rows) = LootKit.List(420);
+        var (box, rows) = LootKit.List(340);
         box.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         _files = rows;
         column.AddChild(box);
@@ -52,12 +51,12 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         _status.CustomMinimumSize = new Vector2(10, 0);
         column.AddChild(_status);
 
-        _selected = S.VTankProfilePath.Length > 0 ? S.VTankProfilePath : null;
+        string path = S.VTankProfilePath;
         // Development aid: --vtank-loot=<file> shows that profile (nothing is saved).
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--vtank-loot=", StringComparison.Ordinal)) is { } arg)
-            _selected = arg["--vtank-loot=".Length..];
-        if (_selected is not null && File.Exists(_selected)) Show(_selected, loot.LoadProfile(_selected));
+            path = arg["--vtank-loot=".Length..];
         ShowFiles();
+        Show(path);
         return column;
     }
 
@@ -113,14 +112,21 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
 
     private string _listed = "";
 
-    /// <summary>Lists the profiles again when the folder was changed (Profiles tab).</summary>
-    public void Refresh() { if (_listed != S.VTankProfileFolder) ShowFiles(); }
+    /// <summary>Follows changes made elsewhere: the folder (Profiles tab), the profile (a meta's "/vt loot load") and the looting switch.</summary>
+    public void Refresh()
+    {
+        if (_listed != S.VTankProfileFolder) ShowFiles();
+        _use.SetPressedNoSignal(S.UseVTankProfile);
+        if (_shownPath != S.VTankProfilePath) Show(S.VTankProfilePath);
+        UpdateStatus();
+    }
 
     private void ShowFiles()
     {
         if (_files is null) return;
         _listed = S.VTankProfileFolder;
         LootKit.Clear(_files);
+        _picks.Clear();
         string folder = S.VTankProfileFolder.Trim();
         var files = ProfileFiles().ToList();
         var shown = files.Where(f => _fileFilter.Length == 0 || Path.GetRelativePath(folder, f).Contains(_fileFilter, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -137,32 +143,38 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, CustomMinimumSize = new Vector2(0, 22),
             };
             pick.AddThemeFontSizeOverride("font_size", MenuKit.BodySize - 2);
-            bool selected = string.Equals(file, _selected, StringComparison.OrdinalIgnoreCase);
-            bool inUse = string.Equals(file, S.VTankProfilePath, StringComparison.OrdinalIgnoreCase);
-            pick.AddThemeColorOverride("font_color", selected ? MenuKit.Gold : inUse ? MenuKit.Value : MenuKit.Ink);
-            pick.Pressed += () => { _selected = file; ShowFiles(); };
+            pick.AddThemeColorOverride("font_hover_color", MenuKit.Gold);
+            pick.Pressed += () => Load(file);
+            _picks.Add((file, pick));
             pick.TooltipText = file;
             _files.AddChild(pick);
         }
+        MarkShown();
         UpdateStatus();
     }
 
-    private void Load()
+    /// <summary>The loaded profile's row in gold.</summary>
+    private void MarkShown()
     {
-        if (_selected is null || !File.Exists(_selected))
-        {
-            _status.Text = "Pick a profile in the list first.";
-            return;
-        }
-        S.VTankProfilePath = _selected;
-        changed();
-        Show(_selected, loot.LoadProfile(_selected));
-        ShowFiles();
+        foreach (var (file, pick) in _picks)
+            pick.AddThemeColorOverride("font_color", string.Equals(file, _shownPath, StringComparison.OrdinalIgnoreCase) ? MenuKit.Gold : MenuKit.Ink);
     }
 
-    private void Show(string path, VTankLootProfile? profile)
+    /// <summary>Loads a profile and puts it in use, as "/vt loot load" does.</summary>
+    private void Load(string file)
     {
-        _shown = profile;
+        S.VTankProfilePath = file;
+        S.UseVTankProfile = true;
+        _use.SetPressedNoSignal(true);
+        changed();
+        Show(file);
+    }
+
+    private void Show(string path)
+    {
+        _shownPath = path;
+        _shown = path.Length > 0 ? loot.LoadProfile(path) : null;
+        MarkShown();
         _shownName = Path.GetFileNameWithoutExtension(path);
         ShowRules();
         UpdateStatus();
@@ -171,8 +183,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
     private void UpdateStatus()
     {
         if (_status is null) return;
-        string inUse = S.VTankProfilePath.Length > 0 ? Path.GetFileNameWithoutExtension(S.VTankProfilePath) : "";
-        if (loot.ProfileError is { } error && _shown is null)
+        if (loot.ProfileError is { } error && _shown is null && _shownPath.Length > 0)
         {
             _status.Text = $"Can't read {_shownName}: {error}";
             _status.AddThemeColorOverride("font_color", MenuKit.Warning);
@@ -181,7 +192,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         _status.AddThemeColorOverride("font_color", MenuKit.Muted);
         if (_shown is not { } p)
         {
-            _status.Text = S.UseVTankProfile ? "On, but no profile is loaded: pick one and Load." : "Off: My rules decide.";
+            _status.Text = S.UseVTankProfile ? "On, but no profile is loaded: click one above." : "Off: My rules decide.";
             return;
         }
         int off = p.Rules.Count(r => r.Disabled);
@@ -189,7 +200,12 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         string text = $"{_shownName}: {p.Rules.Count} rules ({off} off)";
         if (cant > 0) text += $", {cant} can't be checked here";
         if (p.Truncated) text += ", file ends early";
-        text += S.UseVTankProfile && inUse == _shownName ? ". In use." : S.UseVTankProfile ? "." : ". Not in use (turn it on above).";
+        text += S.UseVTankProfile ? ". In use." : ". Not in use (turn it on above).";
+        if (S.UseVTankProfile && !S.EnableLooting)
+        {
+            text += " Looting itself is off: turn on \"Enable looting\" on the Looting view.";
+            _status.AddThemeColorOverride("font_color", MenuKit.Warning);
+        }
         _status.Text = text;
     }
 
@@ -200,7 +216,7 @@ internal sealed class VTankLootSection(LootModule loot, Action changed)
         if (_shown is not { } p)
         {
             _rulesTitle.Text = "VTank rules";
-            _rules.AddItem("Load a VTank profile to see its rules.", selectable: false);
+            _rules.AddItem("Click a profile to load it and see its rules.", selectable: false);
             _rules.SetItemCustomFgColor(0, MenuKit.Muted);
             return;
         }

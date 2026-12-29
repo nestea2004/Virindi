@@ -45,8 +45,28 @@ public partial class LifeTankPreview : Control
         }
         if (_page is not null && !_page.StartsWith("--") && !window.Open(_page)) GD.Print($"LifeTank has no page {_page}.");
         string? After(string flag) => Array.IndexOf(OS.GetCmdlineUserArgs(), flag) is >= 0 and var at && at + 1 < OS.GetCmdlineUserArgs().Length ? OS.GetCmdlineUserArgs()[at + 1] : null;
+        if (OS.GetCmdlineUserArgs().Contains("--loot-click")) LootClick(window);
         if (After("--shot") is { } file) TakeOne(window, file);
         if (After("--shots") is { } folder) TakeAll(window, folder);
+    }
+
+    /// <summary>"--loot-click": clicks the third loot profile with the mouse, as a player would, and prints what is loaded.</summary>
+    private async void LootClick(LifeTankWindow window)
+    {
+        window.Open("VTank profile");
+        await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+        var page = window.Views.OfType<LootProfilePage>().First();
+        var picks = page.FindChildren("*", "Button", true, false).OfType<Button>().Where(b => b.TooltipText.EndsWith(".utl", StringComparison.OrdinalIgnoreCase)).ToList();
+        GD.Print($"LOOT profiles listed: {picks.Count}");
+        if (picks.Count > 2)
+        {
+            var at = picks[2].GetGlobalRect().GetCenter();
+            GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            foreach (bool down in new[] { true, false })
+                GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
+            await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+        }
+        GD.Print(string.Join(" | ", page.FindChildren("*", "Label", true, false).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text)));
     }
 
     /// <summary>"--shot file.png": saves one frame after a moment and quits (to look at a layout).</summary>
