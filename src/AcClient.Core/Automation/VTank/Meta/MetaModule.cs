@@ -360,7 +360,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case MetaConditionType.MainPackSlotsLE: return MainPackSlots(host) <= c.Value;
             case MetaConditionType.SecondsInStateGE: return (ctx.Now - _stateSince).TotalSeconds >= c.Value;
             case MetaConditionType.SecondsInStatePersistGE: return (ctx.Now - _persistSince).TotalSeconds >= c.Value;
-            case MetaConditionType.NavrouteEmpty: return (ctx.TryModule<NavModule>()?.Route.Count ?? 0) == 0;
+            case MetaConditionType.NavrouteEmpty: return ctx.TryModule<NavModule>()?.RouteDone ?? true;
             case MetaConditionType.CharacterDeath: return _died;
             case MetaConditionType.AnyVendorOpen: return host.MetaVendorOpen;
             case MetaConditionType.VendorClosed: return !host.MetaVendorOpen;

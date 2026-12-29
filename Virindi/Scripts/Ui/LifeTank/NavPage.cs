@@ -276,7 +276,7 @@ public partial class NavPage : LifeTankPage
     private void StartRoute()
     {
         _nav.StopRecording();
-        _nav.SetEnableNav(true);
+        _nav.StartWalking();
         if (!Engine.Running) Engine.Start(); else if (Engine.Paused) Engine.Resume();
         Changed();
         Refresh();
@@ -285,7 +285,7 @@ public partial class NavPage : LifeTankPage
     private void SetWalking(bool on)
     {
         if (on) _nav.StopRecording(); else Driver.Host.Steering.Stop();
-        _nav.SetEnableNav(on);
+        if (on) _nav.StartWalking(); else _nav.SetEnableNav(false);
         Changed();
         Refresh();
     }
@@ -331,6 +331,7 @@ public partial class NavPage : LifeTankPage
         if (s.EnableSticky)
             return Engine.Module<StickNavModule>().Anchor is { } a ? $"Sticky at {NavGeometry.Coords(a)}" + (here is { } h ? $", {NavGeometry.Distance2D(h, a):0.0} m away" : "") : "Sticky: no point set";
         if (s.EnableFollow) return $"Following {s.FollowName}" + (Engine.State == MacroState.FollowNav ? " (moving)" : "");
+        if (_nav.Ended) return "At the end of the route";
         if (!s.EnableNav) return "Navigation off";
         if (!Engine.Running) return "Navigation on: start the macro to walk";
         if (_nav.Current is { } wp)

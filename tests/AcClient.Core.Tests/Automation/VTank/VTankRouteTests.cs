@@ -100,6 +100,44 @@ public class VTankRouteTests
     }
 
     [Fact]
+    public void Chat_and_pause_steps_after_a_portal_are_done_where_the_character_comes_out()
+    {
+        // As VTank records them: the steps after the portal still have the place in front of it.
+        var sim = new NavSim();
+        var far = NavSim.At(0x59, 0x52, 30, 60);
+        sim.Host.Add(new AcClient.Core.World.WorldObject(0x70000001) { Name = "Inner Sanctum", Type = AcClient.Core.World.ItemType.Portal, Position = NavSim.At(0xA9, 0xB4, 20, 10) });
+        var inside = NavWaypoint.At(NavSim.At(0x59, 0x52, 30, 75), "inside");
+        sim.Nav.SetRoute(new NavRoute
+        {
+            StartAtFirst = true,
+            Waypoints =
+            [
+                Wp(20, 10, NavWaypointKind.Portal, w => w.Target = "Inner Sanctum"),
+                Wp(20, 10, NavWaypointKind.Pause, w => w.Pause = 1),
+                Wp(20, 10, NavWaypointKind.Chat, w => w.Text = "/say here"),
+                inside,
+            ],
+        });
+        sim.Nav.Settings.NavType = NavType.Normal;
+        sim.Nav.SetEnableNav(true);
+        sim.Engine.Start();
+        sim.Run(8, () => sim.Host.Sent.Any(s => s.Contains("Use")));
+        Assert.False(sim.Nav.RouteDone);
+        sim.Host.PlacePlayer(far);
+        sim.Run(20, () => sim.Nav.RouteDone);
+        Assert.Contains("Chat /say here", sim.Host.Sent);
+
+        // At its end the route is VTank's "nav empty": switching nav on doesn't walk it again, starting it does.
+        Assert.True(sim.Nav.RouteDone);
+        Assert.Equal(4, sim.Nav.Route.Count);
+        sim.Nav.SetEnableNav(true);
+        Assert.False(sim.Nav.WantsControl(sim.Engine.Context));
+        sim.Nav.StartWalking();
+        Assert.False(sim.Nav.RouteDone);
+        Assert.True(sim.Nav.WantsControl(sim.Engine.Context));
+    }
+
+    [Fact]
     public void UtilityBelt_use_lines_are_done_here()
     {
         var sim = new NavSim();

@@ -103,7 +103,7 @@ public sealed class MagCommandsModule : MagToolsFeature<MagCommandSettings>, IMa
             case "loot" or "lootp":
                 if (Need(rest, reply, "loot") && Found(host, rest, MagSearch.OpenContainer, verb.EndsWith('p'), reply) is { } loot)
                 {
-                    host.Use(loot.Guid);
+                    host.MoveItem(loot.Guid, host.PlayerGuid ?? 0, 0); // the server ignores "use" on what lies in a corpse
                     reply("Looting " + loot.Name);
                 }
                 return;

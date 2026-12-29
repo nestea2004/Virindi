@@ -89,7 +89,6 @@ public class NavDoorTests
     [Theory]
     [InlineData(NavWaypointKind.NpcTalk)]
     [InlineData(NavWaypointKind.PortalById)]
-    [InlineData(NavWaypointKind.Chat)]
     public void DoesNotPreemptExplicitUse(NavWaypointKind kind)
     {
         var sim = Walking();

@@ -416,7 +416,7 @@ public class ExpressionFunctionTests
 
         const string Rule = "setvar[Loot,listfilter[wobjectfindallbycontainer[wobjectgetopencontainer[]], `wobjectgetname[$1]#Bottle of Water`]] && listcount[$Loot] > 0 && (actiontryuseitem[$Loot{0}] || 1) && (vtsetmetastate[WaterforJiRaPing] || 1)";
         Assert.True(_engine.EvaluateCondition(Rule));
-        Assert.Contains("Use 9002", _host.Sent);
+        Assert.Contains("Move 9002 to 50000001", _host.Sent); // picked up: "use" does nothing in a corpse
         Assert.Equal("WaterforJiRaPing", _control.MetaState);
     }
 

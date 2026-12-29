@@ -62,7 +62,7 @@ public partial class MiniRemote : PanelContainer
             () => { if (Engine.TryModule<CombatModule>() is { } m) m.Settings.Enabled = !m.Settings.Enabled; },
             ("CF", "Cancel force buff: stop a forced rebuff", () => Engine.TryModule<RebuffModule>()?.CancelForce()));
         Row(column, "Navigate", () => Engine.TryModule<NavModule>()?.Settings.EnableNav == true,
-            () => { if (Engine.TryModule<NavModule>() is { } m) m.Settings.EnableNav = !m.Settings.EnableNav; });
+            () => { if (Engine.TryModule<NavModule>() is { } m) if (m.Settings.EnableNav) m.SetEnableNav(false); else m.StartWalking(); });
         Row(column, "Loot", () => Engine.TryModule<LootModule>()?.Settings.EnableLooting == true,
             () => { if (Engine.TryModule<LootModule>() is { } m) m.Settings.EnableLooting = !m.Settings.EnableLooting; },
             ("FC", "Follow character: follow whoever you have selected", FollowSelected));

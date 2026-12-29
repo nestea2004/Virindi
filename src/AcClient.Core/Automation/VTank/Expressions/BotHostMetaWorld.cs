@@ -168,7 +168,12 @@ public sealed class BotHostMetaWorld : IMetaWorld, IDisposable
 
     // ---- actions
 
-    public void Use(uint id) => _host.Use(id);
+    /// <summary>Uses an object; one in the open corpse or chest is picked up, as the game's own client does.</summary>
+    public void Use(uint id)
+    {
+        if (_host.ExprOpenContainer is { } open and not 0 && _host.Find(id) is { } o && o.ContainerId == open && _host.PlayerGuid is { } me && open != me) _host.MoveItem(id, me, 0);
+        else _host.Use(id);
+    }
     public void UseWithTarget(uint source, uint target) => _host.UseWithTarget(source, target);
     public void Give(uint target, uint item, int amount) => _host.Give(target, item, amount);
     public void Cast(uint spellId, uint? target) => _host.Cast(spellId, target);

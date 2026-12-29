@@ -98,7 +98,7 @@ public class MagCommandsTests
         Run("drop Pyreal");
         Run("loot Amuli Coat");
         Run("select Some Player");
-        Assert.Equal(["Give 701 x1 to 900", "Drop 701", "Use 951", "Select 900"], _host.Sent);
+        Assert.Equal(["Give 701 x1 to 900", "Drop 701", "Move 951 to 50000001", "Select 900"], _host.Sent);
     }
 
     [Fact]

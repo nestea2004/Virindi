@@ -53,6 +53,10 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
     public int Direction { get; private set; } = 1;
     public NavWaypoint? Current => CurrentIndex >= 0 && CurrentIndex < Route.Count ? Route.Waypoints[CurrentIndex] : null;
     public bool Recording { get; private set; }
+    /// <summary>A once-through route was walked to its end. It stays loaded, but isn't walked again until it is started or loaded anew.</summary>
+    public bool Ended { get; private set; }
+    /// <summary>Nothing (more) to walk: VirindiTank's "nav route empty".</summary>
+    public bool RouteDone => Route.Count == 0 || Ended;
     /// <summary>Raised when waypoints are added or removed (recording, the page's buttons).</summary>
     public event Action? RouteChanged;
     /// <summary>Raised when a once-through route reaches its end (VirindiTank's "nav empty").</summary>
@@ -71,6 +75,7 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
     /// <summary>Forgets where along the route it was: the next walk starts at the nearest waypoint.</summary>
     public void Restart()
     {
+        Ended = _rejoin = false;
         CurrentIndex = -1;
         Direction = 1;
         _acting = false;
@@ -140,9 +145,17 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
     {
         if (index < 0 || index >= Route.Count) return;
         CurrentIndex = index;
+        Ended = _rejoin = false;
         _acting = false;
         _resumeAt = default;
         _lastDistance = float.MaxValue;
+    }
+
+    /// <summary>The player starts the route: on, and from the beginning if it had been walked to its end.</summary>
+    public void StartWalking()
+    {
+        if (Ended) Restart();
+        SetEnableNav(true);
     }
 
     /// <summary>Turns route navigation on (and sticky and follow off, as LifeTank's check boxes did) or off.</summary>
@@ -181,7 +194,7 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
     }
 
     public override bool WantsControl(BotContext ctx) =>
-        Settings.EnableNav && Route.Count > 0 && ctx.Now >= _resumeAt && ctx.Host.NavPosition is not null && !Recording;
+        Settings.EnableNav && !RouteDone && ctx.Now >= _resumeAt && ctx.Host.NavPosition is not null && !Recording;
 
     public override void Begin(BotContext ctx)
     {
@@ -209,7 +222,19 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
             return BotStatus.Running;
         }
 
+        if (InPlace(wp.Kind)) return Arrive(ctx, wp, pos);
         float distance = NavGeometry.Distance2D(pos, wp.Position);
+        if (_rejoin)
+        {
+            // Out of a portal: go on at the nearest waypoint on this side when the next one isn't here.
+            _rejoin = false;
+            if (distance > 500 && NearestAhead(pos) is >= 0 and var near && near != CurrentIndex)
+            {
+                CurrentIndex = near;
+                _lastDistance = float.MaxValue;
+                return BotStatus.Running;
+            }
+        }
         float radius = Math.Max(0.5f, Settings.WaypointHitRadius);
         if (Settings.NavFarStopRange > 0 && distance > Settings.NavFarStopRange)
         {
@@ -253,7 +278,27 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
         return BotStatus.Running;
     }
 
-    private bool _stuck;
+    /// <summary>
+    /// Steps done where the character stands once their turn comes, as VirindiTank does: the place they were
+    /// recorded at is often on the other side of the portal before them.
+    /// </summary>
+    private static bool InPlace(NavWaypointKind kind) => kind is NavWaypointKind.Chat or NavWaypointKind.Pause or NavWaypointKind.Recall;
+
+    /// <summary>The nearest waypoint that is a place to walk to, of those still to come if one is near, else of all.</summary>
+    private int NearestAhead(Position pos)
+    {
+        int best = -1;
+        float distance = 500;
+        for (int i = Math.Max(0, CurrentIndex); i < Route.Count; i++)
+        {
+            if (InPlace(Route.Waypoints[i].Kind)) continue;
+            float d = NavGeometry.Distance2D(pos, Route.Waypoints[i].Position);
+            if (d < distance) { best = i; distance = d; }
+        }
+        return best >= 0 ? best : Route.Nearest(pos);
+    }
+
+    private bool _stuck, _rejoin;
     private DateTime _nextDoorScan;
 
     private void OpenDoorAhead(BotContext ctx, NavWaypoint waypoint, Position pos, float heading, float distance)
@@ -393,6 +438,7 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
         _mover.Stop(ctx);
         ctx.Log(this, "End of route reached: navigation off (set the nav type to Loop or Reverse to keep going)", BotLogLevel.Action);
         Settings.EnableNav = false;
+        Ended = true;
         CurrentIndex = -1;
         Direction = 1;
         RouteEnded?.Invoke();
@@ -483,14 +529,8 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
                 {
                     ctx.Log(this, "Arrived at " + NavGeometry.Coords(pos));
                     _acting = false;
-                    var status = Next(ctx, wp);
-                    // Resume at whichever waypoint is nearest on this side, if the next one isn't here.
-                    if (status == BotStatus.Running && Current is { } next && NavGeometry.Distance2D(pos, next.Position) > 500)
-                    {
-                        int near = Route.Nearest(pos);
-                        if (near >= 0) CurrentIndex = near;
-                    }
-                    return status;
+                    _rejoin = true;
+                    return Next(ctx, wp);
                 }
                 break;
 
@@ -641,7 +681,7 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
                 reply(message);
                 break;
             case "start" or "on":
-                SetEnableNav(true);
+                StartWalking();
                 reply($"Navigation on ({Route.Name}, {Route.Count} waypoints)");
                 break;
             case "stop" or "off":
