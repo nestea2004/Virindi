@@ -36,29 +36,24 @@ public static class NavRouteFiles
     }
 
     /// <summary>A VirindiTank route file found in its folder: read, or why it couldn't be.</summary>
-    public sealed record VTankRouteFile(string Name, VTankNav? Nav, string? Error);
+    public sealed record VTankRouteFile(string Name, string Label, VTankNav? Nav, string? Error);
 
     /// <summary>
-    /// The .nav files in VirindiTank's folder, each read (only read: the folder is the player's
-    /// own plugin folder and is never written to), sorted by name. Null when the folder isn't there.
+    /// The .nav files in VirindiTank's folder and its subfolders, each read (only read: the folder is the player's
+    /// own plugin folder and is never written to), the folder's own first. Null when the folder isn't there.
     /// </summary>
     public static List<VTankRouteFile>? ScanVTank(string folder)
     {
         if (string.IsNullOrWhiteSpace(folder) || !System.IO.Directory.Exists(folder)) return null;
         var found = new List<VTankRouteFile>();
-        IEnumerable<string> files;
-        try { files = System.IO.Directory.EnumerateFiles(folder, "*.nav").ToList(); }
-        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return null; }
-        foreach (var path in files)
+        foreach (var file in VTankFolder.List(folder, ".nav"))
         {
-            string name = System.IO.Path.GetFileNameWithoutExtension(path);
-            try { found.Add(new VTankRouteFile(name, VTankNav.Parse(System.IO.File.ReadAllBytes(path)), null)); }
+            try { found.Add(new VTankRouteFile(file.Name, file.Label, VTankNav.Parse(System.IO.File.ReadAllBytes(file.Path)), null)); }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or FormatException or OverflowException)
             {
-                found.Add(new VTankRouteFile(name, null, e.Message));
+                found.Add(new VTankRouteFile(file.Name, file.Label, null, e.Message));
             }
         }
-        found.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
         return found;
     }
 

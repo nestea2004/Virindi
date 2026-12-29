@@ -180,7 +180,7 @@ namespace AcClient.Core.Automation.Nav
 
         private bool RouteExists(BotContext ctx, string route) =>
             SavedRoute?.Invoke(route) is not null
-            || (ctx.TryModule<NavModule>()?.VTankRouteNames().Any(n => n.Equals(route, StringComparison.OrdinalIgnoreCase)) ?? false);
+            || (ctx.TryModule<NavModule>()?.HasVTankRoute(route) ?? false);
 
         // ------------------------------------------------------------------ "/lt travel"
 

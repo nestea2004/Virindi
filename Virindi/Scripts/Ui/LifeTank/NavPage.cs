@@ -191,15 +191,15 @@ public partial class NavPage : LifeTankPage
         int shown = 0;
         foreach (var f in _vtFiles ?? [])
         {
-            if (filter.Length > 0 && !f.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
+            if (filter.Length > 0 && !f.Label.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
             shown++;
             if (f.Nav is not { } nav)
             {
-                _vtTable.Add(f, ("Error", MenuKit.Warning), ("", null), (f.Name, MenuKit.Disabled));
+                _vtTable.Add(f, ("Error", MenuKit.Warning), ("", null), (f.Label, MenuKit.Disabled));
                 continue;
             }
             string points = nav.Type == AcClient.Core.Automation.VTank.VTankNavType.Follow ? "-" : nav.Points.Count.ToString(CultureInfo.InvariantCulture);
-            _vtTable.Add(f, (nav.Type.ToString(), MenuKit.Muted), (points, MenuKit.Muted), (f.Name, null));
+            _vtTable.Add(f, (nav.Type.ToString(), MenuKit.Muted), (points, MenuKit.Muted), (f.Label, null));
         }
         _vtCount.Text = _vtFiles is null ? "" : filter.Length > 0 ? $"{shown} of {_vtFiles.Count}" : $"{_vtFiles.Count}";
         if (selected is not null) _vtTable.Select(selected);

@@ -40,7 +40,7 @@ public class MetaModuleTests
     }
 
     [Fact]
-    public void The_first_true_rule_of_the_current_state_fires()
+    public void A_state_change_ends_the_pass()
     {
         var rig = new Rig(File(
             ("Default", 0, I(0), 2, S("never")),
@@ -55,6 +55,60 @@ public class MetaModuleTests
         rig.Step(4);
         Assert.Equal("Default", rig.Meta.CurrentState);
         Assert.Contains(rig.Meta.Log, l => l.Contains("Default → Two"));
+    }
+
+    [Fact]
+    public void A_rule_fires_once_each_time_its_state_is_entered()
+    {
+        // As in a real setup state: say something once, wait for the answer, and repeat by entering the state again.
+        var rig = new Rig(File(
+            ("Default", 1, I(0), 2, S("ask")),
+            ("Default", 1, I(0), 2, S("ask more")),
+            ("Default", 4, S("^answer"), 1, S("Next")),
+            ("Default", 6, I(5), 1, S("Default")),
+            ("Next", 0, I(0), 0, I(0))));
+        int Asked() => rig.Host.Sent.Count(s => s == "Chat ask");
+        rig.Step(); rig.Step(); rig.Step();
+        Assert.Equal(1, Asked());
+        Assert.Contains("Chat ask more", rig.Host.Sent); // the rules below an Always have their turn too
+        rig.Step(3); rig.Step(0.5);
+        Assert.Equal(2, Asked());
+        rig.Host.Say(new ChatLine(ChatMessageType.System, "", "answer"));
+        rig.Step(0.5);
+        Assert.Equal("Next", rig.Meta.CurrentState);
+    }
+
+    [Fact]
+    public void Stopping_and_starting_lets_the_rules_fire_again_but_keeps_the_place_on_the_route()
+    {
+        string nav = "uTank2 NAV 1.2\r\n1\r\n2\r\n0\r\n10\r\n20\r\n0\r\n0\r\n0\r\n10.1\r\n20.1\r\n0\r\n0\r\n";
+        var rig = new Rig(File(("Default", 1, I(0), 4, Ba("Loop.nav\r\n0\r\n" + nav)), ("Default", 1, I(0), 2, S("hi"))));
+        rig.Step(); rig.Step();
+        var route = rig.Nav.Route;
+        Assert.Single(rig.Host.Sent, s => s == "Chat hi");
+        rig.Engine.Stop();
+        rig.Step();
+        rig.Nav.SetEnableNav(false);
+        rig.Engine.Start();
+        rig.Step(); rig.Step();
+        Assert.Equal(2, rig.Host.Sent.Count(s => s == "Chat hi"));
+        Assert.Same(route, rig.Nav.Route);
+        Assert.True(rig.Nav.Settings.EnableNav);
+    }
+
+    [Theory, InlineData("/ub myquests"), InlineData("/myquests")]
+    public void Quest_data_asked_for_is_announced_as_UtilityBelt_does(string ask)
+    {
+        var rig = new Rig(File(
+            ("Default", 1, I(0), 2, S(ask)),
+            ("Default", 4, S(@"\[UB\] Quest data updated"), 1, S("Next")),
+            ("Next", 0, I(0), 0, I(0))));
+        var log = rig.Host.ExprQuests = new AcClient.Core.World.Quests.QuestLog();
+        rig.Step(); rig.Step();
+        Assert.Equal("Default", rig.Meta.CurrentState); // the list isn't in yet
+        log.Offer(new ChatLine(ChatMessageType.System, "", "Quest list is empty."), DateTimeOffset.Now);
+        rig.Step();
+        Assert.Equal("Next", rig.Meta.CurrentState);
     }
 
     [Fact]

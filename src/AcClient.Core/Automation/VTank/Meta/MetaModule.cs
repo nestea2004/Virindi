@@ -28,11 +28,14 @@ public sealed class MetaSettings
 
 /// <summary>
 /// Runs a VirindiTank meta (.met). While the macro runs and the meta is enabled, each pass checks
-/// the current state's rules from the top and does the action of the first whose condition holds.
+/// the current state's rules from the top and does the action of each whose condition holds. A rule
+/// fires once each time its state is entered: "Always" does its work once and leaves the rules below
+/// it to wait for their moment.
 /// It doesn't take control of the macro: it switches the other modules on and off (Set VT
 /// Option), loads routes (Embed Nav), sends chat and changes its own state, as VTank's meta does.
 /// <list type="bullet">
-/// <item>Set State resets the seconds-in-state timer, even to the same state; the persistent timer
+/// <item>Set State ends the pass, lets every rule fire again and resets the seconds-in-state timer, even to
+/// the same state (how metas repeat something); the persistent timer
 /// (Seconds In State (P)) only resets when the state really changes.</item>
 /// <item>Call State goes to a state and remembers where to return; Return From Call goes back.</item>
 /// <item>A watchdog (if the character hasn't moved r metres in t seconds, go to state s) is
@@ -56,6 +59,11 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
     private DateTime _stateSince, _persistSince, _nextPass;
     private bool _died, _portalEntered, _portalExited, _wasTeleporting;
     private bool _loadedFromProfile;
+
+    // Which rules have fired since the state was entered; the entry number tells a pass that it was entered anew.
+    private readonly HashSet<int> _fired = new(), _replay = new();
+    private int _entry;
+    private bool _wasRunning, _replaying;
 
     // The watchdog.
     private (string State, double Range, double Seconds)? _watchdog;
@@ -180,6 +188,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         ResetUtilityCommands();
         Meta = meta;
         MetaPath = path;
+        Enter();
         if (path.Length > 0) Settings.MetaFile = path;
         _calls.Clear();
         _views.Clear();
@@ -202,6 +211,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         Settings.MetaFile = "";
         _calls.Clear();
         _watchdog = null;
+        Enter();
         Note("Meta unloaded");
     }
 
@@ -210,6 +220,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
     {
         var now = _ctx?.Now ?? DateTime.UtcNow;
         bool changed = !state.Equals(CurrentState, StringComparison.Ordinal);
+        Enter();
         _stateSince = now;
         if (changed)
         {
@@ -221,10 +232,33 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         if (Meta is not null && changed && !Meta.RulesFor(state).Any()) Warn("nostate:" + state, $"The meta has no rules in state \"{state}\".");
     }
 
+    /// <summary>A state is entered: all its rules may fire again.</summary>
+    private void Enter()
+    {
+        _entry++;
+        _fired.Clear();
+        _replay.Clear();
+    }
+
+    /// <summary>
+    /// The macro starts where it stopped: the state's rules may fire again, since what they set up (a
+    /// route, an option) may have been changed. One that fired before keeps its place on a route it had loaded.
+    /// </summary>
+    private void EnterAgain(DateTime now)
+    {
+        var before = _fired.ToList();
+        Enter();
+        _replay.UnionWith(before);
+        _stateSince = now;
+        _watchdog = null;
+    }
+
     private string Resolve(string pathOrName, string extension)
     {
         string name = pathOrName.Trim().Trim('"');
         if (Path.IsPathRooted(name)) return name;
+        string near = MetaPath.Length > 0 ? Path.GetDirectoryName(MetaPath) ?? "" : "";
+        if (VTankFolder.Find(Settings.Folder, name, extension, near) is { } found) return found.Path;
         if (!name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) name += extension;
         return Path.Combine(Settings.Folder, name);
     }
@@ -240,12 +274,15 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         StepBroadcasts(ctx);
         if (!ctx.Engine.Running || ctx.Engine.Paused || ctx.Host.PlayerGuid is null)
         {
+            if (!ctx.Engine.Running) _wasRunning = false;
             if (_giftsWhileStopped && ctx.Host.PlayerGuid is not null && !ctx.Engine.Running) StepGifts(ctx);
             return;
         }
+        if (!_wasRunning) { _wasRunning = true; EnterAgain(ctx.Now); }
         if (_vendor != ctx.Host.MagVendor?.Guid) ClearBuyList();
         if (!Listening) CancelPreparedClick();
         StepGifts(ctx);
+        StepQuests(ctx);
         bool teleporting = ctx.Host.NavTeleporting;
         if (teleporting && !_wasTeleporting) _portalEntered = true;
         if (!teleporting && _wasTeleporting) _portalExited = true;
@@ -265,15 +302,22 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         CheckWatchdog(ctx);
         try
         {
-            foreach (var rule in Meta.RulesFor(CurrentState))
+            int entry = _entry;
+            foreach (var rule in Meta.RulesFor(CurrentState).ToList())
             {
-                if (!Check(ctx, rule.Condition)) continue;
+                if (_fired.Contains(rule.Index)) continue;
+                bool holds = Check(ctx, rule.Condition);
+                if (_entry != entry) break; // an expression changed the state
+                if (!holds) continue;
+                _fired.Add(rule.Index);
+                _replaying = _replay.Remove(rule.Index);
                 Do(ctx, rule.Action);
-                break;
+                if (_entry != entry) break;
             }
         }
         finally
         {
+            _replaying = false;
             _chat.Clear();
             _died = _portalEntered = _portalExited = false;
         }
@@ -500,9 +544,15 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         }
         if (ctx.TryModule<NavModule>() is not { } nav) return;
         var navRoute = route.ToNavRoute(name, out var type);
+        if (_replaying && navRoute.Count > 0 && nav.Route.Name == navRoute.Name && nav.Route.Count == navRoute.Count)
+        {
+            nav.SetEnableNav(true); // the macro was stopped on this route: walk on
+            return;
+        }
+        bool had = nav.Route.Count > 0;
         nav.Settings.NavType = type;
         nav.SetRoute(navRoute);
-        if (navRoute.Count == 0) { Note("Route cleared"); return; }
+        if (navRoute.Count == 0) { if (had) Note("Route cleared"); return; }
         nav.SetEnableNav(true);
         Note($"Route {name} loaded ({navRoute.Count} points, {type})");
     }
@@ -567,6 +617,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             if (LifeTankCommand is { } run) run(lt); else Warn("lt", "No LifeTank command line to run \"/lt\" with.");
             return;
         }
+        if (AcClient.Core.World.Quests.QuestStampFilter.IsRequest(line)) { RefreshQuests(ctx); return; }
         if (!ctx.Host.MetaChat(line)) Warn("chat:" + line.Split(' ')[0].ToLowerInvariant(), $"Can't send \"{line}\" from a meta.");
     }
 

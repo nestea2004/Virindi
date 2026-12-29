@@ -122,22 +122,17 @@ public partial class MetaPage : LifeTankPage
     private void RefreshFiles()
     {
         _files.Clear();
-        _paths = new();
         string folder = _listed = _meta.Settings.Folder;
-        try
+        string filter = _filter.Text.Trim();
+        var files = AcClient.Core.Automation.VTank.VTankFolder.List(folder, ".met")
+            .Where(f => filter.Length == 0 || f.Label.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+        _paths = files.Select(f => f.Path).ToList();
+        for (int i = 0; i < files.Count; i++)
         {
-            if (System.IO.Directory.Exists(folder))
-                _paths = System.IO.Directory.EnumerateFiles(folder, "*.met")
-                    .Where(p => _filter.Text.Trim() is var f && (f.Length == 0 || System.IO.Path.GetFileName(p).Contains(f, StringComparison.OrdinalIgnoreCase)))
-                    .OrderBy(p => System.IO.Path.GetFileName(p), StringComparer.OrdinalIgnoreCase).ToList();
+            bool loaded = files[i].Path.Equals(_meta.MetaPath, StringComparison.OrdinalIgnoreCase);
+            _files.Add(i, (files[i].Label, loaded ? MenuKit.Value : null));
         }
-        catch (Exception) { _paths = new(); }
-        for (int i = 0; i < _paths.Count; i++)
-        {
-            bool loaded = _paths[i].Equals(_meta.MetaPath, StringComparison.OrdinalIgnoreCase);
-            _files.Add(i, (System.IO.Path.GetFileNameWithoutExtension(_paths[i]), loaded ? MenuKit.Value : null));
-        }
-        if (_paths.Count == 0) _files.Add(null, (System.IO.Directory.Exists(folder) ? "No .met files here" : "Folder not found (Profiles tab)", MenuKit.Muted));
+        if (_paths.Count == 0) _files.Add(null, (System.IO.Directory.Exists(folder) ? filter.Length > 0 ? "Nothing matches the filter" : "No .met files here" : "Folder not found (Profiles tab)", MenuKit.Muted));
     }
 
     public override void Refresh()
@@ -168,7 +163,7 @@ public partial class MetaPage : LifeTankPage
             if (at < 0) _states.Drop.Text = _shownState + " (no rules)";
             _rules.Clear();
             var rules = meta.RulesFor(_shownState).ToList();
-            _rulesTitle.Text = $"{rules.Count} rule{(rules.Count == 1 ? "" : "s")} in \"{_shownState}\": the first whose condition holds is done";
+            _rulesTitle.Text = $"{rules.Count} rule{(rules.Count == 1 ? "" : "s")} in \"{_shownState}\": each is done once when its condition holds";
             foreach (var r in rules) _rules.Add(r.Index, (r.Condition.ToString(), null), (r.Action.ToString(), MenuKit.Muted));
         }
         else if (meta is null && _shownState != "-")

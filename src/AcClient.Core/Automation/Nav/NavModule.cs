@@ -598,35 +598,26 @@ public sealed partial class NavModule : BotModule<NavSettings>, IMacroCommandHan
         return $"Loaded VirindiTank route {name} ({route.Count} waypoints, {nav.Type})";
     }
 
-    /// <summary>The VirindiTank route files in <see cref="NavSettings.VTankFolder"/> (names without ".nav"), sorted; empty if the folder isn't there.</summary>
-    public List<string> VTankRouteNames()
-    {
-        var names = new List<string>();
-        try
-        {
-            if (Directory.Exists(Settings.VTankFolder))
-                foreach (var f in Directory.EnumerateFiles(Settings.VTankFolder, "*.nav")) names.Add(Path.GetFileNameWithoutExtension(f));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        names.Sort(StringComparer.OrdinalIgnoreCase);
-        return names;
-    }
+    /// <summary>The VirindiTank routes in <see cref="NavSettings.VTankFolder"/>, then its subfolders' (names with their subfolder, without ".nav"); empty if the folder isn't there.</summary>
+    public List<string> VTankRouteNames() => VTankFolder.List(Settings.VTankFolder, ".nav").Select(f => f.RelativeName).ToList();
+
+    /// <summary>Whether a VirindiTank route goes by this name.</summary>
+    public bool HasVTankRoute(string name) => VTankFolder.Find(Settings.VTankFolder, name, ".nav") is not null;
 
     /// <summary>Reads (never writes) <paramref name="name"/>.nav from <see cref="NavSettings.VTankFolder"/> and imports it.</summary>
     public (bool Ok, string Message) LoadVTankFile(string name, bool enable)
     {
         name = name.Trim().Trim('"');
         if (name.EndsWith(".nav", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
-        string? match = VTankRouteNames().FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (match is null) return (false, $"No route \"{name}\" in {Settings.VTankFolder}");
+        if (VTankFolder.Find(Settings.VTankFolder, name, ".nav") is not { } match) return (false, $"No route \"{name}\" in {Settings.VTankFolder}");
         try
         {
-            var nav = VTankNav.Parse(File.ReadAllBytes(Path.Combine(Settings.VTankFolder, match + ".nav")));
-            return (true, Import(nav, match, enable));
+            var nav = VTankNav.Parse(File.ReadAllBytes(match.Path));
+            return (true, Import(nav, match.Name, enable));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
         {
-            return (false, $"Couldn't read {match}.nav: {e.Message}");
+            return (false, $"Couldn't read {match.Name}.nav: {e.Message}");
         }
     }
 

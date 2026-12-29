@@ -1,3 +1,4 @@
+using AcClient.Core.Messages;
 using System.Globalization;
 using AcClient.Core.Automation.MagTools.Macros;
 using AcClient.Core.Automation.Nav;
@@ -13,9 +14,11 @@ public sealed partial class MetaModule
     private readonly Dictionary<uint, uint> _buy = new();
     private uint? _vendor;
     private DateTime _nextQuestRefresh;
+    private bool _questsAsked;
 
     private void ResetUtilityCommands()
     {
+        _questsAsked = false;
         CancelPreparedClick();
         ClearBuyList();
         _gifts.Clear();
@@ -48,10 +51,27 @@ public sealed partial class MetaModule
 
     private void RefreshQuests(BotContext ctx)
     {
-        if (ctx.Host.PlayerGuid is null || ctx.Host.ExprQuests?.Refreshing == true || ctx.Now < _nextQuestRefresh) return;
+        if (ctx.Host.PlayerGuid is null) return;
+        _questsAsked = true;
+        if ( ctx.Host.ExprQuests?.Refreshing == true || ctx.Now < _nextQuestRefresh) return;
         _nextQuestRefresh = ctx.Now.AddSeconds(8); // Same minimum gap as the in-game journal.
         ctx.Host.ExprQuests?.BeginRefresh(DateTimeOffset.Now);
         ctx.Host.Say(QuestLog.RefreshCommand);
+    }
+
+    /// <summary>Says UtilityBelt's line once the quest list asked for is in: metas wait for it before they look at their quests.</summary>
+    private void StepQuests(BotContext ctx)
+    {
+        if (!_questsAsked || ctx.Host.ExprQuests?.Refreshing == true) return;
+        _questsAsked = false;
+        if (ctx.Host.ExprQuests?.ServerDisabled == true)
+        {
+            Note("This server has /myquests turned off, so the meta can't see your quests.", BotLogLevel.Warning);
+            return;
+        }
+        const string done = "[UB] Quest data updated";
+        if (Listening) _chat.Add(new ChatLine(ChatMessageType.System, "", done));
+        ctx.Host.Notify(done);
     }
 
     private void UsePortal(BotContext ctx, string name)

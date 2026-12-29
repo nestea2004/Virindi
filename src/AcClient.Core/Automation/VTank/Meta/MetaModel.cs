@@ -247,7 +247,7 @@ public sealed record MetaRule(string State, MetaCondition Condition, MetaAction 
 
 /// <summary>
 /// A VirindiTank meta (.met): rules grouped by state. In the current state, the rules are
-/// checked from the top each pass and the first whose condition holds has its action done.
+/// checked from the top each pass; one whose condition holds has its action done, once each time the state is entered.
 /// The meta starts in "Default".
 /// </summary>
 public sealed class VTankMeta
