@@ -22,11 +22,91 @@ public static class IconCompositor
         int w = icon.Width, h = icon.Height;
         var pixels = new byte[w * h * 4];
 
-        if (underlayId != 0 && textures.GetTexture(underlayId) is { } underlay) Blend(pixels, w, h, underlay.HasAlpha ? BlackOutline(underlay) : underlay);
-        Blend(pixels, w, h, BlackOutline(icon));
-        if (overlayId != 0 && textures.GetTexture(overlayId) is { } overlay) Blend(pixels, w, h, overlay.HasAlpha ? BlackOutline(overlay) : overlay);
+        if (underlayId != 0 && textures.GetTexture(underlayId) is { } underlay) Blend(pixels, w, h, ItemLayer(underlayId, underlay));
+        Blend(pixels, w, h, ItemLayer(iconId, icon, main: true));
+        if (overlayId != 0 && textures.GetTexture(overlayId) is { } overlay) Blend(pixels, w, h, ItemLayer(overlayId, overlay));
 
         return RgbaImage.FromPixels(w, h, pixels);
+    }
+
+    private static RgbaImage ItemLayer(uint id, RgbaImage image, bool main = false)
+    {
+        if (id == 0x060028F0 && image is { Width: 32, Height: 32 }) return Bottle(image);
+        return main || image.HasAlpha ? BlackOutline(image) : image;
+    }
+
+    // The multicoloured mark sits on almost black glass. Draw glass and stopper at
+    // native inventory resolution, retaining the DAT's coloured facets in the centre.
+    private static RgbaImage Bottle(RgbaImage source)
+    {
+        ReadOnlySpan<string> rows =
+        [
+            "            ########",
+            "            #GGgggb#",
+            "            #gogbbb#",
+            "            #ogbbbB#",
+            "          ##tttttttt##",
+            "          #tAwwaaattd#",
+            "          #aatttttddm#",
+            "           #mtaddddm#",
+            "            #aaddmm#",
+            "          #GGggggbbb#",
+            "          #bogggbbbB#",
+            "          #atdddddmm#",
+            "          #ataddddmtm#",
+            "         #awtdddddmtam#",
+            "        #aAwadddddmmtam#",
+            "       #aAwtdmmmmmmmtatm#",
+            "      #twwtddmmmmdddtatdm#",
+            "     #taatdmmmmmmddddtttdm#",
+            "   #thhHHhhiilllliiiiihhhlm#",
+            "   #thHhhlleeelliiiiieehHhlm#",
+            "  #thhhllllieeeiiiiieehhllim#",
+            "  #taHhlieeeiiiiiiiiieellliim#",
+            "  #taHhlieeiiiiiiiiieeellliim#",
+            "  #taHhlieiiiiiiiiieeelhlliim#",
+            "  #ttHhlieiiiiiiiieeelhlliiim#",
+            "  #dthlliiiiiiiiieeellliiiimd#",
+            "  #dtilliiiiiiiieelllliiiimtd#",
+            "  #tdililiiiieeeellliiimmttd#",
+            "   #dtmiilllllllllliiiimmttd#",
+            "    #dtmmiiiiiiiiimmmttttdd#",
+            "     #dttaaaaattttttttdddd#",
+            "       ##################",
+        ];
+        var px = new byte[32 * 32 * 4];
+        for (int y = 0; y < rows.Length; y++)
+        {
+            string row = rows[y];
+            for (int col = 0; col < row.Length; col++)
+            {
+                if (row[col] == ' ') continue;
+                int rgb = row[col] switch
+                {
+                    'G' => 0xffdf87, 'g' => 0xd79841, 'o' => 0xf0bc65,
+                    'b' => 0x955025, 'B' => 0x542516,
+                    'A' => 0xe2fff4, 'w' => 0xb7e7dc, 'a' => 0x72b9ad,
+                    't' => 0x407e79, 'd' => 0x204345, 'm' => 0x0b2024,
+                    'H' => 0xd4ff90, 'h' => 0x89ed48, 'l' => 0x42be23,
+                    'e' => 0x169329, 'i' => 0x096021,
+                    _ => 0x030708
+                };
+                int p = (32 * y + col) * 4;
+                px[p] = (byte)(rgb >> 16);
+                px[p + 1] = (byte)(rgb >> 8);
+                px[p + 2] = (byte)rgb;
+                px[p + 3] = 255;
+            }
+        }
+        for (int y = 8; y <= 20; y++)
+        for (int x = 9; x <= 22; x++)
+        {
+            int p = (32 * y + x) * 4;
+            var facet = source.Pixels.AsSpan(p, 4);
+            if (facet[3] == 0 || (facet[0] == facet[1] && facet[1] == facet[2])) continue;
+            facet.CopyTo(px.AsSpan(p + 32 * 4 * 5, 4));
+        }
+        return RgbaImage.FromPixels(32, 32, px);
     }
 
     /// <summary>The glow colour (r, g, b) of the strongest UI effect, or null for none.</summary>

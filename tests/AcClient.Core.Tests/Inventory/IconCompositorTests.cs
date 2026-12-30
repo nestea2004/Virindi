@@ -46,6 +46,28 @@ public class IconCompositorTests : IClassFixture<RetailDatFixture>
         Assert.Equal(255, output[(4 * 9 + 4) * 4]);
     }
 
+    [Fact]
+    public void Bottle_keeps_its_prism_and_draws_a_stopper_and_glass_foot_over_the_green_base()
+    {
+        if (_dats.Library is not { } library) return;
+        const uint bottle = 0x060028F0, green = 0x060028FC;
+        var original = library.GetTexture(bottle)!.Pixels.ToArray();
+        var plain = IconCompositor.Compose(library, bottle)!;
+        var layered = IconCompositor.Compose(library, green, overlayId: bottle)!;
+        Assert.Equal(layered.Pixels, IconCompositor.Compose(library, bottle, underlayId: green)!.Pixels);
+        Assert.Equal(0, plain.Pixels[3]);
+        foreach (int y in new[] { 1, 30 })
+        {
+            int i = (y * 32 + 15) * 4;
+            Assert.Equal(255, plain.Pixels[i + 3]);
+            Assert.True(plain.Pixels[i] + plain.Pixels[i + 1] + plain.Pixels[i + 2] > 150);
+        }
+        int glint = (12 * 32 + 18) * 4;
+        int centre = glint + 5 * 32 * 4;
+        Assert.Equal(original[glint..(glint + 4)], layered.Pixels[centre..(centre + 4)]);
+        Assert.Equal(original, library.GetTexture(bottle)!.Pixels);
+    }
+
     private static readonly string PngFolder = Path.Combine(Path.GetTempPath(), "virindi-tests", "inventory");
     private readonly RetailDatFixture _dats;
     private readonly ITestOutputHelper _out;
