@@ -38,15 +38,19 @@ public sealed class ModelMesh
     /// Fan-triangulates every drawing polygon of <paramref name="gfx"/>. Polygons whose
     /// vertex ids are missing from the vertex array are skipped.
     /// </summary>
-    public static ModelMesh Build(GfxObj gfx) => Build(gfx.Id, gfx.Surfaces, gfx.Vertices, gfx.Polygons.Values);
+    public static ModelMesh Build(GfxObj gfx, bool insides = false) => Build(gfx.Id, gfx.Surfaces, gfx.Vertices, gfx.Polygons.Values, insides);
 
     /// <summary>
     /// Fan-triangulates <paramref name="polygons"/> against a vertex array, resolving each
     /// polygon's surface index through <paramref name="surfaces"/> (used for GfxObjs and for
     /// indoor cell structures). Polygons whose vertex ids are missing are skipped.
+    /// <para><paramref name="insides"/> also draws the backs the dats leave out (one-sided polygons), so
+    /// that a hollow thing is not see-through from its open side; the retail client does not do this.
+    /// A back that lies on another polygon stays out: the two would flicker.</para>
     /// </summary>
-    public static ModelMesh Build(uint id, IReadOnlyList<uint> surfaces, IReadOnlyDictionary<ushort, ModelVertex> vertices, IEnumerable<Polygon> polygons)
+    public static ModelMesh Build(uint id, IReadOnlyList<uint> surfaces, IReadOnlyDictionary<ushort, ModelVertex> vertices, IEnumerable<Polygon> polygons, bool insides = false)
     {
+        var backed = insides ? Backed(vertices, polygons) : null;
         var builders = new Dictionary<uint, Builder>();
         Builder For(short surfaceIndex)
         {
@@ -72,6 +76,8 @@ public sealed class ModelMesh
                 For(poly.PosSurface).AddFace(vertices, poly.VertexIds, poly.PosUVIndices, back: false);
             if (poly.HasNegativeSide)
                 For(poly.NegSurface).AddFace(vertices, poly.VertexIds, poly.NegUVIndices, back: true);
+            else if (backed is not null && (poly.Stippling & StipplingType.NoPos) == 0 && !backed.Contains(Outline(vertices, poly)))
+                For(poly.PosSurface).AddFace(vertices, poly.VertexIds, poly.PosUVIndices, back: true);
         }
 
         if (min.X > max.X) min = max = Vector3.Zero;
@@ -83,6 +89,16 @@ public sealed class ModelMesh
             BoundsMax = max,
         };
     }
+
+    /// <summary>The outlines more than one polygon has: a sheet made of a front and a back polygon.</summary>
+    private static HashSet<string> Backed(IReadOnlyDictionary<ushort, ModelVertex> vertices, IEnumerable<Polygon> polygons) =>
+        polygons.Where(p => p.VertexIds.All(v => vertices.ContainsKey((ushort)v)))
+            .GroupBy(p => Outline(vertices, p)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+
+    /// <summary>A polygon's corners (to a tenth of a millimeter) whatever their order, the same for a polygon lying on it.</summary>
+    private static string Outline(IReadOnlyDictionary<ushort, ModelVertex> vertices, Polygon polygon) =>
+        string.Join(';', polygon.VertexIds.Select(v => vertices[(ushort)v].Position)
+            .Select(p => (X: (int)MathF.Round(p.X * 10000), Y: (int)MathF.Round(p.Y * 10000), Z: (int)MathF.Round(p.Z * 10000))).Order());
 
     /// <summary>Accumulates one submesh, sharing vertices that have the same (vertex, uv, side).</summary>
     private sealed class Builder(uint surface)

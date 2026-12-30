@@ -123,7 +123,7 @@ public sealed class CellBuilder
                     foreach (var light in lamp.Lights) holder.AddChild(cell.SeenOutside ? DungeonLight.MakeTown(light, indoors: true) : DungeonLight.Make(light));
                     root.AddChild(holder);
                 }
-                if (_models.Get(placed.ModelId) is not { } objMesh) continue;
+                if (_models.GetFurnishing(placed.ModelId) is not { } objMesh) continue;
                 var item = Place(new MeshInstance3D { Mesh = objMesh, Layers = 1 | DungeonLight.RoomLayer }, placed.Frame);
                 if (block?.TakeLoose(cell, item, item.Transform * objMesh.GetAabb()) == true)
                 {

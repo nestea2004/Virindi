@@ -11,8 +11,9 @@ public sealed class ModelLibrary
 {
     private readonly Func<uint, byte[]?> _read;
     private readonly Dictionary<uint, ModelMesh?> _meshes = new();
+    private readonly Dictionary<uint, ModelMesh?> _filled = new();
     private readonly Dictionary<uint, Setup?> _setups = new();
-    private readonly Dictionary<uint, IReadOnlyList<(ModelMesh mesh, Matrix4x4 transform)>> _composed = new();
+    private readonly Dictionary<(uint Id, bool Insides), IReadOnlyList<(ModelMesh mesh, Matrix4x4 transform)>> _composed = new();
     private readonly Dictionary<uint, string> _failures = new();
     private readonly Dictionary<uint, bool> _degrades = new();
     private readonly HashSet<uint> _hidden = new();
@@ -40,6 +41,16 @@ public sealed class ModelLibrary
         }
     }
 
+    /// <summary>The same with the insides the dats leave out drawn too (see <see cref="ModelMesh.Build(GfxObj, bool)"/>): loose armor and clothes.</summary>
+    public ModelMesh? GetFilledGfxObj(uint id)
+    {
+        lock (_lock)
+        {
+            if (_filled.TryGetValue(id, out var cached)) return cached;
+            return _filled[id] = Load(id, data => BuildDrawn(GfxObj.Parse(data), insides: true));
+        }
+    }
+
     /// <summary>
     /// True if the GfxObj's degrade table says the client never draws it (see
     /// <see cref="GfxObjDegradeInfo.NeverDrawn"/>): editor markers, invisible walls, placeholder parts.
@@ -50,9 +61,9 @@ public sealed class ModelLibrary
         lock (_lock) { GetGfxObj(gfxObjId); return _hidden.Contains(gfxObjId); }
     }
 
-    private ModelMesh BuildDrawn(GfxObj gfx)
+    private ModelMesh BuildDrawn(GfxObj gfx, bool insides = false)
     {
-        var mesh = ModelMesh.Build(gfx);
+        var mesh = ModelMesh.Build(gfx, insides);
         if (gfx.DIDDegrade == 0 || !IsNeverDrawnTable(gfx.DIDDegrade)) return mesh;
         _hidden.Add(gfx.Id);
         return new ModelMesh { GfxObjId = mesh.GfxObjId, Submeshes = [], BoundsMin = mesh.BoundsMin, BoundsMax = mesh.BoundsMax };
@@ -88,23 +99,24 @@ public sealed class ModelLibrary
     /// PartArray.UpdateParts) combines each part frame with the object frame directly and never
     /// walks <see cref="Setup.ParentIndex"/>, so no parent chaining is applied here.
     /// </remarks>
-    public IReadOnlyList<(ModelMesh mesh, Matrix4x4 transform)> GetSetupParts(uint setupId)
+    /// <param name="insides">With the insides the dats leave out (<see cref="GetFilledGfxObj"/>).</param>
+    public IReadOnlyList<(ModelMesh mesh, Matrix4x4 transform)> GetSetupParts(uint setupId, bool insides = false)
     {
         lock (_lock)
         {
-            if (_composed.TryGetValue(setupId, out var cached)) return cached;
-            var parts = Compose(setupId);
-            _composed[setupId] = parts;
+            if (_composed.TryGetValue((setupId, insides), out var cached)) return cached;
+            var parts = Compose(setupId, insides);
+            _composed[(setupId, insides)] = parts;
             return parts;
         }
     }
 
-    private List<(ModelMesh, Matrix4x4)> Compose(uint id)
+    private List<(ModelMesh, Matrix4x4)> Compose(uint id, bool insides)
     {
         var result = new List<(ModelMesh, Matrix4x4)>();
         if ((id >> 24) == 0x01)
         {
-            if (GetGfxObj(id) is { } single) result.Add((single, Matrix4x4.Identity));
+            if (Part(id) is { } single) result.Add((single, Matrix4x4.Identity));
             return result;
         }
 
@@ -112,12 +124,14 @@ public sealed class ModelLibrary
         var frames = setup.RestingFrames;
         for (int i = 0; i < setup.Parts.Count; i++)
         {
-            if (setup.Parts[i] == 0 || GetGfxObj(setup.Parts[i]) is not { } mesh) continue;
+            if (setup.Parts[i] == 0 || Part(setup.Parts[i]) is not { } mesh) continue;
             var frame = i < frames.Count ? frames[i] : PartFrame.Identity;
             var scale = i < setup.DefaultScale.Count ? setup.DefaultScale[i] : Vector3.One;
             result.Add((mesh, frame.ToMatrix(scale)));
         }
         return result;
+
+        ModelMesh? Part(uint part) => insides ? GetFilledGfxObj(part) : GetGfxObj(part);
     }
 
     private T? Load<T>(uint id, Func<byte[], T> parse) where T : class

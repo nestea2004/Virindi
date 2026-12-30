@@ -57,6 +57,60 @@ public class ModelReadingTests(PortalDatFixture dat, ITestOutputHelper output) :
     }
 
     [Fact]
+    public void Insides_are_drawn_once_and_only_when_asked_for()
+    {
+        ModelVertex At(float x, float y) => new(new Vector3(x, y, 0), Vector3.UnitZ, [Vector2.Zero]);
+        var vertices = new Dictionary<ushort, ModelVertex> { [0] = At(0, 0), [1] = At(1, 0), [2] = At(0, 1), [3] = At(5, 0), [4] = At(6, 0), [5] = At(5, 1) };
+        Polygon Of(SidesType sides, params short[] ids) => new() { Sides = sides, VertexIds = ids, PosUVIndices = new byte[ids.Length], NegUVIndices = new byte[ids.Length] };
+        int Triangles(bool insides, params Polygon[] polygons) => ModelMesh.Build(1, [0x08000001], vertices, polygons, insides).TriangleCount;
+
+        var single = Of(SidesType.Single, 0, 1, 2);
+        Assert.Equal(1, Triangles(false, single));
+        Assert.Equal(2, Triangles(true, single));
+        Assert.Equal(2, Triangles(true, Of(SidesType.Both, 0, 1, 2)));
+        // A sheet that already has a polygon for each side gets no more; the loose one beside it does.
+        Assert.Equal(4, Triangles(true, single, Of(SidesType.Single, 2, 1, 0), Of(SidesType.Single, 3, 4, 5)));
+    }
+
+    [Fact]
+    public void An_open_helm_gets_an_inside()
+    {
+        if (dat.Portal is null) return;
+        var library = new ModelLibrary(dat.Portal);
+        var plain = library.GetGfxObj(0x01000C06)!;
+        var filled = library.GetFilledGfxObj(0x01000C06)!;
+        Assert.Equal(plain.TriangleCount * 2, filled.TriangleCount);
+        Assert.Equal(plain.Submeshes.Select(s => s.SurfaceId), filled.Submeshes.Select(s => s.SurfaceId));
+        Assert.Same(plain, library.GetGfxObj(0x01000C06));
+    }
+
+    [Fact]
+    public void A_helm_furnishing_a_shop_is_known_for_loose_wear()
+    {
+        if (dat.Portal is null) return;
+        var library = new ModelLibrary(dat.Portal);
+        var wear = AcClient.Core.Dat.CharGen.LooseWear.Models(dat.Portal, library);
+        // The mail helm on the Holtburg shop table (cell 0xA9B4012A), as a Setup and as its one part.
+        Assert.Contains(0x02000268u, wear);
+        Assert.Contains(0x01000C06u, wear);
+        int Triangles(bool insides) => library.GetSetupParts(0x02000268, insides).Sum(p => p.mesh.TriangleCount);
+        Assert.Equal(Triangles(false) * 2, Triangles(true));
+        // Not people, nor the shop's table, stool, bottle, sword, cupboard and stairs.
+        foreach (uint other in new uint[] { 0x02000001, 0x0200004E, 0x0200011F, 0x02000121, 0x020002FA, 0x02000125, 0x02000266, 0x020001B4 })
+            Assert.DoesNotContain(other, wear);
+        // Nothing the size of a person (the biggest, a scarecrow costume, is 1.53 m): no creature's body slipped in.
+        foreach (uint id in wear)
+        {
+            var points = library.GetSetupParts(id).SelectMany(p => p.mesh.Submeshes.SelectMany(s => s.Positions.Select(v => Vector3.Transform(v, p.transform)))).ToList();
+            if (points.Count == 0) continue;
+            float tall = points.Max(p => p.Z) - points.Min(p => p.Z);
+            if (tall > 1.2f) output.WriteLine($"0x{id:X8}: {tall:0.00} m tall, {library.GetSetup(id)?.Parts.Count} parts");
+            Assert.True(tall < 1.6f, $"0x{id:X8} is {tall:0.00} m tall");
+        }
+        output.WriteLine($"{wear.Count} models of loose wear");
+    }
+
+    [Fact]
     public void Garbage_does_not_throw_from_the_library()
     {
         var lib = new ModelLibrary(id => id == 0x01000001 ? new byte[] { 1, 2, 3 } : null);

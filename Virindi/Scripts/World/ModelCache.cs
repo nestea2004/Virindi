@@ -19,15 +19,17 @@ namespace Virindi.World;
 public sealed class ModelCache
 {
     private readonly ModelLibrary _library;
-    private readonly Dictionary<uint, ArrayMesh?> _meshes = new();
+    private readonly Dictionary<(uint Id, bool Insides), ArrayMesh?> _meshes = new();
+    private readonly Lazy<IReadOnlySet<uint>> _looseWear;
     private readonly Dictionary<uint, Material> _materials = new();
-    private readonly Dictionary<uint, PartMesh?> _parts = new();
+    private readonly Dictionary<(uint Id, bool Insides), PartMesh?> _parts = new();
     private Func<uint, Material>? _surfaceMaterial;
 
     public ModelCache(DatCollection dats)
     {
         _library = new ModelLibrary(dats.Portal);
         Animations = new AnimationLibrary(dats.Portal);
+        _looseWear = new(() => AcClient.Core.Dat.CharGen.LooseWear.Models(dats.Portal, _library));
     }
 
     /// <summary>Parsed Setups and GfxObjs.</summary>
@@ -54,11 +56,12 @@ public sealed class ModelCache
     }
 
     /// <summary>One GfxObj (0x01…) as a mesh in its own space, or null when missing or unreadable.</summary>
-    public PartMesh? GetPart(uint gfxObjId)
+    /// <remarks><paramref name="insides"/>: with the insides the dats leave out (<see cref="ModelLibrary.GetFilledGfxObj"/>).</remarks>
+    public PartMesh? GetPart(uint gfxObjId, bool insides = false)
     {
         if (gfxObjId == 0) return null;
-        if (!_parts.TryGetValue(gfxObjId, out var part))
-            _parts[gfxObjId] = part = BuildPart(gfxObjId);
+        if (!_parts.TryGetValue((gfxObjId, insides), out var part))
+            _parts[(gfxObjId, insides)] = part = BuildPart(gfxObjId, insides);
         return part;
     }
 
@@ -86,29 +89,34 @@ public sealed class ModelCache
     }
 
     /// <summary>The model for an id, or null when it is missing or could not be read.</summary>
-    public ArrayMesh? Get(uint setupOrGfxObjId)
+    public ArrayMesh? Get(uint setupOrGfxObjId) => Get(setupOrGfxObjId, false);
+
+    /// <summary>The same for a thing a room is furnished with: armor and clothes (a helm on a shop table) have their insides drawn, as loose ones do.</summary>
+    public ArrayMesh? GetFurnishing(uint setupOrGfxObjId) => Get(setupOrGfxObjId, _looseWear.Value.Contains(setupOrGfxObjId));
+
+    private ArrayMesh? Get(uint id, bool insides)
     {
-        if (setupOrGfxObjId == 0) return null;
-        if (!_meshes.TryGetValue(setupOrGfxObjId, out var mesh))
-            _meshes[setupOrGfxObjId] = mesh = Build(setupOrGfxObjId);
+        if (id == 0) return null;
+        if (!_meshes.TryGetValue((id, insides), out var mesh))
+            _meshes[(id, insides)] = mesh = Build(id, insides);
         return mesh;
     }
 
-    private ArrayMesh? Build(uint id)
+    private ArrayMesh? Build(uint id, bool insides)
     {
-        _meshesMade[id] = true;
-        if (!_readyMeshes.TryRemove(id, out var surfaces)) surfaces = MeshSurface.Bake(_library.GetSetupParts(id));
+        _meshesMade[(id, insides)] = true;
+        if (!_readyMeshes.TryRemove((id, insides), out var surfaces)) surfaces = MeshSurface.Bake(_library.GetSetupParts(id, insides));
         var mesh = new ArrayMesh();
         foreach (var surface in surfaces) surface.AddTo(mesh, MaterialFor(surface.SurfaceId));
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
 
-    private PartMesh? BuildPart(uint gfxObjId)
+    private PartMesh? BuildPart(uint gfxObjId, bool insides)
     {
-        _partsMade[gfxObjId] = true;
-        if (!_readyParts.TryRemove(gfxObjId, out var surfaces))
+        _partsMade[(gfxObjId, insides)] = true;
+        if (!_readyParts.TryRemove((gfxObjId, insides), out var surfaces))
         {
-            if (_library.GetGfxObj(gfxObjId) is not { } model) return null;
+            if (PartModel(gfxObjId, insides) is not { } model) return null;
             surfaces = MeshSurface.Of(model);
         }
         var mesh = new ArrayMesh();
@@ -119,23 +127,34 @@ public sealed class ModelCache
     }
 
     // Triangles worked out ahead of time, off the main thread; dropped once the mesh is made from them.
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, MeshSurface[]> _readyMeshes = new(), _readyParts = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> _meshesMade = new(), _partsMade = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint Id, bool Insides), MeshSurface[]> _readyMeshes = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint Id, bool Insides), MeshSurface[]> _readyParts = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint Id, bool Insides), bool> _meshesMade = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint Id, bool Insides), bool> _partsMade = new();
+
+    private ModelMesh? PartModel(uint gfxObjId, bool insides) => insides ? _library.GetFilledGfxObj(gfxObjId) : _library.GetGfxObj(gfxObjId);
 
     /// <summary>Works out the triangles <see cref="Get"/> will want. Any thread.</summary>
-    public void Prepare(uint setupOrGfxObjId)
+    public void Prepare(uint setupOrGfxObjId) => Prepare(setupOrGfxObjId, false);
+
+    /// <summary>Works out the triangles <see cref="GetFurnishing"/> will want. Any thread.</summary>
+    public void PrepareFurnishing(uint setupOrGfxObjId) => Prepare(setupOrGfxObjId, _looseWear.Value.Contains(setupOrGfxObjId));
+
+    private void Prepare(uint id, bool insides)
     {
-        if (setupOrGfxObjId == 0 || _meshesMade.ContainsKey(setupOrGfxObjId) || _readyMeshes.ContainsKey(setupOrGfxObjId)) return;
-        _readyMeshes[setupOrGfxObjId] = MeshSurface.Bake(_library.GetSetupParts(setupOrGfxObjId));
-        if (_meshesMade.ContainsKey(setupOrGfxObjId)) _readyMeshes.TryRemove(setupOrGfxObjId, out _); // made meanwhile
+        var key = (id, insides);
+        if (id == 0 || _meshesMade.ContainsKey(key) || _readyMeshes.ContainsKey(key)) return;
+        _readyMeshes[key] = MeshSurface.Bake(_library.GetSetupParts(id, insides));
+        if (_meshesMade.ContainsKey(key)) _readyMeshes.TryRemove(key, out _); // made meanwhile
     }
 
     /// <summary>Works out the triangles <see cref="GetPart"/> will want. Any thread.</summary>
-    public void PreparePart(uint gfxObjId)
+    public void PreparePart(uint gfxObjId, bool insides = false)
     {
-        if (_partsMade.ContainsKey(gfxObjId) || _readyParts.ContainsKey(gfxObjId) || _library.GetGfxObj(gfxObjId) is not { } model) return;
-        _readyParts[gfxObjId] = MeshSurface.Of(model);
-        if (_partsMade.ContainsKey(gfxObjId)) _readyParts.TryRemove(gfxObjId, out _);
+        var key = (gfxObjId, insides);
+        if (_partsMade.ContainsKey(key) || _readyParts.ContainsKey(key) || PartModel(gfxObjId, insides) is not { } model) return;
+        _readyParts[key] = MeshSurface.Of(model);
+        if (_partsMade.ContainsKey(key)) _readyParts.TryRemove(key, out _);
     }
 
     /// <summary>AC object space (x east, y north, z up) to Godot (y up, -z north).</summary>

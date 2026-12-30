@@ -125,6 +125,9 @@ public sealed class WorldObject
     public bool IsCreature => (Type & ItemType.Creature) != 0;
     public bool IsInWorld => Position is not null && ContainerId == 0 && WielderId == 0;
 
+    /// <summary>Armor or clothing nobody wears or holds: drawn with its inside, which the dats leave out (an open helm is see-through otherwise).</summary>
+    public bool IsLooseWear => (Type & (ItemType.Armor | ItemType.Clothing)) != 0 && ContainerId == 0 && WielderId == 0;
+
     /// <summary>Item fields from the weenie header (icon, stack, value, burden, slots...), kept current by updates.</summary>
     public Inventory.ItemDetails Details { get; } = new();
 

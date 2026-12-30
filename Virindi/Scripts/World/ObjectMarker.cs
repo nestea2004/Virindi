@@ -993,7 +993,7 @@ public partial class ObjectMarker : Node3D
             for (int i = 0; i < drawn.Count; i++)
                 if (models.Library.GetGfxObj(drawn[i]) is { } mesh)
                 {
-                    models.PreparePart(drawn[i]);
+                    models.PreparePart(drawn[i], obj.IsLooseWear);
                     foreach (var sub in mesh.Submeshes) models.Read(sub.SurfaceId, i, resolved);
                 }
             if (setup is not null) effects?.Read(setup.DefaultScript);
@@ -1013,7 +1013,7 @@ public partial class ObjectMarker : Node3D
         bool any = false;
         for (int i = 0; i < gfxObjs.Count; i++)
         {
-            if (_models.GetPart(gfxObjs[i]) is not { } part)
+            if (_models.GetPart(gfxObjs[i], Object.IsLooseWear) is not { } part)
             {
                 if (i < _parts.Length) _parts[i]?.QueueFree();
                 continue;

@@ -317,9 +317,10 @@ public partial class Terrain : Node3D
         System.Threading.Tasks.Task.Run(() =>
         {
             var seenSurfaces = new HashSet<uint>();
-            void Model(uint id)
+            void Model(uint id, bool furnishing = false)
             {
-                _models.Prepare(id);
+                if (furnishing) _models.PrepareFurnishing(id);
+                else _models.Prepare(id);
                 if (id >> 24 == 0x02 && models.GetSetup(id) is { DefaultScript: not 0 } lasting) effects?.Read(lasting.DefaultScript);
                 foreach (var (mesh, _) in models.GetSetupParts(id))
                     foreach (var sub in mesh.Submeshes)
@@ -341,7 +342,7 @@ public partial class Terrain : Node3D
                                 if (mesh is not null)
                                     foreach (var sub in mesh.Submeshes)
                                         if (seenSurfaces.Add(sub.SurfaceId)) textures?.GetSurface(sub.SurfaceId);
-                                foreach (var o in cell.StaticObjects) Model(o.ModelId);
+                                foreach (var o in cell.StaticObjects) Model(o.ModelId, furnishing: true);
                             }
                         if (scenery is not null)
                             lock (scenery) foreach (var item in scenery.Generate(bx, by)) Model(item.ModelId);
