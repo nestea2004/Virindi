@@ -27,24 +27,37 @@ public abstract partial class LifeTankPage : Control
     /// <summary>The driver, for saving after an edit.</summary>
     protected Automation.BotDriver Driver { get; private set; } = null!;
 
-    private bool _bound;
+    private bool _stale = true;
 
     internal void Bind(Automation.BotDriver driver)
     {
         Driver = driver;
         Engine = driver.Engine;
-        _bound = true;
-        Build(this);
+        Attach();
     }
 
-    /// <summary>Builds the page again from the current settings (after a profile was loaded).</summary>
-    internal void Rebuild()
+    /// <summary>The settings were replaced (a profile was loaded): the page is built again when it is next shown.</summary>
+    internal void Rebuild() => _stale = true;
+
+    /// <summary>
+    /// Brings the page up to date as it is shown, building it if need be. Pages wait for this: building all of
+    /// them as the world opens, and again as the character's profile loads, held the game up for over a second.
+    /// </summary>
+    internal void ShowNow()
     {
-        if (!_bound) return;
-        foreach (var child in GetChildren()) { RemoveChild(child); child.QueueFree(); }
-        Build(this);
+        if (_stale)
+        {
+            _stale = false;
+            foreach (var child in GetChildren()) { RemoveChild(child); child.QueueFree(); }
+            Build(this);
+        }
+        Refresh();
     }
 
+    /// <summary>What the macro needs from the page whether or not it is ever opened. Once, before any <see cref="Build"/>.</summary>
+    protected virtual void Attach() { }
+
+    /// <summary>Makes the page's controls, when it is first shown and after a profile was loaded: nothing else belongs here.</summary>
     protected abstract void Build(Control content);
 
     /// <summary>Called about four times a second while the page is shown: refresh live values here.</summary>

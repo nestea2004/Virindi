@@ -28,11 +28,14 @@ public partial class MagToolsInventoryPage : MagToolsPage
 
     private static readonly HashSet<AcClient.Core.Automation.BotEngine> Hooked = new();
 
-    protected override void Build(Control content)
+    protected override void Attach()
     {
-        Driver.Host.MagToolsDataFolder ??= DataFolder;
         // Items you identify (the inspect window, a chat summary) get Mag-Tools' line in chat.
         if (Hooked.Add(Engine)) Inspect.InspectController.UserAppraising += guid => Engine.TryModule<ItemInfoModule>()?.UserAsked(guid);
+    }
+
+    protected override void Build(Control content)
+    {
         if (MagToolsPreview.Active) Sample();
 
         var t = Tracker.Settings;

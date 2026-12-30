@@ -29,6 +29,23 @@ public sealed class EffectResources
         _models = models;
         _textures = new TextureLibrary(dats.Portal, dats.HighRes);
         Library = new EffectLibrary(dats.Portal);
+        // Before the first spell is cast.
+        foreach (bool additive in new[] { false, true })
+            foreach (bool solid in new[] { false, true })
+                World.ShaderWarmUp.Add(() => new ShaderMaterial { Shader = ShaderFor(additive, solid) });
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> _read = new();
+
+    /// <summary>Reads and decodes what a script (0x33…) and those it calls draw, so that playing it is quick. Any thread.</summary>
+    public void Read(uint scriptId)
+    {
+        if (scriptId == 0 || !_read.TryAdd(scriptId, true) || Library.GetScript(scriptId) is not { } script) return;
+        foreach (var timed in script.Hooks)
+            if (timed.Hook is CallScriptHook call) Read(call.ScriptId);
+            else if (timed.Hook is CreateParticleHook create && Library.GetEmitter(create.EmitterInfoId) is { } info
+                && _models.GetGfxObj(info.DrawGfxObjId) is { Submeshes.Count: > 0 } mesh)
+                _textures.GetSurface(mesh.Submeshes[0].SurfaceId);
     }
 
     /// <summary>The instance for these dats, made on first use (shares the model cache's parsed GfxObjs).</summary>

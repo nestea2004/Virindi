@@ -60,21 +60,22 @@ public partial class LifeTankWindow : MenuWindow
             _tabs.Add(new PageTab(views, strip));
         }
         // Another character's (or a named) profile replaces the settings the pages were built on.
-        void Rebuild() { foreach (var page in Views) page.Rebuild(); }
+        void Rebuild()
+        {
+            foreach (var page in Views) page.Rebuild();
+            if (Visible) RefreshShown();
+        }
         driver.Engine.Loaded += Rebuild;
         TreeExiting += () => driver.Engine.Loaded -= Rebuild;
-        PageChanged += _ => RefreshShown();
+        PageChanged += _ => { if (Visible) RefreshShown(); };
+        VisibilityChanged += () => { if (Visible) RefreshShown(); };
         RefreshControls();
     }
 
     /// <summary>Every page, tab by tab.</summary>
     public IEnumerable<LifeTankPage> Views => _tabs.SelectMany(t => t.Views);
 
-    public void Toggle()
-    {
-        Visible = !Visible;
-        if (Visible) RefreshShown();
-    }
+    public void Toggle() => Visible = !Visible;
 
     /// <summary>Shows a tab, or one of its views, by name. False when there is none.</summary>
     public bool Open(string name)
@@ -98,7 +99,7 @@ public partial class LifeTankWindow : MenuWindow
         t.Current = view;
         for (int i = 0; i < t.Views.Count; i++) t.Views[i].Visible = i == view;
         t.Strip?.Select(view);
-        t.Views[view].Refresh();
+        if (Visible) t.Views[view].ShowNow();
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -122,7 +123,7 @@ public partial class LifeTankWindow : MenuWindow
         RefreshControls();
         if (CurrentPage < 0 || CurrentPage >= _tabs.Count) return;
         var tab = _tabs[CurrentPage];
-        tab.Views[tab.Current].Refresh();
+        tab.Views[tab.Current].ShowNow();
     }
 
     private void RefreshControls()

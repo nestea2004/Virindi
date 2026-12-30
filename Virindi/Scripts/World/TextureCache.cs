@@ -26,6 +26,21 @@ public sealed class TextureCache
     {
         _portal = dats.Portal;
         _library = new TextureLibrary(dats.Portal, dats.HighRes);
+        // Every kind of material Build makes: how it is seen through, by how it is lit.
+        foreach (float glow in new[] { 0f, 0.5f, 1f })
+            foreach (var (clear, blend) in new[]
+            {
+                (BaseMaterial3D.TransparencyEnum.Disabled, BaseMaterial3D.BlendModeEnum.Mix), (BaseMaterial3D.TransparencyEnum.AlphaScissor, BaseMaterial3D.BlendModeEnum.Mix),
+                (BaseMaterial3D.TransparencyEnum.Alpha, BaseMaterial3D.BlendModeEnum.Mix), (BaseMaterial3D.TransparencyEnum.Alpha, BaseMaterial3D.BlendModeEnum.Add),
+            })
+                ShaderWarmUp.Add(() =>
+                {
+                    var material = Lit();
+                    material.Transparency = clear;
+                    material.BlendMode = blend;
+                    SkyLight.Shade(material, glow, 1, luminousFlag: false);
+                    return material;
+                });
     }
 
     /// <summary>The material for an AC surface (0x08…): textured, clipped, translucent or solid.</summary>

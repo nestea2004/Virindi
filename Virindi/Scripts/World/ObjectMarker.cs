@@ -941,7 +941,7 @@ public partial class ObjectMarker : Node3D
     /// Reads and decodes in the background what drawing <paramref name="obj"/> needs from the dats. The
     /// libraries keep it, so a marker made once the task is done has little left to do. Any thread.
     /// </summary>
-    public static System.Threading.Tasks.Task Warm(WorldObject obj, ModelCache models) => Readers.StartNew(() =>
+    public static System.Threading.Tasks.Task Warm(WorldObject obj, ModelCache models, EffectResources? effects = null) => Readers.StartNew(() =>
     {
         try
         {
@@ -952,7 +952,11 @@ public partial class ObjectMarker : Node3D
             var drawn = resolved?.Parts ?? parts;
             for (int i = 0; i < drawn.Count; i++)
                 if (models.Library.GetGfxObj(drawn[i]) is { } mesh)
+                {
+                    models.PreparePart(drawn[i]);
                     foreach (var sub in mesh.Submeshes) models.Read(sub.SurfaceId, i, resolved);
+                }
+            if (setup is not null) effects?.Read(setup.DefaultScript);
             uint motions = obj.MotionTableId != 0 ? obj.MotionTableId : setup?.DefaultMotionTable ?? 0;
             if (motions != 0) models.Animations.GetMotionTable(motions);
         }

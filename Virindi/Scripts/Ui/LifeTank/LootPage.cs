@@ -26,11 +26,16 @@ public partial class LootPage : LootSettingsPage
     private CheckBox _enabled = null!;
     private int _list; // 0 pickup, 1 ignore, 2 corpses
 
+    // The loot rules read these with the window closed too.
+    protected override void Attach()
+    {
+        HookSpellNames();
+        HookSkills();
+    }
+
     protected override void Build(Control content)
     {
         _list = 0;
-        HookSpellNames();
-        HookSkills();
         var (left, right) = BuffsUi.Columns(content);
         left.AddChild(MenuKit.Heading("Looting"));
         left.AddChild(_enabled = Check("Enable looting", S.EnableLooting, v => S.EnableLooting = v));

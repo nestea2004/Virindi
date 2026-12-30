@@ -21,7 +21,10 @@ public partial class MacrosPage : MagToolsPage
     private LogOutOnDeathModule _death = null!;
     private OneTouchHealModule _heal = null!;
     private Label _idleLast = null!, _confirmLast = null!, _healLast = null!;
-    private bool _hooked;
+
+    // "Open main pack on login": the inventory window, as the I key opens it.
+    protected override void Attach() =>
+        Engine.Module<LoginActionsModule>().OpenMainPackRequested += () => Callable.From(OpenMainPack).CallDeferred();
 
     protected override void Build(Control content)
     {
@@ -31,12 +34,6 @@ public partial class MacrosPage : MagToolsPage
         _confirm = Engine.Module<AutoConfirmModule>();
         _death = Engine.Module<LogOutOnDeathModule>();
         _heal = Engine.Module<OneTouchHealModule>();
-        if (!_hooked)
-        {
-            _hooked = true;
-            // "Open main pack on login": the inventory window, as the I key opens it.
-            _login.OpenMainPackRequested += () => Callable.From(OpenMainPack).CallDeferred();
-        }
         if (MagToolsPreview.Active && _login.Settings.OnLogin.Count == 0) Sample();
 
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };

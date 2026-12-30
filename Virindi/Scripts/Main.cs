@@ -335,6 +335,7 @@ public partial class Main : Node
         Textures = new TextureCache(Dats);
         Models = new ModelCache(Dats) { SurfaceMaterial = Textures.Surface };
         Cells = new CellBuilder(Dats, Models, Textures);
+        _ = Effects.EffectResources.For(Dats, Models); // its shaders are made behind the login screen
     }
 
     public async Task DisconnectAsync()
