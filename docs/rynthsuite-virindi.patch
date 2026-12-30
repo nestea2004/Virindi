@@ -703,6 +703,68 @@ index 48214b6..2b7cee7 100644
  
      public void Save()
      {
+diff --git a/Plugins/Shared/HostWorld.cs b/Plugins/Shared/HostWorld.cs
+new file mode 100644
+index 0000000..50940c8
+--- /dev/null
++++ b/Plugins/Shared/HostWorld.cs
+@@ -0,0 +1,56 @@
++// HostWorld.cs - the fellowship and the game clock from a client that isn't acclient.exe.
++// Virindi (a client of its own, 64-bit) answers GetPluginInterface("Virindi", "Virindi.World", 1) with
++// this table. RynthCore answers null, and the reads of acclient.exe's memory go on as they were.
++using System;
++using System.Collections.Generic;
++using System.Runtime.InteropServices;
++using RynthCore.PluginSdk;
++
++namespace RynthCore.Plugin.Shared;
++
++internal static unsafe class HostWorld
++{
++    private const int MaxFellows = 64;
++
++    [StructLayout(LayoutKind.Sequential)]
++    private struct Table
++    {
++        public delegate* unmanaged[Cdecl]<double> GameClock;                        // what 0x008379A8 holds in acclient.exe
++        public delegate* unmanaged[Cdecl]<uint*, uint*, int> Fellowship;            // leader, flags (1 shares xp, 2 open, 4 locked, 8 the player leads) -> members, 0 none
++        public delegate* unmanaged[Cdecl]<uint*, int*, int, int> Fellows;           // ids, levels, room -> written
++        public delegate* unmanaged[Cdecl]<uint, IntPtr> FellowName;                 // ANSI; 0 = the fellowship's own name
++    }
++
++    private static Table* _table;
++
++    /// <summary>acclient.exe's memory must not be read: this isn't its process.</summary>
++    public static bool Here => _table != null || IntPtr.Size != 4;
++
++    public static void Init(RynthCoreHost host) =>
++        _table = host.HasGetPluginInterface ? (Table*)host.GetPluginInterface("Virindi", "Virindi.World", 1) : null;
++
++    public static double GameClock => _table != null ? _table->GameClock() : 0;
++
++    public static int Members(out uint leader, out uint flags)
++    {
++        uint l = 0, f = 0;
++        int n = _table != null ? _table->Fellowship(&l, &f) : 0;
++        leader = l; flags = f;
++        return n;
++    }
++
++    public static string Name(uint id) => _table == null ? "" : Marshal.PtrToStringAnsi(_table->FellowName(id)) ?? "";
++
++    public static void Read(Dictionary<int, string> names, Dictionary<int, int> levels)
++    {
++        if (_table == null) return;
++        uint* ids = stackalloc uint[MaxFellows];
++        int* lv = stackalloc int[MaxFellows];
++        int n = _table->Fellows(ids, lv, MaxFellows);
++        for (int i = 0; i < n; i++)
++        {
++            names[(int)ids[i]] = Name(ids[i]);
++            levels[(int)ids[i]] = lv[i];
++        }
++    }
++}
 diff --git a/Plugins/Shared/ImGuiNativeBinding.cs b/Plugins/Shared/ImGuiNativeBinding.cs
 index 28f96f1..b7dc18c 100644
 --- a/Plugins/Shared/ImGuiNativeBinding.cs
