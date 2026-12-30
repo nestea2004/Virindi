@@ -195,4 +195,10 @@ public struct RynthApiTable
     public IntPtr SetMotionSpeedFn;
     // v103: where the client's .dat files are.
     public IntPtr GetClientDataFolderFn;
+    // v104: pictures from a plugin's own pixels (RynthAi's dungeon maps).
+    public IntPtr CreateTextureFn;
+    public IntPtr ReleaseTextureFn;
+    // v105: an object's model and size, the character's option flags.
+    public IntPtr GetObjectBodyFn;
+    public IntPtr GetCharacterOptionsFn;
 }

@@ -10,6 +10,8 @@ public sealed record SpellbookSnapshot(IReadOnlyList<uint> Known, IReadOnlyList<
 
     /// <summary>The character's first options word (CharacterOptions1), kept on the server.</summary>
     public uint CharacterOptions1 { get; init; }
+    /// <summary>The second options word (Use Fast Missiles and others); null when the server left it out.</summary>
+    public uint? CharacterOptions2 { get; init; }
 
     /// <summary>How many of each spell component to keep, by item class (empty when none are set).</summary>
     public IReadOnlyDictionary<uint, int> DesiredComponents { get; init; } = new Dictionary<uint, int>();
@@ -30,7 +32,7 @@ public static class PlayerDescriptionSpells
     private enum Vectors : uint { Attribute = 0x1, Skill = 0x2, Spell = 0x100, Enchantment = 0x200 }
 
     [Flags]
-    private enum Options : uint { Shortcut = 0x1, MultiSpellList = 0x4, DesiredComponents = 0x8, SpellLists8 = 0x400 }
+    private enum Options : uint { Shortcut = 0x1, MultiSpellList = 0x4, DesiredComponents = 0x8, CharacterOptions2 = 0x40, SpellLists8 = 0x400 }
 
     private const int SkillEntrySize = 4 + 2 + 2 + 4 + 4 + 4 + 4 + 8; // id, ranks, 1, training, xp, init, resistance, last used
 
@@ -99,7 +101,15 @@ public static class PlayerDescriptionSpells
             int count = TableCount(ref r);
             for (int i = 0; i < count; i++) desired[r.ReadUInt32()] = r.ReadInt32();
         }
-        return new SpellbookSnapshot(known, bars) { DesiredComponents = desired, Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1 };
+        // The spellbook filters, then the second options word: looked at only, the reader stays at the filters.
+        uint? options2 = null;
+        if ((options & Options.CharacterOptions2) != 0 && r.Remaining >= 8)
+        {
+            var rest = r;
+            rest.ReadUInt32();
+            options2 = rest.ReadUInt32();
+        }
+        return new SpellbookSnapshot(known, bars) { DesiredComponents = desired, Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1, CharacterOptions2 = options2 };
     }
 
     private static int TableCount(ref PacketReader r)

@@ -12,8 +12,9 @@ namespace Virindi.Plugins;
 public partial class RynthUiLayer : CanvasLayer
 {
     private static ImageTexture? _font; // the panels live as long as the program, and so does their font
-    private static readonly List<Texture2D> Pictures = new(); // by the number a batch gives, from 2 (1: the font)
+    private static readonly List<Texture2D?> Pictures = new(); // by the number a batch gives, from 2 (1: the font)
     private static readonly Dictionary<Texture2D, int> Numbers = new();
+    private static readonly HashSet<int> Made = new(); // the plugins' own, which they may free
     private readonly List<Rid> _items = new();
     private readonly List<int> _drawn = new(); // what each item holds: an unchanged batch isn't sent again
     private Node2D _canvas = null!;
@@ -59,6 +60,22 @@ public partial class RynthUiLayer : CanvasLayer
         if (texture is null) return 0;
         if (!Numbers.TryGetValue(texture, out int n)) { Numbers[texture] = n = Pictures.Count + 2; Pictures.Add(texture); }
         return n;
+    }
+
+    /// <summary>A plugin's own pixels as a picture. Numbers aren't used twice: a batch is told apart by them. Main thread, where plugins draw.</summary>
+    public static IntPtr MakePicture(ReadOnlySpan<byte> rgba, int width, int height)
+    {
+        if (OS.GetThreadCallerId() != OS.GetMainThreadId()) return 0;
+        var number = Picture(ImageTexture.CreateFromImage(Image.CreateFromData(width, height, false, Image.Format.Rgba8, rgba.ToArray())));
+        Made.Add((int)number);
+        return number;
+    }
+    public static void FreePicture(IntPtr picture)
+    {
+        if (OS.GetThreadCallerId() != OS.GetMainThreadId() || !Made.Remove((int)picture)) return;
+        int at = (int)picture - 2;
+        if (Pictures[at] is { } texture) Numbers.Remove(texture);
+        Pictures[at] = null;
     }
 
     private float Factor() => GetTree().Root.ContentScaleFactor;
@@ -129,6 +146,8 @@ public partial class RynthUiLayer : CanvasLayer
 
         var item = _items[slot];
         RenderingServer.CanvasItemClear(item); // clipping too
+        Texture2D? picture = texture >= 2 && texture - 2 < Pictures.Count ? Pictures[(int)texture - 2] : _font;
+        if (picture is null) return; // freed since
         RenderingServer.CanvasItemSetClip(item, true);
         RenderingServer.CanvasItemSetCustomRect(item, true, new Rect2(clip.X, clip.Y, clip.Z - clip.X, clip.W - clip.Y));
         var order = new int[indexCount];
@@ -144,7 +163,7 @@ public partial class RynthUiLayer : CanvasLayer
             uint c = v.col;
             colours[i] = new Color((c & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c >> 16 & 0xFF) / 255f, (c >> 24) / 255f);
         }
-        RenderingServer.CanvasItemAddTriangleArray(item, order, points, colours, spots, null, null, (texture >= 2 && texture - 2 < Pictures.Count ? Pictures[(int)texture - 2] : _font!).GetRid());
+        RenderingServer.CanvasItemAddTriangleArray(item, order, points, colours, spots, null, null, picture.GetRid());
     }
 
     // ------------------------------------------------------------------ input

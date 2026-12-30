@@ -204,6 +204,60 @@ public unsafe class RynthPluginsTests
         Assert.Equal(-2, ((delegate* unmanaged[Cdecl]<int>)echo.Export("EchoDraw"))()); // no turn: nobody's window
     }
 
+    private sealed class PictureWindows : IRynthWindows
+    {
+        public readonly List<string> Got = new();
+        public int Submit(string plugin, byte* data, int length) => 0;
+        public int Events(string plugin, byte* buffer, int capacity, int* remaining) => 0;
+        public int Info(void* info) => 0;
+        public IntPtr MakePicture(ReadOnlySpan<byte> rgba, int width, int height) { Got.Add($"{width}x{height} {rgba.Length} {rgba[^1]}"); return 7; }
+        public void FreePicture(IntPtr picture) => Got.Add($"free {picture}");
+    }
+
+    [Fact]
+    public void Bodies_options_and_a_plugins_own_pictures_are_answered()
+    {
+        var host = new FakeBotHost();
+        host.Add(new WorldObject(0x80000001) { Name = "Big one", SetupId = 0x02000001, Scale = 2f });
+        host.Add(new WorldObject(0x80000002) { Name = "One part", SetupId = 0x01000001 });
+        (uint, uint)? options = null;
+        var windows = new PictureWindows();
+        var game = new RynthGame(host)
+        {
+            Windows = windows, Options = () => options,
+            Body = o => o.SetupId >> 24 == 0x02 ? (1.5f * o.Scale, 0.4f * o.Scale) : null,
+        };
+        RynthCalls.Attach(game);
+        try
+        {
+            var t = RynthCalls.Table(IntPtr.Zero);
+            Assert.Equal(105u, t.Version);
+            var body = (delegate* unmanaged[Cdecl]<uint, uint*, float*, float*, int>)t.GetObjectBodyFn;
+            uint setup = 0, one = 0, two = 0; float height = 0, radius = 0;
+            Assert.Equal(1, body(0x80000001, &setup, &height, &radius));
+            Assert.Equal((0x02000001u, 3f, 0.8f), (setup, height, radius));
+            Assert.Equal(0, body(0x80000002, &setup, &height, &radius));
+            Assert.Equal(0, body(0x99, &setup, &height, &radius));
+
+            var asked = (delegate* unmanaged[Cdecl]<uint*, uint*, int>)t.GetCharacterOptionsFn;
+            Assert.Equal(0, asked(&one, &two)); // before login
+            options = (0x1234, 0x10000);
+            Assert.Equal(1, asked(&one, &two));
+            Assert.Equal((0x1234u, 0x10000u), (one, two));
+
+            var make = (delegate* unmanaged[Cdecl]<byte*, int, int, IntPtr>)t.CreateTextureFn;
+            byte* pixels = stackalloc byte[2 * 3 * 4];
+            pixels[23] = 9;
+            Assert.Equal(7, make(pixels, 2, 3));
+            Assert.Equal(0, make(null, 2, 3));
+            Assert.Equal(0, make(pixels, 0, 3));
+            Assert.Equal(0, make(pixels, 4096, 4096)); // over 16 MB
+            ((delegate* unmanaged[Cdecl]<IntPtr, void>)t.ReleaseTextureFn)(7);
+            Assert.Equal(["2x3 24 9", "free 7"], windows.Got);
+        }
+        finally { RynthCalls.Detach(game); }
+    }
+
     [Fact]
     public void Spells_coming_and_going_are_told_but_not_those_already_on()
     {

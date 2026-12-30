@@ -53,6 +53,8 @@ internal static unsafe partial class RynthCalls
         t.SetAmbientLightFloorFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint, int>)&SetAmbientLightFloor;
         t.GetAmbientLightFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint*, uint*, int>)&GetAmbientLight;
         t.GetClientDataFolderFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&GetClientDataFolder;
+        t.GetObjectBodyFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint, uint*, float*, float*, int>)&GetObjectBody;
+        t.GetCharacterOptionsFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint*, uint*, int>)&GetCharacterOptions;
         t.Nav3DAddRingFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, uint, void>)&Nav3DAddRing;
         t.Nav3DAddRingExFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, float, uint, void>)&Nav3DAddRingEx;
         t.Nav3DAddLineFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, float, float, uint, void>)&Nav3DAddLine;
@@ -451,6 +453,13 @@ internal static unsafe partial class RynthCalls
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetAmbientLight(uint* client, uint* applied) =>
         Ask(g => g.View is { } v && v.Ambient is var (c, a) && Put(client, c) && Put(applied, a));
+
+    /// <summary>An object's model, height and radius: RynthAi aims its shots by them, as the server does.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GetObjectBody(uint id, uint* setup, float* height, float* radius) => Ask(g =>
+        g.Host.Find(id) is { } o && g.Body?.Invoke(o) is var (h, r) && Put(setup, o.SetupId) && Put(height, h) && Put(radius, r));
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GetCharacterOptions(uint* one, uint* two) => Ask(g => g.Options?.Invoke() is var (a, b) && Put(one, a) && Put(two, b));
 
     /// <summary>The folder Virindi reads the dats from (RYNTHCORE_AC_DIR, which Virindi sets): its UTF-8 bytes, and the count needed.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

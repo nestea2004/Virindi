@@ -95,7 +95,8 @@ the radar when it rotates; its gear has the switch and how strong it is.
 
 The dashboard's Map button (or `/rc dungeonmap`) opens the Dungeon Map: the dungeon you're in, floor by floor, from RynthAi's
 radar, with doors, creatures, portals and your route; it stays out of the way outdoors. World opens
-Virindi's own world map (M does the same). The dashboard's Lua button, the bar's Lua button or `/rc lua` opens RynthLua's
+Virindi's own world map (M does the same). `/ra acmaps` opens a window for
+your own ACMAPS picture maps, which don't come with it: `/ra acmaps folder <path>` says where they are. The dashboard's Lua button, the bar's Lua button or `/rc lua` opens RynthLua's
 window: its scripts with Run, Stop, Restart and Auto (start at login), each one's console, a line to run
 Lua inside a running script, and an editor. Scripts are in Virindi's data folder, under
 `rynth/suite/RynthLua/Scripts`; `/lua` in chat has RynthLua's own commands. The bar's RynthNav button opens
@@ -133,7 +134,7 @@ Each goes in a folder of its own beside `Virindi.exe`, with the DLLs it was buil
 
 The DLLs released for the original client are 32-bit and won't load. With RynthCore and RynthSuite
 cloned side by side, build a 64-bit one from the RynthSuite folder. Clone RynthSuite from
-`https://aelrynth.com/git/rynth/RynthSuite`, where its newest releases are (tested with 2026.12.23.1;
+`https://aelrynth.com/git/rynth/RynthSuite`, where its newest releases are (tested with 2026.12.26.1;
 the GitHub copy stops at 2026.12.12.2 and has no Nav or Meta windows):
 
 ```powershell

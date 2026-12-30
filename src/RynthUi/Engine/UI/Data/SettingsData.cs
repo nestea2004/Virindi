@@ -66,7 +66,7 @@ internal sealed class RynthAiSettings
     // an older RynthAi doesn't send it, and a missing field must not read as "off".
     public bool YieldToVTank { get; set; } = true;
     public bool EnableRaycasting { get; set; } = true;   // RynthAi's own default (2026-11-05)
-    public bool UseArcs { get; set; }
+    public bool UseArcs { get => true; set { } }   // no setting since 2026-12-23: arrows fly an arc. Still sent, for an older RynthAi
     public float BowArcVelocity { get; set; } = 25f;
     public float MissileArcClearance { get; set; } = 0.5f;
     // Vendoring (RynthAi AutoVendor; defaults match LegacyUiSettings)
@@ -1292,10 +1292,10 @@ internal static class SettingsSchema
             Section("Weapon Swaps", HasWeaponSwaps),
             Bool("Fast Weapon Swap", s => s.FastWeaponSwap ?? true, (s, v) => s.FastWeaponSwap = v,
                 "Switch weapons through peace mode, every step the moment the server allows:\n" +
-                "the wand is in hand about 0.2 s after the switch begins (4-7 s without),\n" +
-                "and the weapons go back as fast, also when a monster comes while the wand\n" +
-                "is out (swinging again in about 1 s). On by default. Peace mode costs your weapon's defense\n" +
-                "for about half a second; the slow way goes without a weapon for about 3 s.",
+                "to the wand and back, a wand for a wand, a bow for a bow with the same ammo,\n" +
+                "and a melee weapon for a melee weapon. The new weapon is usually in hand well\n" +
+                "under half a second after the switch begins, and you attack about 1 s sooner.\n" +
+                "On by default. Peace mode costs your weapon's defense for about half a second.",
                 when: s => s.FastWeaponSwap.HasValue),
             Int("Weakness Swap Min Gain %", s => s.WeaponSwapMinGainPct ?? 20, (s, v) => s.WeaponSwapMinGainPct = v, 0, 200, 5,
                 "A swap picked for the monster's weakness (Auto) happens only when the new weapon does at least this much\n" +
@@ -1348,16 +1348,14 @@ internal static class SettingsSchema
                 "a geometry test (raycasting off or warming up, or no geometry near the path). Thin dim lines go\n" +
                 "to the other monsters in range. A testing aid; off by default. /ra losline [on|off].",
                 when: s => s.ShowLosLine.HasValue),
-            Bool("Use Arcs for Missile LoS", s => s.UseArcs, (s, v) => s.UseArcs = v,
-                "A missile target must pass both the straight line and the real arrow arc, ceilings included (dungeons too).\nWhen off, all missile LoS checks are linear (eye-to-eye).", gates: true),
             Float("Bow", s => s.BowArcVelocity, (s, v) => s.BowArcVelocity = v, 10f, 60f, 0.5f,
-                "Bow projectile speed (m/s). Lower = higher arc.", when: s => s.UseArcs),
-            Float("Crossbow", s => s.CrossbowArcVelocity, (s, v) => s.CrossbowArcVelocity = v, 10f, 80f, 0.5f, when: s => s.UseArcs),
-            Float("Atlatl", s => s.AtlatlArcVelocity, (s, v) => s.AtlatlArcVelocity = v, 10f, 60f, 0.5f, when: s => s.UseArcs),
+                "Bow launch speed (m/s). Lower = higher arc. Only used until the wielded weapon is appraised: then its own speed is."),
+            Float("Crossbow", s => s.CrossbowArcVelocity, (s, v) => s.CrossbowArcVelocity = v, 10f, 80f, 0.5f),
+            Float("Atlatl", s => s.AtlatlArcVelocity, (s, v) => s.AtlatlArcVelocity = v, 10f, 60f, 0.5f),
             Float("Magic Arc", s => s.MagicArcVelocity, (s, v) => s.MagicArcVelocity = v, 10f, 60f, 0.5f,
                 "Arc spells' horizontal speed (m/s). ACE: 40. Lower = higher arc.\nA monster rule with Arc on casts an arc only when this path reaches the target (walls, and ceilings in dungeons); otherwise its other shape (Streak, Blast) or a bolt. Needs Enable Raycasting. /ra lostest magic shows the arc to the selected mob."),
             Float("Arc Clearance (m)", s => s.MissileArcClearance, (s, v) => s.MissileArcClearance = MathF.Max(0f, v), 0f, 3f, 0.1f,
-                "Extra headroom the arc must have at mid-flight. Raise it if arrows still hit ceilings; lower it if reachable mobs get skipped.", when: s => s.UseArcs),
+                "Extra headroom the arc must have at mid-flight. Raise it if arrows still hit ceilings; lower it if reachable mobs get skipped."),
             Bool("LoS Debug Log", s => s.LosDebugLog, (s, v) => s.LosDebugLog = v,
                 "Log each blocked missile target and why (arc peak, where it hits) to the RynthCore log. /ra lostest bow tests the selected mob."),
             Spacer(),

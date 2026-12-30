@@ -17,6 +17,8 @@ internal static unsafe partial class RynthCalls
         t.PanelScaleFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&PanelScale;
         t.RenderSettingsDrawerFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, float, float, int, float>)&RenderSettingsDrawer;
         t.GetIconTextureFn = (IntPtr)(delegate* unmanaged[Cdecl]<int, uint, IntPtr>)&GetIconTexture;
+        t.CreateTextureFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int, IntPtr>)&CreateTexture;
+        t.ReleaseTextureFn = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, void>)&ReleaseTexture;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -37,4 +39,13 @@ internal static unsafe partial class RynthCalls
     private static int PanelScale(byte* panel, int percent) => Ask(-1, g => g.Windows?.Scale(panel, percent) ?? -1);
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static IntPtr GetIconTexture(int kind, uint id) => Ask(IntPtr.Zero, g => id == 0 ? IntPtr.Zero : g.Windows?.Picture(kind, id) ?? IntPtr.Zero);
+
+    /// <summary>The most bytes one picture may have, as RynthCore has it.</summary>
+    private const long MostPicture = 16 * 1024 * 1024;
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static IntPtr CreateTexture(byte* rgba, int width, int height) => Ask(IntPtr.Zero, g =>
+        rgba == null || width <= 0 || height <= 0 || (long)width * height * 4 > MostPicture || g.Windows is not { } w ? IntPtr.Zero
+        : w.MakePicture(new ReadOnlySpan<byte>(rgba, width * height * 4), width, height));
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void ReleaseTexture(IntPtr picture) => Ask(g => { if (picture != IntPtr.Zero) g.Windows?.FreePicture(picture); return true; });
 }

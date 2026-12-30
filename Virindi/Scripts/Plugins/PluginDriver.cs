@@ -45,6 +45,9 @@ public partial class PluginDriver : Node
             Windows = new PluginWindows(this),
             LifeTank = lifeTank,
             Motion = id => _client.Motions.GetValueOrDefault(id),
+            Body = o => o.SetupId >> 24 == 0x02 && _main.Models?.Library.GetSetup(o.SetupId) is { } setup
+                ? (setup.Height * o.Scale, setup.Radius * o.Scale) : null,
+            Options = () => _client.CharacterOptions1 is uint one ? (one, _client.CharacterOptions2 ?? 0) : null,
             ImGui = RynthPlugins.FilesIn(Folder).Count > 0 ? RynthUi.Context() : IntPtr.Zero,
         };
         _plugins = new RynthPlugins(_game);
@@ -100,6 +103,8 @@ public partial class PluginDriver : Node
         public uint Colour(int token) => RynthUi.Colour(token);
         public IntPtr Font(int token) => RynthUi.Font(token);
         public IntPtr Picture(int kind, uint id) => kind is >= 0 and <= 2 ? driver.Icon((UiIcon)kind, id) : IntPtr.Zero;
+        public IntPtr MakePicture(ReadOnlySpan<byte> rgba, int width, int height) => RynthUiLayer.MakePicture(rgba, width, height);
+        public void FreePicture(IntPtr picture) => RynthUiLayer.FreePicture(picture);
         public int Open(byte* panel, int mode)
         {
             int open = RynthUi.PanelOpen(panel, mode);

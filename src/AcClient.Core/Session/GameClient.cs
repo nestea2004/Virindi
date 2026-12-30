@@ -258,6 +258,7 @@ public sealed class GameClient : IAsyncDisposable
         Appraisals.Clear();
         Questions.Clear();
         CharacterOptions1 = null;
+        CharacterOptions2 = null;
         PlayerGuid = null;
         _pendingCharacterId = null;
         _teleporting = false;
@@ -443,6 +444,8 @@ public sealed class GameClient : IAsyncDisposable
 
     /// <summary>The character's first options word (from the PlayerDescription), or null before one came.</summary>
     public uint? CharacterOptions1 { get; private set; }
+    /// <summary>The second options word, or null when none came.</summary>
+    public uint? CharacterOptions2 { get; private set; }
 
     /// <summary>A character option changed (a PlayerDescription, or one set here).</summary>
     public event Action? CharacterOptionsChanged;
@@ -1177,6 +1180,7 @@ public sealed class GameClient : IAsyncDisposable
             Spellbook.Reset(snapshot.Known, snapshot.Bars);
             SpellbookChanged?.Invoke();
             CharacterOptions1 = snapshot.CharacterOptions1;
+            CharacterOptions2 = snapshot.CharacterOptions2;
             CharacterOptionsChanged?.Invoke();
             Shortcuts.Reset(snapshot.Shortcuts);
             Components.Reset(snapshot.DesiredComponents);

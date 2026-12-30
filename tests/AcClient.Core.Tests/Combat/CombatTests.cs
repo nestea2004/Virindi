@@ -234,7 +234,7 @@ public class PlayerDescriptionSpellTests
         for (int i = 2; i < 8; i++) w.Write(0);
         w.Write((ushort)2).Write((ushort)256).Write(691u).Write(10).Write(20631u).Write(500); // components to keep
         w.Write(0x3FFFu);                       // spellbook filters
-        w.Write(0u);                            // options 2
+        w.Write(0x10000u);                      // options 2: Use Fast Missiles
         w.Write(0u).Write(0u);                  // inventory, equipped
         return w.ToArray();
     }
@@ -266,6 +266,7 @@ public class PlayerDescriptionSpellTests
         if (withEnchantments) Assert.Equal(99u, snapshot.Enchantments[1].SpellSet);
         Assert.Equal(new[] { new Shortcuts.Entry(0, 0x80000010u, 0, 0) }, snapshot.Shortcuts);
         Assert.Equal(0x1234u, snapshot.CharacterOptions1);
+        Assert.Equal(0x10000u, snapshot.CharacterOptions2);
     }
 
     [Fact]

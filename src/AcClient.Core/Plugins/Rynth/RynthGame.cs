@@ -13,6 +13,9 @@ public unsafe interface IRynthWindows
     uint Colour(int token) => 0;
     IntPtr Font(int token) => IntPtr.Zero;
     IntPtr Picture(int kind, uint id) => IntPtr.Zero;
+    /// <summary>A picture from a plugin's own pixels (RGBA), until it is freed; zero: it can't be made.</summary>
+    IntPtr MakePicture(ReadOnlySpan<byte> rgba, int width, int height) => IntPtr.Zero;
+    void FreePicture(IntPtr picture) { }
     int Open(byte* panel, int mode) => -1;
     int PopOut(byte* panel, int mode) => -1;
     int TextSize(byte* panel, int delta) => -1;
@@ -61,6 +64,10 @@ public sealed class RynthGame(IBotHost host)
     internal bool Held => LifeTank?.Invoke() == true;
     /// <summary>What an object is doing (a door: open or shut), when known.</summary>
     public Func<uint, World.MotionState?>? Motion { get; init; }
+    /// <summary>An object's height and radius in metres, scale included, when its model has them.</summary>
+    public Func<World.WorldObject, (float Height, float Radius)?>? Body { get; init; }
+    /// <summary>The character's two option words, once the server sent them.</summary>
+    public Func<(uint One, uint Two)?>? Options { get; init; }
     internal RynthActs? Acts { get; set; }
 
     /// <summary>A creature's last known health, 0 to 1, as plugins are told it (null: not known).</summary>
