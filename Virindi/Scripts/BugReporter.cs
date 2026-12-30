@@ -35,6 +35,18 @@ public sealed class BugReporter(GameClient client)
         if (_messages.Count > GameMessages) _messages.Dequeue();
     }
 
+    /// <summary>
+    /// Which build this is, as test builds share a version number: the commit it was built from (the .NET SDK
+    /// puts it after the "+" in the assembly's version) and the folder it runs from, by name only.
+    /// </summary>
+    private static string Build()
+    {
+        string version = typeof(BugReporter).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+        string commit = version.Contains('+') ? version[(version.IndexOf('+') + 1)..] : "";
+        string folder = Path.GetFileName(Path.GetDirectoryName(OS.GetExecutablePath())) ?? "";
+        return $"build {(commit.Length > 0 ? commit[..Math.Min(7, commit.Length)] : "unknown")}, in folder \"{folder}\"";
+    }
+
     /// <summary>Writes a report. Returns what to tell the player.</summary>
     public string Write(string note, Viewport viewport)
     {
@@ -49,6 +61,7 @@ public sealed class BugReporter(GameClient client)
         report.Try("Client", () =>
         [
             $"{VersionInfo.Name}, Godot {Engine.GetVersionInfo()["string"]}, running for {TimeSpan.FromMilliseconds(Time.GetTicksMsec()):h\\:mm\\:ss}",
+            Build(),
             $"{OS.GetName()} {OS.GetVersion()}, {OS.GetProcessorName()} ({OS.GetProcessorCount()} threads)",
             $"{RenderingServer.GetVideoAdapterName()}, driver {string.Join(' ', OS.GetVideoAdapterDriverInfo())}, {RenderingServer.GetVideoAdapterApiVersion()}",
             $"window {DisplayServer.WindowGetSize()}, screen {DisplayServer.ScreenGetSize()}",
