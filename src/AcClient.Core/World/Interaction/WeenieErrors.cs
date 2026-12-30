@@ -26,6 +26,12 @@ public static class WeenieErrors
         return $"You can't use {item}: {why}." + (wants.Length > 0 ? $" It needs {wants}." : "");
     }
 
+    /// <summary>
+    /// Codes that come without anything to tell the player: a craft that ended after the server said
+    /// why, and a trade window that closed (ACE sends it after every trade, completed or not).
+    /// </summary>
+    public static bool IsSilent(uint code) => code is 0x0436 or 0x0451;
+
     /// <summary>Codes that are news rather than something going wrong.</summary>
     public static readonly IReadOnlyList<uint> Notices = [0x051D, 0x0512, 0x0513];
 
@@ -87,7 +93,22 @@ public static class WeenieErrors
         0x043D => "You cannot link to that portal!",
         0x043E => "You have solved this quest too recently!",
         0x043F => "You have solved this quest too many times!",
+        // Trades: the retail client has no sentence for these, so the wording is Virindi's.
+        0x044C => "That player isn't taking trade requests.",
+        0x044D => "You can't trade with someone who is squelched.",
+        0x044E => "You are too far away to trade.",
+        0x044F => "One of you is already in a trade.",
         0x0450 => "You can't do that while trading.",
+        0x0451 => "The trade was closed.",
+        0x0452 => "The trade has expired.",
+        0x0453 => "That item is being traded.",
+        0x0454 => "Empty the container before you trade it.",
+        0x0455 => "Both of you must be in peace mode to trade.",
+        0x0456 => "The trade could not be completed.",
+        0x0457 or 0x045B => "The trade has changed. Look it over and accept it again.",
+        0x0458 => "You don't have a trade open.",
+        0x0459 => "There is nothing in the trade.",
+        0x045A => "You have already accepted the trade.",
         0x045E or 0x045F => "You do not own a house!",
         0x0460 => "You already own a house.",
         0x0461 => "The house could not be bought.",

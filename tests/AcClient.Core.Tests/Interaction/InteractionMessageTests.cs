@@ -208,6 +208,16 @@ public class InteractionMessageTests
         Assert.DoesNotContain("(error", WeenieErrors.Describe(0x0402));
     }
 
+    [Fact]
+    public void Every_trade_notice_has_words_and_a_closed_trade_says_nothing()
+    {
+        for (uint code = 0x044C; code <= 0x045B; code++)
+            Assert.DoesNotContain("(error", WeenieErrors.Describe(code));
+        Assert.True(WeenieErrors.IsSilent(0x0451));
+        Assert.False(WeenieErrors.IsSilent(0x0455));
+        Assert.False(WeenieErrors.IsSilent(0x0529)); // "Trade Complete!"
+    }
+
     /// <summary>
     /// A door as ACE describes it: setup, motion table and position; the held motion (On if open);
     /// physics state Static | HasPhysicsBSP, plus Ethereal if open; weenie header with the Door

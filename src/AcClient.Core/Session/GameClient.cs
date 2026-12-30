@@ -1034,7 +1034,7 @@ public sealed class GameClient : IAsyncDisposable
                 // A craft the server has just explained in its own words ("... because the sigil is
                 // already visible") needs no general "you do not pass the requirements" after it.
                 bool explained = error is >= 0x0435 and <= 0x0439 && Environment.TickCount64 - _serverLineAt < 1500;
-                if (!explained && error != 0x0436 && World.Interaction.WeenieErrors.Describe(error) is { } message)
+                if (!explained && !World.Interaction.WeenieErrors.IsSilent(error) && World.Interaction.WeenieErrors.Describe(error) is { } message)
                     Chat?.Invoke(new ChatLine(ChatMessageType.System, "", message));
                 UseDone?.Invoke(error);
                 break;
@@ -1077,9 +1077,8 @@ public sealed class GameClient : IAsyncDisposable
             case GameEventType.WeenieError:
             {
                 uint code = r.ReadUInt32();
-                // CraftGeneralErrorNoUiMsg: a craft that ended without a word to show (the server said why already).
                 bool explained = code is >= 0x0435 and <= 0x0439 && Environment.TickCount64 - _serverLineAt < 1500;
-                if (code != 0x0436 && !explained) Chat?.Invoke(new ChatLine(ChatMessageType.System, "", DescribeWeenieError(code)));
+                if (!World.Interaction.WeenieErrors.IsSilent(code) && !explained) Chat?.Invoke(new ChatLine(ChatMessageType.System, "", DescribeWeenieError(code)));
                 break;
             }
             case GameEventType.WeenieErrorWithString:
