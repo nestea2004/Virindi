@@ -72,7 +72,8 @@ public partial class TradeWindow : FramelessWindow
         Session.Changed += Refresh;
         Session.Opened += _ => { Visible = true; MoveToFront(); Refresh(); };
         Session.Closed += () => Visible = false;
-        _context.Model.Changed += () => { if (Visible) Callable.From(Refresh).CallDeferred(); };
+        // Raised on the network thread, where a window can't even be asked whether it is showing.
+        _context.Model.Changed += () => Callable.From(() => { if (IsInstanceValid(this) && Visible) Refresh(); }).CallDeferred();
     }
 
     public override void _Draw()
