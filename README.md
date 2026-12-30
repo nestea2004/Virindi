@@ -89,7 +89,8 @@ files using sample characters and items.
   - A power bar, attack height, targeting, and floating combat text.
 - **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards.
 - **Inventory:** paperdoll, packs, dragging and stacking, vendors, ground containers, giving
-  items, and using kits and stones on targets.
+  items, and using kits and stones on targets. Double-click or Shift + right-click equips an item
+  from your packs; right-click examines it.
 - **Social:**
   - Chat tabs and channels, tells and emotes.
   - A gesture wheel (hold G, point, let go; or tap G and click): the standard emotes, each acted

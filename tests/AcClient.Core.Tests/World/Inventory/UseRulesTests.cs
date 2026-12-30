@@ -46,4 +46,17 @@ public class UseRulesTests
         Assert.True(UseRules.NeedsTarget(Item("Salvage", ItemType.Misc, 0, ItemType.Armor)));
         Assert.False(UseRules.NeedsTarget(Item("Gem", ItemType.Gem, 0, ItemType.None)));
     }
+
+    [Fact]
+    public void Only_wearable_things_in_your_packs_equip()
+    {
+        var sword = Item("Sword", ItemType.MeleeWeapon, Contained, ItemType.None);
+        sword.Details.ValidLocations = EquipMask.MeleeWeapon;
+        Assert.True(UseRules.EquipsFromPack(sword, carried: true, offered: false));
+        Assert.False(UseRules.EquipsFromPack(sword, carried: false, offered: false)); // on a corpse
+        Assert.False(UseRules.EquipsFromPack(sword, carried: true, offered: true)); // in a trade
+        sword.Details.CurrentWieldedLocation = EquipMask.MeleeWeapon;
+        Assert.False(UseRules.EquipsFromPack(sword, carried: true, offered: false)); // already in hand
+        Assert.False(UseRules.EquipsFromPack(Item("Gem", ItemType.Gem, Contained, ItemType.None), carried: true, offered: false));
+    }
 }

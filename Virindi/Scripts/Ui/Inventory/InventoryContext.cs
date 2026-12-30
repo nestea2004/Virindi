@@ -366,6 +366,14 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     /// <summary>The player as a target: the picked-up item on yourself, else false.</summary>
     public bool UseArmedOnSelf() => Model.PlayerGuid != 0 && UseArmedOn(Model.PlayerGuid);
 
+    /// <summary>Shift + right-click: wears or wields an item in your packs, as a double-click does; false when it can't be.</summary>
+    public bool EquipFromPack(WorldObject item)
+    {
+        if (!AcClient.Core.World.Inventory.UseRules.EquipsFromPack(item, Model.IsCarried(item.Guid), Offered?.Invoke(item.Guid) == true)) return false;
+        WieldClearing(item, ChooseLocation(item, EquipMask.None));
+        return true;
+    }
+
     /// <summary>A right-click on an item: true when something else took it (the vendor's sell box), so it isn't inspected.</summary>
     public Func<WorldObject, bool>? RightClick { get; set; }
 

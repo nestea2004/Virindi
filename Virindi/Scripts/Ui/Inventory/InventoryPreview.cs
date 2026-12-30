@@ -122,6 +122,12 @@ public partial class InventoryPreview : Node
             }
             // "--pick N": backpack slot N clicked once, to see it marked as the selected item.
             if (Arg("--pick") is { } pk && int.TryParse(pk, out int picked) && ui.Backpack.GridSlot(picked) is { } chosen) ui.Context.Clicked(chosen);
+            // "--equip N": backpack slot N Shift + right-clicked, to see it put on.
+            if (Arg("--equip") is { } eq && int.TryParse(eq, out int equipAt) && ui.Backpack.GridSlot(equipAt) is { Item: { } toWear } wearFrom)
+            {
+                wearFrom._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, ShiftPressed = true });
+                GD.Print($"equip: {toWear.Name} is on {toWear.Details.CurrentWieldedLocation}");
+            }
             if (Arg("--tooltip-slot") is { } name && ui.Paperdoll.SlotNamed(name) is { } worn) ui.Context.Hover(worn);
             if (OS.GetCmdlineUserArgs().Contains("--components-all")) ui.Backpack.Components.ShowAll();
             if (Arg("--vendor") is { } page)

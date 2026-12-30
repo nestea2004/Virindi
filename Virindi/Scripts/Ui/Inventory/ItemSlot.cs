@@ -17,7 +17,8 @@ public readonly record struct DropTarget(uint Container = 0, int Placement = 0, 
 /// both a drag source and a drop target. While an item is dragged, equipment slots it can go in
 /// light up and the slot it came from fades.
 /// Double-click activates the item (use, wield, unwield or open); right-click inspects it (the
-/// inspect window plus a summary in chat; with Shift, the chat line only).
+/// inspect window plus a summary in chat). Shift + right-click puts on something wearable from
+/// your packs, and gives the chat line only for anything else.
 /// </summary>
 public partial class ItemSlot : Control
 {
@@ -255,7 +256,8 @@ public partial class ItemSlot : Control
         else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right && Item is not null)
         {
             if (_context.Armed is not null) _context.Disarm();
-            else if (right.ShiftPressed || _context.RightClick?.Invoke(Item) != true) _context.Inspect(Item, window: !right.ShiftPressed);
+            else if (right.ShiftPressed) { if (!_context.EquipFromPack(Item)) _context.Inspect(Item, window: false); }
+            else if (_context.RightClick?.Invoke(Item) != true) _context.Inspect(Item, window: true);
             AcceptEvent();
         }
     }

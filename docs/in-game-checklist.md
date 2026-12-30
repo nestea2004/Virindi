@@ -9,6 +9,7 @@ that feature until it's fixed.
 ## 1. Spends or moves items (about 15 minutes, in a town)
 
 - [ ] **Split a stack.** Inventory (I), hold Shift and drag part of a stack to an empty slot. The two parts add up to what you had.
+- [ ] **Equip from a pack.** Shift + right-click a weapon or piece of armor in your packs. It goes on, and what was in its place goes back in your pack. Plain right-click still opens its details.
 - [ ] **Stack.** With part stacks in two packs, press Stack. They join and the total is the same.
 - [ ] **Buy.** At a vendor, buy 1 of something cheap, then 5 with the quantity box. You get the right number and pay the price shown.
 - [ ] **Sell.** Put one cheap item on the Selling tab and sell it. Only that item goes and the pyreals arrive.

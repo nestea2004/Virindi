@@ -20,4 +20,11 @@ public static class UseRules
     /// </summary>
     public static bool UsesOnSelf(WorldObject item) =>
         NeedsTarget(item) && (item.Type.HasFlag(ItemType.ManaStone) || (item.Details.TargetType & ItemType.Creature) != 0);
+
+    /// <summary>
+    /// Shift + right-click puts the item on: something wearable or wieldable in your packs, not
+    /// already worn and not <paramref name="offered"/> (in a trade, a sale or the Ust).
+    /// </summary>
+    public static bool EquipsFromPack(WorldObject item, bool carried, bool offered) =>
+        carried && !offered && item.Details.CanWield && item.Details.CurrentWieldedLocation == EquipMask.None;
 }
