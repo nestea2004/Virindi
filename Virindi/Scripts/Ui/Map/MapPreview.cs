@@ -1,3 +1,5 @@
+using AcClient.Core.Automation.Nav;
+using AcClient.Core.Session;
 using AcClient.Core.World;
 using AcClient.Core.World.Interaction;
 using Godot;
@@ -78,6 +80,7 @@ public partial class MapPreview : Control
             if (Arg("--map-span") is { } close && _window.World3D is { } w) w.GoTo(w.Target.X, w.Target.Y, Number(close), atOnce: true);
         }
         else _window.SetView(Number(Arg("--map-span") ?? "1400"), at.X, at.Y);
+        if (Arg("--map-plot") is { } plotted) PlotCheck(Convert.ToUInt32(plotted, 16));
         if (args.Contains("--map-lines") && _window.World3D is { } lines) lines.ShowGrid = lines.ShowContours = true;
         // "--shot file.png": save a frame once the land in view is all there, and quit.
         if (Arg("--shot") is { } file)
@@ -105,6 +108,60 @@ public partial class MapPreview : Control
         }
         if (args.Contains("--map-place")) // a house for sale pointed out, as the housing window's Map button does
             _window.ShowPlace(player.Global.X + 900, player.Global.Y - 500, "Villa, 40.0N, 37.4E");
+    }
+
+    /// <summary>"--map-plot 0002": the route plotter on that dungeon, a route drawn by real clicks on its plan.</summary>
+    private void PlotCheck(uint landblock)
+    {
+        Automation.BotDriver? driver = null;
+        if (OS.GetCmdlineUserArgs().Contains("--map-save"))
+        {
+            AddChild(driver = new Automation.BotDriver(new GameClient(), _main, null, _ => { }));
+            _window.LifeTank = driver;
+        }
+        _window.Plot(landblock);
+        var timer = GetTree().CreateTimer(1.5);
+        timer.Timeout += () =>
+        {
+            var panel = _window.Plotter;
+            panel.Wait();
+            var canvas = panel.Canvas;
+            var plot = panel.Plot!;
+            void Press(MouseButton button, Vector2 p, bool down) => GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = button, Position = p, GlobalPosition = p, Pressed = down }, true);
+            void Move(Vector2 p, Vector2 by) => GetViewport().PushInput(new InputEventMouseMotion { Position = p, GlobalPosition = p, Relative = by }, true);
+            void Click(MouseButton button, Vector2 p) { Press(button, p, true); Press(button, p, false); }
+            var spots = plot.Plan.Floors.Where(f => MathF.Abs(f.Middle.Z - canvas.FloorHeight) < 1).Select(f => new AcPosition(f.Cell, f.Middle, System.Numerics.Quaternion.Identity)).ToList();
+            for (int i = 0; i < 4; i++)
+            {
+                var spot = spots[(int)(spots.Count * (0.1f + i * 0.27f))];
+                canvas.FloorHeight = spot.Local.Z;
+                Click(MouseButton.Left, canvas.GlobalPosition + canvas.Screen(spot));
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (canvas.Finding && clock.ElapsedMilliseconds < 5000) canvas._Process(0);
+                GD.Print($"plot: clicked {spot.Local:0.0} in {spot.Cell:X8}, last waypoint {plot.Route.Waypoints.LastOrDefault()?.Position.Local:0.0}, {plot.Note} ({clock.ElapsedMilliseconds} ms)");
+            }
+            GD.Print($"plot: {spots.Count} floor pieces here, 4 clicks made {plot.Route.Count} waypoints; {plot.Note}");
+            int before = plot.Route.Count;
+            var last = canvas.GlobalPosition + canvas.Screen(plot.Route.Waypoints[^1]);
+            Click(MouseButton.Right, last);
+            GD.Print($"plot: right-click left {plot.Route.Count} of {before}");
+            var first = canvas.GlobalPosition + canvas.Screen(plot.Route.Waypoints[0]);
+            var was = plot.Route.Waypoints[0].Position.Local;
+            Press(MouseButton.Left, first, true);
+            for (int i = 1; i <= 6; i++) Move(first + new Vector2(i, 0), new Vector2(1, 0));
+            Press(MouseButton.Left, first + new Vector2(6, 0), false);
+            GD.Print($"plot: a drag moved the first waypoint {System.Numerics.Vector3.Distance(was, plot.Route.Waypoints[0].Position.Local):0.0} m");
+            // "--map-save C:/some/empty/folder": writes there and in user://, so redirect APPDATA first.
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--map-save") is >= 0 and var s)
+            {
+                string folder = OS.GetCmdlineUserArgs()[s + 1];
+                driver!.Engine.Module<NavModule>().Settings.VTankFolder = folder;
+                foreach (string said in panel.Keep("Plot check", System.IO.Path.Combine(folder, "plot check.nav"))) GD.Print("plot: " + said);
+            }
+            plot.Select(plot.Route.Count / 2);
+            Click(MouseButton.Left, canvas.GlobalPosition + canvas.Screen(plot.Route.Waypoints[plot.Route.Count / 2]));
+            if (OS.GetCmdlineUserArgs().Contains("--map-close")) { canvas.LookAt(plot.Route.Waypoints[plot.Route.Count / 2].Position); canvas.Zoom(2.2f); }
+        };
     }
 
     private Task? _mouse;

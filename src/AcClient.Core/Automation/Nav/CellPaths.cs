@@ -50,13 +50,24 @@ public sealed class CellPaths : IWalkPaths
         return g.Cells.Count > 0 && g.Locate(from.Cell, from.Local) is not null && g.Locate(0, local) is not null;
     }
 
+    /// <summary>True when someone standing there is inside one of the landblock's rooms.</summary>
+    public bool InRoom(Position p) => p.IsIndoors && GraphFor(p).Locate(p.Cell, p.Local) is not null;
+
     public bool? StraightIsClear(Position from, Position to)
     {
         if (!from.IsIndoors || LocalTo(from, to) is not { } local) return null;
         var g = GraphFor(from);
         if (g.Locate(from.Cell, from.Local) is not { } a || g.Locate(0, local) is not { } b) return null;
-        return g.WideClear(Up(from.Local), Up(local), a, b);
+        if (g.WideClear(Up(from.Local), Up(local), a, b)) return true;
+        // An end in a doorway may be put in the room behind it: judged again from just inside each end.
+        var way = local - from.Local;
+        if (way.Length() < 4 * EndInset) return false;
+        way = Vector3.Normalize(way) * EndInset;
+        Vector3 start = from.Local + way, end = local - way;
+        return g.Locate(from.Cell, start) is { } c && g.Locate(to.Cell, end) is { } d && g.WideClear(Up(start), Up(end), c, d);
     }
+
+    private const float EndInset = 0.1f;
 
     public List<Position>? FindPath(Position from, Position to)
     {
@@ -68,7 +79,8 @@ public sealed class CellPaths : IWalkPaths
 
         var start = new Point(from.Local, Up(from.Local));
         var goal = new Point(local, Up(local));
-        if (g.Search(a, b, start, goal) is not { } route) { LastNote = "no doorways lead there"; return null; }
+        // Up a hole there is no way: only if nothing else leads there is one gone through (the floors may still allow it).
+        if ((g.Search(a, b, start, goal, climbs: false) ?? g.Search(a, b, start, goal)) is not { } route) { LastNote = "no doorways lead there"; return null; }
 
         var (points, legs) = route;
         var straight = Straighten(g, points, legs);
@@ -344,7 +356,7 @@ public sealed class CellPaths : IWalkPaths
         /// <paramref name="goal"/> in <paramref name="b"/>. Returns the points (start first, goal
         /// last) and, for each leg, the cell it runs through; null when no doorways lead there.
         /// </summary>
-        public (List<Point> Points, List<uint> Legs)? Search(uint a, uint b, Point start, Point goal)
+        public (List<Point> Points, List<uint> Legs)? Search(uint a, uint b, Point start, Point goal, bool climbs = true)
         {
             if (a == b) return Expand([start, goal], [a], [-1, -2], b);
 
@@ -372,6 +384,7 @@ public sealed class CellPaths : IWalkPaths
 
                     void Relax(int to, Point there, uint via)
                     {
+                        if (!climbs && Climbs(here, there)) return;
                         float d = dist[node] + Cross(via, here, there, node, to).Cost;
                         if (dist.TryGetValue(to, out float old) && old <= d) return;
                         dist[to] = d;
@@ -394,6 +407,10 @@ public sealed class CellPaths : IWalkPaths
             var points = nodes.Select(n => n == Start ? start : n == Goal ? goal : Openings[n].Point).ToList();
             return Expand(points, legs, nodes, b);
         }
+
+        /// <summary>Steeper up than any floor is walked: a shaft or a hole, that can only be fallen down.</summary>
+        private static bool Climbs(Point from, Point to) =>
+            to.Feet.Z - from.Feet.Z > 1.35f * Vector2.Distance(new(from.Feet.X, from.Feet.Y), new(to.Feet.X, to.Feet.Y)) + 1.5f;
 
         /// <summary>Adds a room's middle as a turn wherever a straight line across it would clip a wall.</summary>
         private (List<Point>, List<uint>) Expand(List<Point> points, List<uint> legs, List<int> ids, uint b)

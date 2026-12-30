@@ -14,6 +14,23 @@ public sealed record PlanLevel(float Low, float High, IReadOnlyList<Vector2> Flo
     public float HeightOff(float z) => z > High ? z - High : z < Low ? z - Low : 0f;
 }
 
+/// <summary>A triangle of floor and the cell it is in, in metres from the landblock's south-west corner.</summary>
+public readonly record struct PlanFloor(Vector3 A, Vector3 B, Vector3 C, uint Cell)
+{
+    public Vector3 Middle => (A + B + C) / 3;
+
+    /// <summary>The floor's height at a point it covers, else null.</summary>
+    public float? HeightAt(Vector2 p)
+    {
+        float d = (B.Y - C.Y) * (A.X - C.X) + (C.X - B.X) * (A.Y - C.Y);
+        if (MathF.Abs(d) < 1e-6f) return null;
+        float a = ((B.Y - C.Y) * (p.X - C.X) + (C.X - B.X) * (p.Y - C.Y)) / d;
+        float b = ((C.Y - A.Y) * (p.X - C.X) + (A.X - C.X) * (p.Y - C.Y)) / d;
+        const float edge = -1e-4f;
+        return a < edge || b < edge || a + b > 1 - edge ? null : a * A.Z + b * B.Z + (1 - a - b) * C.Z;
+    }
+}
+
 /// <summary>
 /// A landblock's indoor cells seen from above, for the radar: dungeons and building interiors.
 /// Floors are the collision polygons that face up; a floor's edge is a wall unless another floor
@@ -28,9 +45,11 @@ public sealed class FloorPlan
     public int BlockX { get; }
     public int BlockY { get; }
     public IReadOnlyList<PlanLevel> Levels { get; }
+    /// <summary>Every triangle of floor with its height and cell.</summary>
+    public IReadOnlyList<PlanFloor> Floors { get; }
 
-    private FloorPlan(int x, int y, IReadOnlyList<PlanLevel> levels, HashSet<uint> open) =>
-        (BlockX, BlockY, Levels, _open) = (x, y, levels, open);
+    private FloorPlan(int x, int y, IReadOnlyList<PlanLevel> levels, IReadOnlyList<PlanFloor> floors, HashSet<uint> open) =>
+        (BlockX, BlockY, Levels, Floors, _open) = (x, y, levels, floors, open);
 
     /// <summary>True for a cell that can be seen from outdoors (a building's room, not a dungeon's).</summary>
     public bool SeesOutside(uint cell) => _open.Contains(cell);
@@ -48,6 +67,7 @@ public sealed class FloorPlan
     {
         var open = new HashSet<uint>();
         var levels = new Dictionary<(int, int), Gathered>();
+        var all = new List<PlanFloor>();
         foreach (var (cell, shape) in cells)
         {
             if (cell.SeenOutside) open.Add(cell.Id);
@@ -63,7 +83,11 @@ public sealed class FloorPlan
             level.High = MathF.Max(level.High, high);
 
             foreach (var f in floors)
-                for (int i = 2; i < f.Length; i++) level.Floor.AddRange([Flat(f[0]), Flat(f[i - 1]), Flat(f[i])]);
+                for (int i = 2; i < f.Length; i++)
+                {
+                    level.Floor.AddRange([Flat(f[0]), Flat(f[i - 1]), Flat(f[i])]);
+                    all.Add(new PlanFloor(f[0], f[i - 1], f[i], cell.Id));
+                }
 
             var openings = cell.Portals
                 .Select(p => shape.Polygons.TryGetValue(p.PolygonId, out var poly) ? Points(poly, at) : [])
@@ -71,7 +95,7 @@ public sealed class FloorPlan
             foreach (var (a, b) in OuterEdges(floors)) AddWalls(level.Walls, a, b, openings);
         }
         return new FloorPlan(blockX, blockY,
-            levels.Values.Select(l => new PlanLevel(l.Low, l.High, l.Floor, l.Walls)).OrderBy(l => l.Low).ToList(), open);
+            levels.Values.Select(l => new PlanLevel(l.Low, l.High, l.Floor, l.Walls)).OrderBy(l => l.Low).ToList(), all, open);
     }
 
     private static Vector2 Flat(Vector3 p) => new(p.X, p.Y);

@@ -194,7 +194,7 @@ public partial class Hud : CanvasLayer
             Virindi.Ui.MagTools.MagToolsHud.Attach(root, LifeTank); // mana left and damage per second, and the lifetime combat files
         }
 
-        _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false }; // M toggles it
+        _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false, LifeTank = LifeTank }; // M toggles it
         Pin(root, _worldMap, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
 
         root.AddChild(_worldTooltip = new WorldTooltip()); // last: over every frame

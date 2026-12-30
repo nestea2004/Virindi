@@ -17,7 +17,7 @@ public class VTankRouteTests
         "3\r\n1\r\n2\r\n0\r\n0\r\n2500\r\n" +
         "4\r\n1\r\n2\r\n0\r\n0\r\n/ub use Monroe\r\n" +
         "5\r\n1\r\n2\r\n0\r\n0\r\n2147483222\r\nArchmage\r\n" +
-        "7\r\n1\r\n2\r\n0\r\n0\r\nWarden\r\n37\r\nFalse\r\n" +
+        "7\r\n1\r\n2\r\n0\r\n0\r\nWarden\r\n37\r\nFalse\r\n0\r\n0\r\n0\r\n" +
         "8\r\n1\r\n2\r\n0\r\n0\r\n" +
         "9\r\n1\r\n2\r\n0\r\n0\r\n270\r\nTrue\r\n500\r\n";
 

@@ -94,6 +94,9 @@ public partial class NavPage : LifeTankPage
         var heading = MenuKit.Heading("Waypoints");
         heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         head.AddChild(heading);
+        var plot = MenuKit.Button("Plot on map", () => Map.RoutePlotPanel.Ask(_nav.Route, _nav.Settings.NavType), min: 120, low: true);
+        plot.TooltipText = "Draw this route on the dungeon's floor plan";
+        head.AddChild(plot);
         head.AddChild(MenuKit.Button("VTank routes", () => ShowVTank(true), min: 130, low: true));
         right.AddChild(_routeTitle = MenuKit.Text("", MenuKit.Muted));
         _table = new MenuTable(("#", 36), ("Name", 150), ("Coordinates", 150), ("Action", 0)) { SizeFlagsVertical = SizeFlags.ExpandFill };

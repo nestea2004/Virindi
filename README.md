@@ -105,6 +105,10 @@ files using sample characters and items.
 - **Information:**
   - Item, creature and player examine windows, and a world map with towns.
   - A rotating minimap with the LifeTank route drawn on it, and a quest log and tracker.
+  - A route plotter on the world map: draw a LifeTank or VirindiTank `.nav` route on a dungeon's floor
+    plan without going there. It fills in the way round corners, pits and furniture and marks legs
+    that can't be walked. Open it from a dungeon on the map (M), or with **Plot on map** on LifeTank's
+    Nav page. It draws dungeons only, and doesn't know of locked doors or monsters.
 
 ### The interface
 - **Layout:** a modern MMO HUD (unit frames, target frame, buff bar, XP bar, micro menu, bag bar)
@@ -327,6 +331,7 @@ interface. Pass the flag after `--`:
 | `--social-preview`, `--quests-preview` | Community windows and the quest log |
 | `--options-preview` | Options and keybindings |
 | `--lifetank-preview [Page] [--reload]` | The LifeTank window |
+| `--map-preview --map-only --map-plot 0002` | The route plotter on a dungeon, with a route clicked in |
 | `--magtools-preview [Page]` | The Mag-Tools window |
 | `--login-preview`, `--servers-preview`, `--charselect-preview`, `--chargen-preview` | The screens before the world |
 | `--landscape A9B4`, `--dungeon 0002` | A landblock or a dungeon |

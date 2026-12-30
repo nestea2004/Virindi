@@ -110,11 +110,19 @@ public sealed class VTankNav
             {
                 Name = r.Next(),
                 ObjectClass = r.Int(),
-                Target = r.Bool() ? (r.Double(), r.Double(), r.Double()) : null,
+                Target = Place(r),
             },
             VTankPointType.Jump => p with { Heading = r.Double(), Shift = r.Bool(), Milliseconds = r.Double() },
             _ => throw r.Error($"unknown waypoint type {(int)type}"),
         };
+    }
+
+    /// <summary>A place as VirindiTank writes one: whether it is set, then its three numbers either way.</summary>
+    private static (double, double, double)? Place(LineReader r)
+    {
+        bool set = r.Bool();
+        var place = (r.Double(), r.Double(), r.Double());
+        return set ? place : null;
     }
 
     /// <summary>
@@ -132,6 +140,8 @@ public sealed class VTankNav
         return route;
     }
 
+    private static double[]? Numbers((double EastWest, double NorthSouth, double Z)? place) => place is { } p ? [p.EastWest, p.NorthSouth, p.Z] : null;
+
     /// <summary>One VirindiTank waypoint as a LifeTank waypoint (<paramref name="index"/> names plain points "WP&lt;n&gt;").</summary>
     public static NavWaypoint ToWaypoint(VTankNavPoint p, int index)
     {
@@ -147,6 +157,7 @@ public sealed class VTankNav
                 wp.Kind = NavWaypointKind.Portal;
                 wp.Target = p.Name;
                 wp.ObjectClass = p.ObjectClass;
+                wp.VTankTarget = Numbers(p.Target);
                 wp.Name = "Portal: " + p.Name;
                 break;
             case VTankPointType.PortalObsolete:
@@ -168,6 +179,7 @@ public sealed class VTankNav
                 wp.Kind = NavWaypointKind.NpcTalk;
                 wp.Target = p.Name;
                 wp.ObjectClass = p.ObjectClass;
+                wp.VTankTarget = Numbers(p.Target);
                 wp.Name = "Talk: " + p.Name;
                 break;
             case VTankPointType.OpenVendor:
@@ -189,6 +201,75 @@ public sealed class VTankNav
                 break;
         }
         return wp;
+    }
+
+    // ------------------------------------------------------------------ writing
+
+    /// <summary>
+    /// A LifeTank route as a VirindiTank route. Its pauses on ordinary waypoints become pause waypoints after them,
+    /// as VirindiTank has no other kind; a once-through route is always walked from the top there. VirindiTank only
+    /// uses a portal or NPC within 2.5 m of the place written, so one whose place isn't known is given the waypoint's.
+    /// </summary>
+    public static VTankNav FromRoute(NavRoute route, NavType navType)
+    {
+        var nav = new VTankNav { Type = navType switch { NavType.Loop => VTankNavType.Circular, NavType.Reverse => VTankNavType.Linear, _ => VTankNavType.Once } };
+        foreach (var w in route.Waypoints)
+        {
+            var g = w.Position.Global;
+            // The same sum as MapCoordinates, in doubles: a route walked back in loses nothing.
+            var p = new VTankNavPoint(VTankPointType.Point, g.X / 240.0 - 101.95, g.Y / 240.0 - 101.95, g.Z / 240.0);
+            var target = w.VTankTarget is { Length: 3 } t ? (t[0], t[1], t[2]) : (p.EastWest, p.NorthSouth, p.Z);
+            nav.Points.Add(w.Kind switch
+            {
+                NavWaypointKind.Portal => p with { Type = VTankPointType.Portal, Name = w.Target, ObjectClass = w.ObjectClass == 0 ? 14 : w.ObjectClass, Target = target },
+                NavWaypointKind.NpcTalk => p with { Type = VTankPointType.NpcTalk, Name = w.Target, ObjectClass = w.ObjectClass == 0 ? 37 : w.ObjectClass, Target = target },
+                NavWaypointKind.PortalById => p with { Type = VTankPointType.PortalObsolete, ObjectId = w.ObjectId },
+                NavWaypointKind.Recall => p with { Type = VTankPointType.Recall, SpellId = w.SpellId },
+                NavWaypointKind.Chat => p with { Type = VTankPointType.Chat, Text = w.Text },
+                NavWaypointKind.OpenVendor => p with { Type = VTankPointType.OpenVendor, ObjectId = w.ObjectId, Name = w.Target },
+                NavWaypointKind.Jump => p with { Type = VTankPointType.Jump, Heading = w.Heading, Shift = w.Shift, Milliseconds = w.HoldMs },
+                NavWaypointKind.Checkpoint => p with { Type = VTankPointType.Checkpoint },
+                NavWaypointKind.Pause => p with { Type = VTankPointType.Pause, Milliseconds = w.Pause * 1000 },
+                _ => p,
+            });
+            if (w.Pause > 0 && w.Kind != NavWaypointKind.Pause) nav.Points.Add(p with { Type = VTankPointType.Pause, Milliseconds = w.Pause * 1000 });
+        }
+        return nav;
+    }
+
+    /// <summary>The .nav file's text, as VirindiTank writes it: CRLF, no byte-order mark, numbers with a point.</summary>
+    public string Write()
+    {
+        var b = new StringBuilder();
+        void Line(object v) => b.Append(v is bool on ? on ? "True" : "False" : Convert.ToString(v, CultureInfo.InvariantCulture)!.ReplaceLineEndings(" ")).Append("\r\n");
+        void At(double ew, double ns, double z) { Line(ew); Line(ns); Line(z); }
+        Line(Header + " 1.2");
+        Line((int)Type);
+        if (Type == VTankNavType.Follow) { Line(FollowName); Line(unchecked((int)FollowId)); return b.ToString(); }
+        Line(Points.Count);
+        foreach (var p in Points)
+        {
+            Line((int)p.Type);
+            At(p.EastWest, p.NorthSouth, p.Z);
+            Line(0);
+            switch (p.Type)
+            {
+                case VTankPointType.PortalObsolete: Line(unchecked((int)p.ObjectId)); break;
+                case VTankPointType.Recall: Line(p.SpellId); break;
+                case VTankPointType.Pause: Line(p.Milliseconds); break;
+                case VTankPointType.Chat: Line(p.Text); break;
+                case VTankPointType.OpenVendor: Line(unchecked((int)p.ObjectId)); Line(p.Name); break;
+                case VTankPointType.Portal or VTankPointType.NpcTalk:
+                    Line(p.Name);
+                    Line(p.ObjectClass);
+                    Line(p.Target is not null);
+                    var (ew, ns, z) = p.Target ?? (0, 0, 0);
+                    At(ew, ns, z);
+                    break;
+                case VTankPointType.Jump: Line(p.Heading); Line(p.Shift); Line(p.Milliseconds); break;
+            }
+        }
+        return b.ToString();
     }
 
     /// <summary>Map units (east/west, north/south, height) as an AC position on the outdoor cell grid.</summary>

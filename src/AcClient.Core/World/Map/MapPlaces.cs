@@ -19,6 +19,9 @@ public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordi
     public bool HasPortal { get; init; } = Kind == PlaceKind.Portal;
 }
 
+/// <summary>Something in a dungeon's room.</summary>
+public sealed record RoomMark(PlaceKind Kind, string Name, uint Cell);
+
 /// <summary>
 /// The places the map shows: <see cref="Towns"/>, and RynthNav's own list when it is there
 /// (NavData's locations.json: dungeons, portals, lifestones, vendors and people). Only places on
@@ -80,6 +83,28 @@ public static partial class MapPlaces
         for (int i = 0; i < places.Count; i++)
             if (places[i].Kind == PlaceKind.Dungeon && entered.Contains(Spot(places[i].Landblock, places[i].Coordinates))) places[i] = places[i] with { HasPortal = true };
         return places;
+    }
+
+    /// <summary>
+    /// What the locations file knows inside a dungeon, by room: portals, people, vendors, and (kind Dungeon)
+    /// the rooms its entrances lead to. It holds no exact spot in the room.
+    /// </summary>
+    public static List<RoomMark> Rooms(string json, uint landblock)
+    {
+        var marks = new List<RoomMark>();
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("locations", out var list) || list.ValueKind != JsonValueKind.Array) return marks;
+        bool Here(uint cell) => cell >> 16 == landblock && (cell & 0xFFFF) >= 0x100;
+        foreach (var e in list.EnumerateArray())
+        {
+            string name = Text(e, "name");
+            uint cell = Hex(Text(e, "cell"));
+            PlaceKind? kind = Text(e, "type") switch { "Portal" => PlaceKind.Portal, "Vendor" => PlaceKind.Vendor, "NPC" => PlaceKind.Npc, "Lifestone" => PlaceKind.Lifestone, _ => null };
+            if (kind is { } k && name.Length > 0 && Here(cell)) marks.Add(new RoomMark(k, name, cell));
+            if (e.TryGetProperty("dest", out var dest) && dest.ValueKind == JsonValueKind.Object && Hex(Text(dest, "cell")) is var to && Here(to) && !Here(cell))
+                marks.Add(new RoomMark(PlaceKind.Dungeon, "Entrance", to));
+        }
+        return marks.Distinct().ToList();
     }
 
     private static (uint, int, int) Spot(uint landblock, MapCoordinates at) =>

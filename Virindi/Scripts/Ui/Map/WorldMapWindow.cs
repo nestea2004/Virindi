@@ -1,3 +1,4 @@
+using AcClient.Core.Automation.Nav;
 using AcClient.Core.Dat;
 using AcClient.Core.World.Map;
 using Godot;
@@ -36,7 +37,14 @@ public partial class WorldMapWindow : Control
     private StyleBox? _shadowBox, _frameBox;
     private StyleBoxTexture? _stone, _grain;
 
+    private readonly RoutePlotPanel _plotter = new() { Visible = false };
+    private readonly Button _plotHere, _back;
+
     public DatCollection? Dats { get; set; }
+
+    /// <summary>LifeTank, for the routes the plotter opens and hands over.</summary>
+    public Automation.BotDriver? LifeTank { set => _plotter.Driver = value; }
+    public RoutePlotPanel Plotter => _plotter;
 
     /// <summary>Runs one of RynthNav's commands ("go 42.1N, 33.6E"); null or false when no such plugin is running.</summary>
     public Func<string, bool>? Navigate { get; set; }
@@ -74,6 +82,14 @@ public partial class WorldMapWindow : Control
             _views.Add((button, view));
         }
         MarkView(AtlasView.Isometric);
+        // In a dungeon the map can't show you: its plan can, and a route can be drawn on it.
+        AddChild(_plotHere = MenuKit.Button("Plot a Route Here", () => Plot(_dungeon), 150, low: true));
+        _plotHere.TooltipText = "This dungeon's floor plan, to draw a route on";
+        _plotHere.Position = new Vector2(x + 14, 8);
+        _plotHere.Visible = false;
+        AddChild(_back = MenuKit.Button("Back to Dereth", () => ShowPlotter(false), 130, low: true));
+        _back.Position = new Vector2(220, 8);
+        _back.Visible = false;
 
         // The left column: search, lists, layers.
         AddChild(_side);
@@ -190,6 +206,9 @@ public partial class WorldMapWindow : Control
             (_you.Position, _you.Size) = (new Vector2(at.X + size.X * 0.68f, Size.Y - StatusHeight - 1), new Vector2(size.X * 0.32f, 20));
         });
 
+        AddChild(_plotter);
+        _layout.Add(() => (_plotter.Position, _plotter.Size) = (new Vector2(Edge, TitleHeight + 6), Size - new Vector2(2 * Edge, TitleHeight + 6 + 6)));
+
         _list.Picked += p => Choose(p, new AcVector3(p.Global, 0), go: true);
         _canvas.Picked += (p, at) => Choose(p, at, go: false);
         _canvas.Hovered += Tell;
@@ -215,7 +234,41 @@ public partial class WorldMapWindow : Control
     public override void _Ready()
     {
         VisibilityChanged += OnVisibility;
+        RoutePlotPanel.Requested += PlotRoute;
         if (Visible) CallDeferred(MethodName.OnVisibility);
+    }
+
+    public override void _ExitTree() => RoutePlotPanel.Requested -= PlotRoute;
+
+    // ------------------------------------------------------------------ the route plotter
+
+    /// <summary>Opens a dungeon's floor plan to draw a route on.</summary>
+    public void Plot(uint landblock)
+    {
+        ShowPlotter(true);
+        _plotter.Open(landblock);
+    }
+
+    private void PlotRoute(NavRoute route, NavType type)
+    {
+        ShowPlotter(true);
+        MoveToFront();
+        if (route.Count > 0) _plotter.OpenRoute(route, type);
+        else if (_dungeon != 0) _plotter.Open(_dungeon);
+    }
+
+    private void ShowPlotter(bool on)
+    {
+        if (on && !Visible) Toggle();
+        _plotter.Dats ??= Dats;
+        _plotter.Visible = _back.Visible = on;
+        foreach (var part in new Control[] { _side, _frame, _canvas, _gems, _status, _you }) part.Visible = !on;
+        foreach (var (button, _) in _views) button.Visible = !on;
+        _card.Visible = false;
+        _plotHere.Visible = !on && _dungeon != 0;
+        if (on) _canvas.World?.Rest();
+        else _canvas.World?.Redraw();
+        QueueRedraw();
     }
 
     private void OnVisibility()
@@ -303,6 +356,8 @@ public partial class WorldMapWindow : Control
     /// <summary>Moves the player marker. In a dungeon there is no spot on the map: its entrance is shown instead, when known.</summary>
     public void SetPlayerPosition(AcClient.Core.World.Position position)
     {
+        _plotter.Canvas.Player = position;
+        if (_plotter.IsVisibleInTree()) _plotter.Canvas.QueueRedraw();
         var g = position.Global;
         bool inside = (position.Cell & 0xFFFF) >= 0x100;
         uint block = position.Cell >> 16;
@@ -310,6 +365,7 @@ public partial class WorldMapWindow : Control
         if (dungeon != (_dungeon != 0) || (dungeon && block != _dungeon))
         {
             _dungeon = dungeon ? block : 0;
+            _plotHere.Visible = dungeon && !_plotter.Visible;
             NoteDungeon();
         }
         if (!dungeon)
@@ -469,6 +525,12 @@ public partial class WorldMapWindow : Control
         buttons.AddThemeConstantOverride("h_separation", 6);
         buttons.AddThemeConstantOverride("v_separation", 6);
         buttons.AddChild(MenuKit.Button("Copy", () => DisplayServer.ClipboardSet(where), 60, low: true));
+        if (p.Kind == PlaceKind.Dungeon && p.Landblock != 0)
+        {
+            var plot = MenuKit.Button("Plot a Route", () => Plot(p.Landblock), 60, low: true);
+            plot.TooltipText = "The dungeon's floor plan, to draw a route on without going there";
+            buttons.AddChild(plot);
+        }
         if (Navigate is { } navigate)
         {
             void Ask(string command) => _status.Text = navigate(command) ? $"RynthNav: {command}" : "RynthNav is not running.";
@@ -539,12 +601,13 @@ public partial class WorldMapWindow : Control
         DrawRect(new Rect2(4, 4, Size.X - 8, TitleHeight - 4), new Color(0, 0, 0, 0.55f));
         DrawRect(new Rect2(4, TitleHeight, Size.X - 8, 1), MenuKit.Line);
         _frameBox.Draw(rid, new Rect2(-8, -8, Size + new Vector2(16, 16)));
-        DrawString(Palette.TitleFont, new Vector2(18, 32), "Dereth", HorizontalAlignment.Left, -1, 22, Colors.Black);
-        DrawString(Palette.TitleFont, new Vector2(18, 31), "Dereth", HorizontalAlignment.Left, -1, 22, MenuKit.Gold);
+        string title = _plotter.Visible ? "Route Plotter" : "Dereth";
+        DrawString(Palette.TitleFont, new Vector2(18, 32), title, HorizontalAlignment.Left, -1, 22, Colors.Black);
+        DrawString(Palette.TitleFont, new Vector2(18, 31), title, HorizontalAlignment.Left, -1, 22, MenuKit.Gold);
     }
 
     /// <summary>A small gem button (gem_sm with its symbol, 28 square) in its ready, hover and held looks.</summary>
-    private sealed partial class GemButton : BaseButton
+    internal sealed partial class GemButton : BaseButton
     {
         private readonly string _symbol;
 

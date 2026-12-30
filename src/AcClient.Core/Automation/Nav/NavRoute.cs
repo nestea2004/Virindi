@@ -71,6 +71,12 @@ public sealed class NavWaypoint
     /// <summary>Jump: how long the jump key is held, in milliseconds (1000 = a full jump).</summary>
     public double HoldMs { get; set; }
 
+    /// <summary>
+    /// Portal / NpcTalk: the place a VirindiTank route file gives after the name (map units: east-west, north-south, height).
+    /// Not used here, only kept for writing the file again.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double[]? VTankTarget { get; set; }
+
     [JsonIgnore] public Position Position => new(Cell, new Vector3(X, Y, Z), Quaternion.Identity);
     [JsonIgnore] public string Coords => NavGeometry.Coords(Position);
 
