@@ -60,6 +60,15 @@ public class BugReportTests
     public void What_people_say_is_left_out(ChatMessageType type, string sender, string? channel, bool included) =>
         Assert.Equal(included, BugReport.MayInclude(new ChatLine(type, sender, "text", channel)));
 
+    [Theory]
+    [InlineData("[Plugins] [BuffChat] pending=1161 type=8 text='[LFG] Joe says, \"selling keys\"'", true)]
+    [InlineData("[Plugins] [BuffChat] pending=1161 type=12 text='Joe waves to you.'", true)]
+    [InlineData("chat: You tell Joe, \"my secret\"", true)]
+    [InlineData("chat: Joe tells you, \"hello\"", true)]
+    [InlineData("[Plugins] [BuffChat] CLEARED pending=1161", false)]
+    [InlineData("[Plugins] [Pace] Buff waits: the movement", false)]
+    public void Log_lines_that_repeat_chat_are_known(string line, bool chat) => Assert.Equal(chat, BugReport.QuotesChat(line));
+
     [Fact]
     public void Bug_is_a_command_of_the_client_and_keeps_its_words()
     {

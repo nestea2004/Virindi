@@ -416,6 +416,7 @@ public partial class MenuTable : PanelContainer
     {
         var line = new TableLine(this, tag) { CustomMinimumSize = new Vector2(0, RowHeight) };
         float x = 8;
+        bool fromRight = false; // the columns after the one that takes the rest
         for (int i = 0; i < _columns.Length && i < cells.Length; i++)
         {
             float width = _columns[i].Width;
@@ -423,10 +424,20 @@ public partial class MenuTable : PanelContainer
             if (cell is Label l) { l.ClipText = true; l.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; }
             cell.Position = new Vector2(x, 0);
             cell.Size = new Vector2(width > 0 ? width - 12 : 0, RowHeight);
-            if (width <= 0) { cell.AnchorRight = 1; cell.OffsetRight = -8; cell.OffsetTop = 0; cell.OffsetBottom = RowHeight; }
-            else if (cell is not Label) cell.Position = new Vector2(x, (RowHeight - cell.CustomMinimumSize.Y) / 2);
+            if (width <= 0)
+            {
+                fromRight = true;
+                x = -8 - _columns.Skip(i + 1).Sum(c => c.Width);
+                cell.AnchorRight = 1; cell.OffsetRight = x; cell.OffsetTop = 0; cell.OffsetBottom = RowHeight;
+            }
+            else
+            {
+                float y = cell is Label ? 0 : (RowHeight - cell.CustomMinimumSize.Y) / 2;
+                cell.AnchorLeft = cell.AnchorRight = fromRight ? 1 : 0;
+                (cell.OffsetLeft, cell.OffsetRight, cell.OffsetTop, cell.OffsetBottom) = (x, x + width - 12, y, y + RowHeight);
+            }
             line.AddChild(cell);
-            x += width;
+            x += Math.Max(0, width);
         }
         _rows.AddChild(line);
         return line;

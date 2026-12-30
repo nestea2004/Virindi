@@ -9,7 +9,7 @@ namespace AcClient.Core.Diagnostics;
 /// The text of a "/bug" report: titled sections, with what the player would not want to hand on
 /// (their login, their Windows user name) taken out of all of it.
 /// </summary>
-public sealed class BugReport
+public sealed partial class BugReport
 {
     private const int MostRead = 512 * 1024;
     private readonly StringBuilder _text = new();
@@ -80,6 +80,15 @@ public sealed class BugReport
         }
         return last;
     }
+
+    /// <summary>
+    /// A log line that repeats chat: RynthAi's "[BuffChat] ... text='...'", which logs all of it while a
+    /// buff is cast, or any line with quoted speech (Joe says, "..."; You tell Joe, "...").
+    /// </summary>
+    public static bool QuotesChat(string line) => ChatInLog().IsMatch(line);
+
+    [GeneratedRegex(@"\[BuffChat\].*\btext='|\b(says?|tells?|shouts?|whispers?|yells?)\b[^""]{0,60}, ?""", RegexOptions.IgnoreCase)]
+    private static partial Regex ChatInLog();
 
     /// <summary>The game's own messages may go in a report; what people say (speech, tells, channels) may not.</summary>
     public static bool MayInclude(ChatLine line) =>

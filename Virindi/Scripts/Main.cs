@@ -372,6 +372,7 @@ public partial class Main : Node
             ShowLogin($"Disconnected: {reason}");
         });
         Client = client;
+        BugReporter.Logins.Add(account);
         await client.LoginAsync(host, port, account, password);
     }
 

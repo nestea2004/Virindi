@@ -10,6 +10,7 @@ namespace Virindi.World;
 /// models, and prints every frame of the first seconds that took long and what it went on. The character
 /// select screen's town shows first, as in the game: it gets the graphics card ready for much of the world. Run it with
 /// APPDATA set to a scratch folder: it plays as a character of its own and saves like any game.
+/// "--bug C:/some/folder" writes a "/bug" report there at the same time, after logging a made-up login and speech.
 /// "--press C" presses a key three seconds before the end, to see its window in the "--shot".
 /// </summary>
 public partial class LoginCheck : Node
@@ -99,6 +100,14 @@ public partial class LoginCheck : Node
         {
             _pressed = true;
             var args = OS.GetCmdlineUserArgs();
+            if (Array.IndexOf(args, "--bug") is >= 0 and var bug && bug + 1 < args.Length)
+            {
+                BugReporter.Folder = args[bug + 1];
+                BugReporter.Logins.Add("previewlogin");
+                GD.Print("Connecting to nowhere as previewlogin...");
+                GD.Print("[Plugins] [BuffChat] pending=1 type=2 text='Somebody says, \"overheard words\"'");
+                GetParent().FindChildren("*", "", true, false).OfType<Virindi.Ui.Hud.ChatFrame>().First().Commands.TryHandle("/bug the door is missing");
+            }
             if (Array.IndexOf(args, "--press") is >= 0 and var press && press + 1 < args.Length)
             {
                 var key = OS.FindKeycodeFromString(args[press + 1]);

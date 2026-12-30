@@ -352,6 +352,7 @@ interface. Pass the flag after `--`:
 | `--options-preview` | Options and keybindings |
 | `--lifetank-preview [Page] [--reload]` | The LifeTank window |
 | `--map-preview --map-only --map-plot 0002` | The route plotter on a dungeon, with a route clicked in |
+| `--map-preview --map-only --map-mouse --shot out.png` | The world map, with drags, clicks and double-clicks tried on it; results are printed |
 | `--magtools-preview [Page]` | The Mag-Tools window |
 | `--login-preview`, `--servers-preview`, `--charselect-preview`, `--chargen-preview` | The screens before the world |
 | `--landscape A9B4`, `--dungeon 0002` | A landblock or a dungeon. Add `--full-scenery` to compare distant vegetation and rocks without the size cutoff. |

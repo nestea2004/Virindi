@@ -267,7 +267,7 @@ public partial class WorldMapWindow : Control
         else if (_dungeon != 0) _plotter.Open(_dungeon);
     }
 
-    private void ShowPlotter(bool on)
+    public void ShowPlotter(bool on)
     {
         if (on && !Visible) Toggle();
         _plotter.Dats ??= Dats;
@@ -341,6 +341,7 @@ public partial class WorldMapWindow : Control
     public void SearchFor(string text) { _search.Text = text; FillList(); Submit(); }
     public AtlasWorld? World3D => _canvas.World;
     public AtlasCanvas Canvas => _canvas;
+    public PlaceList List => _list;
 
     /// <summary>Landblocks in view still without their trees and buildings.</summary>
     public int Waiting => _canvas.World?.Waiting ?? 0;

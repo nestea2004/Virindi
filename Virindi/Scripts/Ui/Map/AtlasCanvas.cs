@@ -155,7 +155,8 @@ public partial class AtlasCanvas : Control
     /// <summary>For previews: the middle of the plate naming <paramref name="name"/>, if it is on the picture.</summary>
     public Vector2? PlateOf(string name) => _shown.Where(s => s.Place.Name == name).Select(s => (Vector2?)s.Box.GetCenter()).FirstOrDefault();
 
-    private MapPlace? At(Vector2 p)
+    /// <summary>The place whose name is drawn at a point of the canvas.</summary>
+    public MapPlace? At(Vector2 p)
     {
         for (int i = _shown.Count - 1; i >= 0; i--)
             if (_shown[i].Box.HasPoint(p)) return _shown[i].Place;

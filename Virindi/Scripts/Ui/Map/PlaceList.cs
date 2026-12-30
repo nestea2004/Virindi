@@ -56,6 +56,14 @@ public partial class PlaceList : Control
         return p.X < Size.X - Bar && i >= 0 && i < _items.Count ? i : -1;
     }
 
+    /// <summary>For previews: the middle of the row naming <paramref name="name"/>, if it is on screen.</summary>
+    public Vector2? RowOf(string name)
+    {
+        for (int i = 0; i < _items.Count; i++)
+            if (_items[i].Name == name && (i + 0.5f) * RowHeight - _scroll is >= 0 and var y && y < Size.Y) return new Vector2(Size.X / 2, y);
+        return null;
+    }
+
     private void ScrollTo(float y) { _scroll = Math.Clamp(y, 0, Most); QueueRedraw(); }
 
     public override void _GuiInput(InputEvent e)

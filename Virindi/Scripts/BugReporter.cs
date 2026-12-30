@@ -15,6 +15,10 @@ namespace Virindi;
 public sealed class BugReporter(GameClient client)
 {
     private const int GameMessages = 60, LogLines = 250;
+    /// <summary>Every login used since the game started: the log may still name an earlier one.</summary>
+    public static HashSet<string> Logins { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Where reports go. A check with a folder of its own does not have it opened.</summary>
+    public static string Folder { get; set; } = BugReport.DefaultFolder;
     private readonly Queue<string> _messages = new();
 
     /// <summary>Where the character is ("@loc"), and what is known of the target ("@objinfo").</summary>
@@ -39,6 +43,7 @@ public sealed class BugReporter(GameClient client)
             .Hide(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "<home>")
             .Hide(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile).Replace('\\', '/'), "<home>")
             .Hide(System.Environment.UserName, "<user>");
+        foreach (string login in Logins) report.Hide(login, "<account>");
         var now = DateTime.Now;
         report.Section("Virindi bug report", [$"What went wrong: {(note.Length > 0 ? note : "(not said)")}", $"When: {now:yyyy-MM-dd HH:mm:ss zzz}"]);
         report.Try("Client", () =>
@@ -72,13 +77,14 @@ public sealed class BugReporter(GameClient client)
         Log("Slow frames", "user://slow-frames.log", 40);
         Log("Performance this session", "user://session-performance.log", 40);
         Log("Effects", "user://effects.log", 40);
-        Log("Client log", ProjectSettings.GetSetting("debug/file_logging/log_path", "user://logs/godot.log").AsString(), LogLines);
+        string log = ProjectSettings.GlobalizePath(ProjectSettings.GetSetting("debug/file_logging/log_path", "user://logs/godot.log").AsString());
+        report.Try("Client log", () => BugReport.Tail(log, LogLines).Where(line => !BugReport.QuotesChat(line)));
 
         string path;
-        try { path = report.Save(BugReport.DefaultFolder, now); }
+        try { path = report.Save(Folder, now); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"The bug report could not be written: {e.Message}"; }
         bool pictured = viewport.GetTexture().GetImage() is { } image && image.SavePng(Path.ChangeExtension(path, ".png")) == Error.Ok;
-        OS.ShellShowInFileManager(path);
+        if (Folder == BugReport.DefaultFolder) OS.ShellShowInFileManager(path);
         return $"Bug report saved: {path}" + (pictured ? ", with a picture of your screen beside it (chat and names in view are in it)." : ". The picture of the screen could not be saved.")
             + (note.Length > 0 ? "" : " Next time you can say what went wrong: /bug the door is missing");
     }

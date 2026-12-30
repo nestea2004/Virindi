@@ -114,11 +114,13 @@ public partial class MapPreview : Control
     private void PlotCheck(uint landblock)
     {
         Automation.BotDriver? driver = null;
-        if (OS.GetCmdlineUserArgs().Contains("--map-save"))
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--map-save") is >= 0 and var keep)
         {
+            AcClient.Core.Automation.VTank.ProfileLibrary.Root = OS.GetCmdlineUserArgs()[keep + 1]; // not the player's Documents
             AddChild(driver = new Automation.BotDriver(new GameClient(), _main, null, _ => { }));
             _window.LifeTank = driver;
         }
+        _window.Navigate = command => { GD.Print($"plot: RynthNav would be told \"{command}\""); return true; };
         _window.Plot(landblock);
         var timer = GetTree().CreateTimer(1.5);
         timer.Timeout += () =>
@@ -160,6 +162,9 @@ public partial class MapPreview : Control
             }
             plot.Select(plot.Route.Count / 2);
             Click(MouseButton.Left, canvas.GlobalPosition + canvas.Screen(plot.Route.Waypoints[plot.Route.Count / 2]));
+            foreach (string name in new[] { "Go There", "Stop" })
+                if (panel.FindChildren("*", nameof(Button), true, false).OfType<Button>().FirstOrDefault(b => b.Text == name) is { } button)
+                    Click(MouseButton.Left, button.GetGlobalRect().GetCenter());
             if (OS.GetCmdlineUserArgs().Contains("--map-close")) { canvas.LookAt(plot.Route.Waypoints[plot.Route.Count / 2].Position); canvas.Zoom(2.2f); }
         };
     }
@@ -197,6 +202,48 @@ public partial class MapPreview : Control
             await Settle();
         }
         GD.Print($"mouse: picked by a click: {canvas.Marked?.Name ?? "nothing"}");
+
+        // A double or shift click on a dungeon opens its plan, by its name on the map and by its row in the list.
+        const string dungeon = "Holtburg Dungeon";
+        void Twice(Vector2 p)
+        {
+            Button(MouseButton.Left, p, true);
+            Button(MouseButton.Left, p, false);
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = p, GlobalPosition = p, Pressed = true, DoubleClick = true });
+            Button(MouseButton.Left, p, false);
+        }
+        void Shifted(Vector2 p)
+        {
+            foreach (bool down in new[] { true, false })
+                GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = p, GlobalPosition = p, Pressed = down, ShiftPressed = true });
+        }
+        async Task Opens(string what, Vector2? on, Action<Vector2> click)
+        {
+            if (on is not { } p) { GD.Print($"mouse: {what}: {dungeon} is not in view"); return; }
+            click(p);
+            bool opened = _window.Plotter.Visible;
+            _window.Plotter.Wait();
+            await Settle();
+            GD.Print($"mouse: {what} {(opened ? $"opened the plan of {_window.Plotter.Plot?.Landblock:X4}" : "opened nothing")}");
+            _window.ShowPlotter(false);
+            await Settle();
+        }
+        _window.SearchFor(dungeon);
+        await Settle();
+        Vector2? Name() => canvas.PlateOf(dungeon) + canvas.GlobalPosition;
+        Vector2? Row() => _window.List.RowOf(dungeon) + _window.List.GlobalPosition;
+        await Opens("a double-click on the name", Name(), Twice);
+        await Opens("a shift-click on the name", Name(), Shifted);
+        await Opens("a double-click on the row", Row(), Twice);
+        await Opens("a shift-click on the row", Row(), Shifted);
+        await Opens("one click on the name", Name(), p => { Button(MouseButton.Left, p, true); Button(MouseButton.Left, p, false); });
+
+        var bare = canvas.Size * new Vector2(0.3f, 0.7f);
+        while (canvas.At(bare) is not null) bare.Y -= 10;
+        float high = world.Span;
+        Twice(canvas.GlobalPosition + bare);
+        await Settle();
+        GD.Print($"mouse: a double-click on bare ground went from {high:0} to {world.Span:0} m, plan {(_window.Plotter.Visible ? "open" : "closed")}");
     }
 
     private List<double>? _fly; // frame times, ms, of "--map-fly": a flight over the land, in and out
