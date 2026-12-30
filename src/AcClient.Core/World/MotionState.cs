@@ -15,6 +15,8 @@ public sealed record MotionState
     public float SideStepSpeed { get; init; } = 1f;
     public uint? TurnCommand { get; init; }
     public float TurnSpeed { get; init; } = 1f;
+    /// <summary>The turn is an order to face something (TurnTo). It ends when that is faced: no motion follows to stop it.</summary>
+    public bool TurnsTo { get; init; }
     /// <summary>One-shot actions to play on top of the state (spell gestures, attacks, emotes), in order.</summary>
     public IReadOnlyList<MotionAction> Actions { get; init; } = [];
 

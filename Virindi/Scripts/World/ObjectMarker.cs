@@ -65,6 +65,8 @@ public partial class ObjectMarker : Node3D
     private AnimationSequencer? _sequencer;
     private bool _hasMotion;
     internal bool Dying { get; private set; }
+    /// <summary>The motion it is showing (0 for none), for checks.</summary>
+    public uint PlayingMotion => _sequencer?.Motion ?? 0;
 
     private bool StartDeath(uint stance)
     {
@@ -298,6 +300,8 @@ public partial class ObjectMarker : Node3D
         if (_sequencer is null) return;
         // An already dead object entering view starts in its final pose.
         if (Dying || (_hasMotion && state.ForwardCommand == AnimationSequencer.Dead && StartDeath(state.Stance))) return;
+        // A turn it made before it came into view is over.
+        if (state.TurnsTo && !_hasMotion) state = MotionState.Idle with { Stance = state.Stance };
         _sequencer.SetMotion(state, immediate: !_hasMotion);
         _hasMotion = true;
         _motion = state;
@@ -716,6 +720,17 @@ public partial class ObjectMarker : Node3D
         SetProcess(true);
     }
 
+    /// <summary>
+    /// It faces what the server told it to face, so it stands. The server sends nothing at the end
+    /// of a TurnTo, and an NPC that turned to its customer went on stepping in place.
+    /// </summary>
+    private void EndTurn()
+    {
+        _motion = MotionState.Idle with { Stance = _motion.Stance };
+        _mover.Carry(default, 0);
+        if (!Dying) _sequencer?.SetMotion(_motion);
+    }
+
     public override void _Process(double delta)
     {
         using var watch = FrameWatch.Time("creatures and objects");
@@ -741,6 +756,7 @@ public partial class ObjectMarker : Node3D
         }
         else if (_hasBody && !_isSelf && !Dying) Travel((float)delta);
         if (_sequencer is null) return;
+        if (_motion.TurnsTo && _faceHeading is null && !_mover.Turning) EndTurn();
 
         // Distant objects animate less often: the motion is too small to see and it saves the CPU.
         _pending += delta;

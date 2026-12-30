@@ -241,6 +241,7 @@ public class MovementMessageTests
         var u = MovementMessages.ReadUpdateMotion(m);
         Assert.Equal(MotionCommands.TurnRight, u.State.TurnCommand);
         Assert.Equal(1.5f, u.State.TurnSpeed);
+        Assert.True(u.State.TurnsTo);
         Assert.Equal(90f, u.Target?.Heading);
     }
 
