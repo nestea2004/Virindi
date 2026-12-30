@@ -64,6 +64,35 @@ public class RemoteBodyTests
         Assert.Equal(0, m.Heading);
     }
 
+    [Theory]
+    [InlineData(30)]
+    [InlineData(200)]
+    public void Blocked_stride_pauses_without_abandoning_the_chase(int fps)
+    {
+        var m = Monster(Vector2.Zero);
+        m.Carry(new Vector2(0, 5), 0);
+        m.Chase(() => new RemoteBody.Goal(new Vector2(0, 10), 0), 0, false);
+        for (int i = 0; i < fps / 2; i++) m.Step(1f / fps, 0, [], _ => Vector2.Zero);
+        Assert.True(m.StrideStopped);
+        Assert.True(m.Chasing);
+        Assert.False(m.Arrived);
+        m.Step(1f / fps, 0, []);
+        Assert.False(m.StrideStopped);
+        Assert.True(m.Position.Y > 0);
+    }
+
+    [Fact]
+    public void Expiring_run_rests_until_the_next_order()
+    {
+        var m = Monster(Vector2.Zero);
+        m.Carry(new Vector2(0, 5), 0);
+        for (int i = 0; i < 130; i++) m.Step(Dt, 0, []);
+        Assert.True(m.StrideStopped);
+        m.Carry(new Vector2(0, 5), 0);
+        m.Step(Dt, 0, []);
+        Assert.False(m.StrideStopped);
+    }
+
     private static BodyObstacle Solid(RemoteBody b) => new(b.Position, b.SolidRadius, 0, b.Height);
     private static BodyObstacle Player(Vector2 at) => new(at, PlayerSolid, 0, 1.8f);
 

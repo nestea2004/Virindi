@@ -912,9 +912,11 @@ public partial class ObjectMarker : Node3D
         Rotation = new Vector3(0, -_mover.Heading, 0);
         FollowFloor(dt);
 
-        // What it ran at is reached: it stands, until that runs off again.
-        if (_mover.Arrived == _standing || _sequencer is null) return;
-        _standing = _mover.Arrived;
+        // A blocked creature waits in its stance while the chase keeps trying to advance.
+        bool standing = _mover.Arrived || (_mover.StrideStopped && Object.IsCreature && !Object.IsPlayer
+            && _motion.ForwardCommand is MotionCommands.RunForward or MotionCommands.WalkForward);
+        if (standing == _standing || _sequencer is null) return;
+        _standing = standing;
         _sequencer.SetMotion(_standing ? MotionState.Idle with { Stance = _motion.Stance } : _motion, immediate: false);
     }
 

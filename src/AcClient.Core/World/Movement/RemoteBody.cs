@@ -54,6 +54,10 @@ public sealed class RemoteBody
     /// <summary>True while it runs at a target or a spot.</summary>
     public bool Chasing => _goal is not null;
 
+    // Animation only. Keep attempting the chase even when a crowd or wall stops the stride.
+    public bool StrideStopped { get; private set; }
+    private float _strideTime;
+    private Vector2 _strideStart;
     private bool _placed;
     private Vector2 _velocity;      // x right, y forward
     private float _turnRate;        // clockwise
@@ -92,6 +96,8 @@ public sealed class RemoteBody
         Heading = heading;
         Error = default;
         _placed = true;
+        _strideTime = 0;
+        StrideStopped = false;
         _sinceNews = _stalled = 0;
     }
 
@@ -113,6 +119,7 @@ public sealed class RemoteBody
     {
         if (velocity != default || turnRate != 0) FaceTarget(null);
         _velocity = velocity;
+        _sinceNews = 0;
         _turnRate = turnRate;
         if (velocity != default) _topSpeed = velocity.Length();
         _goal = null;
@@ -172,7 +179,13 @@ public sealed class RemoteBody
         }
         if (!held && _goal is { } goal)
         {
-            if (_sinceNews > ChaseSeconds || goal() is not { } target) { _goal = null; _velocity = default; }
+            if (_sinceNews > ChaseSeconds || goal() is not { } target)
+            {
+                _goal = null;
+                _velocity = default;
+                Arrived = true;
+                FaceTarget(null);
+            }
             else
             {
                 float gap = Vector2.Distance(target.Centre, Position) - Radius - target.Radius - _stop;
@@ -208,6 +221,7 @@ public sealed class RemoteBody
             fix = part >= length ? Error : Error * (part / length);
         }
 
+        var before = Position;
         var wanted = step + fix;
         var moved = wanted;
         bool crowded = false;
@@ -221,6 +235,34 @@ public sealed class RemoteBody
             if (crowded && walls is not null) moved = walls(moved);
             Position += moved;
             if (held) Error = Error == default ? default : Error - moved; // the server's spot stays where it was
+        }
+
+        // Measure net progress over several frames so tiny alternating slides don't count as running.
+        if (held || Arrived || (_velocity == default && _goal is null))
+        {
+            _strideTime = 0;
+            StrideStopped = false;
+        }
+        else if (_goal is null && _sinceNews >= CarrySeconds)
+        {
+            StrideStopped = true;
+            _strideTime = 0;
+        }
+        else
+        {
+            if (_strideTime == 0) _strideStart = before;
+            _strideTime += dt;
+            float speed = Vector2.Distance(Position, _strideStart) / _strideTime;
+            if (StrideStopped && moved.Length() > 0.35f * dt)
+            {
+                StrideStopped = false;
+                _strideTime = 0;
+            }
+            else if (_strideTime >= 0.24f)
+            {
+                StrideStopped = speed < 0.15f;
+                _strideTime = 0;
+            }
         }
 
         if (fix == default) return;
