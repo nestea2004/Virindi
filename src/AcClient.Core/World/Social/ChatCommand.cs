@@ -57,7 +57,7 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
 
     public const string HelpText =
         "Commands start with @ or /. Topics: @help chatting, channels, emote, squelch, text, status, death, house, allegiance, friends. "
-        + "Everything: @commands. Virindi's own: /timestamps, /logout, /lt (LifeTank), /vt, /ub, /mt. Anything else goes to the server.";
+        + "Everything: @commands. Virindi's own: /timestamps, /logout, /bug what went wrong (saves a report in Documents), /lt (LifeTank), /vt, /ub, /mt. Anything else goes to the server.";
 
     private static readonly Dictionary<string, GroupChannel> Groups = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -148,7 +148,7 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
             case "commands": return Local("help", "commands");
             case "lt" or "lifetank": return new ChatCommand(ChatCommandKind.LifeTank, rest);
             case "chat" or "notell" or "filter" or "unfilter" or "messagetypes" or "join" or "leave" or "log" or "loadfile"
-                or "loc" or "objinfo" or "version" or "emotes" or "endurance" or "title" or "fillcomps" or "music":
+                or "loc" or "objinfo" or "version" or "emotes" or "endurance" or "title" or "fillcomps" or "music" or "bug":
                 return Local(verb, rest);
             // Not in Virindi: render and display settings, speaker, deaths, the retail UI layout files.
             case "render" or "day" or "framerate" or "speaker" or "deaths" or "saveui" or "loadui"

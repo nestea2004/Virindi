@@ -34,6 +34,7 @@ public partial class WorldScreen : Node3D
     private MotionState _ownMotion = MotionState.Idle;
     private uint? _targetGuid;
     private Hud _hud = null!;
+    private BugReporter _bugs = null!;
     private Virindi.Ui.Character.CharacterWindow? _characterWindow;
     private PortalSpace _portal = null!;
     private EscapeMenu _menu = null!;
@@ -319,6 +320,8 @@ public partial class WorldScreen : Node3D
               + AcClient.Core.Automation.Nav.NavGeometry.Coords(at) + ")"
             : null;
         _hud.Chat.Commands.ObjectInfoText = ObjectInfo;
+        _bugs = new BugReporter(_client) { Where = _hud.Chat.Commands.LocationText, Target = ObjectInfo, Plugins = _plugins.Describe, LifeTank = _lifeTank };
+        _hud.Chat.Commands.BugReport = note => _bugs.Write(note, GetViewport());
         _lifeTank.SetSteering(new Virindi.Automation.PlayerSteering(_player)); // LifeTank moves the character through it
 
         yield return "- player and gestures";
@@ -483,6 +486,7 @@ public partial class WorldScreen : Node3D
             _plugins.Hides(line);
             return;
         }
+        _bugs.Note(line);
         _hud.OnChat(line);
     });
     private void OnSheetChanged(CharacterSheet sheet) => _main.Post(this, () => _hud.OnSheetChanged(sheet));

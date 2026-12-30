@@ -49,4 +49,5 @@ that feature until it's fixed.
 - [ ] **LifeTank meta windows.** Run a meta that opens its own window. It appears and its buttons work.
 - [ ] **Route plotter.** M, find a dungeon you know and double-click it (shift-click does the same): click a few floors, Save, then Use. In the dungeon, LifeTank walks it. Also Save .nav... and load that file in LifeTank.
 - [ ] **Go to a dungeon from its map.** From town, open a dungeon's map and press Go There: RynthNav takes you to it. Stop halts the trip. Then Go, Then Walk It with a drawn route: you travel, and LifeTank walks the route on arrival.
+- [ ] **Bug report.** `/bug testing` in chat: the Bug Reports folder opens with a new .txt and .png. Your account name is not in the .txt.
 - [ ] **LifeTank commands.** With a few items: `/ub count item scarab`, `/ub autocram`, and `/vt testitem` on a selected item. Each answers in chat and does what it says.

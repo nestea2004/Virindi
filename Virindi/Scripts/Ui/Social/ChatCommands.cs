@@ -36,6 +36,9 @@ public sealed class ChatCommands
     /// <summary>@fillcomps: puts the components to refill on the vendor's list; says what happened.</summary>
     public Func<string>? FillComponents { get; set; }
 
+    /// <summary>"/bug what went wrong": writes a bug report; says where it is.</summary>
+    public Func<string, string>? BugReport { get; set; }
+
     /// <summary>@objinfo: what the client knows about the selected object and what it drew for it.</summary>
     public Func<string?>? ObjectInfoText { get; set; }
     /// <summary>"@title text": rename the chat window's current tab.</summary>
@@ -305,6 +308,7 @@ public sealed class ChatCommands
             case "objinfo": Say(ObjectInfoText?.Invoke() ?? "Select something first."); break;
             case "loc": Say(LocationText?.Invoke() is { } here ? "Your location is: " + here : "You are not in the world."); break;
             case "music": Say(Virindi.Audio.MusicPlayer.Instance?.Command(rest) ?? "The music player isn't running."); break;
+            case "bug": Say(BugReport?.Invoke(rest.Trim()) ?? "You are not in the world."); break;
             case "fillcomps": Say(FillComponents?.Invoke() ?? "You are not in the world."); break;
             case "version":
                 Say($"Virindi {ProjectSettings.GetSetting("application/config/version", "").AsString()} (Godot {Engine.GetVersionInfo()["string"]})".Replace("  ", " "));

@@ -111,6 +111,10 @@ files using sample characters and items.
     **Plot on map** on LifeTank's Nav page. **Go There** has RynthNav take you to the dungeon, and
     **Go, Then Walk It** has LifeTank walk the route once there. It draws dungeons only, and doesn't know of locked doors or monsters.
 
+- **Bug reports:** `/bug what went wrong` saves a text file and a picture of the screen in
+  `Documents\Virindi\Bug Reports` and opens that folder. Nothing is sent anywhere. The text leaves out
+  your login, your Windows user name and what people said; the picture shows whatever is on the screen.
+
 ### The interface
 - **Layout:** a modern MMO HUD (unit frames, target frame, buff bar, XP bar, micro menu, bag bar)
   with windows you can drag where you like and an interface scale setting.
