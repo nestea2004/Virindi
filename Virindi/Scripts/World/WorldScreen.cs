@@ -24,7 +24,7 @@ public partial class WorldScreen : Node3D
     private readonly Main _main;
     private readonly GameClient _client;
     private readonly Dictionary<uint, ObjectMarker> _markers = new();
-    private readonly Node3D _objectRoot = new() { Name = "Objects" };
+    private Node3D _objectRoot = null!;
     private Terrain _terrain = null!;
     private OrbitCamera _camera = null!;
     private PlayerController _player = null!;
@@ -34,11 +34,12 @@ public partial class WorldScreen : Node3D
     private MotionState _ownMotion = MotionState.Idle;
     private uint? _targetGuid;
     private Hud _hud = null!;
+    private Virindi.Ui.Character.CharacterWindow? _characterWindow;
     private PortalSpace _portal = null!;
     private EscapeMenu _menu = null!;
     private CombatController _combat = null!;
     private Virindi.Ui.Inventory.InventoryUi _inventory = null!;
-    private readonly TargetIndicator _targetRing = new();
+    private TargetIndicator _targetRing = null!;
     private AudioManager _audio = null!;
     private EffectResources _effects = null!;
     private bool _placed;
@@ -54,17 +55,20 @@ public partial class WorldScreen : Node3D
         Name = "World";
     }
 
-    public override void _Ready()
+    // Yield at safe boundaries on the main thread. The caller groups cheap stages into one frame.
+    internal IEnumerable<string> Open()
     {
-        using var watch = FrameWatch.Time("- opening the world screen");
+        var overlay = CreateOverlay();
+        AddChild(overlay);
+        yield return "- portal and menu";
         AddChild(CreateEnvironment());
 
         _terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells) { Radius = GameSettings.Current.ViewDistance };
         AddChild(_terrain);
         GameSettings.Changed += OnSettingChanged;
         if (_terrain.FixedEffects is { } lasting) lasting.Indoors = () => _player?.PredictedPosition is { IsIndoors: true };
-        AddChild(_objectRoot);
-        AddChild(_targetRing);
+        AddChild(_objectRoot = new Node3D { Name = "Objects" });
+        AddChild(_targetRing = new TargetIndicator());
         _camera = new OrbitCamera
         {
             UseSettings = true,
@@ -72,6 +76,7 @@ public partial class WorldScreen : Node3D
         };
         AddChild(_camera);
 
+        yield return "- environment";
         _quests = new Virindi.Ui.Quests.QuestJournal(_client);
         _quests.QuestListArrived += shown =>
         {
@@ -81,10 +86,12 @@ public partial class WorldScreen : Node3D
         };
         if (_main.Dats is { } files) _quests.ContractInfos = files.Contracts;
         AddChild(_quests);
+        yield return "- quests";
         // LifeTank, the macro: its engine runs here, its window lives in the HUD (K).
         _lifeTank = new Virindi.Automation.BotDriver(_client, _main, null,
             text => _main.Post(this, () => _hud.OnChat(new ChatLine(ChatMessageType.System, "", "[LifeTank] " + text))));
-        using (FrameWatch.Time("- LifeTank opening")) AddChild(_lifeTank);
+        AddChild(_lifeTank);
+        yield return "- LifeTank setup";
         // Mag-Tools' "/mt select", "/mt get xy" and "/mt quit" reach the world screen through these.
         _lifeTank.Host.MagSelectedProvider = () => _inventory?.Context.Picked is { } item and not 0 && _client.Objects.ContainsKey(item) ? item : _targetGuid;
         _lifeTank.Host.SightTest = InSight;
@@ -98,7 +105,10 @@ public partial class WorldScreen : Node3D
         _lifeTank.Host.MagQuitHandler = () => GetTree().Quit(); // as the game menu's Quit does
         _hud = new Hud(_client) { Journal = _quests, LifeTank = _lifeTank };
         _hud.LogoutRequested += LogOutToCharacterSelect;
-        using (FrameWatch.Time("- HUD opening")) AddChild(_hud);
+        _hud.Staged = true;
+        AddChild(_hud);
+        foreach (string stage in _hud.Build()) yield return stage;
+        yield return "- HUD finalization";
         // RynthSuite plugins: they share LifeTank's way into the game, see chat as it is shown, and may take typed lines.
         _plugins = new Virindi.Plugins.PluginDriver(_client, _main, _lifeTank.Host, () => _lifeTank.Engine.Running)
         {
@@ -119,12 +129,15 @@ public partial class WorldScreen : Node3D
         _hud.MapNavigate = _plugins.AskNav;
         _hud.TypingElsewhere = () => _plugins.Typing;
         _hud.ChatReplaced = () => _plugins.ReplacesChat;
-        using (FrameWatch.Time("- plugins loading")) AddChild(_plugins);
+        AddChild(_plugins);
+        yield return "- plugin setup";
         var marks = new Virindi.Plugins.PluginView(() => _lifeTank.Host.NavPosition);
         AddChild(marks);
         _plugins.View = marks;
+        yield return "- plugin view";
         _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
         AddChild(_combat);
+        yield return "- combat";
         // What meta expressions read and do beyond the network model: the selection, quests, skills.
         var host = _lifeTank.Host;
         host.ExprSelection = () => _targetGuid;
@@ -139,9 +152,12 @@ public partial class WorldScreen : Node3D
         }
         try { if (_main.Dats?.Portal is { } portal) host.ExprSkills = AcClient.Core.World.Character.SkillTable.Load(portal)?.Skills; }
         catch (Exception e) { GD.PushWarning($"Skill table not loaded for meta expressions: {e.Message}"); }
+        yield return "- meta data";
         Interaction();
-        AddChild(CreateOverlay());
+        MoveChild(overlay, -1); // Keep Escape ahead of HUD input, as before staged loading.
+        yield return "- interactions";
         AddChild(Virindi.Ui.Character.CharacterWindowLayer.For(_client, _main.Dats, () => _hud.IsTypingChat));
+        yield return "- character window";
         var inventory = Virindi.Ui.Inventory.InventoryUi.ForClient(_client, _main.Dats, _hud.Bags, () => _hud.IsTypingChat || _menu.IsOpen);
         AddChild(inventory);
         _hud.QuickBarHost?.AddChild(new Virindi.Ui.Inventory.QuickBar(inventory.Context, _client.Shortcuts,
@@ -163,6 +179,7 @@ public partial class WorldScreen : Node3D
         armedLayer.AddChild(new Virindi.Ui.Inventory.ArmedCursor(inventory.Context));
         AddChild(armedLayer);
         inventory.Context.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.Salvaging, "", text));
+        yield return "- inventory setup";
         AddChild(Virindi.Ui.Books.BookUi.ForClient(_client));
         var barber = Virindi.Ui.Barber.BarberUi.ForClient(_client, _main);
         barber.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.System, "", text));
@@ -171,6 +188,7 @@ public partial class WorldScreen : Node3D
         _hud.Menu.Handlers[GameAction.OpenInventory] = inventory.ToggleBackpack;
         _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;
         _hud.Menu.Handlers[GameAction.OpenFriends] = _hud.Social.Toggle;
+        yield return "- books and barber";
         var housing = Virindi.Ui.Housing.HousingUi.ForClient(_client, () => _hud.IsTypingChat || _menu.IsOpen);
         housing.Where = () => _player.PredictedPosition is { IsIndoors: false } at ? new System.Numerics.Vector2(at.Global.X, at.Global.Y) : null;
         housing.IndoorCell = cell =>
@@ -205,9 +223,10 @@ public partial class WorldScreen : Node3D
             };
             characterLayer.Window.Ratings = () => _client.PlayerGuid is { } me && _client.Appraisals.TryGetValue(me, out var known)
                 ? AcClient.Core.World.Appraisal.CreatureSheet.Ratings(known) : null;
-            _client.Appraised += a => { if (a.Guid == _client.PlayerGuid) characterLayer.Window.InfoArrived(); };
+            _characterWindow = characterLayer.Window;
             inventory.BurdenChanged += (carried, capacity) => { lastBurden = (carried, capacity); characterLayer.Window.InfoChanged(); };
         }
+        yield return "- housing and character data";
         var inspect = _inspect = new Virindi.Ui.Inspect.InspectController(_client, _hud, _main.Dats, inventory.Context.Icons);
         AddChild(inspect);
         // The character sheet holds the equipment, the skills and the spellbook as tabs (C, P, B).
@@ -255,6 +274,7 @@ public partial class WorldScreen : Node3D
         _hud.InspectTargetRequested += () => { if (_targetGuid is { } target) InspectRequested?.Invoke(target); };
         inventory.Context.InspectRequested += (guid, window) => { if (window) inspect.Inspect(guid); else inspect.Summarize(guid); };
 
+        yield return "- inspect and equipment";
         // Sound and effects must exist before any marker is created (markers read them on creation).
         _audio = new AudioManager(new AcClient.Core.Dat.Sound.SoundLibrary(_main.Dats!.Portal), _main.Models!.Library.GetSetup) { PlayerGuid = _client.PlayerGuid };
         _audio.ObjectLookup = guid => _markers.TryGetValue(guid, out var m)
@@ -263,6 +283,7 @@ public partial class WorldScreen : Node3D
         using (FrameWatch.Time("- sound opening")) AddChild(_audio);
         _effects = EffectResources.For(_main.Dats!, _main.Models!);
 
+        yield return "- audio and effects";
         _player = new PlayerController(_client, _terrain, () => _hud.IsTypingChat || _menu.IsOpen || _portal.IsActive || _client.LoggingOut);
         _hud.JumpBar.Source = () => (_player.JumpCharging, _player.JumpCharge, _player.JumpPrecision, _player.LastJump);
         _player.Moved += OnPredictedMove;
@@ -290,6 +311,7 @@ public partial class WorldScreen : Node3D
         _hud.Chat.Commands.ObjectInfoText = ObjectInfo;
         _lifeTank.SetSteering(new Virindi.Automation.PlayerSteering(_player)); // LifeTank moves the character through it
 
+        yield return "- player and gestures";
         _client.ObjectAdded += OnObjectAdded;
         _client.ObjectMoved += OnObjectMoved;
         _client.ObjectRemoved += OnObjectRemoved;
@@ -349,6 +371,12 @@ public partial class WorldScreen : Node3D
     {
         RememberDetails();
         GameSettings.Changed -= OnSettingChanged;
+        // These process-wide hooks otherwise keep this character's HUD and inventory alive.
+        RynthCore.Engine.RynthUi.WorldMapShown = null;
+        RynthCore.Engine.RynthUi.ToggleWorldMap = null;
+        RynthCore.Engine.RynthUi.OpenCharacter = null;
+        OptionsWindow.CraftChanceDialog = null;
+        OptionsWindow.SetCraftChanceDialog = null;
         _client.ObjectAdded -= OnObjectAdded;
         _client.ObjectMoved -= OnObjectMoved;
         _client.ObjectRemoved -= OnObjectRemoved;
@@ -360,7 +388,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectHeldChanged -= OnObjectAdded;
         _client.InventoryChanged -= OnInventoryChangedForHeld;
         _client.HealthUpdated -= OnHealthUpdated;
-        _client.SoundPlayed -= _audio.OnServerSound;
+        if (_audio is not null) _client.SoundPlayed -= _audio.OnServerSound;
         _client.UnhandledMessage -= OnUnhandled;
         _client.ScriptPlayed -= OnScriptPlayed;
         _client.EffectPlayed -= OnEffectPlayed;
@@ -370,7 +398,7 @@ public partial class WorldScreen : Node3D
         _client.ObjectVectorChanged -= OnVectorChanged;
         _client.CombatNotice -= OnCombatNotice;
         _client.Appraised -= OnAppraisedForTarget;
-        _audio.StopAll();
+        _audio?.StopAll();
     }
 
     /// <summary>Another object was told to turn (an NPC facing whoever talks to it): turn its marker.</summary>
@@ -461,6 +489,7 @@ public partial class WorldScreen : Node3D
     /// <summary>An assess of the current target reveals its level for the target frame.</summary>
     private void OnAppraisedForTarget(AcClient.Core.World.Appraisal.ItemAppraisal a) => _main.Post(this, () =>
     {
+        if (a.Guid == _client.PlayerGuid) _characterWindow?.InfoArrived();
         if (a.Guid == _targetGuid && a.Int(25) is int level && level > 0) _hud.SetTargetLevel(level);
     });
 

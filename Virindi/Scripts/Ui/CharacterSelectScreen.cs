@@ -567,7 +567,7 @@ public partial class CharacterSelectScreen : Node
 
             // Show the world first so it is listening when the first objects arrive.
             var client = _main.Client!;
-            _main.ShowWorld();
+            if (!await _main.ShowWorldAsync()) return;
             await client.EnterWorldAsync(character.Id);
         }
         catch (Exception ex)

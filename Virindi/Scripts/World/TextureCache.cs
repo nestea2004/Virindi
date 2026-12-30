@@ -17,7 +17,7 @@ public sealed class TextureCache
     private readonly TextureLibrary _library;
     private readonly DatDatabase _portal;
     private readonly Dictionary<uint, Material> _materials = new();
-    private readonly Dictionary<(uint Surface, uint Texture, PaletteSwap? Swap), Material> _dressed = new();
+    private readonly TextureLru<(uint Surface, uint Texture, PaletteSwap? Swap), Material> _dressed = new(128 * 1024 * 1024);
     private readonly Material _missing = Missing();
 
     private static Material Missing() { var m = Lit(); m.AlbedoColor = new Color(0.6f, 0.6f, 0.6f); return m; }
@@ -59,7 +59,12 @@ public sealed class TextureCache
         if (textureOverride == 0 && swap is null) return Surface(surfaceId);
         var key = (surfaceId, textureOverride, swap);
         if (_dressed.TryGetValue(key, out var cached)) return cached;
-        return _dressed[key] = Build(surfaceId, textureOverride, swap);
+        var material = Build(surfaceId, textureOverride, swap);
+        // Player outfits can vary indefinitely. Estimate RGBA plus the mip chain.
+        long bytes = material is StandardMaterial3D { AlbedoTexture: { } texture }
+            ? (long)texture.GetWidth() * texture.GetHeight() * 4 * 4 / 3 : 0;
+        _dressed.Store(key, material, Math.Max(4096L, bytes));
+        return material;
     }
 
     /// <summary>The SurfaceTexture (0x05…) a surface draws, or 0 for solid or unreadable surfaces.</summary>

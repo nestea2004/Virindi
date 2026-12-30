@@ -312,6 +312,24 @@ public partial class PluginDriver : Node
         _client.InventoryChanged -= OnInventory;
         _client.CombatNotice -= OnCombat;
         RynthUi.PluginsGone();
+        // OpenUi binds static panel callbacks to this session. Release them on logout,
+        // including the game host whose selection delegates capture the world and its inventory.
+        RynthUi.Plugins = null;
+        RynthUi.Selected = null;
+        RynthUi.SpellName = null;
+        RynthUi.PlayerId = null;
+        RynthUi.Icon = null;
+        RynthUi.Command = null;
+        RynthUi.SelectObject = null;
+        RynthUi.ObjectIds = null;
+        RynthUi.ObjectPlace = null;
+        RynthUi.HealthOf = null;
+        RynthUi.MapPicture = null;
+        RynthUi.ReadProgress = null;
+        RynthUi.Train = null;
+        RynthUi.PortalFile = null;
+        RynthUi.PlayerPose = null;
+        RynthUi.Write = null;
         _ui?.QueueFree();
         _ui = null;
         _plugins.Dispose();
@@ -325,8 +343,17 @@ public partial class PluginDriver : Node
         if (notice.Kind == AcClient.Core.World.Combat.CombatNoticeKind.YouKilled) _main.Post(this, () => _plugins.Killed(notice.Name));
     }
 
+    private bool _sawPlayer;
+
     public override void _Process(double delta)
     {
+        // LifeTank loads its profile when the player's name arrives. Give plugin login
+        // its own frame, keeping queued changes intact until then.
+        if (!_sawPlayer && _game.Host.Player is { Name.Length: > 0 })
+        {
+            _sawPlayer = true;
+            return;
+        }
         using var watch = FrameWatch.Time("plugins");
         while (_changed.TryDequeue(out uint id)) _plugins.ObjectChanged(id);
         if (_inventoryChanged) { _inventoryChanged = false; _plugins.InventoryChanged(); }

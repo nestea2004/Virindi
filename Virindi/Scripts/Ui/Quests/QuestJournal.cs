@@ -130,7 +130,7 @@ public partial class QuestJournal : Node
     /// <summary>Asks the server for the quest list now (unless it was asked a moment ago).</summary>
     public void Refresh()
     {
-        if (_client.PlayerGuid is null || _sinceRefresh < MinGap || Log.Refreshing) return;
+        if (_client.Stage == ClientStage.Disconnected || _client.PlayerGuid is null || _sinceRefresh < MinGap || Log.Refreshing) return;
         _sinceRefresh = 0;
         _refreshIn = -1;
         Log.BeginRefresh(DateTimeOffset.Now);

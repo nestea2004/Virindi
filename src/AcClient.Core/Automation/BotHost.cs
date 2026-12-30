@@ -167,7 +167,11 @@ public sealed partial class GameClientBotHost : IBotHost
     public void Give(uint target, uint item, int amount) => _client.Give(target, item, amount);
     public void Say(string text) => _client.Say(text);
     public void Tell(string target, string text) => _client.Tell(target, text);
-    public void QueryHealth(uint guid) => _client.QueryHealth(guid);
+    public void QueryHealth(uint guid)
+    {
+        // A queued plugin request can outlive the connection (or run in an offline preview).
+        if (_client.Stage != ClientStage.Disconnected) _client.QueryHealth(guid);
+    }
     public void Appraise(uint guid) => _client.Appraise(guid);
     public void Notify(string text) => _notify?.Invoke(text);
 

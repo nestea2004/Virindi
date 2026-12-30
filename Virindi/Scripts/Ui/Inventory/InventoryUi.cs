@@ -25,6 +25,13 @@ public partial class InventoryUi : Node
     private Control _root = null!;
     private WorldDropZone _worldDrop = null!;
     private volatile bool _dirty = true;
+    // The client survives a return to character select. Release every binding to this world's UI.
+    private Action? _unbindClient;
+
+    private void DeferWhileActive(Action action) => Callable.From(() =>
+    {
+        if (IsInstanceValid(this) && IsInsideTree()) action();
+    }).CallDeferred();
 
     public InventoryUi(PlayerInventory model, IInventoryActions actions, ItemIcons? icons, BagBar? bags = null, Func<bool>? isTyping = null)
     {
@@ -70,8 +77,15 @@ public partial class InventoryUi : Node
     private static void BindQuestions(InventoryUi ui, GameClient client)
     {
         ui.Tinkering.Answer = (q, yes) => Send(client, q, yes);
-        client.Questions.Asked += q => Callable.From(() => ui.OnQuestion(client, q)).CallDeferred();
-        client.Questions.Closed += q => Callable.From(() => ui.OnQuestionClosed(q)).CallDeferred();
+        void Asked(ServerQuestion q) => ui.DeferWhileActive(() => ui.OnQuestion(client, q));
+        void Closed(ServerQuestion q) => ui.DeferWhileActive(() => ui.OnQuestionClosed(q));
+        client.Questions.Asked += Asked;
+        client.Questions.Closed += Closed;
+        ui._unbindClient += () =>
+        {
+            client.Questions.Asked -= Asked;
+            client.Questions.Closed -= Closed;
+        };
     }
 
     private static void Send(GameClient client, ServerQuestion q, bool yes)
@@ -85,7 +99,7 @@ public partial class InventoryUi : Node
         if (!IsInsideTree()) return;
         GetTree().CreateTimer(0.4).Timeout += () =>
         {
-            if (!IsInstanceValid(this) || !client.Questions.IsOpen(q)) return;
+            if (!IsInstanceValid(this) || !IsInsideTree() || !client.Questions.IsOpen(q)) return;
             if (q.Kind == QuestionKind.Craft) { Tinkering.Show(q); return; }
             var window = Options.QuestionWindow.Ask(_root, q.Title, q.Prompt,
                 (q.Kind is QuestionKind.SwearAllegiance or QuestionKind.Fellowship ? "Accept" : "Yes", () => { _asking.Remove(q); Send(client, q, true); }),
@@ -118,7 +132,7 @@ public partial class InventoryUi : Node
             try { client.SendAction(seq => Salvaging.Salvage(seq, ust, items)); }
             catch (InvalidOperationException) { /* not connected */ }
         };
-        client.UnhandledMessage += m =>
+        void OnSalvage(AcClient.Core.Messages.GameMessage m)
         {
             if (m.Opcode != AcClient.Core.Messages.Opcode.GameEvent) return;
             try
@@ -126,10 +140,12 @@ public partial class InventoryUi : Node
                 var r = m.Reader();
                 if ((uint)AcClient.Core.Messages.GameEventHeader.Read(ref r).Type != Salvaging.ResultEvent) return;
                 var lines = Salvaging.ReadResult(ref r);
-                Callable.From(() => { foreach (string line in lines) ui.Context.Say?.Invoke(line); }).CallDeferred();
+                ui.DeferWhileActive(() => { foreach (string line in lines) ui.Context.Say?.Invoke(line); });
             }
             catch (System.IO.EndOfStreamException) { }
-        };
+        }
+        client.UnhandledMessage += OnSalvage;
+        ui._unbindClient += () => client.UnhandledMessage -= OnSalvage;
     }
 
     /// <summary>The vendor window (opens when the server sends a shop).</summary>
@@ -145,15 +161,16 @@ public partial class InventoryUi : Node
     /// The trade window on the real client: the server's trade events (read on the network thread,
     /// applied on the main one) and the trade actions.
     /// </summary>
-    private static void BindTrade(TradeWindow trade, GameClient client)
+    private static void BindTrade(InventoryUi ui, GameClient client)
     {
+        var trade = ui.Trade;
         trade.Find = guid => client.Objects.TryGetValue(guid, out var o) ? o : null;
         trade.AddItem = client.AddToTrade;
         trade.Accept = client.AcceptTrade;
         trade.Decline = client.DeclineTrade;
         trade.Reset = client.ResetTrade;
         trade.CloseTrade = client.CloseTrade;
-        client.UnhandledMessage += m =>
+        void OnTrade(AcClient.Core.Messages.GameMessage m)
         {
             if (m.Opcode != AcClient.Core.Messages.Opcode.GameEvent) return;
             try
@@ -161,10 +178,12 @@ public partial class InventoryUi : Node
                 var r = m.Reader();
                 var header = AcClient.Core.Messages.GameEventHeader.Read(ref r);
                 if (AcClient.Core.Automation.MagTools.Items.ItemToolsMessages.ReadTrade((uint)header.Type, ref r) is { } e)
-                    Callable.From(() => trade.Session.Apply(e, client.Inventory.PlayerGuid)).CallDeferred();
+                    ui.DeferWhileActive(() => trade.Session.Apply(e, client.Inventory.PlayerGuid));
             }
             catch (System.IO.EndOfStreamException) { }
-        };
+        }
+        client.UnhandledMessage += OnTrade;
+        ui._unbindClient += () => client.UnhandledMessage -= OnTrade;
     }
 
     /// <summary>
@@ -176,7 +195,7 @@ public partial class InventoryUi : Node
     {
         var ui = new InventoryUi(client.Inventory, new ClientInventoryActions(client), dats is null ? null : new ItemIcons(dats), bags, isTyping);
         var context = ui.Context;
-        BindTrade(ui.Trade, client);
+        BindTrade(ui, client);
         BindSalvage(ui, client);
         BindQuestions(ui, client);
         context.Appraisal = guid => client.Appraisals.TryGetValue(guid, out var a) ? a : null;
@@ -202,13 +221,15 @@ public partial class InventoryUi : Node
         ui.Vendor.BuyAction = (vendor, items, currency) => { try { client.VendorBuy(vendor, items, currency); } catch (InvalidOperationException) { } };
         ui.Vendor.SellAction = (vendor, items) => { try { client.VendorSell(vendor, items); } catch (InvalidOperationException) { } };
         ui.Vendor.ClosedByPlayer += client.CloseVendor;
-        client.VendorOpened += shop => Callable.From(() =>
+        void OnVendorOpened(VendorInfo shop) => ui.DeferWhileActive(() =>
         {
             string? name = client.Objects.TryGetValue(shop.Guid, out var v) ? v.Name : null;
             ui.Vendor.ShowShop(shop, name);
             if (!ui.Backpack.Visible) { ui.Backpack.Open(client.Inventory.PlayerGuid); }
             ui.ClearOfComponents();
-        }).CallDeferred();
+        });
+        client.VendorOpened += OnVendorOpened;
+        ui._unbindClient += () => client.VendorOpened -= OnVendorOpened;
         context.BurdenCapacity = () => client.BurdenCapacity;
         var components = ui.Backpack.Components;
         if (dats is not null) components.Known = AcClient.Core.Dat.Spells.SpellComponents.Load(dats.Portal);
@@ -259,7 +280,7 @@ public partial class InventoryUi : Node
         // Bottom right, over the bag bar and the quick bar (Virindi's place for it).
         Backpack.Position = new Vector2(view.X - Backpack.Size.X - 16, Math.Max(0, view.Y - Backpack.Size.Y - 110));
         // Once the HUD has placed the bag bar: just above it, right edges lined up.
-        Callable.From(PlaceBackpack).CallDeferred();
+        DeferWhileActive(PlaceBackpack);
         Paperdoll.Position = new Vector2(view.X - 790, view.Y - 600);
         // AC++ opens it at the middle of the screen, low.
         Vendor.Position = new Vector2(Math.Max(0, (view.X - Vendor.Size.X) / 2), Math.Max(0, view.Y - Vendor.Size.Y - 230));
@@ -276,8 +297,7 @@ public partial class InventoryUi : Node
             _bags.SlotCount = () => _context.SideSlotCount;
             _bags.PackClicked += OnBagClicked;
             _bags.ItemDropped += OnBagDrop;
-            _bags.PackMoved += (guid, slot) =>
-                _context.Drop(guid, false, new DropTarget(_context.Model.PlayerGuid, SideSlot: slot), null);
+            _bags.PackMoved += OnPackMoved;
             _bags.IsSideItem = guid => _context.Model.Get(guid) is { } o && InventoryContext.IsSideItem(o);
             _bags.MainPackIcon = AcuiArt.MainPack();
         }
@@ -292,12 +312,21 @@ public partial class InventoryUi : Node
         Backpack.Position = new Vector2(Math.Max(0, bags.End.X - Backpack.Size.X), Math.Max(0, bags.Position.Y - Backpack.Size.Y - 6));
     }
 
+    private void OnPackMoved(uint guid, int slot) =>
+        _context.Drop(guid, false, new DropTarget(_context.Model.PlayerGuid, SideSlot: slot), null);
+
     public override void _ExitTree()
     {
+        _unbindClient?.Invoke();
+        _unbindClient = null;
         _context.Model.Changed -= MarkDirty;
         if (_bags is null) return;
         _bags.PackClicked -= OnBagClicked;
         _bags.ItemDropped -= OnBagDrop;
+        _bags.PackMoved -= OnPackMoved;
+        _bags.SlotCount = null;
+        _bags.IsSideItem = null;
+        _bags.Icons = null;
     }
 
     /// <summary>Moves the vendor window off the open components drawer, when it covers it and there is room beside it.</summary>

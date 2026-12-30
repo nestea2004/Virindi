@@ -17,7 +17,7 @@ public sealed class TextureLibrary
     private readonly DatDatabase? _highRes;
     private readonly object _lock = new();
     private readonly object _readLock = new();
-    private readonly Dictionary<(uint Id, uint Palette, bool Clip, PaletteSwap? Swap), RgbaImage?> _images = new();
+    private readonly TextureLru<(uint Id, uint Palette, bool Clip, PaletteSwap? Swap), RgbaImage?> _images = new(128 * 1024 * 1024);
     private readonly Dictionary<uint, SurfaceInfo?> _surfaces = new();
     private readonly Dictionary<uint, Palette?> _palettes = new();
     private readonly Dictionary<uint, bool> _indexed = new();
@@ -150,7 +150,7 @@ public sealed class TextureLibrary
             if (_images.TryGetValue(key, out var cached)) return cached;
 
         var image = Decode(textureId, paletteOverride, clipMap, swap);
-        lock (_lock) _images[key] = image;
+        lock (_lock) _images.Store(key, image, image?.Pixels.LongLength ?? 0);
         return image;
     }
 

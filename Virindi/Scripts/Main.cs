@@ -300,7 +300,34 @@ public partial class Main : Node
         Swap(new Virindi.Ui.CharGen.CharGenScreen(this, draft, request => client.CreateCharacterAsync(request), ShowCharacterSelect));
     }
 
-    public void ShowWorld() => Swap(new WorldScreen(this));
+    /// <summary>Build the world under the portal animation before asking the server for objects.</summary>
+    public async Task<bool> ShowWorldAsync()
+    {
+        // Inherit Disabled down the tree while it is incomplete. The tunnel shader animates
+        // from TIME, but gameplay, input and the portal timeout wait until the last stage.
+        var world = new WorldScreen(this) { ProcessMode = ProcessModeEnum.Disabled };
+        Swap(world);
+        using var stages = world.Open().GetEnumerator();
+        while (true)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            using (FrameWatch.Time("- opening the world screen"))
+            {
+                do
+                {
+                    long step = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (!stages.MoveNext())
+                    {
+                        world.ProcessMode = ProcessModeEnum.Inherit;
+                        return true;
+                    }
+                    FrameWatch.Trace?.Invoke(stages.Current, System.Diagnostics.Stopwatch.GetElapsedTime(step).TotalMilliseconds);
+                } while (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds < 8);
+            }
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_screen != world || !IsInstanceValid(world) || world.IsQueuedForDeletion()) return false;
+        }
+    }
 
     private void Swap(Node screen)
     {
@@ -350,11 +377,16 @@ public partial class Main : Node
         // Sound off while another window has the focus (Options > Audio).
         if (what == NotificationApplicationFocusOut) GameSettings.Current.InBackground = true;
         else if (what == NotificationApplicationFocusIn) GameSettings.Current.InBackground = false;
-        if (what == NotificationWMCloseRequest)
-        {
-            Client?.Disconnect();
-            Dats?.Dispose();
-        }
+    }
+
+    public override void _ExitTree()
+    {
+        // A close request can still be followed by a frame. Keep the dats open until
+        // child screens have exited, and invalidate the queued return to login.
+        var client = Client;
+        Client = null;
+        client?.Disconnect();
+        Dats?.Dispose();
     }
 
     private sealed class GodotLog : IClientLog

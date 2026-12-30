@@ -99,7 +99,15 @@ public partial class Hud : CanvasLayer
     /// <summary>Where the quick bar goes (bottom-right, under the bags); the world screen puts one in.</summary>
     public Control? QuickBarHost { get; private set; }
 
+    // Standalone HUD previews need all controls immediately. The world drives Build over several frames.
+    internal bool Staged { get; set; }
+
     public override void _Ready()
+    {
+        if (!Staged) foreach (var _ in Build()) { }
+    }
+
+    internal IEnumerable<string> Build()
     {
         var root = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -114,6 +122,7 @@ public partial class Hud : CanvasLayer
         _alerts = new AlertFrame();
         Pin(root, _alerts, 0.5f, 0, Control.GrowDirection.Both, Control.GrowDirection.End, new Vector2(0, 118));
 
+        yield return "- HUD alerts";
         _player = new UnitFrame(270, Palette.Health, Palette.Stamina, Palette.Mana);
         // Your portrait: a left click selects you, a right click opens your inspection.
         _player.PortraitClicked += button => (button == MouseButton.Left ? SelectSelfRequested : InspectSelfRequested)?.Invoke();
@@ -124,6 +133,7 @@ public partial class Hud : CanvasLayer
         _tradeButton = _target.AddButton("Trade", "Ask this player to trade (you both need to be out of combat mode)", TradeWithTarget);
         Pin(root, _target, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 270 + 12, Margin));
 
+        yield return "- HUD portraits";
         _minimap = new Minimap();
         _minimap.Picked += guid => RadarPicked?.Invoke(guid);
         Pin(root, _minimap, 1, 0, Control.GrowDirection.Begin, Control.GrowDirection.End, new Vector2(-Margin, Margin));
@@ -139,15 +149,18 @@ public partial class Hud : CanvasLayer
         root.AddChild(Xp);
         const float bottom = Margin + XpBar.BarHeight;
 
+        yield return "- HUD maps and vitals";
         _chat = new ChatFrame(_client) { Command = _chatCommand };
         _chat.Commands.LogoutRequested += () => LogoutRequested?.Invoke();
         Pin(root, _chat, 0, 1, Control.GrowDirection.End, Control.GrowDirection.Begin, new Vector2(Margin, -bottom));
+        yield return "- HUD chat";
         // Fellowship frame under the player frame, friends window (O); names in both start a tell.
         // The player frame's height follows its bars (taller with the ACUI meters): sit just under it.
         float partyTop = Margin + _player.GetCombinedMinimumSize().Y + 8;
         (_, Social) = Virindi.Ui.Social.SocialFrames.Attach(root, _client, _chat, new Vector2(Margin, partyTop));
         Social.Target = () => _targetObject;
 
+        yield return "- HUD social";
         // The jump bar: above the action and power bars, centred.
         JumpBar = new JumpBar();
         JumpBar.AnchorLeft = JumpBar.AnchorRight = 0.5f;
@@ -169,6 +182,7 @@ public partial class Hud : CanvasLayer
         Pin(root, Bags = new BagBar(), 1, 1, Control.GrowDirection.Begin, Control.GrowDirection.Begin,
             new Vector2(-Margin, -aboveMenu - Virindi.Ui.Inventory.QuickBar.Height - 6));
 
+        yield return "- HUD bars";
         // Quest log (L) on the left like WoW's, and the tracker under the minimap.
         Quests = new Virindi.Ui.Quests.QuestLogWindow(Journal) { ShowOnMap = ShowOnMap };
         Pin(root, Quests, 0, 0.5f, Control.GrowDirection.End, Control.GrowDirection.Both, new Vector2(Margin + 300, 0));
@@ -180,6 +194,7 @@ public partial class Hud : CanvasLayer
         };
         Pin(root, QuestTracker, 1, 0, Control.GrowDirection.Begin, Control.GrowDirection.End, new Vector2(-Margin, Margin + _minimap.GetCombinedMinimumSize().Y + 10));
 
+        yield return "- HUD quests";
         if (LifeTank is not null)
         {
             LifeTankWindow = new Virindi.Ui.LifeTank.LifeTankWindow(LifeTank);
@@ -187,6 +202,7 @@ public partial class Hud : CanvasLayer
             Virindi.Ui.LifeTank.MacroHud.Attach(root, LifeTank, LifeTankWindow, _chat.Commands, OnChat, () => LogoutRequested?.Invoke(), () => _xpRules);
             Pin(root, LifeTankWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
             Menu.Handlers[GameAction.OpenLifeTank] = LifeTankWindow.Toggle;
+            yield return "- HUD LifeTank";
             MagToolsWindow = new Virindi.Ui.MagTools.MagToolsWindow(LifeTank);
             Pin(root, MagToolsWindow, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
             Menu.Handlers[GameAction.OpenMagTools] = MagToolsWindow.Toggle;
@@ -194,6 +210,7 @@ public partial class Hud : CanvasLayer
             Virindi.Ui.MagTools.MagToolsHud.Attach(root, LifeTank); // mana left and damage per second, and the lifetime combat files
         }
 
+        yield return "- HUD Mag-Tools";
         _worldMap = new Virindi.Ui.Map.WorldMapWindow { Visible = false, LifeTank = LifeTank }; // M toggles it
         Pin(root, _worldMap, 0.5f, 0.5f, Control.GrowDirection.Both, Control.GrowDirection.Both, Vector2.Zero);
 

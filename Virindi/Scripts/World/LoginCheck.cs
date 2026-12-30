@@ -48,6 +48,7 @@ public partial class LoginCheck : Node
         FrameWatch.Trace = (part, ms) => _parts[part] = _parts.GetValueOrDefault(part) + ms;
     }
 
+    private Task<bool>? _opening;
     private double _signingIn = 8; // about what logging in and choosing a character takes
     private Virindi.Ui.TownBackdrop? _town;
 
@@ -61,7 +62,18 @@ public partial class LoginCheck : Node
             _jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
             _all.Start();
             _town?.QueueFree(); // as leaving the character select screen does
-            ((Main)GetParent()).ShowWorld();
+            _opening = ((Main)GetParent()).ShowWorldAsync();
+        }
+        if (_opening is { IsCompleted: true } opening)
+        {
+            if (!opening.IsCompletedSuccessfully || !opening.Result)
+            {
+                GD.PushError($"World failed to open: {opening.Exception}");
+                GetTree().Quit(1);
+                return;
+            }
+            GD.Print($"World ready in {_all.Elapsed.TotalMilliseconds:0} ms ({_frames + 1} frames)");
+            _opening = null;
         }
         double jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
         if (jit - _jit > 3) _parts["(compiling code)"] = jit - _jit;

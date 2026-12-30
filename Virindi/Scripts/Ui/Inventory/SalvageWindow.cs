@@ -56,9 +56,14 @@ public partial class SalvageWindow : FramelessWindow
         _clear.Pressed += Empty;
         AddChild(_clear);
 
-        _context.Model.Changed += () => Callable.From(Prune).CallDeferred();
         Refresh();
     }
+
+    public override void _EnterTree() => _context.Model.Changed += OnInventoryChanged;
+    public override void _ExitTree() => _context.Model.Changed -= OnInventoryChanged;
+
+    // Inventory changes can arrive on the network thread. Check the window on the main thread.
+    private void OnInventoryChanged() => Callable.From(Prune).CallDeferred();
 
     public override void _Draw()
     {
@@ -116,7 +121,7 @@ public partial class SalvageWindow : FramelessWindow
     /// <summary>Drops whatever left your packs (sold, dropped) or was put on from the list, and closes when the Ust itself has gone.</summary>
     private void Prune()
     {
-        if (!Visible || !IsInstanceValid(this)) return;
+        if (!IsInstanceValid(this) || !IsInsideTree() || !Visible) return;
         if (_items.RemoveAll(g => _context.Model.Get(g) is not { } o || Salvaging.Refusal(o, _context.Model.IsCarried(g)) is not null) > 0) Changed();
         if (!_context.Model.IsCarried(_ust)) OnClosePressed();
     }

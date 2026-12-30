@@ -54,9 +54,22 @@ public partial class QuickBar : PanelContainer
             _slots[i] = new QuickSlot(this, i);
             grid.AddChild(_slots[i]);
         }
-        context.Model.Changed += () => _modelVersion++;
-        context.StackJoined += Follow;
     }
+
+    public override void _EnterTree()
+    {
+        _context.Model.Changed += OnInventoryChanged;
+        _context.StackJoined += Follow;
+        OnInventoryChanged();
+    }
+
+    public override void _ExitTree()
+    {
+        _context.Model.Changed -= OnInventoryChanged;
+        _context.StackJoined -= Follow;
+    }
+
+    private void OnInventoryChanged() => System.Threading.Interlocked.Increment(ref _modelVersion);
 
     /// <summary>A stack on the bar went into another: its slot shows that one now, or empties if that one has a slot already.</summary>
     private void Follow(uint gone, uint into)
@@ -69,7 +82,7 @@ public partial class QuickBar : PanelContainer
 
     public override void _Process(double delta)
     {
-        int version = _shortcuts.Version * 7919 + _modelVersion;
+        int version = _shortcuts.Version * 7919 + System.Threading.Volatile.Read(ref _modelVersion);
         if (version == _version) return;
         _version = version;
         Refresh();

@@ -72,8 +72,17 @@ public partial class TradeWindow : FramelessWindow
         Session.Changed += Refresh;
         Session.Opened += _ => { Visible = true; MoveToFront(); Refresh(); };
         Session.Closed += () => Visible = false;
-        // Raised on the network thread, where a window can't even be asked whether it is showing.
-        _context.Model.Changed += () => Callable.From(() => { if (IsInstanceValid(this) && Visible) Refresh(); }).CallDeferred();
+    }
+
+    public override void _EnterTree() => _context.Model.Changed += OnInventoryChanged;
+    public override void _ExitTree() => _context.Model.Changed -= OnInventoryChanged;
+
+    // Inventory changes can arrive on the network thread. Check the window on the main thread.
+    private void OnInventoryChanged() => Callable.From(RefreshIfVisible).CallDeferred();
+
+    private void RefreshIfVisible()
+    {
+        if (IsInstanceValid(this) && IsInsideTree() && Visible) Refresh();
     }
 
     public override void _Draw()

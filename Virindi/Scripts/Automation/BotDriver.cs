@@ -37,19 +37,19 @@ public partial class BotDriver : Node
         Engine.Logged += WriteLog;
     }
 
-    public override void _Ready()
+    private bool _pathsReady;
+
+    private void InitializePaths()
     {
         // RynthNav's navmesh tiles, for walking round walls: the folder the plugins were given
         // (set as the plugins load, so read once everything is in the tree), else Virindi's own copy.
-        Callable.From(() =>
-        {
-            string folder = System.Environment.GetEnvironmentVariable("RYNTHNAV_NAVDATA") is { Length: > 0 } nav
-                ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
-            var paths = new AcClient.Core.Automation.Nav.NavMeshPaths(folder);
-            Host.NavPaths = paths.Available ? paths : null;
-            // Dungeons and buildings: their rooms and doorways, straight from the dat.
-            if (_dats is { } dats) Host.CellPaths = new AcClient.Core.Automation.Nav.CellPaths(new AcClient.Core.Dat.Cells.CellLibrary(dats));
-        }).CallDeferred();
+        string folder = System.Environment.GetEnvironmentVariable("RYNTHNAV_NAVDATA") is { Length: > 0 } nav
+            ? nav : ProjectSettings.GlobalizePath("user://rynth/navdata");
+        var paths = new AcClient.Core.Automation.Nav.NavMeshPaths(folder);
+        Host.NavPaths = paths.Available ? paths : null;
+        // Dungeons and buildings: their rooms and doorways, straight from the dat.
+        if (_dats is { } dats) Host.CellPaths = new AcClient.Core.Automation.Nav.CellPaths(new AcClient.Core.Dat.Cells.CellLibrary(dats));
+        _pathsReady = true;
     }
 
     private StreamWriter? _logFile;
@@ -88,6 +88,8 @@ public partial class BotDriver : Node
     public override void _Process(double delta)
     {
         using var watch = FrameWatch.Time("LifeTank");
+        // Plugin setup can now span several frames. Processing starts only once the entire world is ready.
+        if (!_pathsReady) InitializePaths();
         // Each character has its own profile: load it once the player is known.
         string name = _client.Player?.Name ?? "";
         if (name.Length > 0 && name != _profileName)
