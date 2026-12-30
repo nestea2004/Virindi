@@ -5,7 +5,7 @@ namespace AcClient.Core.World.Inventory;
 /// <summary>
 /// Builds an item's inventory icon the way the retail client stacks it: underlay (the item's
 /// background), then the icon, then the overlay. The dat icons carry a hard white outline meant
-/// for a backing; it is turned into a soft dark edge. <see cref="Tile"/> puts the result on a
+/// for a backing; it is turned into a black edge. <see cref="Tile"/> puts the result on a
 /// full square backing glowing in the item's effect colour, as the spell bar does for schools. Layers are 0x06 RenderSurfaces, usually 32×32; any that differ in size
 /// are scaled to the icon's size. Thread-safe; results are not cached here.
 /// </summary>
@@ -23,7 +23,7 @@ public static class IconCompositor
         var pixels = new byte[w * h * 4];
 
         if (underlayId != 0 && textures.GetTexture(underlayId) is { } underlay) Blend(pixels, w, h, underlay);
-        Blend(pixels, w, h, SoftenOutline(icon));
+        Blend(pixels, w, h, BlackOutline(icon));
         if (overlayId != 0 && textures.GetTexture(overlayId) is { } overlay) Blend(pixels, w, h, overlay);
 
         return RgbaImage.FromPixels(w, h, pixels);
@@ -98,51 +98,34 @@ public static class IconCompositor
     }
 
     /// <summary>
-    /// The dat icons' hard 1-2 px white outline (near-white pixels bordering transparency) turned
-    /// into a soft dark edge, the way the spell bar shows spell icons.
+    /// Recolour the white trim without altering the shared DAT image or its alpha.
     /// </summary>
-    public static RgbaImage SoftenOutline(RgbaImage icon)
+    public static RgbaImage BlackOutline(RgbaImage icon)
     {
         int w = icon.Width, h = icon.Height;
         var src = icon.Pixels;
-        var o = (byte[])src.Clone();
-        bool Whitish(int i) => src[i + 3] > 0 && src[i] >= 200 && src[i + 1] >= 200 && src[i + 2] >= 200;
-        // "Outside": transparent, or a near-black edge pixel (some icons put a dark line outside the white one).
-        bool Clear(int x, int y)
+        var result = (byte[])src.Clone();
+        bool Outside(int x, int y) => x < 0 || y < 0 || x >= w || y >= h || src[(y * w + x) * 4 + 3] == 0;
+        bool White(int i) => src[i + 3] > 0 && src[i] >= 230 && src[i + 1] >= 230 && src[i + 2] >= 230;
+        void Darken(int i)
         {
-            if (x < 0 || y < 0 || x >= w || y >= h) return true;
-            int j = (y * w + x) * 4;
-            return src[j + 3] < 128 || src[j] + src[j + 1] + src[j + 2] < 60;
+            if (White(i)) result[i] = result[i + 1] = result[i + 2] = 0;
         }
 
-        // Seeds: whitish pixels on the edge (touching transparency) or faint ones. Then follow the
-        // outline inward through touching whitish pixels, so thick runs go too; highlights that
-        // don't touch it stay.
-        var queue = new Queue<int>();
-        var seen = new bool[w * h];
         for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                int p = y * w + x, i = p * 4;
-                if (!Whitish(i)) continue;
-                if (src[i + 3] < 200 || Clear(x - 1, y) || Clear(x + 1, y) || Clear(x, y - 1) || Clear(x, y + 1)) { seen[p] = true; queue.Enqueue(p); }
-            }
-        while (queue.Count > 0)
+        for (int x = 0; x < w; x++)
         {
-            int p = queue.Dequeue(), x = p % w, y = p / w, i = p * 4;
-            o[i] = o[i + 1] = o[i + 2] = 10;
-            o[i + 3] = (byte)Math.Min((int)src[i + 3], 170);
-            foreach (var (nx, ny) in new[] { (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1) })
-            {
-                if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                int q = ny * w + nx;
-                // Only pure white continues the outline inward (shaded off-whites are the item's own).
-                if (seen[q] || src[q * 4] < 250 || src[q * 4 + 1] < 250 || src[q * 4 + 2] < 250 || src[q * 4 + 3] == 0) continue;
-                seen[q] = true;
-                queue.Enqueue(q);
-            }
+            int i = (y * w + x) * 4;
+            if (!White(i)) continue;
+            if (!Outside(x - 1, y) && !Outside(x + 1, y) && !Outside(x, y - 1) && !Outside(x, y + 1)) continue;
+            // Some borders are two pixels thick. Stop there to keep interior highlights.
+            Darken(i);
+            if (x > 0) Darken(i - 4);
+            if (x + 1 < w) Darken(i + 4);
+            if (y > 0) Darken(i - w * 4);
+            if (y + 1 < h) Darken(i + w * 4);
         }
-        return RgbaImage.FromPixels(w, h, o);
+        return icon with { Pixels = result };
     }
 
     /// <summary>Porter-Duff "source over" for one pixel, straight (unpremultiplied) alpha.</summary>

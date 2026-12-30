@@ -8,6 +8,21 @@ namespace AcClient.Core.Tests.Inventory;
 /// <summary>Composes item icons from real 32×32 RenderSurfaces in the retail portal dat.</summary>
 public class IconCompositorTests : IClassFixture<RetailDatFixture>
 {
+    [Fact]
+    public void Black_trim_preserves_interior_white_alpha_and_cached_source()
+    {
+        var pixels = Enumerable.Repeat((byte)255, 7 * 7 * 4).ToArray();
+        pixels[3] = 0;
+        pixels[7] = 120;
+        var icon = RgbaImage.FromPixels(7, 7, pixels);
+        var output = IconCompositor.BlackOutline(icon).Pixels;
+        Assert.Equal(new byte[] { 0, 0, 0, 120 }, output[4..8]);
+        Assert.Equal(0, output[4 * 8]);
+        Assert.Equal(255, output[4 * 24]);
+        Assert.Equal(0, output[3]);
+        Assert.Equal(255, pixels[4]);
+    }
+
     private static readonly string PngFolder = Path.Combine(Path.GetTempPath(), "virindi-tests", "inventory");
     private readonly RetailDatFixture _dats;
     private readonly ITestOutputHelper _out;

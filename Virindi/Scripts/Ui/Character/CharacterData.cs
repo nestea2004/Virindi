@@ -1,6 +1,7 @@
 using AcClient.Core.Dat;
 using AcClient.Core.Dat.Textures;
 using AcClient.Core.World.Character;
+using AcClient.Core.World.Inventory;
 using Godot;
 
 namespace Virindi.Ui.Character;
@@ -43,7 +44,7 @@ public sealed class CharacterData
         if (_icons.TryGetValue(iconId, out var cached)) return cached;
         Texture2D? texture = null;
         if (_library.GetTexture(iconId) is { } rgba)
-            texture = ImageTexture.CreateFromImage(Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, rgba.Pixels));
+            texture = ImageTexture.CreateFromImage(Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.BlackOutline(rgba).Pixels));
         return _icons[iconId] = texture;
     }
 }

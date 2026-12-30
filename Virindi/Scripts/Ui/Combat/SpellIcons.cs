@@ -1,6 +1,7 @@
 using AcClient.Core.Dat;
 using AcClient.Core.Dat.Spells;
 using AcClient.Core.Dat.Textures;
+using AcClient.Core.World.Inventory;
 using Godot;
 
 namespace Virindi.Ui.Combat;
@@ -56,7 +57,7 @@ public sealed class SpellData
         Texture2D? tile = null;
         if (spell.IconId != 0 && _library.GetTexture(spell.IconId) is { } rgba)
         {
-            var icon = Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, SoftenOutline(rgba.Pixels, rgba.Width, rgba.Height));
+            var icon = Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.BlackOutline(rgba).Pixels);
             var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
             var tint = SchoolColour(spell.School);
             var centre = new Vector2(size / 2f, size * 0.42f);
@@ -79,48 +80,13 @@ public sealed class SpellData
         return _tiles[key] = tile;
     }
 
-    /// <summary>
-    /// The dat icons carry a hard 1 px white outline (pixels bordering transparency): on a dark
-    /// slot it reads as a jagged sticker edge. Turn it into a soft dark edge instead.
-    /// </summary>
-    private static byte[] SoftenOutline(byte[] pixels, int w, int h)
-    {
-        var o = (byte[])pixels.Clone();
-        // Two passes: some outlines are two pixels thick (the second pass sees the first's edge as clear).
-        for (int pass = 0; pass < 2; pass++)
-        {
-            var src = pass == 0 ? pixels : (byte[])o.Clone();
-            Soften(src, o, w, h);
-        }
-        return o;
-    }
-
-    private static void Soften(byte[] pixels, byte[] o, int w, int h)
-    {
-        bool Clear(int x, int y)
-        {
-            if (x < 0 || y < 0 || x >= w || y >= h) return true;
-            int j = (y * w + x) * 4;
-            return pixels[j + 3] < 200; // transparent, or already a softened edge
-        }
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
-        {
-            int i = (y * w + x) * 4;
-            if (pixels[i + 3] == 0 || pixels[i] < 235 || pixels[i + 1] < 235 || pixels[i + 2] < 235) continue;
-            if (!(Clear(x - 1, y) || Clear(x + 1, y) || Clear(x, y - 1) || Clear(x, y + 1))) continue;
-            o[i] = o[i + 1] = o[i + 2] = 10;
-            o[i + 3] = 170;
-        }
-    }
-
     public Texture2D? IconTexture(uint iconId)
     {
         if (iconId == 0) return null;
         if (_icons.TryGetValue(iconId, out var cached)) return cached;
         Texture2D? texture = null;
         if (_library.GetTexture(iconId) is { } rgba)
-            texture = ImageTexture.CreateFromImage(Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, SoftenOutline(rgba.Pixels, rgba.Width, rgba.Height)));
+            texture = ImageTexture.CreateFromImage(Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.BlackOutline(rgba).Pixels));
         return _icons[iconId] = texture;
     }
 
