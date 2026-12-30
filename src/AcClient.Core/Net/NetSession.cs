@@ -24,8 +24,8 @@ public sealed class NetSession : IAsyncDisposable
     private static readonly TimeSpan LoginTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ServerSilenceTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ConnectResponseDelay = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan GapRetransmitDelay = TimeSpan.FromSeconds(1);
     private const int SentPacketHistory = 256;
+    private const int ChecksumFailuresShown = 5;
 
     private readonly IPEndPoint _loginEndpoint;
     private readonly IPEndPoint _connectEndpoint;
@@ -43,11 +43,8 @@ public sealed class NetSession : IAsyncDisposable
     private readonly ConcurrentDictionary<uint, (Packet Packet, uint Key)> _sent = new();
 
     // Inbound state
-    private Isaac? _inboundKeys;
-    private readonly HashSet<uint> _pendingInboundKeys = new();
-    private uint _highestContiguous;     // the sequence we acknowledge
-    private readonly SortedSet<uint> _receivedAhead = new();
-    private DateTime _gapSince = DateTime.MaxValue;
+    private InboundKeys? _inboundKeys;
+    private readonly InboundOrder _inbound = new(); // under _sendLock
     private readonly Dictionary<uint, PartialMessage> _partial = new();
     private bool _ackOwed;
     private DateTime _lastAckSent = DateTime.UtcNow;
@@ -150,7 +147,7 @@ public sealed class NetSession : IAsyncDisposable
     private async Task CompleteHandshakeAsync(ConnectRequestData request)
     {
         _clientId = (ushort)request.ClientId;
-        _inboundKeys = new Isaac(request.ServerSeed);
+        _inboundKeys = new InboundKeys(request.ServerSeed);
         _outboundKeys = new Isaac(request.ClientSeed);
 
         // The retail client pauses briefly before answering; answering instantly can race the server.
@@ -211,7 +208,7 @@ public sealed class NetSession : IAsyncDisposable
             if (_ackOwed)
             {
                 packet.Header.Flags |= PacketFlags.AckSequence;
-                packet.AckSequence = _highestContiguous;
+                packet.AckSequence = _inbound.Contiguous;
                 _ackOwed = false;
                 _lastAckSent = DateTime.UtcNow;
             }
@@ -242,7 +239,7 @@ public sealed class NetSession : IAsyncDisposable
     {
         lock (_sendLock)
         {
-            SendControl(new Packet { Header = { Flags = PacketFlags.AckSequence }, AckSequence = _highestContiguous });
+            SendControl(new Packet { Header = { Flags = PacketFlags.AckSequence }, AckSequence = _inbound.Contiguous });
             _ackOwed = false;
             _lastAckSent = DateTime.UtcNow;
         }
@@ -311,14 +308,19 @@ public sealed class NetSession : IAsyncDisposable
 
     private void Handle(Packet packet)
     {
-        _lastHeard = DateTime.UtcNow;
         var h = packet.Header;
 
+        // Damaged, forged, or a second copy of a packet that already used its key: nothing in it can be
+        // trusted, its sequence number included. The server sends a damaged one again when asked.
         if (!VerifyChecksum(packet))
         {
-            ChecksumFailures++;
-            _log.Debug($"<- checksum mismatch on {packet}");
+            // The first few are shown in the log: a server whose checksums we can't check would look dead.
+            string note = $"ignored a packet with a wrong checksum: {packet}";
+            if (++ChecksumFailures <= ChecksumFailuresShown && !h.Has(PacketFlags.Retransmission)) _log.Info(note);
+            else _log.Debug(note);
+            return;
         }
+        _lastHeard = DateTime.UtcNow;
 
         if (h.Has(PacketFlags.ConnectRequest) && packet.ConnectRequest is { } request && State == NetState.LoggingIn)
         {
@@ -348,43 +350,33 @@ public sealed class NetSession : IAsyncDisposable
 
         // Only packets that carry new data take a sequence number worth acknowledging.
         bool sequenced = h.Sequence != 0 && h.Flags != PacketFlags.AckSequence && !h.Has(PacketFlags.RequestRetransmit);
-        if (sequenced && !TrackSequence(h.Sequence)) return; // duplicate
-
-        foreach (var fragment in packet.Fragments)
-            AddFragment(fragment);
-    }
-
-    /// <summary>Records an inbound sequence number. Returns false for one already seen.</summary>
-    private bool TrackSequence(uint sequence)
-    {
+        Fragment[] ready;
+        int refused = 0;
+        uint skipped;
         lock (_sendLock)
         {
-            if (_highestContiguous == 0) _highestContiguous = sequence - 1; // first sequenced packet
-            if (sequence <= _highestContiguous || !_receivedAhead.Add(sequence)) return false;
-
-            while (_receivedAhead.Remove(_highestContiguous + 1))
-                _highestContiguous++;
-
-            _gapSince = _receivedAhead.Count > 0 ? (_gapSince == DateTime.MaxValue ? DateTime.UtcNow : _gapSince) : DateTime.MaxValue;
-            _ackOwed = true;
-            return true;
+            var now = DateTime.UtcNow;
+            if (sequenced && _inbound.Accept(h.Sequence, packet.Fragments, now)) _ackOwed = true;
+            if (packet.RetransmitRejects.Count > 0) refused = _inbound.Lost(packet.RetransmitRejects, now);
+            skipped = _inbound.GiveUp(now);
+            if (refused > 0 || skipped > 0) _ackOwed = true;
+            ready = _inbound.TakeReady();
         }
+        if (refused > 0) _log.Info($"{refused} lost packets can't be sent again by the server; going on without them");
+        if (skipped > 0) _log.Info($"{skipped} lost packets never came; going on without them");
+
+        // Outside the lock: handlers may take their own. Only this thread delivers, so the order holds.
+        foreach (var fragment in ready)
+            AddFragment(fragment);
+        if (!sequenced)
+            foreach (var fragment in packet.Fragments)
+                AddFragment(fragment); // no number, so no place in the order
     }
 
-    private bool VerifyChecksum(Packet packet)
-    {
-        if (!packet.Header.Has(PacketFlags.EncryptedChecksum))
-            return packet.HasValidPlainChecksum;
-        if (_inboundKeys is null) return false;
-
-        // The server spends one key per new sequence number, but packets can arrive out of
-        // order, so keep a small window of keys drawn ahead and match against any of them.
-        lock (_pendingInboundKeys)
-        {
-            while (_pendingInboundKeys.Count < 64) _pendingInboundKeys.Add(_inboundKeys.Next());
-            return _pendingInboundKeys.Remove(packet.ChecksumKey);
-        }
-    }
+    private bool VerifyChecksum(Packet packet) =>
+        packet.Header.Has(PacketFlags.EncryptedChecksum)
+            ? _inboundKeys?.Use(packet.ChecksumKey) == true
+            : packet.HasValidPlainChecksum;
 
     private void AddFragment(Fragment fragment)
     {
@@ -449,15 +441,7 @@ public sealed class NetSession : IAsyncDisposable
     private void RequestMissingPackets(DateTime now)
     {
         List<uint> missing;
-        lock (_sendLock)
-        {
-            if (_receivedAhead.Count == 0 || now - _gapSince < GapRetransmitDelay) return;
-            missing = new List<uint>();
-            for (uint seq = _highestContiguous + 1; seq < _receivedAhead.Max && missing.Count < 64; seq++)
-                if (!_receivedAhead.Contains(seq)) missing.Add(seq);
-            _gapSince = now;
-        }
-
+        lock (_sendLock) missing = _inbound.ToRequest(now);
         if (missing.Count == 0) return;
         _log.Debug($"-> requesting retransmit of {string.Join(",", missing)}");
         var nak = new Packet { Header = { Flags = PacketFlags.RequestRetransmit } };

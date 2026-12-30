@@ -13,6 +13,8 @@ public sealed class Packet
     // Optional fields. Only the ones whose flag is set are meaningful.
     public uint AckSequence { get; set; }
     public List<uint> RetransmitRequests { get; } = new();
+    /// <summary>Packets we asked for that the sender no longer has.</summary>
+    public List<uint> RetransmitRejects { get; } = new();
     public ulong ConnectCookie { get; set; }
     public ConnectRequestData? ConnectRequest { get; set; }
     public double TimeSync { get; set; }
@@ -75,7 +77,7 @@ public sealed class Packet
         if (h.Has(PacketFlags.RejectRetransmit))
         {
             uint count = r.ReadUInt32();
-            r.Skip((int)count * 4);
+            for (uint i = 0; i < count; i++) RetransmitRejects.Add(r.ReadUInt32());
         }
         if (h.Has(PacketFlags.AckSequence)) AckSequence = r.ReadUInt32();
         if (h.Has(PacketFlags.LoginRequest)) { LoginPayload = r.Rest.ToArray(); r.Skip(r.Remaining); }

@@ -52,7 +52,7 @@ public sealed class GameClient : IAsyncDisposable
     /// <summary>The server's game clock in seconds (see <see cref="NetSession.ServerTime"/>); NaN when unknown.</summary>
     public double ServerTime => _net?.ServerTime ?? double.NaN;
 
-    /// <summary>Everything the server has described, keyed by guid. Read on the network thread.</summary>
+    /// <summary>Everything the server has described, keyed by guid. Safe to read from any thread; Values and Keys are copies.</summary>
     public IReadOnlyDictionary<uint, WorldObject> Objects => _objects;
     public WorldObject? Player => PlayerGuid is { } g && _objects.TryGetValue(g, out var p) ? p : null;
     public CharacterSheet Sheet { get; private set; } = new();
@@ -79,14 +79,17 @@ public sealed class GameClient : IAsyncDisposable
     public void TrainSkill(uint skill, int credits) =>
         Net.Send(World.Character.CharacterMessages.TrainSkill(NextAction(), skill, credits));
 
-    private readonly Dictionary<uint, WorldObject> _objects = new();
-    private readonly Dictionary<uint, MotionState> _motions = new();
+    // Written on the network thread, read and copied on the main one.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, WorldObject> _objects = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, MotionState> _motions = new();
     private readonly Dictionary<uint, MotionSequences> _sequences = new();
     private readonly Dictionary<uint, ushort> _movementSequences = new();
+    // Objects whose timestamps are known, with the number of their last position update (null before the first).
+    private readonly Dictionary<uint, ushort?> _positionSequences = new();
     private readonly object _sequenceLock = new();
     private volatile bool _teleporting;
 
-    /// <summary>What each object is doing (stance, movement commands), keyed by guid. Read on the network thread.</summary>
+    /// <summary>What each object is doing (stance, movement commands), keyed by guid. Safe to read from any thread.</summary>
     public IReadOnlyDictionary<uint, MotionState> Motions => _motions;
 
     /// <summary>
@@ -250,7 +253,7 @@ public sealed class GameClient : IAsyncDisposable
     {
         _objects.Clear();
         _motions.Clear();
-        lock (_sequenceLock) _sequences.Clear();
+        lock (_sequenceLock) { _sequences.Clear(); _positionSequences.Clear(); }
         _movementSequences.Clear();
         Appraisals.Clear();
         Questions.Clear();
@@ -789,7 +792,11 @@ public sealed class GameClient : IAsyncDisposable
             case Opcode.UpdatePosition:
             {
                 var (guid, position, velocity) = WorldMessages.ReadUpdatePositionAndVelocity(m);
-                RecordPositionSequences(m, guid);
+                if (!TakePositionSequences(m, guid))
+                {
+                    _log.Debug($"ignored an out-of-date position of {guid:X8}");
+                    break;
+                }
                 if (_objects.TryGetValue(guid, out var moved))
                 {
                     moved.Position = position;
@@ -905,10 +912,10 @@ public sealed class GameClient : IAsyncDisposable
             case Opcode.ObjectDelete:
             {
                 uint guid = WorldMessages.ReadObjectDelete(m);
-                _motions.Remove(guid);
+                _motions.TryRemove(guid, out _);
                 _movementSequences.Remove(guid);
-                lock (_sequenceLock) _sequences.Remove(guid);
-                if (_objects.Remove(guid)) ObjectRemoved?.Invoke(guid);
+                lock (_sequenceLock) { _sequences.Remove(guid); _positionSequences.Remove(guid); }
+                if (_objects.TryRemove(guid, out _)) ObjectRemoved?.Invoke(guid);
                 Inventory.Remove(guid);
                 break;
             }
@@ -1200,10 +1207,11 @@ public sealed class GameClient : IAsyncDisposable
         Inventory.OnObjectCreated(obj);
 
         MotionState? motion = null;
+        lock (_sequenceLock) _positionSequences.Remove(obj.Guid);
         try
         {
             var (initial, sequences) = MovementMessages.ReadObjectCreatePhysics(m);
-            lock (_sequenceLock) _sequences[obj.Guid] = sequences;
+            lock (_sequenceLock) { _sequences[obj.Guid] = sequences; _positionSequences[obj.Guid] = null; }
             motion = initial;
         }
         catch (EndOfStreamException ex)
@@ -1286,17 +1294,36 @@ public sealed class GameClient : IAsyncDisposable
         _ => $"(error 0x{code:X4})",
     };
 
-    private void RecordPositionSequences(GameMessage m, uint guid)
+    /// <summary>
+    /// Notes an UpdatePosition's timestamps. False when it is older than what we know: from before
+    /// a teleport or a forced move, or overtaken by a later update.
+    /// </summary>
+    private bool TakePositionSequences(GameMessage m, uint guid)
     {
         try
         {
-            var (instance, _, teleport, forcePosition) = MovementMessages.ReadUpdatePositionSequences(m);
-            UpdateSequences(guid, s => s with { Instance = instance, Teleport = teleport, ForcePosition = forcePosition });
+            var (instance, position, teleport, forcePosition) = MovementMessages.ReadUpdatePositionSequences(m);
+            lock (_sequenceLock)
+            {
+                var known = _sequences.GetValueOrDefault(guid);
+                if (_positionSequences.TryGetValue(guid, out var last))
+                {
+                    if (MotionSequences.IsNewer(known.Instance, instance)) return false;
+                    // A new instance of the object starts its other numbers afresh.
+                    if (instance == known.Instance
+                        && (MotionSequences.IsNewer(known.Teleport, teleport)
+                            || MotionSequences.IsNewer(known.ForcePosition, forcePosition)
+                            || (last is { } l && MotionSequences.IsNewer(l, position)))) return false;
+                }
+                _positionSequences[guid] = position;
+                _sequences[guid] = known with { Instance = instance, Teleport = teleport, ForcePosition = forcePosition };
+            }
         }
         catch (EndOfStreamException)
         {
             // An UpdatePosition without its trailing timestamps: keep the ones we have.
         }
+        return true;
     }
 
     private void UpdateSequences(uint guid, Func<MotionSequences, MotionSequences> change)

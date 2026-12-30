@@ -69,8 +69,17 @@ public sealed class WorldObject
     /// <summary>Palette, texture and part changes from CreateObject / ObjDescEvent.</summary>
     public ObjDesc Appearance { get; set; } = ObjDesc.Empty;
 
-    /// <summary>Null for objects that are not in the world (in a pack, wielded).</summary>
-    public Position? Position { get; set; }
+    /// <summary>
+    /// Null for objects that are not in the world (in a pack, wielded). Set on the network thread and read
+    /// on others: it is swapped as a whole, so a reader never sees half of one place and half of another.
+    /// </summary>
+    public Position? Position
+    {
+        get => _position?.At;
+        set => _position = value is { } at ? new Place(at) : null;
+    }
+    private sealed record Place(Position At);
+    private volatile Place? _position;
 
     /// <summary>The guid of the container or wielder holding this object, if any.</summary>
     public uint ContainerId { get; set; }
