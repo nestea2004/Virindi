@@ -22,9 +22,9 @@ public static class IconCompositor
         int w = icon.Width, h = icon.Height;
         var pixels = new byte[w * h * 4];
 
-        if (underlayId != 0 && textures.GetTexture(underlayId) is { } underlay) Blend(pixels, w, h, underlay);
+        if (underlayId != 0 && textures.GetTexture(underlayId) is { } underlay) Blend(pixels, w, h, underlay.HasAlpha ? BlackOutline(underlay) : underlay);
         Blend(pixels, w, h, BlackOutline(icon));
-        if (overlayId != 0 && textures.GetTexture(overlayId) is { } overlay) Blend(pixels, w, h, overlay);
+        if (overlayId != 0 && textures.GetTexture(overlayId) is { } overlay) Blend(pixels, w, h, overlay.HasAlpha ? BlackOutline(overlay) : overlay);
 
         return RgbaImage.FromPixels(w, h, pixels);
     }
@@ -105,27 +105,59 @@ public static class IconCompositor
         int w = icon.Width, h = icon.Height;
         var src = icon.Pixels;
         var result = (byte[])src.Clone();
-        bool Outside(int x, int y) => x < 0 || y < 0 || x >= w || y >= h || src[(y * w + x) * 4 + 3] == 0;
-        bool White(int i) => src[i + 3] > 0 && src[i] >= 230 && src[i + 1] >= 230 && src[i + 2] >= 230;
-        void Darken(int i)
+        // Some icons have a one-pixel shadow outside the light rim. Check diagonals
+        // too so a curved or slanting edge doesn't leave a dotted white line.
+        bool NearEdge(int x, int y)
         {
-            if (White(i)) result[i] = result[i + 1] = result[i + 2] = 0;
+            const int radius = 2;
+            if (x < radius || y < radius || x + radius >= w || y + radius >= h) return true;
+            for (int row = y - radius; row <= y + radius; row++)
+            for (int col = x - radius; col <= x + radius; col++)
+                if (src[(row * w + col) * 4 + 3] == 0) return true;
+            return false;
         }
 
         for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
         {
             int i = (y * w + x) * 4;
-            if (!White(i)) continue;
-            if (!Outside(x - 1, y) && !Outside(x + 1, y) && !Outside(x, y - 1) && !Outside(x, y + 1)) continue;
-            // Some borders are two pixels thick. Stop there to keep interior highlights.
-            Darken(i);
-            if (x > 0) Darken(i - 4);
-            if (x + 1 < w) Darken(i + 4);
-            if (y > 0) Darken(i - w * 4);
-            if (y + 1 < h) Darken(i + w * 4);
+            if (src[i + 3] == 0) continue;
+            int low = Math.Min(src[i], Math.Min(src[i + 1], src[i + 2]));
+            int high = Math.Max(src[i], Math.Max(src[i + 1], src[i + 2]));
+            // White and neutral grey trim only. Keep coloured highlights and the original alpha.
+            if ((low >= 230 || (low >= 160 && high - low <= 8)) && NearEdge(x, y))
+                result[i] = result[i + 1] = result[i + 2] = 0;
         }
         return icon with { Pixels = result };
+    }
+
+    /// <summary>Tint the white cores of Arc spells and Rushed Recovery while retaining the coloured streaks.</summary>
+    public static RgbaImage SpellIcon(uint iconId, RgbaImage icon)
+    {
+        var outlined = BlackOutline(icon);
+        (int r, int g, int b) = iconId switch
+        {
+            0x060013BE => (168, 102, 81),   // Rushed Recovery
+            0x06002723 => (55, 162, 68),    // acid
+            0x06002724 => (157, 112, 48),   // blade
+            0x06002725 => (106, 152, 176),   // shock
+            0x06002726 => (225, 114, 27),   // flame
+            0x06002727 => (158, 145, 48),   // force
+            0x06002728 => (56, 136, 191),   // frost
+            0x06002729 => (167, 62, 184),   // lightning
+            _ => (0, 0, 0)
+        };
+        if (r == 0) return outlined;
+        var px = outlined.Pixels;
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            if (px[i + 3] == 0) continue;
+            int white = Math.Min(px[i], Math.Min(px[i + 1], px[i + 2]));
+            px[i] -= (byte)(white * (255 - r) / 255);
+            px[i + 1] -= (byte)(white * (255 - g) / 255);
+            px[i + 2] -= (byte)(white * (255 - b) / 255);
+        }
+        return outlined;
     }
 
     /// <summary>Porter-Duff "source over" for one pixel, straight (unpremultiplied) alpha.</summary>

@@ -57,7 +57,7 @@ public sealed class SpellData
         Texture2D? tile = null;
         if (spell.IconId != 0 && _library.GetTexture(spell.IconId) is { } rgba)
         {
-            var icon = Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.BlackOutline(rgba).Pixels);
+            var icon = Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.SpellIcon(spell.IconId, rgba).Pixels);
             var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
             var tint = SchoolColour(spell.School);
             var centre = new Vector2(size / 2f, size * 0.42f);
@@ -86,7 +86,7 @@ public sealed class SpellData
         if (_icons.TryGetValue(iconId, out var cached)) return cached;
         Texture2D? texture = null;
         if (_library.GetTexture(iconId) is { } rgba)
-            texture = ImageTexture.CreateFromImage(Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.BlackOutline(rgba).Pixels));
+            texture = ImageTexture.CreateFromImage(Image.CreateFromData(rgba.Width, rgba.Height, false, Image.Format.Rgba8, IconCompositor.SpellIcon(iconId, rgba).Pixels));
         return _icons[iconId] = texture;
     }
 

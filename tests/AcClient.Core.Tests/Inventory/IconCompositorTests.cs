@@ -23,6 +23,29 @@ public class IconCompositorTests : IClassFixture<RetailDatFixture>
         Assert.Equal(255, pixels[4]);
     }
 
+    [Fact]
+    public void Blade_arc_tints_white_inside_the_black_outline_only_for_arc_textures()
+    {
+        var icon = RgbaImage.FromPixels(5, 5, Enumerable.Repeat((byte)255, 100).ToArray());
+        var arc = IconCompositor.SpellIcon(0x06002724, icon).Pixels;
+        Assert.Equal(new byte[] { 157, 112, 48, 255 }, arc[48..52]);
+        Assert.Equal(new byte[] { 0, 0, 0, 255 }, arc[..4]);
+        Assert.Equal(new byte[] { 168, 102, 81, 255 }, IconCompositor.SpellIcon(0x060013BE, icon).Pixels[48..52]);
+        Assert.Equal(255, IconCompositor.SpellIcon(1, icon).Pixels[48]);
+    }
+
+    [Fact]
+    public void White_rim_inside_a_dark_shadow_turns_black_but_the_centre_stays_white()
+    {
+        var px = new byte[9 * 9 * 4];
+        for (int y = 1; y <= 7; y++)
+        for (int x = 1; x <= 7; x++) px[(y * 9 + x) * 4 + 3] = 255;
+        foreach (int x in new[] { 2, 4 }) Array.Fill(px, (byte)255, (4 * 9 + x) * 4, 3);
+        var output = IconCompositor.BlackOutline(RgbaImage.FromPixels(9, 9, px)).Pixels;
+        Assert.Equal(0, output[(4 * 9 + 2) * 4]);
+        Assert.Equal(255, output[(4 * 9 + 4) * 4]);
+    }
+
     private static readonly string PngFolder = Path.Combine(Path.GetTempPath(), "virindi-tests", "inventory");
     private readonly RetailDatFixture _dats;
     private readonly ITestOutputHelper _out;
