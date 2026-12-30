@@ -9,6 +9,7 @@ namespace Virindi.World;
 /// <c>--sky 3</c> (day group), and <c>--heading 90 --pitch 10</c> (and optionally <c>--x 40 --y 60 --up 2</c>) (degrees: look from the
 /// landblock's centre toward a compass heading instead of down at it, for viewing the sky).
 /// <c>--lighting Classic|Enhanced|Ultra</c> shows that level without changing the setting;
+/// <c>--game-shadows</c> has the sun follow the Shadows setting, as in play;
 /// <c>--shot file.png</c> saves a frame once the ground has loaded, and quits.
 /// </summary>
 public partial class LandscapeViewer : Node3D
@@ -53,7 +54,7 @@ public partial class LandscapeViewer : Node3D
             };
             AddChild(timer);
         }
-        var sky = new SkyController(_main, null) { ShadowDistance = 400f };
+        var sky = new SkyController(_main, null) { ShadowDistance = 400f, UseShadowSetting = args.Contains("--game-shadows") };
         if (Arg(args, "--time") is double time) sky.FixedDayFraction = time;
         if (Arg(args, "--sky") is double group) sky.FixedDayGroup = (int)group;
         AddChild(sky);

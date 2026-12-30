@@ -168,6 +168,47 @@ public partial class Terrain : Node3D
     private GroundHoles? HolesIn(Landblock block) =>
         _cells is { } cells && cells.Library.GetCells(block.X, block.Y).Count > 0 ? new GroundHoles(cells.Library, block.X, block.Y) : null;
 
+    // Of blocks read ahead, by ground triangle: what is cut out with nothing over it. Empty for nearly all.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int X, int Y), IReadOnlyDictionary<Corners, List<System.Numerics.Vector3>>> _bare = new();
+
+    private readonly record struct Corners((int X, int Y) A, (int X, int Y) B, (int X, int Y) C);
+
+    /// <summary>The ground's triangles, split per cell as AC does, wound clockwise as seen from above.</summary>
+    private static IEnumerable<Corners> GroundTriangles(Landblock block)
+    {
+        for (int x = 0; x < Landblock.VerticesPerSide - 1; x++)
+        for (int y = 0; y < Landblock.VerticesPerSide - 1; y++)
+            if (TerrainGeometry.IsSWtoNECut(block.X, block.Y, x, y))
+            {
+                yield return new((x, y), (x + 1, y + 1), (x + 1, y));
+                yield return new((x, y), (x, y + 1), (x + 1, y + 1));
+            }
+            else
+            {
+                yield return new((x, y), (x, y + 1), (x + 1, y));
+                yield return new((x + 1, y), (x, y + 1), (x + 1, y + 1));
+            }
+    }
+
+    /// <summary>Where rooms take the ground away in the open (<see cref="GroundHoles.Bare"/>). Up to 0.1 s in a big town: done while reading ahead.</summary>
+    private IReadOnlyDictionary<Corners, List<System.Numerics.Vector3>> BareGround(Landblock block) => _bare.GetOrAdd((block.X, block.Y), _ =>
+    {
+        var found = new Dictionary<Corners, List<System.Numerics.Vector3>>();
+        if (HolesIn(block) is not { } holes) return found;
+        if (_dats.GetLandblockInfo(block.X, block.Y) is { } info)
+            foreach (var placed in info.Buildings.Concat(info.Objects))
+            {
+                var at = GroundHoles.Placed(placed.Origin, placed.Orientation);
+                if (placed.ModelId >> 24 == 0x02)
+                    foreach (var (part, own) in _models.Library.GetSetupParts(placed.ModelId)) holes.AddCover(part, own * at);
+                else if (_models.Library.GetGfxObj(placed.ModelId) is { } model) holes.AddCover(model, at);
+            }
+        System.Numerics.Vector3 V((int X, int Y) p) => new(p.X * Landblock.CellSize, p.Y * Landblock.CellSize, _dats.Region.HeightOf(block.HeightIndexAt(p.X, p.Y)));
+        foreach (var t in GroundTriangles(block))
+            if (holes.Bare(V(t.A), V(t.B), V(t.C)) is { } bare) found[t] = bare;
+        return found;
+    });
+
     private static System.Numerics.Vector3 ToAc(Vector3 v) => new(v.X, -v.Z, v.Y);
 
     /// <summary>The ground as triangles, split per cell exactly as AC (and <see cref="BuildMesh"/>) does.</summary>
@@ -184,20 +225,7 @@ public partial class Terrain : Node3D
                 foreach (var w in left) faces.Add(va * w.X + vb * w.Y + vc * w.Z);
             else { faces.Add(va); faces.Add(vb); faces.Add(vc); }
         }
-        for (int x = 0; x < n - 1; x++)
-        for (int y = 0; y < n - 1; y++)
-        {
-            if (TerrainGeometry.IsSWtoNECut(block.X, block.Y, x, y))
-            {
-                Tri((x, y), (x + 1, y + 1), (x + 1, y));
-                Tri((x, y), (x, y + 1), (x + 1, y + 1));
-            }
-            else
-            {
-                Tri((x, y), (x, y + 1), (x + 1, y));
-                Tri((x + 1, y), (x, y + 1), (x + 1, y + 1));
-            }
-        }
+        foreach (var t in GroundTriangles(block)) Tri(t.A, t.B, t.C);
         return new ConcavePolygonShape3D { Data = faces.ToArray(), BackfaceCollision = true };
     }
 
@@ -332,7 +360,7 @@ public partial class Terrain : Node3D
                 if (_warm.ContainsKey((bx, by))) continue;
                 try
                 {
-                    if (_dats.GetLandblock(bx, by) is not null)
+                    if (_dats.GetLandblock(bx, by) is { } land)
                     {
                         if (_dats.GetLandblockInfo(bx, by) is { } info)
                             foreach (var placed in info.Buildings.Concat(info.Objects)) Model(placed.ModelId);
@@ -346,6 +374,7 @@ public partial class Terrain : Node3D
                             }
                         if (scenery is not null)
                             lock (scenery) foreach (var item in scenery.Generate(bx, by)) Model(item.ModelId);
+                        if (cells is not null && !IsFlatAtSeaLevel(land)) BareGround(land);
                     }
                 }
                 catch (Exception) { } // the main thread builds it anyway and reports what it can't read
@@ -369,7 +398,16 @@ public partial class Terrain : Node3D
             foreach (var step in _cells!.Fill(interiors, bx, by, InteriorDetail && !IsFlatAtSeaLevel(block))) yield return step;
         // Dungeon landblocks have no outdoor ground: all heights zero and only cells.
         if (interiors is null || !IsFlatAtSeaLevel(block))
-            node.AddChild(new MeshInstance3D { Mesh = BuildMesh(block), Name = "Ground" });
+        {
+            var (ground, bare) = BuildMesh(block);
+            node.AddChild(new MeshInstance3D { Mesh = ground, Name = "Ground" });
+            if (bare is not null)
+            {
+                var over = new MeshInstance3D { Mesh = bare, Name = "Ground over rooms" };
+                node.AddChild(over);
+                if (interiors is RoomBlock rooms) rooms.GroundOver = over;
+            }
+        }
         yield return true;
         foreach (var step in AddStatics(node, bx, by)) yield return step;
         foreach (var step in AddScenery(node, bx, by)) yield return step;
@@ -486,7 +524,8 @@ public partial class Terrain : Node3D
         return TerrainGeometry.Height(block, _dats.Region, globalX - bx * Landblock.Size, globalY - by * Landblock.Size);
     }
 
-    private ArrayMesh BuildMesh(Landblock block)
+    /// <summary>The ground, and apart from it what lies over rooms with nothing else hiding them (null for nearly all blocks).</summary>
+    private (ArrayMesh Ground, ArrayMesh? Bare) BuildMesh(Landblock block)
     {
         const int n = Landblock.VerticesPerSide;
         var region = _dats.Region;
@@ -505,17 +544,24 @@ public partial class Terrain : Node3D
         }
 
         var holes = HolesIn(block);
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        st.SetMaterial(_material);
-        if (_textured) st.SetCustomFormat(0, SurfaceTool.CustomFormat.RgbaFloat);
+        SurfaceTool NewSurface()
+        {
+            var tool = new SurfaceTool();
+            tool.Begin(Mesh.PrimitiveType.Triangles);
+            tool.SetMaterial(_material);
+            if (_textured) tool.SetCustomFormat(0, SurfaceTool.CustomFormat.RgbaFloat);
+            return tool;
+        }
+        var ground = NewSurface();
+        SurfaceTool? bare = null;
+        var bareAt = holes is null ? null : BareGround(block);
 
         // One texture repeat per 24 m cell; UVs run on across landblocks so the seams match.
         void Triangle((int X, int Y) a, (int X, int Y) b, (int X, int Y) c)
         {
             var corners = new[] { a, b, c };
             var types = new Color(LayerOf(block, a.X, a.Y), LayerOf(block, b.X, b.Y), LayerOf(block, c.X, c.Y), 0);
-            if (holes?.Cut(ToAc(Vertex(a.X, a.Y)), ToAc(Vertex(b.X, b.Y)), ToAc(Vertex(c.X, c.Y))) is { } left)
+            void Parts(SurfaceTool st, List<System.Numerics.Vector3> left)
             {
                 T Mix<T>(System.Numerics.Vector3 w, Func<(int X, int Y), T> of, Func<T, T, T, System.Numerics.Vector3, T> blend) => blend(of(a), of(b), of(c), w);
                 foreach (var w in left)
@@ -530,8 +576,14 @@ public partial class Terrain : Node3D
                     st.SetNormal(Mix(w, p => Normal(p.X, p.Y), (p, q, r, k) => p * k.X + q * k.Y + r * k.Z).Normalized());
                     st.AddVertex(Mix(w, p => Vertex(p.X, p.Y), (p, q, r, k) => p * k.X + q * k.Y + r * k.Z));
                 }
+            }
+            if (holes?.Cut(ToAc(Vertex(a.X, a.Y)), ToAc(Vertex(b.X, b.Y)), ToAc(Vertex(c.X, c.Y))) is { } rest)
+            {
+                Parts(ground, rest);
+                if (bareAt!.TryGetValue(new(a, b, c), out var open)) Parts(bare ??= NewSurface(), open);
                 return;
             }
+            var st = ground;
             for (int i = 0; i < 3; i++)
             {
                 var (x, y) = corners[i];
@@ -550,23 +602,8 @@ public partial class Terrain : Node3D
             }
         }
 
-        for (int x = 0; x < n - 1; x++)
-        for (int y = 0; y < n - 1; y++)
-        {
-            // Two triangles per cell, split along the diagonal AC picks for this cell, wound
-            // clockwise as seen from above.
-            if (TerrainGeometry.IsSWtoNECut(block.X, block.Y, x, y))
-            {
-                Triangle((x, y), (x + 1, y + 1), (x + 1, y));
-                Triangle((x, y), (x, y + 1), (x + 1, y + 1));
-            }
-            else
-            {
-                Triangle((x, y), (x, y + 1), (x + 1, y));
-                Triangle((x + 1, y), (x, y + 1), (x + 1, y + 1));
-            }
-        }
-        return st.Commit();
+        foreach (var t in GroundTriangles(block)) Triangle(t.A, t.B, t.C);
+        return (ground.Commit(), bare?.Commit());
     }
 
     private static bool IsFlatAtSeaLevel(Landblock block)

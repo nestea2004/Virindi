@@ -1,5 +1,6 @@
 using System.Numerics;
 using AcClient.Core.Dat.Cells;
+using AcClient.Core.Dat.Models;
 using AcClient.Core.Dat.Physics;
 
 namespace AcClient.Core.Dat.Scenery;
@@ -18,6 +19,7 @@ public sealed class GroundHoles
     private sealed record Room(Vector3 Min, Vector3 Max, Vector3[] Corners, Plane[] Sides);
 
     private readonly List<Room> _rooms = new();
+    private readonly List<Vector2[]> _covers = new(); // seen from above, each wound anticlockwise
 
     /// <summary>The rooms of a landblock that can be reached from outdoors (a dungeon sharing the landblock stays under its ground).</summary>
     public GroundHoles(CellLibrary cells, int lbX, int lbY)
@@ -34,8 +36,13 @@ public sealed class GroundHoles
                 var frame = all[id].Frame;
                 Add(bsp.Sides(), structure.Vertices.Values.Select(v => v.Position), frame.Origin, frame.Orientation);
                 foreach (var p in all[id].Portals)
-                    if (!p.LeadsOutside && structure.Polygons.TryGetValue(p.PolygonId, out var opening))
-                        AddOpening(opening.VertexIds.Select(i => structure.Vertices[(ushort)i].Position).ToArray(), frame.Origin, frame.Orientation);
+                    if (structure.Polygons.TryGetValue(p.PolygonId, out var opening))
+                    {
+                        var outline = opening.VertexIds.Select(i => structure.Vertices[(ushort)i].Position).ToArray();
+                        if (!p.LeadsOutside) AddOpening(outline, frame.Origin, frame.Orientation);
+                        // A way in from outdoors stays open, a pit in the ground too.
+                        else AddCover(outline, Placed(frame.Origin, frame.Orientation));
+                    }
             }
     }
 
@@ -94,7 +101,104 @@ public sealed class GroundHoles
     /// What is left of a ground triangle (landblock-local) outside the rooms, as triangles whose
     /// corners are weights of the given ones and wound like it; null when all of it is.
     /// </summary>
-    public List<Vector3>? Cut(Vector3 a, Vector3 b, Vector3 c)
+    public List<Vector3>? Cut(Vector3 a, Vector3 b, Vector3 c) => CutPieces(a, b, c, null) is { } left ? Triangles(left) : null;
+
+    /// <summary>
+    /// The part of a ground triangle that <see cref="Cut"/> takes out with nothing over it: rooms reach out
+    /// from under their building (a wedge of stair past a tower's foot, a tunnel through a hillside), where
+    /// the landscape shows a hole to whoever stands outdoors. Weights as in <see cref="Cut"/>; null when none.
+    /// </summary>
+    public List<Vector3>? Bare(Vector3 a, Vector3 b, Vector3 c)
+    {
+        var taken = new List<List<Vector3>>();
+        if (CutPieces(a, b, c, taken) is null) return null;
+        Vector2 At(Vector3 w) { var p = a * w.X + b * w.Y + c * w.Z; return new(p.X, p.Y); }
+        var bare = new List<Vector3>();
+        foreach (var hole in taken)
+        {
+            List<List<Vector3>> pieces = [hole];
+            var (low, high) = Box(hole.Select(At));
+            foreach (var cover in _covers)
+            {
+                var (from, to) = Box(cover);
+                if (from.X > high.X || from.Y > high.Y || to.X < low.X || to.Y < low.Y) continue;
+                var left = new List<List<Vector3>>();
+                foreach (var piece in pieces)
+                {
+                    var inside = piece;
+                    var outside = new List<List<Vector3>>();
+                    for (int i = 0; i < cover.Length && inside.Count >= 3; i++)
+                    {
+                        Vector2 p = cover[i], along = Vector2.Normalize(cover[(i + 1) % cover.Length] - p);
+                        var (kept, off) = Split(inside, w => { var q = At(w) - p; return along.X * q.Y - along.Y * q.X; });
+                        if (off.Count >= 3) outside.Add(off);
+                        inside = kept;
+                    }
+                    if (inside.Count < 3) left.Add(piece);
+                    else left.AddRange(outside.Where(o => !Sliver(o, At)));
+                }
+                pieces = left;
+                if (pieces.Count == 0) break;
+            }
+            bare.AddRange(Triangles(pieces.Where(p => !Sliver(p, At))));
+        }
+        return bare.Count > 0 ? bare : null;
+    }
+
+    /// <summary>Tells <see cref="Bare"/> of a model standing in the landblock: what is under it needs no ground.</summary>
+    /// <param name="place">From the model's own space to the landblock's.</param>
+    public void AddCover(ModelMesh model, Matrix4x4 place)
+    {
+        foreach (var part in model.Submeshes)
+            for (int i = 0; i + 2 < part.Indices.Count; i += 3)
+                AddCover([part.Positions[part.Indices[i]], part.Positions[part.Indices[i + 1]], part.Positions[part.Indices[i + 2]]], place);
+    }
+
+    private void AddCover(Vector3[] outline, Matrix4x4 place)
+    {
+        var at = outline.Select(v => Vector3.Transform(v, place)).Select(v => new Vector2(v.X, v.Y)).ToArray();
+        for (int i = 1; i + 1 < at.Length; i++)
+        {
+            Vector2 a = at[0], b = at[i], c = at[i + 1];
+            float area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+            if (MathF.Abs(area) > 1e-3f) _covers.Add(area > 0 ? [a, b, c] : [a, c, b]); // walls cover nothing
+        }
+    }
+
+    /// <summary>From a frame's own space to the one it stands in.</summary>
+    public static Matrix4x4 Placed(Vector3 origin, Quaternion turn) =>
+        Matrix4x4.CreateFromQuaternion(turn.LengthSquared() > 1e-8f ? Quaternion.Normalize(turn) : Quaternion.Identity) * Matrix4x4.CreateTranslation(origin);
+
+    private static (Vector2 Low, Vector2 High) Box(IEnumerable<Vector2> points)
+    {
+        Vector2 low = new(float.MaxValue), high = new(float.MinValue);
+        foreach (var p in points) (low, high) = (Vector2.Min(low, p), Vector2.Max(high, p));
+        return (low, high);
+    }
+
+    /// <summary>Under 2 cm wide: what rounding leaves between two covers side by side.</summary>
+    private static bool Sliver(List<Vector3> piece, Func<Vector3, Vector2> at)
+    {
+        var p = piece.Select(at).ToArray();
+        float area = 0, longest = 0;
+        for (int i = 0; i < p.Length; i++)
+        {
+            var next = p[(i + 1) % p.Length];
+            area += p[i].X * next.Y - p[i].Y * next.X;
+            longest = MathF.Max(longest, (next - p[i]).Length());
+        }
+        return MathF.Abs(area) / 2 < 0.02f * longest;
+    }
+
+    private static List<Vector3> Triangles(IEnumerable<List<Vector3>> pieces)
+    {
+        var triangles = new List<Vector3>();
+        foreach (var p in pieces)
+            for (int i = 1; i + 1 < p.Count; i++) { triangles.Add(p[0]); triangles.Add(p[i]); triangles.Add(p[i + 1]); }
+        return triangles;
+    }
+
+    private List<List<Vector3>>? CutPieces(Vector3 a, Vector3 b, Vector3 c, List<List<Vector3>>? taken)
     {
         Vector3 min = Vector3.Min(a, Vector3.Min(b, c)), max = Vector3.Max(a, Vector3.Max(b, c));
         var up = Vector3.Normalize(Vector3.Cross(b - a, c - a));
@@ -120,15 +224,11 @@ public sealed class GroundHoles
                     if (inside.Count < 3) break;
                 }
                 if (inside.Count < 3) left.Add(piece); // not in this room at all: left whole
-                else { left.AddRange(outside); cut = true; }
+                else { left.AddRange(outside); taken?.Add(inside); cut = true; }
             }
             pieces = left;
         }
-        if (!cut) return null;
-        var triangles = new List<Vector3>();
-        foreach (var p in pieces)
-            for (int i = 1; i + 1 < p.Count; i++) { triangles.Add(p[0]); triangles.Add(p[i]); triangles.Add(p[i + 1]); }
-        return triangles;
+        return cut ? pieces : null;
     }
 
     /// <summary>
