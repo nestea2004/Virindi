@@ -84,7 +84,13 @@ public static class ClientMessages
 
     /// <summary>Asks for an AllegianceUpdate: a flag ACE reads but ignores (1, "for the allegiance panel").</summary>
     public static GameMessage AllegianceUpdateRequest(uint sequence) =>
-        GameAction(sequence, GameActionType.AllegianceUpdateRequest, w => w.Write(1u));
+        GameAction(sequence, GameActionType.AllegianceUpdateRequest, w =>
+        {
+            w.Write(1u);
+            // "XP64": asks for the whole count of experience passed up (PropertyInt64 9001), which the
+            // answer itself holds only 32 bits of. Servers that don't know it ignore it.
+            w.Write(0x34365058u);
+        });
 
     /// <summary>Shows one of the player's titles with their name: the title id.</summary>
     public static GameMessage SetTitle(uint sequence, uint title) =>

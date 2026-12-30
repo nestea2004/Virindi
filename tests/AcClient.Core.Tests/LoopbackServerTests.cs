@@ -83,6 +83,8 @@ public class LoopbackServerTests
         var ask = (await server.ReceiveMessageAsync()).Reader();
         ask.ReadUInt32();
         Assert.Equal((uint)GameActionType.AllegianceUpdateRequest, ask.ReadUInt32());
+        Assert.Equal(1u, ask.ReadUInt32()); // all a stock server reads
+        Assert.Equal("XP64"u8.ToArray(), BitConverter.GetBytes(ask.ReadUInt32()));
 
         // 5. Chat both ways.
         await server.SendMessageAsync(clientEndpoint, Opcode.HearSpeech, w =>
