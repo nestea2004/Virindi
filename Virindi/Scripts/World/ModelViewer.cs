@@ -56,6 +56,7 @@ public partial class ModelViewer : Node3D
         AddChild(_turntable);
 
         var obj = new WorldObject(args.Contains("--player") ? 0x50000001u : 0x80000001u) { Name = "viewer", SetupId = _id, MotionTableId = table };
+        if (args.Contains("--creature")) obj.Type = ItemType.Creature;
         if (palette != 0)
             obj.Appearance = new ObjDesc { PaletteBase = palette, SubPalettes = [new SubPalette(palette, 0, 0)] };
         // "--look file": dressed as an ObjDesc saved as base64.

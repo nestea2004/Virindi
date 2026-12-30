@@ -64,6 +64,20 @@ public partial class ObjectMarker : Node3D
     private MeshInstance3D?[] _parts = [];
     private AnimationSequencer? _sequencer;
     private bool _hasMotion;
+    internal bool Dying { get; private set; }
+
+    private bool StartDeath(uint stance)
+    {
+        if (_isSelf || Object.IsPlayer || !Object.IsCreature || _sequencer is null
+            || !_sequencer.PlayDeath(stance)) return false;
+        Dying = true;
+        _faceHeading = null;
+        _mover.Carry(default, 0);
+        _pending = 0;
+        _frameSkip = 0;
+        SetProcess(true);
+        return true;
+    }
     private StaticBody3D? _collision;
     private CollisionShape3D?[] _shapes = [];
     private double _pending;
@@ -281,6 +295,8 @@ public partial class ObjectMarker : Node3D
     {
         _mover.Carry(default, 0);
         if (_sequencer is null) return;
+        // An already dead object entering view starts in its final pose.
+        if (Dying || (_hasMotion && state.ForwardCommand == AnimationSequencer.Dead && StartDeath(state.Stance))) return;
         _sequencer.SetMotion(state, immediate: !_hasMotion);
         _hasMotion = true;
         _motion = state;
@@ -298,7 +314,7 @@ public partial class ObjectMarker : Node3D
     /// <summary>Plays the state's one-shot actions (a spell gesture, an attack swing) over its current motion.</summary>
     public void PlayActions(MotionState state)
     {
-        if (_sequencer is null) return;
+        if (Dying || _sequencer is null || _sequencer.Motion == AnimationSequencer.Dead) return;
         bool played = false;
         // The server often sends a gesture as the main command (ACE's cast gesture does): for our
         // own character, whose state comes from local input, play it as a one-shot.
@@ -310,6 +326,7 @@ public partial class ObjectMarker : Node3D
             ushort stamp = (ushort)(action.Sequence & 0x7FFF);
             if (_lastActionStamp is { } last && (short)((stamp - last) << 1) <= 0) continue;
             _lastActionStamp = stamp;
+            if (action.Command == AnimationSequencer.Dead && StartDeath(state.Stance)) return;
             _sequencer.Play(StyleFor(state), action.Command, action.Speed);
             played = true;
         }
@@ -368,7 +385,7 @@ public partial class ObjectMarker : Node3D
     private uint StyleFor(MotionState state) => _sequencer is { } s && s.Style != 0 ? s.Style : state.Stance;
 
     /// <summary>True if the object has a collision body (doors, chests, fixed things) and it is solid right now.</summary>
-    public bool IsSolid => _collision is not null && (_alwaysSolid || !Object.IsEthereal);
+    public bool IsSolid => _collision is not null && !Object.IsProjectile && (_alwaysSolid || !Object.IsEthereal);
 
     /// <summary>
     /// Applies a physics-state change (SetState): an ethereal object (an open door) lets you
@@ -399,6 +416,8 @@ public partial class ObjectMarker : Node3D
     public void Sync(bool jump = false)
     {
         if (Object.Position is not { } p) return;
+        // Position updates can start a thrown item moving after it was created.
+        if (_collision is not null && !_hasBody) UpdateCollisionEnabled();
         var at = AcSpace.ToGodot(p);
         _serverAt = at;
         _floorY = at.Y;
@@ -706,7 +725,7 @@ public partial class ObjectMarker : Node3D
             var v = Object.FlightVelocity;
             Position += new Vector3(v.X, v.Z, -v.Y) * (float)delta;
         }
-        else if (_hasBody && !_isSelf) Travel((float)delta);
+        else if (_hasBody && !_isSelf && !Dying) Travel((float)delta);
         if (_sequencer is null) return;
 
         // Distant objects animate less often: the motion is too small to see and it saves the CPU.
@@ -928,7 +947,10 @@ public partial class ObjectMarker : Node3D
         if (GetWorld3D()?.DirectSpaceState is not { } space) return null;
         var query = PhysicsRayQueryParameters3D.Create(at + Vector3.Up * 1.2f, at + Vector3.Down * 3f, CollisionCache.WorldLayer);
         var hit = space.IntersectRay(query);
-        return hit.Count > 0 ? hit["position"].AsVector3().Y : null;
+        // Never lift the feet onto a steep face or the underside of a ledge.
+        if (hit.Count == 0 || hit["normal"].AsVector3().Y < CollisionMover.FloorY) return null;
+        float y = hit["position"].AsVector3().Y;
+        return y <= at.Y + 0.6f ? y : null;
     }
 
     // ------------------------------------------------------------------ parts
@@ -1076,10 +1098,11 @@ public partial class ObjectMarker : Node3D
 
     private static bool WantsCollision(WorldObject obj)
     {
-        if (obj.IsCreature || obj.IsPlayer || !obj.IsInWorld) return false;
+        if (obj.IsProjectile || obj.IsCreature || obj.IsPlayer || !obj.IsInWorld) return false;
         if ((obj.PhysicsState & AcClient.Core.World.Interaction.PhysicsState.IgnoreCollisions) != 0) return false;
         var kind = AcClient.Core.World.Interaction.Interactions.Classify(obj);
-        if (kind is AcClient.Core.World.Interaction.InteractionKind.Portal) return false;
+        if (kind is AcClient.Core.World.Interaction.InteractionKind.Portal
+            or AcClient.Core.World.Interaction.InteractionKind.Corpse) return false;
         return kind is AcClient.Core.World.Interaction.InteractionKind.Door or AcClient.Core.World.Interaction.InteractionKind.Container
             or AcClient.Core.World.Interaction.InteractionKind.LifeStone
             || (obj.PhysicsState & AcClient.Core.World.Interaction.PhysicsState.Static) != 0
@@ -1140,7 +1163,7 @@ public partial class ObjectMarker : Node3D
     private void UpdateCollisionEnabled()
     {
         if (_collision is null) return;
-        bool solid = _alwaysSolid || !Object.IsEthereal;
+        bool solid = IsSolid;
         foreach (var shape in _shapes)
             shape?.SetDeferred(CollisionShape3D.PropertyName.Disabled, !solid);
     }

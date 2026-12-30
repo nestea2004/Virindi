@@ -17,6 +17,17 @@ public class RemoteBodyTests
         return b;
     }
 
+    [Fact]
+    public void Sliding_past_a_neighbour_cannot_push_a_creature_through_the_side_wall()
+    {
+        var body = Monster(Vector2.Zero);
+        body.Carry(new Vector2(0, 3), 0);
+        var neighbour = Player(new Vector2(0.4f, 0.7f));
+        body.Step(Dt, 0, [neighbour], step => new Vector2(Math.Max(step.X, 0), step.Y));
+        Assert.Equal(0, body.Position.X);
+        Assert.True(body.Position.Y > 0);
+    }
+
     private static BodyObstacle Solid(RemoteBody b) => new(b.Position, b.SolidRadius, 0, b.Height);
     private static BodyObstacle Player(Vector2 at) => new(at, PlayerSolid, 0, 1.8f);
 

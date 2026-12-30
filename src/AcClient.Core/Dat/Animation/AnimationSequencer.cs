@@ -13,6 +13,7 @@ namespace AcClient.Core.Dat.Animation;
 public sealed class AnimationSequencer
 {
     public const uint NonCombat = 0x8000003D;
+    public const uint Dead = 0x40000011;
     public const uint Ready = 0x41000003;
     public const uint WalkForward = 0x45000005;
     public const uint WalkBackwards = 0x45000006;
@@ -92,6 +93,29 @@ public sealed class AnimationSequencer
         uint style = _table.StyleDefaults.ContainsKey(state.Stance) || HasAnyCycle(state.Stance) ? state.Stance : Style;
         var (motion, speed) = ChooseMotion(state, _table, style);
         Play(style, motion, speed, immediate);
+    }
+
+    /// <summary>Play the fall from the current pose, then hold the corpse pose. Most tables
+    /// define the fall only from Ready, even for a creature dying mid-stride or mid-swing.</summary>
+    public bool PlayDeath(uint stance)
+    {
+        if (_table is null) return false;
+        if (Motion == Dead) return true;
+        foreach (uint style in new[] { stance, Style, _table.DefaultStyle, NonCombat }.Distinct())
+        {
+            var final = _table.GetCycle(style, Dead);
+            if (final is null) continue;
+            var link = style == Style ? _table.GetLink(style, Motion, Dead) : null;
+            link ??= _table.GetLink(style, _table.StyleDefaults.GetValueOrDefault(style, Ready), Dead);
+            link ??= _table.GetLink(style, Ready, Dead);
+            if (link is null) continue;
+            Style = style;
+            Motion = Dead;
+            Speed = 1f;
+            StartQueue(link, final, 1f, 1f, fade: true);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

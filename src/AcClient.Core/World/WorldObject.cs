@@ -48,7 +48,13 @@ public sealed class WorldObject
     /// has it, and following that would sink it through the floor.
     /// </summary>
     public System.Numerics.Vector3 FlightVelocity =>
+        IsCreature || IsPlayer ? default :
         Velocity.Z < 0 && (PhysicsState & Interaction.PhysicsState.Missile) == 0 ? Velocity with { Z = 0 } : Velocity;
+
+    /// <summary>Thrown rocks and arrows may be marked stuck or static. Server impacts
+    /// determine their hits. They must never become solid terrain under the local capsule.</summary>
+    public bool IsProjectile => (PhysicsState & Interaction.PhysicsState.Missile) != 0
+        || (!IsCreature && !IsPlayer && !IsDoor && FlightVelocity != default);
 
     /// <summary>How see-through the server made it: 0 solid to 1 invisible.</summary>
     public float Translucency { get; set; }

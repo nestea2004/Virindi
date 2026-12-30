@@ -406,7 +406,7 @@ public partial class WorldScreen : Node3D
     /// <summary>Another object was told to turn (an NPC facing whoever talks to it): turn its marker.</summary>
     private void OnMoveToOrdered(uint guid, MovementType type, MotionTarget target) => _main.Post(this, () =>
     {
-        if (guid == _client.PlayerGuid || !_markers.TryGetValue(guid, out var marker)) return;
+        if (guid == _client.PlayerGuid || !_markers.TryGetValue(guid, out var marker) || marker.Dying) return;
         float? heading = type switch
         {
             MovementType.TurnToHeading => target.Heading * MathF.PI / 180f,

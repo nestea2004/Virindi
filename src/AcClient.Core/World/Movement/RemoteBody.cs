@@ -192,6 +192,8 @@ public sealed class RemoteBody
             var free = moved;
             moved = BodyObstacles.Clip(Position, free, SolidRadius, feet, Height, others);
             crowded = moved != free;
+            // Deflection around a neighbour can aim the step into a previously clear wall.
+            if (crowded && walls is not null) moved = walls(moved);
             Position += moved;
             if (held) Error = Error == default ? default : Error - moved; // the server's spot stays where it was
         }
