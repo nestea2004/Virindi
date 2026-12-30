@@ -26,7 +26,12 @@ public partial class FpsCounter : Label
         AddThemeConstantOverride("outline_size", 5);
     }
 
-    public override void _Ready() => RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
+    public override void _Ready()
+    {
+        FrameWatch.BeginSession();
+        _since = System.Diagnostics.Stopwatch.GetTimestamp();
+        RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
+    }
 
     public override void _Process(double delta)
     {

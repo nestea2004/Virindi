@@ -21,6 +21,42 @@ public static class FrameWatch
     private static long _allocated = GC.GetTotalAllocatedBytes();
     private static TimeSpan _paused = GC.GetTotalPauseDuration();
 
+    // Start a fresh sampling window when the world HUD opens. Town preview work otherwise
+    // gets divided by just the first few world frames.
+    public static void BeginSession()
+    {
+        _spent.Clear();
+        _allocated = GC.GetTotalAllocatedBytes();
+        _paused = GC.GetTotalPauseDuration();
+        _lines = 0;
+        _seconds = _sampleTime = 0;
+        _sampleFrames = 0;
+    }
+
+    private static double _seconds, _sampleTime;
+    private static int _sampleFrames;
+
+    private static void SampleSession(int frames, double seconds)
+    {
+        _seconds += seconds;
+        _sampleTime += seconds;
+        _sampleFrames += frames;
+        if (_sampleTime < (_seconds < 60 ? 5 : 60)) return;
+        const string path = "user://session-performance.log";
+        using var file = FileAccess.Open(path, _seconds == _sampleTime ? FileAccess.ModeFlags.Write : FileAccess.ModeFlags.ReadWrite);
+        if (file != null)
+        {
+            file.SeekEnd();
+            file.StoreLine($"{_seconds:0}s  {_sampleFrames / _sampleTime:0.0} fps  " +
+                $"managed {GC.GetTotalMemory(false) / 1048576} MB  working set {System.Environment.WorkingSet / 1048576} MB  " +
+                $"video {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB  " +
+                $"nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):0}  " +
+                $"draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0}");
+        }
+        _sampleFrames = 0;
+        _sampleTime = 0;
+    }
+
     /// <summary>Told of every timed stretch and its milliseconds ("--login-check").</summary>
     public static Action<string, double>? Trace { get; set; }
 
@@ -45,6 +81,7 @@ public static class FrameWatch
     /// </summary>
     public static string Take(Viewport viewport, int frames, double seconds, Func<string> where)
     {
+        SampleSession(frames, seconds);
         var view = viewport.GetViewportRid();
         double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
         double draw = RenderingServer.ViewportGetMeasuredRenderTimeCpu(view) + RenderingServer.GetFrameSetupTimeCpu();
