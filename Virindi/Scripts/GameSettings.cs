@@ -368,6 +368,10 @@ public sealed class GameSettings
                 ? DirectionalLight3D.ShadowMode.Orthogonal
                 : DirectionalLight3D.ShadowMode.Parallel4Splits;
             sun.DirectionalShadowMaxDistance = Shadows switch { ShadowSetting.Low => 80f, ShadowSetting.High => 250f, _ => 150f };
+            // The sharpest part covers the player and what is near (10 m, then 30), whatever the distance.
+            sun.DirectionalShadowSplit1 = 10f / sun.DirectionalShadowMaxDistance;
+            sun.DirectionalShadowSplit2 = 30f / sun.DirectionalShadowMaxDistance;
+            sun.DirectionalShadowSplit3 = 0.36f;
         }
     }
 

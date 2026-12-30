@@ -10,11 +10,13 @@ namespace Virindi.World;
 /// landblock's centre toward a compass heading instead of down at it, for viewing the sky).
 /// <c>--lighting Classic|Enhanced|Ultra</c> shows that level without changing the setting;
 /// <c>--game-shadows</c> has the sun follow the Shadows setting, as in play;
+/// <c>--later s</c> takes a second picture with the sun moved on that many seconds;
 /// <c>--shot file.png</c> saves a frame once the ground has loaded, and quits.
 /// </summary>
 public partial class LandscapeViewer : Node3D
 {
     private readonly Main _main;
+    private SkyController? _sky;
     private readonly int _x, _y;
 
     public LandscapeViewer(Main main, int landblockX, int landblockY)
@@ -49,7 +51,14 @@ public partial class LandscapeViewer : Node3D
                 {
                     terrain.ReportRendering();
                     GetViewport().GetTexture().GetImage().SavePng(file);
-                    GetTree().Quit();
+                    if (Arg(args, "--later") is not double later || _sky is null) { GetTree().Quit(); return; }
+                    // The same view with the sun moved on by some seconds of play: what crawls between the two.
+                    _sky.FixedDayFraction += later / 7620;
+                    GetTree().CreateTimer(1.0).Timeout += () =>
+                    {
+                        GetViewport().GetTexture().GetImage().SavePng(file.Replace(".png", "-later.png"));
+                        GetTree().Quit();
+                    };
                 };
             };
             AddChild(timer);
@@ -58,6 +67,7 @@ public partial class LandscapeViewer : Node3D
         if (Arg(args, "--time") is double time) sky.FixedDayFraction = time;
         if (Arg(args, "--sky") is double group) sky.FixedDayGroup = (int)group;
         AddChild(sky);
+        _sky = sky;
 
         var camera = new Camera3D { Far = 2000 };
         AddChild(camera);
@@ -71,6 +81,14 @@ public partial class LandscapeViewer : Node3D
             var eye = new Vector3(lx - 96, g + (float)(Arg(args, "--up") ?? 12), -(ly - 96));
             var look = new Vector3(Mathf.Sin(h) * Mathf.Cos(p), Mathf.Sin(p), -Mathf.Cos(h) * Mathf.Cos(p));
             camera.LookAtFromPosition(eye, eye + look, Mathf.Abs(look.Y) > 0.99f ? Vector3.Back : Vector3.Up);
+            // "--stand 0x02…": that model on the ground "--ahead" metres off (5 without), and its shadow.
+            int stand = Array.IndexOf(args, "--stand");
+            if (stand >= 0 && _main.Models!.Get(Convert.ToUInt32(args[stand + 1], 16)) is { } figure)
+            {
+                var at = eye + new Vector3(look.X, 0, look.Z).Normalized() * (float)(Arg(args, "--ahead") ?? 5);
+                at.Y = terrain.HeightAt(_x * 192f + 96 + at.X, _y * 192f + 96 - at.Z) ?? g;
+                AddChild(new MeshInstance3D { Mesh = figure, Position = at });
+            }
             // "--held 0x02…": an object with its default effect, 2 m ahead (a wand's glow in this light).
             int held = Array.IndexOf(args, "--held");
             if (held >= 0 && _main.Models!.Library.GetSetup(Convert.ToUInt32(args[held + 1], 16)) is { } setup)

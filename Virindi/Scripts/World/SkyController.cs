@@ -143,7 +143,7 @@ public partial class SkyController : Node3D
     private void OnSettingChanged(string name)
     {
         if (UseShadowSetting && name is nameof(GameSettings.Shadows) or "*") GameSettings.Current.ApplyToLight(_light);
-        if (name is not (nameof(GameSettings.Lighting) or "*")) return;
+        if (name is not (nameof(GameSettings.Lighting) or nameof(GameSettings.Shadows) or "*")) return;
         ApplyQuality();
         if (State is { } now) ApplyLight(now);
     }
@@ -214,7 +214,8 @@ public partial class SkyController : Node3D
         env.SsilIntensity = 0.5f;
 
         // Softer edges to the sun's shadows (they blur with distance from what casts them).
-        _light.LightAngularDistance = enhanced ? 0.8f : 0f;
+        // Any wider and the blur outgrows the shadow map, and characters get speckled; on Low any blur does.
+        _light.LightAngularDistance = enhanced && !(UseShadowSetting && GameSettings.Current.Shadows == ShadowSetting.Low) ? 0.5f : 0f;
     }
 
     public override void _Process(double delta)
