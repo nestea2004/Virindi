@@ -12,7 +12,7 @@ namespace Virindi.World;
 /// APPDATA set to a scratch folder: it plays as a character of its own and saves like any game.
 /// "--bug C:/some/folder" writes a "/bug" report there at the same time, after logging a made-up login and speech.
 /// "--map-key" opens and closes the map with M, also with its text boxes in use, and prints what happened.
-/// "--reply-key" presses Ctrl+R before and after a made-up tell and prints what the chat line holds.
+/// "--reply-key" presses Ctrl+R before and after a made-up tell, and with RynthChat being typed in, and prints what the chat line holds.
 /// "--press C" presses a key three seconds before the end, to see its window in the "--shot".
 /// </summary>
 public partial class LoginCheck : Node
@@ -88,10 +88,10 @@ public partial class LoginCheck : Node
     {
         var chat = GetParent().FindChildren("*", "", true, false).OfType<Virindi.Ui.Hud.ChatFrame>().First();
         var line = chat.FindChildren("*", nameof(LineEdit), true, false).OfType<LineEdit>().First(l => l.PlaceholderText.StartsWith("Press Enter"));
-        async Task Press(string when, string expected)
+        async Task Press(string when, string expected, bool ctrl = true)
         {
             foreach (bool down in new[] { true, false })
-                Input.ParseInputEvent(new InputEventKey { Keycode = Key.R, PhysicalKeycode = Key.R, CtrlPressed = true, Pressed = down });
+                Input.ParseInputEvent(new InputEventKey { Keycode = Key.R, PhysicalKeycode = Key.R, CtrlPressed = ctrl, Pressed = down });
             for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             bool right = line.Text == expected && chat.IsTyping == (expected != "");
             GD.Print($"reply key: {when}: chat line \"{line.Text}\", {(chat.IsTyping ? "typing" : "not typing")}, {(right ? "right" : "WRONG")}");
@@ -104,6 +104,10 @@ public partial class LoginCheck : Node
         await Press("while typing", "/t Some Body, hello");
         line.Clear();
         line.ReleaseFocus();
+        await Press("plain R", "", ctrl: false);
+        RynthCore.Engine.RynthUi.BeginChat();
+        for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await Press($"with RynthChat's line {(RynthCore.Engine.RynthUi.Typing ? "in use" : "NOT in use, so this proves nothing")}", "");
     }
 
     private Task<bool>? _opening;
