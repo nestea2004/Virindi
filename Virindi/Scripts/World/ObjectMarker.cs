@@ -444,7 +444,10 @@ public partial class ObjectMarker : Node3D
         return box;
     }
 
-    /// <summary>Part i's current transform relative to the marker (body scale included); the body's when absent.</summary>
+    /// <summary>The box round one part as posed, relative to the marker; null when it isn't drawn.</summary>
+    public Aabb? PartBounds(int i) =>
+        i >= 0 && i < _parts.Length && _parts[i] is { Mesh: { } mesh } p ? _body.Transform * p.Transform * mesh.GetAabb() : null;
+
     /// <summary>For @objinfo: what was drawn (parts with a mesh, shown or hidden, or a placeholder) and where its top is.</summary>
     public string Describe()
     {
@@ -462,6 +465,7 @@ public partial class ObjectMarker : Node3D
         return _parts.Length == 0 ? "drawn as a placeholder (no model)" : $"{_parts.Length} parts, {meshes} with a mesh, {shown} shown{size}";
     }
 
+    /// <summary>Part i's current transform relative to the marker (body scale included); the body's when absent.</summary>
     public Transform3D PartTransform(int i) =>
         i >= 0 && i < _parts.Length && _parts[i] is { } p ? _body.Transform * p.Transform : _body.Transform;
 

@@ -41,6 +41,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Item and creature appraisal (inspect windows) | Yes |
 | Chat with channels, tabs and squelch; friends and ignore lists | Yes |
 | Books, parchments and signs: read, write, add and tear out pages | Not yet |
+| Barber: skin, hair, eyes, nose, mouth, and crown, flames or floating, with a live picture | Not yet |
 | Inscribing items, from the inspect window | Not yet |
 | Salvaging by hand with the Ust, with results in chat | Not yet |
 | Character ratings (Info tab; also on inspected people and creatures) | Not yet |

@@ -157,6 +157,9 @@ public partial class WorldScreen : Node3D
         AddChild(armedLayer);
         inventory.Context.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.Salvaging, "", text));
         AddChild(Virindi.Ui.Books.BookUi.ForClient(_client));
+        var barber = Virindi.Ui.Barber.BarberUi.ForClient(_client, _main);
+        barber.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.System, "", text));
+        AddChild(barber);
         // The corner window buttons call the windows directly (they listen for real key presses).
         _hud.Menu.Handlers[GameAction.OpenInventory] = inventory.ToggleBackpack;
         _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;

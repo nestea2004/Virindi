@@ -48,7 +48,7 @@ public partial class Main : Node
         var args = OS.GetCmdlineUserArgs();
         // Dev views are rendered offline (often with --write-movie): never take keyboard focus from
         // a game window the user is typing in.
-        if (args.Any(a => a is "--map-preview" or "--music-check" or "--login-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--plugins-check" or "--rynth-preview"))
+        if (args.Any(a => a is "--map-preview" or "--music-check" or "--login-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--barber-preview" or "--plugins-check" or "--rynth-preview"))
             DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         int login = Array.IndexOf(args, "--login-check"); // e.g. "--login-check 01300113"
         if (login >= 0)
@@ -208,6 +208,12 @@ public partial class Main : Node
         {
             OpenDats();
             Swap(new Virindi.Ui.Hud.FramesPreview(this));
+            return;
+        }
+        if (args.Contains("--barber-preview"))
+        {
+            OpenDats();
+            Swap(new Virindi.Ui.Barber.BarberPreview(this));
             return;
         }
         if (args.Contains("--combat-preview"))
