@@ -64,14 +64,30 @@ public sealed class RemoteBody
     private bool _stickOnArrival;
     private Func<Goal?>? _stuckTo;
     private float _stickLeft;
+    private Func<Goal?>? _facing;
+    private float _faceLeft;
+
+    // A swing can replace the chase or sticky motion before the turn finishes.
+    // Keep its target briefly for rotation alone, without extending the physical pull.
+    public void FaceTarget(Func<Goal?>? target)
+    {
+        _facing = target;
+        _faceLeft = CarrySeconds;
+    }
+
+    public void ContinueFacing()
+    {
+        if (_facing != null) _faceLeft = CarrySeconds;
+    }
 
     /// <summary>True when a step can change anything.</summary>
-    public bool Busy => Error != default || _stuckTo is not null || _goal is not null
+    public bool Busy => _facing != null || Error != default || _stuckTo is not null || _goal is not null
         || ((_velocity != default || _turnRate != 0) && _sinceNews < CarrySeconds);
 
     /// <summary>Puts it somewhere at once: its first position, a teleport, the world re-centred.</summary>
     public void Place(Vector2 at, float heading)
     {
+        FaceTarget(null);
         Position = at;
         Heading = heading;
         Error = default;
@@ -88,13 +104,14 @@ public sealed class RemoteBody
         if (Error == default) _stalled = 0;
         Error = error.Length() <= Close ? default : error;
         // One on its way to something faces that, and one at arm's length faces its foe.
-        if ((_goal is null || Arrived) && _stuckTo is null) Heading = heading;
+        if ((_goal is null || Arrived) && _stuckTo is null && _facing is null) Heading = heading;
         return true;
     }
 
     /// <summary>A new motion: its speed over the ground (x right, y forward), and how fast it turns. Ends a chase.</summary>
     public void Carry(Vector2 velocity, float turnRate)
     {
+        if (velocity != default || turnRate != 0) FaceTarget(null);
         _velocity = velocity;
         _turnRate = turnRate;
         if (velocity != default) _topSpeed = velocity.Length();
@@ -109,6 +126,7 @@ public sealed class RemoteBody
     /// </summary>
     public void Chase(Func<Goal?> goal, float stop, bool stick)
     {
+        FaceTarget(null);
         _goal = goal;
         _stop = stop;
         _stickOnArrival = stick;
@@ -136,6 +154,12 @@ public sealed class RemoteBody
 
         var step = Vector2.Zero;
         bool held = false;
+        if (_facing != null && _goal is null && _stuckTo is null)
+        {
+            _faceLeft -= dt;
+            if (_faceLeft <= 0 || _facing() is not { } target) FaceTarget(null);
+            else FacePoint(target.Centre, dt);
+        }
         if (_stuckTo is { } stuck)
         {
             _stickLeft -= dt;
@@ -153,6 +177,7 @@ public sealed class RemoteBody
             {
                 float gap = Vector2.Distance(target.Centre, Position) - Radius - target.Radius - _stop;
                 if (Arrived && gap > Leash) Arrived = false;
+                if (Arrived && _facing != null) FacePoint(target.Centre, dt);
                 if (!Arrived)
                 {
                     step = Toward(target, _stop, _velocity.Length() * dt, dt, backOff: false, out bool there);
@@ -247,6 +272,12 @@ public sealed class RemoteBody
             if (free) return at;
         }
         return Position;
+    }
+
+    private void FacePoint(Vector2 point, float dt)
+    {
+        var offset = point - Position;
+        if (offset.LengthSquared() > 1e-6f) Face(MathF.Atan2(offset.X, offset.Y), dt);
     }
 
     private void Face(float wanted, float dt)

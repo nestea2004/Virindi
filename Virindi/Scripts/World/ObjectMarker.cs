@@ -71,6 +71,7 @@ public partial class ObjectMarker : Node3D
         if (_isSelf || Object.IsPlayer || !Object.IsCreature || _sequencer is null
             || !_sequencer.PlayDeath(stance)) return false;
         Dying = true;
+        _mover.FaceTarget(null);
         _faceHeading = null;
         _mover.Carry(default, 0);
         _pending = 0;
@@ -330,7 +331,11 @@ public partial class ObjectMarker : Node3D
             _sequencer.Play(StyleFor(state), action.Command, action.Speed);
             played = true;
         }
-        if (played) SetProcess(true);
+        if (played)
+        {
+            if (state.Stance != MotionCommands.NonCombat) _mover.ContinueFacing();
+            SetProcess(true);
+        }
     }
 
     /// <summary>
@@ -697,8 +702,17 @@ public partial class ObjectMarker : Node3D
     /// </summary>
     public void FaceHeading(float heading)
     {
+        _mover.FaceTarget(null);
         _faceHeading = heading;
         _mover.Carry(default, 0);
+        SetProcess(true);
+    }
+
+    public void FaceTarget(Func<ObjectMarker?> target)
+    {
+        if (!_hasBody || _isSelf || !Object.IsCreature || Object.IsPlayer) return;
+        _faceHeading = null;
+        _mover.FaceTarget(() => target()?.AsGoal(false));
         SetProcess(true);
     }
 
@@ -845,6 +859,7 @@ public partial class ObjectMarker : Node3D
     {
         bool edges = (order.Flags & MoveToFlags.UseSpheres) != 0;
         Pursue(() => target()?.AsGoal(edges), order);
+        FaceTarget(target);
     }
 
     public void GoTo(AcClient.Core.World.Position spot, MotionTarget order) =>
@@ -869,6 +884,7 @@ public partial class ObjectMarker : Node3D
         if (!_hasBody || _isSelf) return;
         _faceHeading = null;
         _mover.StickTo(() => target()?.AsGoal(true));
+        FaceTarget(target);
         SetProcess(true);
     }
 

@@ -415,7 +415,8 @@ public partial class WorldScreen : Node3D
         };
         if (heading is { } h) marker.FaceHeading(h);
         ObjectMarker? Goal() => _markers.TryGetValue(target.TargetGuid, out var t) && GodotObject.IsInstanceValid(t) ? t : null;
-        if (type == MovementType.MoveToObject) marker.Chase(Goal, target);
+        if (type == MovementType.TurnToObject) marker.FaceTarget(Goal);
+        else if (type == MovementType.MoveToObject) marker.Chase(Goal, target);
         else if (type == MovementType.MoveToPosition) marker.GoTo(new AcClient.Core.World.Position(target.Cell, target.Origin, System.Numerics.Quaternion.Identity), target);
         else if (type == MovementType.General) marker.StickTo(Goal);
     });

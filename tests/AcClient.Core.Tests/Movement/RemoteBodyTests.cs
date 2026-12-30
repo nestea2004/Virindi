@@ -28,6 +28,42 @@ public class RemoteBodyTests
         Assert.True(body.Position.Y > 0);
     }
 
+    [Fact]
+    public void In_range_creature_finishes_turning_and_tracks_during_a_stationary_attack()
+    {
+        var m = Monster(Vector2.Zero);
+        var foe = Vector2.UnitX * 2;
+        RemoteBody.Goal? Target() => new(foe, PlayerRadius);
+        m.Chase(Target, 1, false);
+        m.FaceTarget(Target);
+        for (int i = 0; i < 30; i++) m.Step(Dt, 0, []);
+        Assert.True(m.Arrived);
+        Assert.Equal(MathF.PI / 2, m.Heading, 4);
+        m.Carry(default, 0);
+        foe = -Vector2.UnitX * 5;
+        for (int i = 0; i < 90; i++) m.Step(Dt, 0, []);
+        m.ContinueFacing();
+        for (int i = 0; i < 60; i++) m.Step(Dt, 0, []);
+        m.Correct(default, 0);
+        Assert.Equal(-MathF.PI / 2, m.Heading, 4);
+        Assert.Equal(Vector2.Zero, m.Position);
+        for (int i = 0; i < 70; i++) m.Step(Dt, 0, []);
+        Assert.False(m.Busy);
+    }
+
+    [Fact]
+    public void New_movement_or_missing_target_releases_facing()
+    {
+        var m = Monster(Vector2.Zero);
+        m.FaceTarget(() => null);
+        m.Step(Dt, 0, []);
+        Assert.False(m.Busy);
+        m.FaceTarget(() => new(Vector2.UnitX, 0));
+        m.Carry(Vector2.UnitY, 0);
+        m.Step(Dt, 0, []);
+        Assert.Equal(0, m.Heading);
+    }
+
     private static BodyObstacle Solid(RemoteBody b) => new(b.Position, b.SolidRadius, 0, b.Height);
     private static BodyObstacle Player(Vector2 at) => new(at, PlayerSolid, 0, 1.8f);
 
