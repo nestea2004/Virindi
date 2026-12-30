@@ -36,6 +36,7 @@ public enum Opcode : uint
     PlayerTeleport                  = 0xF751,
     SetState                        = 0xF74B,
     Sound                           = 0xF750,
+    PublicUpdatePropertyInt64       = 0x02D0,
     PublicUpdatePropertyBool        = 0x02D2,
     PlayScriptId                    = 0xF754,
     PlayEffect                      = 0xF755,

@@ -416,9 +416,9 @@ public class AllegianceAndTitleTests
         return new GameMessage(Opcode.GameEvent, w.ToArray());
     }
 
-    private static void Member(PacketWriter w, uint guid, string name, uint level, ushort rank, bool online)
+    private static void Member(PacketWriter w, uint guid, string name, uint level, ushort rank, bool online, uint xp = 2500)
     {
-        w.Write(guid).Write(100u).Write(2500u).Write(0x0Cu | (online ? 1u : 0u));
+        w.Write(guid).Write(100u).Write(xp).Write(0x0Cu | (online ? 1u : 0u));
         w.Write((byte)2).Write((byte)1).Write(rank).Write(level);
         w.Write((ushort)120).Write((ushort)140);
         w.Write(0u).Write(0u);
@@ -426,7 +426,7 @@ public class AllegianceAndTitleTests
     }
 
     /// <summary>ACE's AllegianceUpdate for a player with a patron (not the monarch) and two vassals.</summary>
-    private static GameMessage Update(string name = "The Silver Thorn") => Event(Allegiance.UpdateEvent, w =>
+    private static GameMessage Update(string name = "The Silver Thorn", uint bramsXp = 2500) => Event(Allegiance.UpdateEvent, w =>
     {
         w.Write(4u).Write(212u).Write(9u);           // rank, members, followers
         w.Write((ushort)5).Write((ushort)0x000B);    // records: monarch, patron, me, two vassals
@@ -441,7 +441,7 @@ public class AllegianceAndTitleTests
         Member(w, Monarch, "Aldren Vale", 275, 9, true);
         w.Write(Monarch); Member(w, Patron, "Kessa", 186, 6, false);
         w.Write(Patron); Member(w, Me, "Lyssa", 87, 4, true);
-        w.Write(Me); Member(w, VassalA, "Bram", 41, 2, true);
+        w.Write(Me); Member(w, VassalA, "Bram", 41, 2, true, bramsXp);
         w.Write(Me); Member(w, VassalB, "Ilsa", 63, 3, false);
     });
 
@@ -488,6 +488,34 @@ public class AllegianceAndTitleTests
         });
         social.TryHandle(none, out _);
         Assert.False(social.Allegiance.IsMember);
+    }
+
+    [Fact]
+    public void A_vassals_whole_experience_count_shows_where_the_update_is_at_its_limit()
+    {
+        static GameMessage Whole(uint guid, uint property, ulong value)
+        {
+            var w = new PacketWriter();
+            w.Write((byte)0).Write(guid).Write(property).Write(value);
+            return new GameMessage((Opcode)0x02D0, w.ToArray());
+        }
+        var social = new SocialState { PlayerGuid = Me };
+        string Bram() => social.Allegiance.Vassals[0].PassedUp();
+
+        social.TryHandle(Update(bramsXp: uint.MaxValue), out _);
+        Assert.Equal($"{uint.MaxValue:N0}+", Bram()); // a stock server
+
+        Assert.False(social.TryHandle(Whole(VassalA, 2, 5), out _)); // some other property
+        Assert.True(social.TryHandle(Whole(VassalA, 9001, 98765432109), out _));
+        social.TryHandle(Update(bramsXp: uint.MaxValue), out _);
+        Assert.Equal($"{98765432109:N0}", Bram());
+        Assert.Equal($"{2500:N0}", social.Allegiance.Vassals[1].PassedUp());
+
+        social.TryHandle(Event(Allegiance.LoginNotificationEvent, w => w.Write(VassalA).Write(0u)), out _);
+        Assert.Equal($"{98765432109:N0}", Bram());
+
+        social.TryHandle(Update(bramsXp: 700), out _); // swore again: the count started over
+        Assert.Equal("700", Bram());
     }
 
     [Fact]

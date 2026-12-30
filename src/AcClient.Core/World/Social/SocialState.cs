@@ -14,6 +14,7 @@ public sealed class SocialState
     private readonly Dictionary<uint, Friend> _friends = new();
     private readonly object _lock = new();
     private uint _turbineContext;
+    private readonly Dictionary<uint, long> _wholeXp = new(); // network thread only
 
     public Fellowship? Fellowship { get; private set; }
 
@@ -67,6 +68,16 @@ public sealed class SocialState
                         line = new ChatLine(ChatMessageType.Channel, heard.Sender, heard.Text, TurbineChannels.NameOf(room));
                     }
                     return true;
+                case (uint)Opcode.PublicUpdatePropertyInt64:
+                {
+                    // A vassal's whole count, sent just before an AllegianceUpdate to a client that asked ("XP64").
+                    var r = m.Reader();
+                    r.ReadByte(); // sequence
+                    uint guid = r.ReadUInt32();
+                    if (r.ReadUInt32() != Character.CharacterStats.PropPassedUpXp) return false;
+                    _wholeXp[guid] = (long)r.ReadUInt64();
+                    return true;
+                }
                 case (uint)Opcode.GameEvent:
                     return TryHandleEvent(m, ref line);
                 default:
@@ -90,7 +101,7 @@ public sealed class SocialState
                 return true;
 
             case Allegiance.UpdateEvent:
-                Allegiance = Allegiance.Read(ref r, PlayerGuid);
+                Allegiance = Allegiance.Read(ref r, PlayerGuid).WithWholeXp(_wholeXp);
                 AllegianceChanged?.Invoke(Allegiance);
                 return true;
 

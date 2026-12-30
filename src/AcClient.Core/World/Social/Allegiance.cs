@@ -7,11 +7,14 @@ public sealed record AllegianceMember(
     uint Guid, string Name, uint Level, uint Rank, byte Gender, byte Heritage,
     uint Loyalty, uint Leadership, bool Online, uint XpCached, uint XpTithed)
 {
+    /// <summary>The server's own count of the experience passed up, where it is past the message's and the server sent it.</summary>
+    public long? WholeXpTithed { get; init; }
+
     /// <summary>
     /// The experience passed up, "4,294,967,295+" at the most the message holds: servers count on past
-    /// it but send no more. <paramref name="whole"/>: the server's own count, where it sends one.
+    /// it, and only some send that. <paramref name="whole"/>: the server's own count, where known.
     /// </summary>
-    public string PassedUp(long? whole = null) => whole > XpTithed ? $"{whole:N0}" : Count(XpTithed);
+    public string PassedUp(long? whole = null) => (whole ??= WholeXpTithed) > XpTithed ? $"{whole:N0}" : Count(XpTithed);
 
     /// <summary>Experience the patron has yet to receive, marked the same.</summary>
     public string Waiting => Count(XpCached);
@@ -103,6 +106,15 @@ public sealed record Allegiance(
             Vassals = Vassals.Select(v => Set(v)!).ToList(),
         };
     }
+
+    /// <summary>
+    /// The allegiance with the vassals' whole counts of experience passed up filled in, by guid. Only where
+    /// the update's own count is at its limit: otherwise it is the newer one (swearing starts it over).
+    /// </summary>
+    public Allegiance WithWholeXp(IReadOnlyDictionary<uint, long> counts) => counts.Count == 0 ? this : this with
+    {
+        Vassals = Vassals.Select(v => v.XpTithed == uint.MaxValue && counts.TryGetValue(v.Guid, out long whole) ? v with { WholeXpTithed = whole } : v).ToList(),
+    };
 
     /// <summary>The member with <paramref name="guid"/> and how they stand to the player ("monarch", "patron", "vassal"), or null.</summary>
     public (AllegianceMember Member, string Role)? Find(uint guid)
