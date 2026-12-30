@@ -60,6 +60,7 @@ public partial class Terrain : Node3D
     private IEnumerator<bool>? _building;           // the block being built, a step per call
     private (int X, int Y)? _buildingKey;
     private static readonly bool InteriorDetail = !OS.GetCmdlineUserArgs().Contains("--full-interiors");
+    private readonly RoomCulling? _culling = CullRooms ? new RoomCulling() : null;
     private static readonly bool CullRooms = !OS.GetCmdlineUserArgs().Contains("--all-rooms");
     private static readonly bool BatchScenery = !OS.GetCmdlineUserArgs().Contains("--single-scenery");
     private static readonly bool TraceBuilds = OS.GetCmdlineUserArgs().Contains("--trace-builds");
@@ -72,6 +73,7 @@ public partial class Terrain : Node3D
         try { _scenery = new SceneryGenerator(dats); }
         catch (Exception ex) { GD.PushWarning($"Scenery unavailable: {ex.Message}"); }
         Name = "Terrain";
+        if (_culling is not null) AddChild(_culling);
         // Flames, smoke and the like on the world's own objects ("--no-fixed-effects": without, to compare).
         if (!OS.GetCmdlineUserArgs().Contains("--no-fixed-effects"))
             AddChild(_fixed = new Virindi.Effects.FixedEffects(_effects = Virindi.Effects.EffectResources.For(dats, models), models));
@@ -87,6 +89,9 @@ public partial class Terrain : Node3D
             _material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f, DiffuseMode = BaseMaterial3D.DiffuseModeEnum.Lambert, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         }
     }
+
+    /// <summary>What hides the rooms out of sight; null with "--all-rooms".</summary>
+    internal RoomCulling? Culling => _culling;
 
     /// <summary>The indoor cell builder, if interiors are shown.</summary>
     public CellBuilder? Cells => _cells;
@@ -358,7 +363,7 @@ public partial class Terrain : Node3D
         var block = _dats.GetLandblock(bx, by);
         if (block is null) yield break;
         var node = new Node3D { Name = $"Landblock {bx:X2}{by:X2}" };
-        var interiors = _cells?.CreateRoot(bx, by, CullRooms && IsFlatAtSeaLevel(block));
+        var interiors = _cells?.CreateRoot(bx, by, _culling, IsFlatAtSeaLevel(block));
         if (interiors is not null)
             foreach (var step in _cells!.Fill(interiors, bx, by, InteriorDetail && !IsFlatAtSeaLevel(block))) yield return step;
         // Dungeon landblocks have no outdoor ground: all heights zero and only cells.

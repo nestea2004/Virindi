@@ -49,7 +49,7 @@ public partial class Main : Node
         var args = OS.GetCmdlineUserArgs();
         // Dev views are rendered offline (often with --write-movie): never take keyboard focus from
         // a game window the user is typing in.
-        if (args.Any(a => a is "--map-preview" or "--music-check" or "--login-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--barber-preview" or "--plugins-check" or "--rynth-preview"))
+        if (args.Any(a => a is "--map-preview" or "--music-check" or "--login-check" or "--room-check" or "--collision" or "--dungeon" or "--landscape" or "--model" or "--combat-preview" or "--portal-preview" or "--servers-preview" or "--login-preview" or "--effects" or "--options-preview" or "--inspect-preview" or "--inventory-preview" or "--character-preview" or "--hud-preview" or "--frames-preview" or "--social-preview" or "--chargen-preview" or "--quests-preview" or "--charselect-preview" or "--lifetank-preview" or "--magtools-preview" or "--housing-preview" or "--barber-preview" or "--plugins-check" or "--rynth-preview"))
         {
             DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
             Virindi.Plugins.ProfileFolders.Start(offline: true);
@@ -88,6 +88,14 @@ public partial class Main : Node
             OpenDats();
             int block = Convert.ToInt32(args[landscape + 1], 16);
             Swap(new LandscapeViewer(this, block >> 8, block & 0xFF));
+            return;
+        }
+        int check = Array.IndexOf(args, "--room-check"); // e.g. "--room-check A9B4"
+        if (check >= 0 && check + 1 < args.Length)
+        {
+            OpenDats();
+            int block = Convert.ToInt32(args[check + 1], 16);
+            Swap(new RoomCheck(this, block >> 8, block & 0xFF));
             return;
         }
         int dungeon = Array.IndexOf(args, "--dungeon"); // e.g. "--dungeon 0002"
