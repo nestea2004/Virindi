@@ -19,6 +19,7 @@ public partial class RoomBlock : Node3D
     private readonly RoomCulling _culling;
     private readonly bool _sealed; // a dungeon with no way outdoors
     private readonly RoomPortals _portals;
+    private readonly Func<SysVector3, bool> _underground;
     private readonly List<Room> _rooms = new();
     private readonly Aabb?[] _bounds;
     // Things in reach of more rooms than their own (the dats list some under the room next door): drawn while any of those is.
@@ -26,10 +27,11 @@ public partial class RoomBlock : Node3D
     private readonly List<int> _inside = new();
     private readonly HashSet<int> _kept = new();
 
-    internal RoomBlock(RoomCulling culling, bool isSealed, IReadOnlyList<EnvCell> cells, Func<EnvCell, CellStruct?> shapeOf, IEnumerable<Aabb> buildings)
+    internal RoomBlock(RoomCulling culling, bool isSealed, IReadOnlyList<EnvCell> cells, Func<EnvCell, CellStruct?> shapeOf, IEnumerable<Aabb> buildings, Func<SysVector3, bool> underground)
     {
         _culling = culling;
         _sealed = isSealed;
+        _underground = underground;
         _bounds = cells.Select(c =>
         {
             if (shapeOf(c) is not { Vertices.Count: > 0 } shape) return (Aabb?)null;
@@ -78,7 +80,9 @@ public partial class RoomBlock : Node3D
         // In a dungeon but in none of its rooms (the orbiting camera, in a wall or a gap): walls don't hide
         // what is behind them from there, so everything is drawn.
         bool all = _sealed && _inside.Count == 0;
-        var sky = all ? ScreenRect.None : _portals.Look(ToAc(ToLocal(eye)), ClipOf(camera), _inside, _sealed ? ScreenRect.None : outdoors);
+        var at = ToAc(ToLocal(eye));
+        var sky = all ? ScreenRect.None : _portals.Look(at, ClipOf(camera), _inside, _sealed ? ScreenRect.None : outdoors,
+            underground: _inside.Count == 0 && _underground(at));
         // Bounced light comes off the walls next door too: it would change with every turn of the camera.
         _kept.Clear();
         if (!_sealed && camera.GetWorld3D().Environment?.SdfgiEnabled == true)

@@ -31,13 +31,16 @@ public static class FrameWatch
         _lines = 0;
         _seconds = _sampleTime = 0;
         _sampleFrames = 0;
+        _sampleParts.Clear();
     }
 
     private static double _seconds, _sampleTime;
     private static int _sampleFrames;
+    private static readonly Dictionary<string, double> _sampleParts = new(); // milliseconds over the sample's frames
 
-    private static void SampleSession(int frames, double seconds)
+    private static void SampleSession(int frames, double seconds, List<(string Name, double Ms)> parts)
     {
+        foreach (var (name, ms) in parts) _sampleParts[name] = _sampleParts.GetValueOrDefault(name) + ms * frames;
         _seconds += seconds;
         _sampleTime += seconds;
         _sampleFrames += frames;
@@ -51,9 +54,12 @@ public static class FrameWatch
                 $"managed {GC.GetTotalMemory(false) / 1048576} MB  working set {System.Environment.WorkingSet / 1048576} MB  " +
                 $"video {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB  " +
                 $"nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):0}  " +
-                $"draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0}");
+                $"draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0}  | " +
+                string.Join(", ", _sampleParts.Select(p => (Name: p.Key, Ms: p.Value / _sampleFrames)).Where(p => p.Ms >= 0.05)
+                    .OrderByDescending(p => p.Ms).Select(p => $"{p.Name} {p.Ms:0.00}")) + " ms a frame");
         }
         _sampleFrames = 0;
+        _sampleParts.Clear();
         _sampleTime = 0;
     }
 
@@ -81,7 +87,6 @@ public static class FrameWatch
     /// </summary>
     public static string Take(Viewport viewport, int frames, double seconds, Func<string> where)
     {
-        SampleSession(frames, seconds);
         var view = viewport.GetViewportRid();
         double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
         double draw = RenderingServer.ViewportGetMeasuredRenderTimeCpu(view) + RenderingServer.GetFrameSetupTimeCpu();
@@ -96,6 +101,7 @@ public static class FrameWatch
         long allocated = GC.GetTotalAllocatedBytes();
         var paused = GC.GetTotalPauseDuration();
         parts.Add(("memory clean-up", (paused - _paused).TotalMilliseconds / frames));
+        SampleSession(frames, seconds, parts);
         double megabytes = (allocated - _allocated) / 1048576.0 / seconds;
         (_allocated, _paused) = (allocated, paused);
 
