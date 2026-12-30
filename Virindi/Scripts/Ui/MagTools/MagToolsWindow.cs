@@ -24,7 +24,13 @@ public partial class MagToolsWindow : MenuWindow
             page.Bind(driver, Content(area));
             _pages.Add(page);
         }
-        void Rebuild() { foreach (var page in _pages) page.Rebuild(); }
+        void Rebuild()
+        {
+            foreach (var page in _pages) page.Rebuild();
+            if (Visible) RefreshShown();
+        }
+        PageChanged += _ => { if (Visible) RefreshShown(); };
+        VisibilityChanged += () => { if (Visible) RefreshShown(); };
         driver.Engine.Loaded += Rebuild;
         TreeExiting += () => driver.Engine.Loaded -= Rebuild;
     }
@@ -42,7 +48,12 @@ public partial class MagToolsWindow : MenuWindow
     {
         base._Process(delta);
         if (!Visible || (_refreshIn -= delta) > 0) return;
+        RefreshShown();
+    }
+
+    private void RefreshShown()
+    {
         _refreshIn = 0.25;
-        if (CurrentPage >= 0 && CurrentPage < _pages.Count) _pages[CurrentPage].Refresh();
+        if (CurrentPage >= 0 && CurrentPage < _pages.Count) _pages[CurrentPage].ShowNow();
     }
 }

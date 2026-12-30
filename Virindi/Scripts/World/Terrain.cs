@@ -17,7 +17,7 @@ namespace Virindi.World;
 /// </summary>
 public partial class Terrain : Node3D
 {
-    private const int Radius = 2; // landblocks in each direction: a 5x5 area
+    private const int Nearby = 2; // landblocks in each direction: a 5x5 area
     private readonly DatCollection _dats;
     private readonly ModelCache _models;
     private readonly CellBuilder? _cells;
@@ -29,6 +29,7 @@ public partial class Terrain : Node3D
     private readonly Material _material;
     private readonly bool _textured;
     private readonly Virindi.Effects.FixedEffects? _fixed;
+    private readonly Virindi.Effects.EffectResources? _effects;
     /// <summary>The lasting effects of the world's own objects around the camera.</summary>
     public Virindi.Effects.FixedEffects? FixedEffects => _fixed;
     private (int X, int Y)? _centre;
@@ -70,7 +71,7 @@ public partial class Terrain : Node3D
         Name = "Terrain";
         // Flames, smoke and the like on the world's own objects ("--no-fixed-effects": without, to compare).
         if (!OS.GetCmdlineUserArgs().Contains("--no-fixed-effects"))
-            AddChild(_fixed = new Virindi.Effects.FixedEffects(Virindi.Effects.EffectResources.For(dats, models), models));
+            AddChild(_fixed = new Virindi.Effects.FixedEffects(_effects = Virindi.Effects.EffectResources.For(dats, models), models));
         _textured = groundTextures is not null;
         if (groundTextures is not null)
         {
@@ -196,6 +197,29 @@ public partial class Terrain : Node3D
     public int PendingBlocks => _pending.Count + (_building is null ? 0 : 1);
 
     /// <summary>
+    /// The same, of the 5x5 area round the centre: what an arrival waits for. Those farther out (a long
+    /// <see cref="Radius"/>) come in afterwards, far enough off not to be missed.
+    /// </summary>
+    public int PendingNearby => _centre is not { } c ? PendingBlocks
+        : _pending.Append(_buildingKey ?? (-100, -100)).Count(k => Math.Max(Math.Abs(k.Item1 - c.X), Math.Abs(k.Item2 - c.Y)) <= Nearby);
+
+    /// <summary>How many landblocks are shown in each direction outdoors (the view distance). May change at any time.</summary>
+    public int Radius
+    {
+        get => _wanted;
+        set
+        {
+            if (_wanted == value) return;
+            _wanted = value;
+            if (_centre is not { } c) return;
+            _centre = null;
+            LoadAround(c.X, c.Y);
+            DropBeyond(_radius); // shorter: seen at once, not when the player next moves
+        }
+    }
+    private int _wanted = Nearby;
+
+    /// <summary>
     /// Makes sure the landblocks around (x, y) exist and drops ones far away. The block (x, y)
     /// itself is built now; the others are queued nearest first and built over the next frames.
     /// </summary>
@@ -205,7 +229,7 @@ public partial class Terrain : Node3D
         _centre = (x, y);
 
         _pending.Clear();
-        int radius = IsDungeon(x, y) ? 0 : Radius;
+        int radius = IsDungeon(x, y) ? 0 : _wanted;
         _radius = radius;
         for (int dx = -radius; dx <= radius; dx++)
         for (int dy = -radius; dy <= radius; dy++)
@@ -218,7 +242,14 @@ public partial class Terrain : Node3D
         int Distance((int X, int Y) k) => Math.Max(Math.Abs(k.X - x), Math.Abs(k.Y - y)) * 100 + Math.Abs(k.X - x) + Math.Abs(k.Y - y);
         StartWarming(_pending.ToArray());
 
-        foreach (var key in _blocks.Keys.Where(k => Math.Abs(k.Item1 - x) > radius + 1 || Math.Abs(k.Item2 - y) > radius + 1).ToList())
+        DropBeyond(radius + 1); // one more than is loaded, so walking to and fro over a border builds nothing twice
+        Reposition();
+    }
+
+    private void DropBeyond(int radius)
+    {
+        if (_centre is not { } c) return;
+        foreach (var key in _blocks.Keys.Where(k => Math.Abs(k.Item1 - c.X) > radius || Math.Abs(k.Item2 - c.Y) > radius).ToList())
         {
             _blocks[key].QueueFree();
             _blocks.Remove(key);
@@ -226,7 +257,6 @@ public partial class Terrain : Node3D
             _sceneryPlaced.Remove(key);
             _collided.Remove(key);
         }
-        Reposition();
     }
 
     public override void _Process(double delta)
@@ -265,6 +295,7 @@ public partial class Terrain : Node3D
         int generation = ++_generation;
         _warming = true;
         var models = _models.Library;
+        var effects = _effects;
         var textures = _models.Textures?.Library;
         var cells = _cells?.Library;
         _backgroundScenery ??= _scenery is null ? null : new SceneryGenerator(_dats); // its own caches: not shared across threads
@@ -274,6 +305,8 @@ public partial class Terrain : Node3D
             var seenSurfaces = new HashSet<uint>();
             void Model(uint id)
             {
+                _models.Prepare(id);
+                if (id >> 24 == 0x02 && models.GetSetup(id) is { DefaultScript: not 0 } lasting) effects?.Read(lasting.DefaultScript);
                 foreach (var (mesh, _) in models.GetSetupParts(id))
                     foreach (var sub in mesh.Submeshes)
                         if (seenSurfaces.Add(sub.SurfaceId)) textures?.GetSurface(sub.SurfaceId);
@@ -358,7 +391,7 @@ public partial class Terrain : Node3D
     private bool NearCentre(int bx, int by) =>
         _centre is not { } c || (Math.Abs(bx - c.X) <= _radius + 1 && Math.Abs(by - c.Y) <= _radius + 1);
 
-    private int _radius = Radius;
+    private int _radius = Nearby;
 
     /// <summary>Re-places every block after the world origin moves.</summary>
     public void Reposition()

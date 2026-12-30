@@ -118,26 +118,8 @@ public sealed class CellBuilder
     {
         if (_meshes.TryGetValue(model, out var cached)) return cached;
         var mesh = new ArrayMesh();
-        foreach (var sub in model.Submeshes)
-        {
-            var st = new SurfaceTool();
-            st.Begin(Mesh.PrimitiveType.Triangles);
-            // AC front faces are counter-clockwise; Godot's are clockwise, so emit c, b, a.
-            for (int i = 0; i + 2 < sub.Indices.Count; i += 3)
-            {
-                // Cell vertex normals are corner averages: light flat faces flat (see CellNormals).
-                bool flat = CellNormals.UseFaceNormal(sub, i, out var face);
-                for (int k = 2; k >= 0; k--)
-                {
-                    int v = sub.Indices[i + k];
-                    st.SetNormal(ToGodot(flat ? face : SysVector3.Normalize(sub.Normals[v])));
-                    st.SetUV(new Vector2(sub.UVs[v].X, sub.UVs[v].Y));
-                    st.AddVertex(ToGodot(sub.Positions[v]));
-                }
-            }
-            st.SetMaterial(_textures.Surface(sub.SurfaceId));
-            st.Commit(mesh);
-        }
+        // Cell vertex normals are corner averages: flat faces are lit flat.
+        foreach (var surface in MeshSurface.Of(model, faces: true)) surface.AddTo(mesh, _textures.Surface(surface.SurfaceId));
         return _meshes[model] = mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
 

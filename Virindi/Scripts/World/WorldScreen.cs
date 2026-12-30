@@ -59,8 +59,9 @@ public partial class WorldScreen : Node3D
         using var watch = FrameWatch.Time("- opening the world screen");
         AddChild(CreateEnvironment());
 
-        _terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells);
+        _terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells) { Radius = GameSettings.Current.ViewDistance };
         AddChild(_terrain);
+        GameSettings.Changed += OnSettingChanged;
         if (_terrain.FixedEffects is { } lasting) lasting.Indoors = () => _player?.PredictedPosition is { IsIndoors: true };
         AddChild(_objectRoot);
         AddChild(_targetRing);
@@ -319,6 +320,11 @@ public partial class WorldScreen : Node3D
         foreach (var obj in _client.Objects.Values.ToList()) { Warm(obj); Arrive(obj); }
     }
 
+    private void OnSettingChanged(string name)
+    {
+        if (name is nameof(GameSettings.ViewDistance) or "*") _terrain.Radius = GameSettings.Current.ViewDistance;
+    }
+
     private double _detailsIn = 5;
 
     /// <summary>Reads palettes for the loot rules on colour, each once.</summary>
@@ -342,6 +348,7 @@ public partial class WorldScreen : Node3D
     public override void _ExitTree()
     {
         RememberDetails();
+        GameSettings.Changed -= OnSettingChanged;
         _client.ObjectAdded -= OnObjectAdded;
         _client.ObjectMoved -= OnObjectMoved;
         _client.ObjectRemoved -= OnObjectRemoved;
@@ -601,7 +608,7 @@ public partial class WorldScreen : Node3D
     /// <summary>Reads an object's model, textures and motions in the background, so that placing it is quick. Any thread.</summary>
     private void Warm(WorldObject obj)
     {
-        if (obj.IsInWorld) _warming[obj.Guid] = ObjectMarker.Warm(obj, _main.Models!);
+        if (obj.IsInWorld) _warming[obj.Guid] = ObjectMarker.Warm(obj, _main.Models!, _effects);
     }
 
     /// <summary>Draws an object that arrived: now if there is time for it in this frame, else in one of the next.</summary>
@@ -1168,7 +1175,7 @@ public partial class WorldScreen : Node3D
     private bool DestinationReady() =>
         _client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) && me.Position is { } p
         && _terrain.HasCollision(p.LandblockX, p.LandblockY)
-        && _waiting.Count == 0 && _terrain.PendingBlocks == 0; // the surroundings too, so nothing pops in as the tunnel fades
+        && _waiting.Count == 0 && _terrain.PendingNearby == 0; // the surroundings too, so nothing pops in as the tunnel fades
 
     /// <summary>
     /// A projectile hit something (the server played its explosion): it stops flying. With network

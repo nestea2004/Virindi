@@ -62,6 +62,7 @@ public partial class OrbitCamera : Camera3D
         if (UseSettings)
         {
             _distance = GameSettings.Current.CameraDistance;
+            Fov = GameSettings.Current.Fov;
             GameSettings.Changed += OnSettingChanged;
             TreeExiting += () => GameSettings.Changed -= OnSettingChanged;
         }
@@ -70,6 +71,7 @@ public partial class OrbitCamera : Camera3D
     private void OnSettingChanged(string name)
     {
         if (name is nameof(GameSettings.CameraDistance) or "*") _distance = GameSettings.Current.CameraDistance;
+        if (name is nameof(GameSettings.Fov) or "*") Fov = GameSettings.Current.Fov;
     }
 
     private float Turn => UseSettings ? 0.005f * GameSettings.Current.MouseSensitivity : 0.005f;

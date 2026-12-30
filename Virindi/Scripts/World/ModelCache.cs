@@ -96,72 +96,46 @@ public sealed class ModelCache
 
     private ArrayMesh? Build(uint id)
     {
-        var parts = _library.GetSetupParts(id);
-        if (parts.Count == 0) return null;
-
-        // Gather every part's triangles per surface, transformed into the object's space.
-        var bySurface = new Dictionary<uint, SurfaceTool>();
-        foreach (var (model, transform) in parts)
-        foreach (var sub in model.Submeshes)
-        {
-            if (!bySurface.TryGetValue(sub.SurfaceId, out var st))
-            {
-                st = new SurfaceTool();
-                st.Begin(Mesh.PrimitiveType.Triangles);
-                bySurface[sub.SurfaceId] = st;
-            }
-
-            // AC front faces are counter-clockwise; Godot's are clockwise, so emit c, b, a.
-            for (int i = 0; i + 2 < sub.Indices.Count; i += 3)
-            {
-                for (int k = 2; k >= 0; k--)
-                {
-                    int v = sub.Indices[i + k];
-                    var normal = SysVector3.TransformNormal(sub.Normals[v], transform);
-                    // A few dat polygons carry a zero normal; give those an upward one.
-                    normal = normal.LengthSquared() > 1e-12f ? SysVector3.Normalize(normal) : SysVector3.UnitZ;
-                    var position = SysVector3.Transform(sub.Positions[v], transform);
-                    st.SetNormal(ToGodot(normal));
-                    st.SetUV(new Vector2(sub.UVs[v].X, sub.UVs[v].Y));
-                    st.AddVertex(ToGodot(position));
-                }
-            }
-        }
-
+        _meshesMade[id] = true;
+        if (!_readyMeshes.TryRemove(id, out var surfaces)) surfaces = MeshSurface.Bake(_library.GetSetupParts(id));
         var mesh = new ArrayMesh();
-        foreach (var (surfaceId, st) in bySurface)
-        {
-            st.SetMaterial(MaterialFor(surfaceId));
-            st.Commit(mesh);
-        }
+        foreach (var surface in surfaces) surface.AddTo(mesh, MaterialFor(surface.SurfaceId));
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
 
     private PartMesh? BuildPart(uint gfxObjId)
     {
-        if (_library.GetGfxObj(gfxObjId) is not { } model) return null;
-        var mesh = new ArrayMesh();
-        var surfaces = new List<uint>();
-        foreach (var sub in model.Submeshes)
+        _partsMade[gfxObjId] = true;
+        if (!_readyParts.TryRemove(gfxObjId, out var surfaces))
         {
-            var st = new SurfaceTool();
-            st.Begin(Mesh.PrimitiveType.Triangles);
-            for (int i = 0; i + 2 < sub.Indices.Count; i += 3)
-            {
-                for (int k = 2; k >= 0; k--) // reversed winding, as in Build
-                {
-                    int v = sub.Indices[i + k];
-                    var normal = sub.Normals[v].LengthSquared() > 1e-12f ? SysVector3.Normalize(sub.Normals[v]) : SysVector3.UnitZ;
-                    st.SetNormal(ToGodot(normal));
-                    st.SetUV(new Vector2(sub.UVs[v].X, sub.UVs[v].Y));
-                    st.AddVertex(ToGodot(sub.Positions[v]));
-                }
-            }
-            st.SetMaterial(MaterialFor(sub.SurfaceId));
-            st.Commit(mesh);
-            surfaces.Add(sub.SurfaceId);
+            if (_library.GetGfxObj(gfxObjId) is not { } model) return null;
+            surfaces = MeshSurface.Of(model);
         }
-        return mesh.GetSurfaceCount() > 0 ? new PartMesh(mesh, surfaces.ToArray()) : null;
+        var mesh = new ArrayMesh();
+        var ids = new List<uint>();
+        foreach (var surface in surfaces)
+            if (surface.AddTo(mesh, MaterialFor(surface.SurfaceId))) ids.Add(surface.SurfaceId);
+        return ids.Count > 0 ? new PartMesh(mesh, ids.ToArray()) : null;
+    }
+
+    // Triangles worked out ahead of time, off the main thread; dropped once the mesh is made from them.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, MeshSurface[]> _readyMeshes = new(), _readyParts = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> _meshesMade = new(), _partsMade = new();
+
+    /// <summary>Works out the triangles <see cref="Get"/> will want. Any thread.</summary>
+    public void Prepare(uint setupOrGfxObjId)
+    {
+        if (setupOrGfxObjId == 0 || _meshesMade.ContainsKey(setupOrGfxObjId) || _readyMeshes.ContainsKey(setupOrGfxObjId)) return;
+        _readyMeshes[setupOrGfxObjId] = MeshSurface.Bake(_library.GetSetupParts(setupOrGfxObjId));
+        if (_meshesMade.ContainsKey(setupOrGfxObjId)) _readyMeshes.TryRemove(setupOrGfxObjId, out _); // made meanwhile
+    }
+
+    /// <summary>Works out the triangles <see cref="GetPart"/> will want. Any thread.</summary>
+    public void PreparePart(uint gfxObjId)
+    {
+        if (_partsMade.ContainsKey(gfxObjId) || _readyParts.ContainsKey(gfxObjId) || _library.GetGfxObj(gfxObjId) is not { } model) return;
+        _readyParts[gfxObjId] = MeshSurface.Of(model);
+        if (_partsMade.ContainsKey(gfxObjId)) _readyParts.TryRemove(gfxObjId, out _);
     }
 
     /// <summary>AC object space (x east, y north, z up) to Godot (y up, -z north).</summary>

@@ -24,24 +24,37 @@ public abstract partial class MagToolsPage : Control
     protected Automation.BotDriver Driver { get; private set; } = null!;
     protected AcClient.Core.Automation.IBotHost Host => Engine.Host;
 
-    private Control? _content;
+    private Control _content = null!;
+    private bool _stale = true;
 
     internal void Bind(Automation.BotDriver driver, Control content)
     {
         Driver = driver;
         Engine = driver.Engine;
         _content = content;
-        Build(content);
+        Driver.Host.MagToolsDataFolder ??= MagToolsInventoryPage.DataFolder; // the trackers save there
+        Attach();
     }
 
-    /// <summary>Builds the page again from the current settings (after a profile was loaded).</summary>
-    internal void Rebuild()
+    /// <summary>The settings were replaced (a profile was loaded): the page is built again when it is next shown.</summary>
+    internal void Rebuild() => _stale = true;
+
+    /// <summary>Brings the page up to date as it is shown, building it if need be (as LifeTank's pages do).</summary>
+    internal void ShowNow()
     {
-        if (_content is null) return;
-        foreach (var child in _content.GetChildren()) { _content.RemoveChild(child); child.QueueFree(); }
-        Build(_content);
+        if (_stale)
+        {
+            _stale = false;
+            foreach (var child in _content.GetChildren()) { _content.RemoveChild(child); child.QueueFree(); }
+            Build(_content);
+        }
+        Refresh();
     }
 
+    /// <summary>What Mag-Tools needs from the page whether or not it is ever opened. Once, before any <see cref="Build"/>.</summary>
+    protected virtual void Attach() { }
+
+    /// <summary>Makes the page's controls, when it is first shown and after a profile was loaded: nothing else belongs here.</summary>
     protected abstract void Build(Control content);
 
     /// <summary>Called about four times a second while the page is shown: refresh live values here.</summary>

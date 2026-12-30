@@ -7,7 +7,8 @@ namespace Virindi.World;
 
 /// <summary>
 /// "--login-check XXYYNNNN" (a room): enters the world with no server, among 300 made-up objects of as many
-/// models, and prints every frame of the first seconds that took long and what it went on. Run it with
+/// models, and prints every frame of the first seconds that took long and what it went on. The character
+/// select screen's town shows first, as in the game: it gets the graphics card ready for much of the world. Run it with
 /// APPDATA set to a scratch folder: it plays as a character of its own and saves like any game.
 /// </summary>
 public partial class LoginCheck : Node
@@ -48,6 +49,9 @@ public partial class LoginCheck : Node
     }
 
     private double _signingIn = 8; // about what logging in and choosing a character takes
+    private Virindi.Ui.TownBackdrop? _town;
+
+    public override void _Ready() => AddChild(_town = new Virindi.Ui.TownBackdrop((Main)GetParent(), pedestal: true));
 
     public override void _Process(double delta)
     {
@@ -56,6 +60,7 @@ public partial class LoginCheck : Node
             if ((_signingIn -= delta) > 0) return;
             _jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
             _all.Start();
+            _town?.QueueFree(); // as leaving the character select screen does
             ((Main)GetParent()).ShowWorld();
         }
         double jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;

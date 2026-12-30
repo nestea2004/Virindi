@@ -18,7 +18,6 @@ public partial class MagToolsCorpsesPage : MagToolsPage
 
     protected override void Build(Control content)
     {
-        Driver.Host.MagToolsDataFolder ??= MagToolsInventoryPage.DataFolder;
         if (MagToolsPreview.Active && Tracker.Corpses.Count == 0) Sample();
         var s = Tracker.Settings;
         var column = new VBoxContainer();
