@@ -64,6 +64,28 @@ public class AtlasTests
     }
 
     [Fact]
+    public void A_portal_knows_where_it_sends_you()
+    {
+        const string json = """
+            {"locations":[
+              {"name":"To Arwic","type":"Portal","ns":42.0,"ew":33.0,"dest":{"cell":"C6A90001","ns":33.6,"ew":56.8}},
+              {"name":"To a cell","type":"Portal","ns":1,"ew":1,"dest":{"cell":"A9B4000A"}},
+              {"name":"Down","type":"Portal","ns":2,"ew":2,"dest":{"cell":"545A013C"}},
+              {"name":"Nobody knows","type":"Portal","ns":3,"ew":3},
+              {"name":"Way Out","type":"Portal","cell":"545A0101","dest":{"cell":"7D640001","ns":-21.5,"ew":-1.7}}]}
+            """;
+        var places = MapPlaces.Parse(json);
+        PortalExit? Exit(string name) => places.Single(p => p.Name == name).Exit;
+        Assert.Equal(new PortalExit(new MapCoordinates(33.6f, 56.8f)), Exit("To Arwic"));
+        var cell = Exit("To a cell")!.Surface!.Value.Global; // cell 10: the second column east, the second row north
+        Assert.Equal(0xA9 * 192 + 36, cell.X, 0.1f);
+        Assert.Equal(0xB4 * 192 + 36, cell.Y, 0.1f);
+        Assert.Equal(new PortalExit(null, 0x545A), Exit("Down"));
+        Assert.Null(Exit("Nobody knows"));
+        Assert.Equal(new MapCoordinates(-21.5f, -1.7f), MapPlaces.Rooms(json, 0x545A).Single(m => m.Name == "Way Out").Exit!.Surface);
+    }
+
+    [Fact]
     public void A_dungeon_is_travelled_to_by_the_entrance_picked_or_the_one_with_a_portal()
     {
         var walk = new MapPlace(PlaceKind.Dungeon, "Old Stairs", new MapCoordinates(10, 10), Landblock: 0x545A);

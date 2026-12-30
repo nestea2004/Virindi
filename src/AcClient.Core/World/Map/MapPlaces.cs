@@ -8,6 +8,9 @@ namespace AcClient.Core.World.Map;
 /// <summary>What a place on the map is, most important first (the order names get room in).</summary>
 public enum PlaceKind { Town, Dungeon, Lifestone, Portal, Vendor, Npc }
 
+/// <summary>Where a portal sends you: a spot on the surface, or else the dungeon whose landblock it is.</summary>
+public sealed record PortalExit(MapCoordinates? Surface, uint Dungeon = 0);
+
 /// <summary>A named place on the surface of Dereth.</summary>
 public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordinates, string Description = "",
     string Destination = "", int MinLevel = 0, int MaxLevel = 0, bool Quest = false, uint Landblock = 0, bool Major = true)
@@ -18,6 +21,9 @@ public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordi
     /// <summary>A portal stands here: it is one, or a dungeon entered by one.</summary>
     public bool HasPortal { get; init; } = Kind == PlaceKind.Portal;
 
+    /// <summary>Where the portal sends you; null for other places, and when the list doesn't say.</summary>
+    public PortalExit? Exit { get; init; }
+
     /// <summary>
     /// What RynthNav's go and arrow take for this place: "21.54S, 1.70W Deep Hole". The name says which
     /// place is meant there, and the second decimal keeps it within a few metres (one alone is 24 m).
@@ -26,7 +32,11 @@ public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordi
 }
 
 /// <summary>Something in a dungeon's room.</summary>
-public sealed record RoomMark(PlaceKind Kind, string Name, uint Cell);
+public sealed record RoomMark(PlaceKind Kind, string Name, uint Cell)
+{
+    /// <summary>Where a portal here sends you, when the list says.</summary>
+    public PortalExit? Exit { get; init; }
+}
 
 /// <summary>
 /// The places the map shows: <see cref="Towns"/>, and RynthNav's own list when it is there
@@ -77,7 +87,7 @@ public static partial class MapPlaces
             var place = new MapPlace(k, name, at, Text(e, "desc"), to, (int)(Number(e, "minLevel") ?? 0), (int)(Number(e, "maxLevel") ?? 0),
                 e.TryGetProperty("quest", out var q) && q.ValueKind == JsonValueKind.True, landblock, Major: k != PlaceKind.Town);
             if (Hex(Text(e, "cell")) is var cell && (cell & 0xFFFF) >= 0x100) place = place with { Room = cell };
-            if (k == PlaceKind.Portal) { portals.Add((place, lands)); continue; }
+            if (k == PlaceKind.Portal) { portals.Add((place with { Exit = ExitOf(e) }, lands)); continue; }
             if (k == PlaceKind.Dungeon) entrances.Add(Spot(landblock, at));
             places.Add(place);
         }
@@ -106,7 +116,7 @@ public static partial class MapPlaces
             string name = Text(e, "name");
             uint cell = Hex(Text(e, "cell"));
             PlaceKind? kind = Text(e, "type") switch { "Portal" => PlaceKind.Portal, "Vendor" => PlaceKind.Vendor, "NPC" => PlaceKind.Npc, "Lifestone" => PlaceKind.Lifestone, _ => null };
-            if (kind is { } k && name.Length > 0 && Here(cell)) marks.Add(new RoomMark(k, name, cell));
+            if (kind is { } k && name.Length > 0 && Here(cell)) marks.Add(new RoomMark(k, name, cell) { Exit = k == PlaceKind.Portal ? ExitOf(e) : null });
             if (e.TryGetProperty("dest", out var dest) && dest.ValueKind == JsonValueKind.Object && Hex(Text(dest, "cell")) is var to && Here(to) && !Here(cell))
                 marks.Add(new RoomMark(PlaceKind.Dungeon, "Entrance", to));
         }
@@ -121,6 +131,21 @@ public static partial class MapPlaces
     {
         bool Leads(MapPlace p) => p.Kind == PlaceKind.Dungeon && landblock != 0 && p.Landblock == landblock;
         return picked is not null && Leads(picked) ? picked : places.Where(Leads).OrderBy(p => p.HasPortal ? 0 : 1).FirstOrDefault();
+    }
+
+    /// <summary>A portal's destination: its coordinates, else the middle of its outdoor cell, else the dungeon its room is in.</summary>
+    private static PortalExit? ExitOf(JsonElement e)
+    {
+        if (!e.TryGetProperty("dest", out var dest) || dest.ValueKind != JsonValueKind.Object) return null;
+        if (Number(dest, "ns") is { } ns && Number(dest, "ew") is { } ew) return new PortalExit(new MapCoordinates((float)ns, (float)ew));
+        uint cell = Hex(Text(dest, "cell")), room = cell & 0xFFFF;
+        if (room >= 0x100) return new PortalExit(null, cell >> 16);
+        if (cell == 0) return null;
+        // Outdoors a landblock is 8 by 8 cells of 24 m, numbered from 1, northwards first.
+        float x = (cell >> 24) * 192f, y = (cell >> 16 & 0xFF) * 192f;
+        return new PortalExit(room is >= 1 and <= 64
+            ? MapCoordinates.FromGlobal(x + (room - 1) / 8 * 24 + 12, y + (room - 1) % 8 * 24 + 12)
+            : MapCoordinates.FromGlobal(x + 96, y + 96));
     }
 
     private static (uint, int, int) Spot(uint landblock, MapCoordinates at) =>

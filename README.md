@@ -106,6 +106,8 @@ files using sample characters and items.
 - **Information:**
   - Item, creature and player examine windows, and a world map with towns.
   - A rotating minimap with the LifeTank route drawn on it, and a quest log and tracker.
+  - Click a portal on the world map and the map moves to where it leads, or opens the dungeon it leads
+    into. In the list, double-click or shift-click it; on a dungeon's plan, shift-click it.
   - A route plotter on the world map: draw a LifeTank or VirindiTank `.nav` route on a dungeon's floor
     plan without going there. It fills in the way round corners, pits and furniture and marks legs
     that can't be walked. Double-click or shift-click a dungeon on the map (M) or in its list, or use

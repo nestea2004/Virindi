@@ -1,6 +1,7 @@
 using AcClient.Core.Automation.Nav;
 using AcClient.Core.Session;
 using AcClient.Core.World;
+using AcClient.Core.World.Map;
 using AcClient.Core.World.Interaction;
 using Godot;
 using Virindi.Ui.Hud;
@@ -237,6 +238,54 @@ public partial class MapPreview : Control
         await Opens("a double-click on the row", Row(), Twice);
         await Opens("a shift-click on the row", Row(), Shifted);
         await Opens("one click on the name", Name(), p => { Button(MouseButton.Left, p, true); Button(MouseButton.Left, p, false); });
+
+        // A click on a portal moves the map to where it leads; the button goes back.
+        var portals = canvas.Places.Where(p => p.Kind == PlaceKind.Portal).ToList();
+        GD.Print($"portals: {portals.Count} on the map, {portals.Count(p => p.Exit?.Surface is not null)} lead to the surface, {portals.Count(p => p.Exit is { Surface: null })} into a dungeon, {portals.Count(p => p.Exit is null)} unknown");
+        async Task Follows(string what, MapPlace? portal, Action<Vector2> click)
+        {
+            if (portal is null) { GD.Print($"portals: {what}: none to try"); return; }
+            world.GoTo(portal.Global.X, portal.Global.Y, 250, atOnce: true);
+            canvas.Mark(portal);
+            await Settle();
+            if (canvas.PlateOf(portal.Name) is not { } on) { GD.Print($"portals: {what}: {portal.Name} is not in view"); return; }
+            click(on + canvas.GlobalPosition);
+            bool plan = _window.Plotter.Visible;
+            await Settle();
+            if (portal.Exit!.Surface is { } end)
+                GD.Print($"portals: {what} on {portal.Name} at {portal.Coordinates} shows {MapCoordinates.FromGlobal(world.Target.X, world.Target.Y)}, {(!plan && System.Numerics.Vector2.Distance(end.Global, world.Target) < 1 ? "right" : "WRONG")}: it leads to {end}");
+            else
+            {
+                _window.Plotter.Wait();
+                GD.Print($"portals: {what} on {portal.Name} opened the plan of {_window.Plotter.Plot?.Landblock:X4}, {(plan && _window.Plotter.Plot?.Landblock == portal.Exit.Dungeon ? "right" : "WRONG")}: it leads into {portal.Exit.Dungeon:X4}");
+                _window.ShowPlotter(false);
+            }
+        }
+        void Once(Vector2 p) { Button(MouseButton.Left, p, true); Button(MouseButton.Left, p, false); }
+        var far = portals.FirstOrDefault(p => p.Exit?.Surface is { } s && System.Numerics.Vector2.Distance(s.Global, p.Global) > 3000);
+        await Follows("a click", far, Once);
+        if (_window.FindChildren("*", nameof(Godot.Button), true, false).OfType<Button>().FirstOrDefault(b => b.Text == "Back to Portal") is { } back && far is not null)
+        {
+            Once(back.GetGlobalRect().GetCenter());
+            await Settle();
+            GD.Print($"portals: Back to Portal shows {MapCoordinates.FromGlobal(world.Target.X, world.Target.Y)}, {(System.Numerics.Vector2.Distance(far.Global, world.Target) < 1 ? "right" : "WRONG")}");
+        }
+        await Follows("a double-click", far, Twice);
+        await Follows("a click", portals.FirstOrDefault(p => p.Exit is { Surface: null }), Once);
+        // On a dungeon's plan a shift-click follows a portal.
+        _window.Plot(0x0007);
+        _window.Plotter.Wait();
+        await Settle();
+        var plotted = _window.Plotter.Canvas;
+        if (plotted.Portals.Select(p => ((RoomMark Mark, Vector2 At)?)p).FirstOrDefault() is { } leave)
+        {
+            Shifted(plotted.GlobalPosition + leave.At);
+            await Settle();
+            GD.Print($"portals: a shift-click on {leave.Mark.Name} in 0007 shows {(_window.Plotter.Visible ? $"the plan of {_window.Plotter.Plot?.Landblock:X4}" : MapCoordinates.FromGlobal(world.Target.X, world.Target.Y).ToString())}; it leads to {leave.Mark.Exit}");
+        }
+        else GD.Print("portals: none with a known end in 0007");
+        _window.ShowPlotter(false);
+        await Settle();
 
         var bare = canvas.Size * new Vector2(0.3f, 0.7f);
         while (canvas.At(bare) is not null) bare.Y -= 10;

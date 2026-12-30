@@ -210,8 +210,9 @@ public partial class WorldMapWindow : Control
         _layout.Add(() => (_plotter.Position, _plotter.Size) = (new Vector2(Edge, TitleHeight + 6), Size - new Vector2(2 * Edge, TitleHeight + 6 + 6)));
 
         _list.Picked += p => Choose(p, new AcVector3(p.Global, 0), go: true);
-        _canvas.Picked += (p, at) => Choose(p, at, go: false);
-        _list.Opened += OpenDungeon;
+        _canvas.Picked += (p, at) => { if (p?.Kind == PlaceKind.Portal) Follow(p); else Choose(p, at, go: false); };
+        _plotter.Canvas.Followed += FollowOut;
+        _list.Opened += p => { if (p.Kind == PlaceKind.Portal) Follow(p); else OpenDungeon(p); };
         _canvas.Opened += OpenDungeon;
         _canvas.Hovered += Tell;
         Resized += Arrange;
@@ -250,6 +251,28 @@ public partial class WorldMapWindow : Control
         Choose(p, new AcVector3(p.Global, 0), go: false);
         if (p.Landblock != 0) Plot(p.Landblock);
         else _status.Text = $"The place list doesn't say which rooms are {p.Name}'s, so there is no map of it.";
+    }
+
+    /// <summary>A portal clicked: the map moves to where it leads, or opens the dungeon it leads into. Your character stays put.</summary>
+    private void Follow(MapPlace portal)
+    {
+        var at = new AcVector3(portal.Global, 0);
+        Choose(portal, at, go: false);
+        if (portal.Exit is not { } exit) { _status.Text = $"The place list doesn't say where {portal.Name} leads."; return; }
+        if (exit.Surface is not { } end) { Plot(exit.Dungeon); return; }
+        _canvas.Mark(portal, end);
+        Card(portal, at, away: true);
+        if (_canvas.World is { } world) world.GoTo(end.Global.X, end.Global.Y, Math.Min(world.Span, 900));
+    }
+
+    /// <summary>A portal shift-clicked on a dungeon's plan.</summary>
+    private void FollowOut(RoomMark portal)
+    {
+        if (portal.Exit is not { } exit) return;
+        if (exit.Surface is not { } end) { Plot(exit.Dungeon); return; }
+        string from = DungeonNames.For(portal.Cell >> 16);
+        ShowPlotter(false);
+        Choose(new MapPlace(PlaceKind.Town, end.ToString(), end, $"Where {portal.Name}{(from == "" ? "" : $" in {from}")} sends you.", Major: false), new AcVector3(end.Global, 0), go: true);
     }
 
     /// <summary>Opens a dungeon's floor plan to draw a route on.</summary>
@@ -491,7 +514,8 @@ public partial class WorldMapWindow : Control
 
     // ------------------------------------------------------------------ telling
 
-    private void Card(MapPlace p, AcVector3 at)
+    /// <param name="away">The map shows where this portal leads, not the portal.</param>
+    private void Card(MapPlace p, AcVector3 at, bool away = false)
     {
         foreach (var child in _cardRows.GetChildren()) { _cardRows.RemoveChild(child); child.QueueFree(); }
         var top = new HBoxContainer();
@@ -522,7 +546,10 @@ public partial class WorldMapWindow : Control
         Row("What", spot ? "A spot on the map" : p.Kind switch { PlaceKind.Npc => "Person", PlaceKind.Town when !p.Major => "Landmark or camp", _ => p.Kind.ToString() });
         if (!spot) Row("Where", where);
         Row("Landblock", $"{(int)(at.X / 192):X2}{(int)(at.Y / 192):X2}");
-        Row("Leads to", p.Destination);
+        string leads = p.Destination;
+        if (p.Exit?.Surface is { } end && Towns.Near(end.Global.X, end.Global.Y, 1000)?.Name is { } town && !leads.Contains(town)) leads += $", near {town}";
+        else if (p.Exit is { Surface: null } inside && leads == "") leads = DungeonNames.For(inside.Dungeon) is { Length: > 0 } dungeon ? dungeon : "A dungeon";
+        Row("Leads to", leads);
         Row("Level", PlaceList.Level(p) is { Length: > 0 } level ? level.Replace("Level ", "") : "");
         if (p.Quest) Row("Needs", "A quest");
         if (p.Landblock != 0) Row("Inside", $"Landblock {p.Landblock:X4}");
@@ -542,6 +569,12 @@ public partial class WorldMapWindow : Control
             var plot = MenuKit.Button("Dungeon Map", () => Plot(p.Landblock), 60, low: true);
             plot.TooltipText = "The dungeon's floor plan, to look at or draw a route on without going there.\nDouble-click or shift-click the dungeon does the same.";
             buttons.AddChild(plot);
+        }
+        if (p.Exit is not null)
+        {
+            var other = away ? MenuKit.Button("Back to Portal", () => Choose(p, at, go: true), 60, low: true) : MenuKit.Button("Where It Leads", () => Follow(p), 60, low: true);
+            other.TooltipText = away ? "Moves the map back to the portal" : "Moves the map to where the portal sends you. Your character stays put.\nClicking the portal on the map does the same.";
+            buttons.AddChild(other);
         }
         if (Navigate is { } navigate)
         {

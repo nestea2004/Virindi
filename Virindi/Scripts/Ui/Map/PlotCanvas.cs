@@ -11,7 +11,7 @@ namespace Virindi.Ui.Map;
 /// <summary>
 /// A dungeon's floor plan with a route drawn on it, north up. Click a floor to add a waypoint there;
 /// drag one to move it; right-click one to take it out; drag the ground to look elsewhere; the wheel
-/// zooms about the pointer. The floor being looked at is bright, those above and below faint.
+/// zooms about the pointer; shift-click a portal to see where it leads. The floor being looked at is bright, those above and below faint.
 /// </summary>
 public partial class PlotCanvas : Control
 {
@@ -43,6 +43,8 @@ public partial class PlotCanvas : Control
     public event Action? Edited;
     /// <summary>What the pointer is over, for the status line.</summary>
     public event Action<string>? Told;
+    /// <summary>A portal whose end is known was shift-clicked.</summary>
+    public event Action<RoomMark>? Followed;
     /// <summary>Another floor is looked at.</summary>
     public event Action? FloorChanged;
 
@@ -141,6 +143,22 @@ public partial class PlotCanvas : Control
         return best;
     }
 
+    /// <summary>The portal drawn at a point, by its dot or its name, if the list says where it leads.</summary>
+    private RoomMark? PortalAt(Vector2 at)
+    {
+        foreach (var (mark, spot, _) in _marks)
+        {
+            if (mark.Exit is null) continue;
+            var dot = Screen(spot.X, spot.Y);
+            float wide = Palette.Serif.GetStringSize(mark.Name, HorizontalAlignment.Left, -1, 13).X;
+            if (new Rect2(dot + new Vector2(-8, -9), new Vector2(18 + wide, 18)).HasPoint(at)) return mark;
+        }
+        return null;
+    }
+
+    /// <summary>For previews: portals whose end is known, and where they are drawn.</summary>
+    public IEnumerable<(RoomMark Mark, Vector2 At)> Portals => _marks.Where(m => m.Mark.Exit is not null).Select(m => (m.Mark, Screen(m.At.X, m.At.Y)));
+
     public override void _GuiInput(InputEvent e)
     {
         if (_plot is not { } plot) return;
@@ -148,6 +166,10 @@ public partial class PlotCanvas : Control
         {
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel:
                 ZoomAt(wheel.ButtonIndex == MouseButton.WheelUp ? 1.2f : 1 / 1.2f, wheel.Position);
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true, ShiftPressed: true } shift when PortalAt(shift.Position) is { } portal:
+                _pressed = false; // letting go is not a click on the floor
+                Followed?.Invoke(portal);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } left:
                 (_pressed, _moved, _pressedAt, _held) = (true, false, left.Position, WaypointAt(left.Position));
@@ -213,6 +235,7 @@ public partial class PlotCanvas : Control
         _hover = WaypointAt(motion.Position);
         MouseDefaultCursorShape = _hover >= 0 ? CursorShape.PointingHand : CursorShape.Arrow;
         if (_hover >= 0) Told?.Invoke($"{Name(_plot!.Route.Waypoints[_hover], _hover)}. Drag to move it, right-click to take it out.");
+        else if (PortalAt(motion.Position) is { } portal) Told?.Invoke($"{portal.Name}. Shift-click to see where it leads.");
         else if (FloorAt(motion.Position) is { } p) Told?.Invoke($"{NavGeometry.Coords(p).Replace(" (in)", "")}   height {p.Local.Z:0.#} m   room {p.Cell & 0xFFFF:X4}");
         else Told?.Invoke("");
     }

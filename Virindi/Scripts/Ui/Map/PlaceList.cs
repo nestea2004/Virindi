@@ -7,7 +7,7 @@ namespace Virindi.Ui.Map;
 /// <summary>
 /// The map's list of places: two lines each, the name and where it is. Only the rows on screen are
 /// drawn, so thousands cost no more than ten. Wheel or drag the bar to scroll; click to pick,
-/// double-click or shift-click a dungeon to open its own map.
+/// double-click or shift-click a dungeon to open its own map, or a portal to go to where it leads.
 /// </summary>
 public partial class PlaceList : Control
 {
@@ -24,7 +24,7 @@ public partial class PlaceList : Control
     }
 
     public event Action<MapPlace>? Picked;
-    /// <summary>A dungeon was double-clicked or shift-clicked.</summary>
+    /// <summary>A dungeon, or a portal whose end is known, was double-clicked or shift-clicked.</summary>
     public event Action<MapPlace>? Opened;
     public MapPlace? Selected { get; private set; }
     public string Nothing { get; set; } = "Nothing found.";
@@ -81,7 +81,7 @@ public partial class PlaceList : Control
                 {
                     var place = _items[row];
                     Select(place);
-                    if ((left.DoubleClick || left.ShiftPressed) && place.Kind == PlaceKind.Dungeon) Opened?.Invoke(place);
+                    if ((left.DoubleClick || left.ShiftPressed) && (place.Kind == PlaceKind.Dungeon || place.Exit is not null)) Opened?.Invoke(place);
                     else Picked?.Invoke(place);
                 }
                 AcceptEvent();

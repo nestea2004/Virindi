@@ -205,6 +205,6 @@ public class RoutePlotterTests(ITestOutputHelper output)
               {"name":"Keeper","type":"NPC","cell":"00020111"},
               {"name":"Elsewhere","type":"NPC","cell":"00030111"}]}
             """;
-        Assert.Equal([new(PlaceKind.Portal, "Surface", 0x000202C8), new(PlaceKind.Dungeon, "Entrance", 0x00020110), new RoomMark(PlaceKind.Npc, "Keeper", 0x00020111)], MapPlaces.Rooms(json, 2));
+        Assert.Equal([new(PlaceKind.Portal, "Surface", 0x000202C8) { Exit = new PortalExit(new MapCoordinates(81.7f, -71.2f)) }, new(PlaceKind.Dungeon, "Entrance", 0x00020110), new RoomMark(PlaceKind.Npc, "Keeper", 0x00020111)], MapPlaces.Rooms(json, 2));
     }
 }

@@ -12,7 +12,7 @@ namespace Virindi.Ui.Map;
 /// their spot (the more important first, the rest where there is room), your character, and the
 /// place picked. Left-drag moves the ground, right-drag turns the view, the wheel zooms about the
 /// pointer, a click picks a place or a spot, a double click goes closer, and on a dungeon it (or
-/// a shift-click) opens the dungeon's own map.
+/// a shift-click) opens the dungeon's own map. A click on a portal moves the map to where it leads.
 /// </summary>
 public partial class AtlasCanvas : Control
 {
@@ -20,6 +20,7 @@ public partial class AtlasCanvas : Control
     private readonly Overlay _overlay;
     private List<MapPlace> _places = MapPlaces.TownsOnly();
     private readonly List<(Rect2 Box, MapPlace Place)> _shown = new();
+    private readonly List<(Rect2 Box, MapPlace Place)> _feet = new(); // the portals themselves, under their names
     private readonly HashSet<PlaceKind> _hidden = new() { PlaceKind.Npc };
     private MapPlace? _hover, _clicked;
     private Vector2 _pressedAt;
@@ -55,7 +56,10 @@ public partial class AtlasCanvas : Control
 
     public List<MapPlace> Places { get => _places; set { _places = value; _overlay.QueueRedraw(); } }
 
-    public void Mark(MapPlace? place) { Marked = place; _overlay.QueueRedraw(); }
+    /// <summary>Where the picked portal sends you, ringed on the ground.</summary>
+    public MapCoordinates? Arrival { get; private set; }
+
+    public void Mark(MapPlace? place, MapCoordinates? arrival = null) { (Marked, Arrival) = (place, arrival); _overlay.QueueRedraw(); }
     public void Repaint() => _overlay.QueueRedraw();
     public bool Shows(PlaceKind kind) => !_hidden.Contains(kind);
 
@@ -103,6 +107,8 @@ public partial class AtlasCanvas : Control
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } left:
                 if (left.Pressed)
                 {
+                    // The first click already followed the portal: the second is not for what is under the pointer now.
+                    if (left.DoubleClick && _clicked?.Exit is not null) { _panning = false; AcceptEvent(); break; }
                     (_panning, _moved, _pressedAt) = (true, false, left.Position);
                     // The first click may have moved the name from under the pointer: it still counts.
                     var on = At(left.Position) ?? (left.DoubleClick ? _clicked : null);
@@ -160,6 +166,8 @@ public partial class AtlasCanvas : Control
     {
         for (int i = _shown.Count - 1; i >= 0; i--)
             if (_shown[i].Box.HasPoint(p)) return _shown[i].Place;
+        foreach (var (box, place) in _feet)
+            if (box.HasPoint(p)) return place;
         return null;
     }
 
@@ -232,6 +240,7 @@ public partial class AtlasCanvas : Control
     private void Draw(Control on)
     {
         _shown.Clear();
+        _feet.Clear();
         var font = Palette.SerifBold;
         if (World is not { Ready3D: true } world)
         {
@@ -288,6 +297,18 @@ public partial class AtlasCanvas : Control
             DrawIcon(on, p.Kind, box.Position + new Vector2(11, 10));
             on.DrawString(font, new Vector2(box.Position.X + 21, box.Position.Y + 15), p.Name, HorizontalAlignment.Left, -1, size, lit ? Colors.White : chosen ? MenuKit.Value : MenuKit.Ink);
             _shown.Add((box, p));
+            if (p.HasPortal)
+            {
+                float tall = Math.Max(14, 5 * Size.Y / span); // about 5 m of swirl
+                _feet.Add((new Rect2(at + new Vector2(-tall / 2, 7 - tall), new Vector2(tall, tall)), p));
+            }
+        }
+        if (Arrival is { } end && Show(end.Global.X, end.Global.Y) is { } landing)
+        {
+            foreach (var (r, wide) in new[] { (15f, 5f), (15f, 2.5f), (5f, 2.5f) })
+                on.DrawArc(landing, r, 0, Mathf.Tau, 32, wide > 4 ? new Color(0, 0, 0, 0.7f) : ColourOf(PlaceKind.Portal), wide, true);
+            on.DrawStringOutline(font, landing + new Vector2(-100, 32), "You arrive here", HorizontalAlignment.Center, 200, 13, 5, Colors.Black);
+            on.DrawString(font, landing + new Vector2(-100, 32), "You arrive here", HorizontalAlignment.Center, 200, 13, ColourOf(PlaceKind.Portal));
         }
         if (HasPlayer) DrawPlayer(on);
         DrawCompass(on, world.Yaw);
