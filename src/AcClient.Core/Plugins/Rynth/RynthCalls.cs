@@ -42,6 +42,7 @@ internal static unsafe partial class RynthCalls
         Items(ref table);
         Bar(ref table);
         Windows(ref table);
+        Training(ref table);
         return table;
     }
 

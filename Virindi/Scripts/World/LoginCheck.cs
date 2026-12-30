@@ -10,6 +10,7 @@ namespace Virindi.World;
 /// models, and prints every frame of the first seconds that took long and what it went on. The character
 /// select screen's town shows first, as in the game: it gets the graphics card ready for much of the world. Run it with
 /// APPDATA set to a scratch folder: it plays as a character of its own and saves like any game.
+/// "--press C" presses a key three seconds before the end, to see its window in the "--shot".
 /// </summary>
 public partial class LoginCheck : Node
 {
@@ -19,6 +20,7 @@ public partial class LoginCheck : Node
     private readonly Stopwatch _all = new();
     private double _last, _longest, _jit;
     private int _frames, _over50;
+    private bool _pressed;
 
     public static GameClient Client(Main main, string[] args)
     {
@@ -93,6 +95,17 @@ public partial class LoginCheck : Node
             GD.Print($"at {now / 1000:0.00} s, a frame of {took:0} ms: " + string.Join(", ", _parts.Where(p => p.Value >= 3).OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value:0}")));
         }
         _parts.Clear();
+        if (!_pressed && now >= (_seconds - 3) * 1000)
+        {
+            _pressed = true;
+            var args = OS.GetCmdlineUserArgs();
+            if (Array.IndexOf(args, "--press") is >= 0 and var press && press + 1 < args.Length)
+            {
+                var key = OS.FindKeycodeFromString(args[press + 1]);
+                foreach (bool down in new[] { true, false })
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+            }
+        }
         if (now < _seconds * 1000) return;
         GD.Print($"longest frame {_longest:0} ms, {_over50} over 50 ms, {_frames} frames in {_seconds:0} s");
         int drawn = GetParent().FindChildren("*", nameof(Node3D), true, false).OfType<ObjectMarker>().Count();

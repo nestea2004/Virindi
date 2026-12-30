@@ -70,6 +70,8 @@ public sealed class RynthGame(IBotHost host)
     public Func<World.WorldObject, (float Height, float Radius)?>? Body { get; init; }
     /// <summary>The character's two option words, once the server sent them.</summary>
     public Func<(uint One, uint Two)?>? Options { get; init; }
+    /// <summary>The player's own numbers and what the enchantments and the game's tables make of them.</summary>
+    public Func<(World.Character.CharacterStats Stats, World.Character.CharacterRules? Rules, World.CharacterSheet Sheet, World.Combat.EnchantmentRegistry Spells)?>? Character { get; init; }
     /// <summary>The game's 18 shortcut slots.</summary>
     public Func<World.Combat.Shortcuts>? Shortcuts { get; init; }
     /// <summary>Uses a shortcut slot (0), puts something in it (1) or empties it (2).</summary>

@@ -129,6 +129,21 @@ public partial class SocialPreview : Control
             w.Write(Me).Write(1u).Write(1u).Write(1u).Write(0u);
             w.Write((ushort)0).Write((ushort)32).Write((ushort)0).Write((ushort)32);
         });
+        // "BigFellowship": a full fellowship, scrolled down, whose next update must not move the list.
+        void Big() => Event(ChatMessages.FellowshipFullUpdateEvent, w =>
+        {
+            w.Write((ushort)9).Write((ushort)16);
+            for (uint i = 0; i < 9; i++) Fellow(w, Me + i, i == 0 ? "Aerin" : $"Fellow {i + 1}", 42 + i, 180 - i * 15, 200, 250, 300, 90, 160);
+            w.WriteString16L("Drudge Hunters");
+            w.Write(Me).Write(1u).Write(1u).Write(1u).Write(0u);
+            w.Write((ushort)0).Write((ushort)32).Write((ushort)0).Write((ushort)32);
+        });
+        if (_page.Equals("BigFellowship", StringComparison.OrdinalIgnoreCase))
+        {
+            Big();
+            GetTree().CreateTimer(0.6).Timeout += () => GetChildren().OfType<PartyFrame>().First().FindChildren("*", nameof(ScrollContainer), true, false).OfType<ScrollContainer>().First().ScrollVertical = 130;
+            GetTree().CreateTimer(1.0).Timeout += Big;
+        }
         Event(ChatMessages.FriendsListUpdateEvent, w =>
         {
             w.Write(3u);

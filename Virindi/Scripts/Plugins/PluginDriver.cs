@@ -46,6 +46,7 @@ public partial class PluginDriver : Node
             ServerHost = () => OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--as-server") is >= 0 and var s && s + 1 < a.Length ? a[s + 1] : _client.Host,
             Windows = new PluginWindows(this),
             Shortcuts = () => _client.Shortcuts,
+            Character = () => (_client.Character, _main.Dats is { } dats ? Virindi.Ui.Character.CharacterData.For(dats).Rules : null, _client.Sheet, _client.Enchantments),
             Keys = action => action.StartsWith("UseQuickSlot_") && int.TryParse(action[13..], out int slot) && slot is >= 1 and <= 9
                 ? string.Join(", ", Enumerable.Range(0, Keybinds.Slots).Select(i => Keybinds.Get(GameAction.QuickSlot(slot), i)).Where(k => k != KeyChord.None)) : "",
             LifeTank = lifeTank,

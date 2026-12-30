@@ -40,6 +40,15 @@ public class SocialMessageTests
 
     // ------------------------------------------------------------------ client messages
 
+    [Theory]
+    [InlineData(4294967294u, null, 4294967294L, false)]
+    [InlineData(4294967295u, null, 4294967295L, true)] // the most the message holds: the server's count is higher
+    [InlineData(4294967295u, 98765432109L, 98765432109L, false)] // a server that sends its own count
+    [InlineData(500u, 0L, 500L, false)]
+    public void Passed_up_experience_is_marked_where_the_message_ends(uint sent, long? whole, long shown, bool more) =>
+        Assert.Equal($"{shown:N0}" + (more ? "+" : ""),
+            new AcClient.Core.World.Social.AllegianceMember(1, "Joe", 180, 1, 1, 1, 10, 10, true, 0, sent).PassedUp(whole));
+
     [Fact]
     public void Emote_and_soul_emote_carry_one_string()
     {

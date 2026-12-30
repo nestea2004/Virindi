@@ -74,7 +74,7 @@ public partial class VassalsView : VBoxContainer
             var row = new PanelContainer { MouseFilter = MouseFilterEnum.Pass };
             AcuiArt.HoverRow(row, 5, 3);
             row.TooltipText = $"{v.Name}: level {v.Level}, allegiance rank {v.Rank}{(v.Online ? ", online" : ", offline")}\n" +
-                              $"{v.XpTithed:N0} experience passed up to you" + (v.XpCached > 0 ? $", {v.XpCached:N0} waiting" : "");
+                              $"{v.PassedUp()} experience passed up to you" + (v.XpCached > 0 ? $", {v.Waiting} waiting" : "");
             var line = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
             line.AddThemeConstantOverride("separation", 8);
             row.AddChild(line);
@@ -84,7 +84,7 @@ public partial class VassalsView : VBoxContainer
             line.AddChild(Cell(v.Rank.ToString(), Columns[3].Width, Palette.Text, 13));
             line.AddChild(Cell(v.Loyalty.ToString(), Columns[4].Width, Palette.Text, 13));
             line.AddChild(Cell(v.Leadership.ToString(), Columns[5].Width, Palette.Text, 13));
-            line.AddChild(Cell(v.XpTithed.ToString("N0"), Columns[6].Width, new Color(0.70f, 0.55f, 1f), 13));
+            line.AddChild(Cell(v.PassedUp(), Columns[6].Width, new Color(0.70f, 0.55f, 1f), 13));
             _rows.AddChild(row);
         }
     }

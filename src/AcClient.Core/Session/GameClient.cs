@@ -202,6 +202,7 @@ public sealed class GameClient : IAsyncDisposable
         var address = await ResolveAsync(host, ct);
         Account = account;
         Host = host;
+        Character.LevelsGoOn = Servers.DreamWeave.Is(Host, Server?.Name);
         _characterListReady = new TaskCompletionSource<CharacterList>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         _net = new NetSession(new IPEndPoint(address, port), _log);
@@ -267,7 +268,7 @@ public sealed class GameClient : IAsyncDisposable
         _teleporting = false;
         Vendor = null;
         Sheet = new();
-        Character = new();
+        Character = new() { LevelsGoOn = Servers.DreamWeave.Is(Host, Server?.Name) };
         Spellbook = new();
         Enchantments = new();
         Social = new();
@@ -745,6 +746,7 @@ public sealed class GameClient : IAsyncDisposable
 
             case Opcode.ServerName:
                 Server = ServerMessages.ReadServerName(m);
+                Character.LevelsGoOn = Servers.DreamWeave.Is(Host, Server.Name);
                 _log.Info($"Server: {Server.Name} ({Server.Online} online)");
                 break;
 

@@ -28,6 +28,58 @@ index 9958ff6..552b456 100644
  
      partial void ServerPages(System.Collections.Generic.List<ServerPage> pages)
      {
+diff --git a/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeave/CharacterPage.cs b/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeave/CharacterPage.cs
+index 9fa5ff8..66d9a53 100644
+--- a/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeave/CharacterPage.cs
++++ b/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeave/CharacterPage.cs
+@@ -38,7 +38,7 @@ internal sealed class CharacterPage
+     }
+ 
+     public ServerPage Page() => new("character", "Character",
+-        "Your offline bonus (double XP) time, and the retail Character window, whose XP for next level keeps reading past level 275 (RynthDreamWeave).", Draw);
++        "Your offline bonus (double XP) time, and where Virindi shows your level and experience (RynthDreamWeave).", Draw);
+ 
+     private void Draw()
+     {
+@@ -53,6 +53,12 @@ internal sealed class CharacterPage
+             _drawTop();
+             ImGui.Spacing();
+         }
++        if (_panelState() < 0)
++        {
++            SafeImGui.TextWrapped("Your level, experience to the next level (past 275 too), luminance, attributes, skills and "
++                                  + "titles are in Virindi's Character window (C).");
++            return;
++        }
+         SafeImGui.TextWrapped("AC's Character window (Attributes, Skills and Titles), drawn as retail draws it, with "
+                               + "\"XP for next level\" read from DreamWeave's own chart past level 275, where AC's "
+                               + "own window shows a negative number.");
+diff --git a/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeaveSkills.cs b/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeaveSkills.cs
+index c6e8f18..f9d350c 100644
+--- a/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeaveSkills.cs
++++ b/Plugins/RynthCore.Plugin.RynthDreamWeave/DreamWeaveSkills.cs
+@@ -46,8 +46,13 @@ public sealed partial class ServerPackPlugin
+     private readonly OnePanelRule _onePanelRule = new();
+     private bool _skillsStoreSet;
+ 
++    private static bool InVirindi => true;
++
+     partial void ServerWindows(List<ServerWindow> windows)
+     {
++        // Virindi: its own Character window shows what this panel does, so there is no panel, and that window
++        // is left alone (ServerRender).
++        if (InVirindi) return;
+         int w = RynthCore.Plugin.RynthDreamWeave.SkillsPanel.PanelW + 2 * RynthCore.Plugin.RynthDreamWeave.SkillsPanel.Frame;
+         // fitHeight: the panel resizes itself from its bottom edge, as retail's Character window (SkillsPanel).
+         // underUi: AC's own windows cover it, as they cover each other.
+@@ -196,6 +201,7 @@ public sealed partial class ServerPackPlugin
+     /// one main panel at a time.</summary>
+     partial void ServerRender()
+     {
++        if (InVirindi) return;   // no panel to open instead (ServerWindows)
+         int replace = Volatile.Read(ref _replaceAc);
+         if (replace < 0)
+         {
 diff --git a/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs b/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs
 index f11791b..bda219c 100644
 --- a/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs

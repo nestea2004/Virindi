@@ -34,5 +34,5 @@ public sealed class CharacterRules(SkillTable skills, XpTable xp)
         s.Training == SkillTraining.Untrained && Skill(s.Id) is { TrainedCost: > 0 } info ? info.TrainedCost : null;
 
     /// <summary>Shorthand for a level's XP bar.</summary>
-    public (long Into, long Span) LevelProgress(CharacterStats stats) => Xp.LevelProgress(stats.Level, stats.TotalXp);
+    public (long Into, long Span) LevelProgress(CharacterStats stats) => Xp.LevelProgress(stats.Level, stats.TotalXp, stats.LevelsGoOn);
 }

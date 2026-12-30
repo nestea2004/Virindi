@@ -74,7 +74,10 @@ public sealed class CharacterStats
     public const uint PropTotalSkillCredits = 23, PropAvailableSkillCredits = 24, PropLevel = 25,
         PropGender = 113, PropAge = 125, PropHeritage = 188, PropCharacterTitle = 261, PropNumTitles = 262,
         PropDeaths = 43, PropContainersCapacity = 7;
-    public const uint PropTotalXp = 1, PropAvailableXp = 2;
+    public const uint PropTotalXp = 1, PropAvailableXp = 2, PropAvailableLuminance = 6, PropMaximumLuminance = 7;
+    public const uint PropPlayerKillerStatus = 134;
+    /// <summary>ACE's own count of the experience passed up to the patron (AllegianceXPGenerated). Servers keep it to themselves unless changed to send it.</summary>
+    public const uint PropPassedUpXp = 9001;
     public const uint PropName = 1; // PropertyString
 
     private readonly AttributeStat[] _attributes = Enum.GetValues<AttributeId>().Select(a => new AttributeStat(a)).ToArray();
@@ -85,6 +88,8 @@ public sealed class CharacterStats
 
     public string Name { get; set; } = "";
     public int Level { get; set; }
+    /// <summary>The server's levels go on past the client's table (DreamWeave).</summary>
+    public bool LevelsGoOn { get; set; }
     /// <summary>Heritage group: 1 Aluvian, 2 Gharu'ndim, 3 Sho, 4 Viamontian, ...; 0 unknown.</summary>
     public int Heritage { get; set; }
     /// <summary>1 male, 2 female; 0 unknown.</summary>

@@ -8,13 +8,17 @@ namespace Virindi.Ui.Social;
 
 /// <summary>
 /// The fellowship frame under the player frame: the fellowship's name, then a row per member with
-/// health, stamina and mana bars. Hidden when the player has no fellowship. Click a name to start a
-/// tell. Follows <see cref="SocialState.FellowshipChanged"/>; builds on the main thread.
+/// health, stamina and mana bars. Hidden when the player has no fellowship. As tall as its members,
+/// up to <see cref="RowsShown"/> of them; a longer list scrolls. Click a name to start a tell. Follows <see cref="SocialState.FellowshipChanged"/>; builds on the main thread.
 /// </summary>
 public partial class PartyFrame : PanelContainer
 {
+    /// <summary>Members shown before the list scrolls.</summary>
+    private const int RowsShown = 5;
+
     private readonly GameClient? _client;
     private readonly Label _title;
+    private readonly ScrollContainer _scroll;
     private readonly VBoxContainer _rows;
     private bool _requestedUpdates;
 
@@ -37,9 +41,12 @@ public partial class PartyFrame : PanelContainer
         _title.AddThemeColorOverride("font_color", ChatStyle.Fellowship);
         stack.AddChild(_title);
 
-        _rows = new VBoxContainer();
+        _scroll = Acpp.Scroll();
+        stack.AddChild(_scroll);
+
+        _rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _rows.AddThemeConstantOverride("separation", 6);
-        stack.AddChild(_rows);
+        _scroll.AddChild(_rows);
     }
 
     public override void _Ready()
@@ -61,7 +68,12 @@ public partial class PartyFrame : PanelContainer
     public void Display(Fellowship? fellowship)
     {
         Visible = fellowship is { Members.Count: > 0 };
-        foreach (var child in _rows.GetChildren()) child.QueueFree();
+        foreach (var child in _rows.GetChildren())
+        {
+            // Out of the list now: a row only queued for freeing would still count in the frame's height.
+            _rows.RemoveChild(child);
+            child.QueueFree();
+        }
         if (fellowship is null)
         {
             _requestedUpdates = false;
@@ -77,6 +89,17 @@ public partial class PartyFrame : PanelContainer
 
         _title.Text = $"{fellowship.Name}  ({fellowship.Members.Count})";
         foreach (var fellow in fellowship.Members) _rows.AddChild(Row(fellow, fellow.Guid == fellowship.Leader));
+        FitRows();
+    }
+
+    /// <summary>As tall as the members, or as the first <see cref="RowsShown"/> of them.</summary>
+    private void FitRows()
+    {
+        int separation = _rows.GetThemeConstant("separation");
+        float height = 0;
+        for (int i = 0; i < Math.Min(_rows.GetChildCount(), RowsShown); i++)
+            height += _rows.GetChild<Control>(i).GetCombinedMinimumSize().Y + (i > 0 ? separation : 0);
+        _scroll.CustomMinimumSize = new Vector2(0, height);
         ResetSize();
     }
 

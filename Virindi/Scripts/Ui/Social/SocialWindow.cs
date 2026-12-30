@@ -773,7 +773,7 @@ public partial class SocialWindow : MenuWindow
         name.Position = new Vector2(22, 0);
         name.Size = new Vector2(280, 32);
         row.AddChild(name);
-        var xp = MenuKit.Shadow(MenuKit.Text($"XP Produced: {v.XpTithed:N0}", MenuKit.Muted));
+        var xp = MenuKit.Shadow(MenuKit.Text($"XP Produced: {v.PassedUp()}", MenuKit.Muted));
         xp.HorizontalAlignment = HorizontalAlignment.Right;
         xp.AnchorRight = 1;
         xp.OffsetLeft = 290;

@@ -91,11 +91,17 @@ public sealed class XpTable
         return (best, bestCost);
     }
 
-    /// <summary>Where a character is between its level and the next: (xp into level, xp the level spans); span 0 at max level.</summary>
-    public (long Into, long Span) LevelProgress(int level, long totalXp)
+    private ulong[]? _longLevels;
+
+    /// <summary>
+    /// Where a character is between its level and the next: (xp into level, xp the level spans); span 0 at max level.
+    /// <paramref name="goOn"/>: on a server whose levels go on past the table (DreamWeave).
+    /// </summary>
+    public (long Into, long Span) LevelProgress(int level, long totalXp, bool goOn = false)
     {
-        if (level < 1 || level >= Level.Count - 1) return (0, 0);
-        long start = (long)Level[level], next = (long)Level[level + 1];
+        var levels = goOn ? _longLevels ??= Servers.DreamWeave.Levels(Level) : Level;
+        if (level < 1 || level >= levels.Count - 1) return (0, 0);
+        long start = (long)levels[level], next = (long)levels[level + 1];
         return (Math.Clamp(totalXp - start, 0, next - start), next - start);
     }
 }

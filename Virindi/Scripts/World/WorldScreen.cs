@@ -252,6 +252,7 @@ public partial class WorldScreen : Node3D
             {
                 Allegiance = () => _client.Social.Allegiance,
                 Fellowship = () => _client.Social.Fellowship,
+                PassedUp = () => _client.Character.Int64(AcClient.Core.World.Character.CharacterStats.PropPassedUpXp),
             });
             window.AttachEquipment(equipmentColumn, inventory.Equipment.Refresh);
             window.Opened += () => { try { _client.RequestAllegiance(); } catch (Exception) { /* not connected */ } };

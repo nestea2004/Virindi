@@ -34,6 +34,14 @@ public partial class CharacterPreview : Node
         var data = CharacterData.For(_dats);
         _rules = data.Rules;
         _stats = Sample(_rules);
+        // "--dreamweave": a level 344 there, with luminance.
+        if (OS.GetCmdlineUserArgs().Contains("--dreamweave"))
+        {
+            (_stats.LevelsGoOn, _stats.Level, _stats.TotalXp) = (true, 344, 600_303_541_190);
+            _stats.SetPropertyInt(CharacterStats.PropPlayerKillerStatus, 2);
+            _stats.SetPropertyInt64(CharacterStats.PropAvailableLuminance, 842_500);
+            _stats.SetPropertyInt64(CharacterStats.PropMaximumLuminance, 1_500_000);
+        }
 
         var back = new CanvasLayer { Layer = 0 };
         var fill = new ColorRect { Color = new Color(0.13f, 0.16f, 0.20f) };
@@ -156,12 +164,16 @@ public partial class CharacterPreview : Node
     // "--monarch": the player leads the allegiance (no patron).
     private static readonly bool AsMonarch = OS.GetCmdlineUserArgs().Contains("--monarch");
 
+    // "--dreamweave": more experience passed up than the message can hold.
+    private static AcClient.Core.World.Social.AllegianceMember Capped(AcClient.Core.World.Social.AllegianceMember m) =>
+        OS.GetCmdlineUserArgs().Contains("--dreamweave") ? m with { XpTithed = uint.MaxValue } : m;
+
     private static readonly AcClient.Core.World.Social.Allegiance SampleAllegiance = new(
         "The Silver Thorn", AsMonarch ? 9u : 4u, 212, AsMonarch ? 211u : 9u,
         AsMonarch ? Member(0x50000001, "Lyssa Thornwake", 87, 9, true) : Member(0x50000010, "Aldren Vale", 275, 9, true),
         AsMonarch ? null : Member(0x50000011, "Kessa Moonwhisper", 186, 6, false),
-        Member(0x50000001, "Lyssa Thornwake", 87, AsMonarch ? 9u : 4u, true),
-        new List<AcClient.Core.World.Social.AllegianceMember> { Member(0x50000020, "Bram", 41, 2, true), Member(0x50000021, "Ilsa Fenwright", 63, 3, false), Member(0x50000022, "Corwin", 22, 1, true) });
+        Capped(Member(0x50000001, "Lyssa Thornwake", 87, AsMonarch ? 9u : 4u, true)),
+        new List<AcClient.Core.World.Social.AllegianceMember> { Capped(Member(0x50000020, "Bram", 41, 2, true)), Member(0x50000021, "Ilsa Fenwright", 63, 3, false), Member(0x50000022, "Corwin", 22, 1, true) });
 
     private static readonly AcClient.Core.World.Social.Fellowship SampleFellowship = new(
         "Crypt Runners", 0x50000030, true, true, false, false, new List<AcClient.Core.World.Social.Fellow>

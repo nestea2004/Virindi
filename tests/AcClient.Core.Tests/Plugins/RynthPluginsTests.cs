@@ -215,6 +215,43 @@ public unsafe class RynthPluginsTests
     }
 
     [Fact]
+    public void The_characters_numbers_are_answered_and_plugins_cannot_spend_them()
+    {
+        Assert.Equal((64, 64), (sizeof(RynthCalls.TrainingInfoNative), sizeof(RynthCalls.TrainingEntryNative)));
+        var stats = new AcClient.Core.World.Character.CharacterStats { Level = 344, TotalXp = 600, UnassignedXp = 50, SkillCredits = 3 };
+        stats.SetAttribute(AcClient.Core.World.Character.AttributeId.Focus, 20, 80, 5);
+        stats.SetSkill(33, 40, AcClient.Core.World.Character.SkillTraining.Specialized, 9, 10, 0, 0);
+        var game = new RynthGame(new FakeBotHost()) { Character = () => (stats, null, new AcClient.Core.World.CharacterSheet(), new AcClient.Core.World.Combat.EnchantmentRegistry()) };
+        RynthCalls.Attach(game);
+        try
+        {
+            var t = RynthCalls.Table(IntPtr.Zero);
+            var ask = (delegate* unmanaged[Cdecl]<RynthCalls.TrainingInfoNative*, RynthCalls.TrainingEntryNative*, int, int>)t.GetTrainingInfoFn;
+            var info = new RynthCalls.TrainingInfoNative { Size = 64 };
+            var entries = stackalloc RynthCalls.TrainingEntryNative[16];
+            Assert.Equal(0, ask(&info, entries, 16)); // before the character is known
+            Assert.Equal(0u, info.Flags & 8);
+            stats.Loaded = true;
+            info.Size = 64;
+            Assert.Equal(10, ask(&info, entries, 16)); // 6 attributes, 3 vitals, a skill
+            Assert.Equal((8u, 344, 600L, 50L, 3), (info.Flags & 8, info.Level, info.TotalXp, info.UnassignedXp, info.SkillCredits));
+            Assert.Equal((1u, 5u, 100, 100), (entries[4].Kind, entries[4].Stype, entries[4].Base, entries[4].Buffed));
+            Assert.Equal((3u, 33u, 3u, 50, -1L), (entries[9].Kind, entries[9].Stype, entries[9].Class, entries[9].Base, entries[9].CostOne));
+            uint before = info.Version;
+            Assert.Equal(10, ask(&info, null, 0));
+            Assert.Equal(before, info.Version);
+            stats.UnassignedXp = 51;
+            ask(&info, null, 0);
+            Assert.NotEqual(before, info.Version);
+            long sent = 9;
+            Assert.Equal(0, ((delegate* unmanaged[Cdecl]<uint, uint, uint, long, long*, int>)t.RaiseFn)(1, 5, 1, 0, &sent));
+            Assert.Equal(0, sent);
+            Assert.Equal(0, ((delegate* unmanaged[Cdecl]<uint, int, int>)t.TrainSkillFn)(33, 0));
+        }
+        finally { RynthCalls.Detach(game); }
+    }
+
+    [Fact]
     public void Bodies_options_and_a_plugins_own_pictures_are_answered()
     {
         var host = new FakeBotHost();

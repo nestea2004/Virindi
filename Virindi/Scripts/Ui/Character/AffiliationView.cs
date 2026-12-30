@@ -33,6 +33,8 @@ public partial class AffiliationView : VBoxContainer
 
     public Func<Allegiance>? Allegiance { get; set; }
     public Func<Fellowship?>? Fellowship { get; set; }
+    /// <summary>The server's own count of the experience the player passed up, where it sends one.</summary>
+    public Func<long?>? PassedUp { get; set; }
 
     public override void _Process(double delta)
     {
@@ -61,6 +63,15 @@ public partial class AffiliationView : VBoxContainer
         string summary = $"Rank {a.Rank} · {a.TotalMembers:N0} members";
         if (a.Followers > 0) summary += $" · {a.Followers:N0} below you";
         _allegiance.AddChild(Text(summary, Palette.TextDim, 12));
+        if (a is { Patron: not null, IsMonarch: false, Self: { } self })
+        {
+            long? whole = PassedUp?.Invoke();
+            var passed = Text($"Passed up {self.PassedUp(whole)} XP", Palette.TextDim, 12);
+            passed.MouseFilter = MouseFilterEnum.Pass;
+            passed.TooltipText = "Experience you have earned for those above you since you swore."
+                + (self.XpTithed == uint.MaxValue && !(whole > self.XpTithed) ? "\nThe server has a higher count, but can't send more than this." : "");
+            _allegiance.AddChild(passed);
+        }
         if (a.Vassals.Count == 0) return;
         var line = new HFlowContainer();
         line.AddThemeConstantOverride("h_separation", 10);
@@ -68,7 +79,7 @@ public partial class AffiliationView : VBoxContainer
         foreach (var v in a.Vassals.OrderByDescending(v => v.Online).ThenBy(v => v.Name))
         {
             var name = Text(v.Name, v.Online ? Online : Offline, 12);
-            name.TooltipText = $"{v.Name}, level {v.Level}, rank {v.Rank}{(v.Online ? ", online" : "")}\n{v.XpTithed:N0} XP passed up";
+            name.TooltipText = $"{v.Name}, level {v.Level}, rank {v.Rank}{(v.Online ? ", online" : "")}\n{v.PassedUp()} XP passed up";
             name.MouseFilter = MouseFilterEnum.Pass;
             line.AddChild(name);
         }

@@ -5,7 +5,19 @@ namespace AcClient.Core.World.Social;
 /// <summary>One person in an allegiance as AllegianceUpdate describes them.</summary>
 public sealed record AllegianceMember(
     uint Guid, string Name, uint Level, uint Rank, byte Gender, byte Heritage,
-    uint Loyalty, uint Leadership, bool Online, uint XpCached, uint XpTithed);
+    uint Loyalty, uint Leadership, bool Online, uint XpCached, uint XpTithed)
+{
+    /// <summary>
+    /// The experience passed up, "4,294,967,295+" at the most the message holds: servers count on past
+    /// it but send no more. <paramref name="whole"/>: the server's own count, where it sends one.
+    /// </summary>
+    public string PassedUp(long? whole = null) => whole > XpTithed ? $"{whole:N0}" : Count(XpTithed);
+
+    /// <summary>Experience the patron has yet to receive, marked the same.</summary>
+    public string Waiting => Count(XpCached);
+
+    private static string Count(uint xp) => xp == uint.MaxValue ? $"{xp:N0}+" : $"{xp:N0}";
+}
 
 /// <summary>
 /// The player's place in an allegiance (AllegianceUpdate, event 0x0020): its name, the player's

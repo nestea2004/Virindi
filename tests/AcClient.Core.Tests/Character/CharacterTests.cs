@@ -153,6 +153,30 @@ public class CharacterDatTests(CharacterDatFixture dats, ITestOutputHelper outpu
         Assert.Equal(10, into);
         Assert.Equal((long)(rules.Xp.Level[3] - rules.Xp.Level[2]), span);
     }
+
+    [Fact]
+    public void Levels_go_on_past_275_on_DreamWeave_only()
+    {
+        if (dats.Portal is null) return;
+        var rules = CharacterRules.Load(dats.Portal)!;
+        // A level 344 there: the server asks 2,512,986,244 more, as its own plugin reads it.
+        var stats = new CharacterStats { Level = 344, TotalXp = 600_303_541_190 };
+        Assert.Equal((0, 0), rules.LevelProgress(stats));
+        stats.LevelsGoOn = true;
+        var (into, span) = rules.LevelProgress(stats);
+        Assert.Equal(2_512_986_244, span - into);
+        // Up to 275 nothing changes.
+        Assert.Equal(rules.Xp.LevelProgress(100, 50_000_000), rules.Xp.LevelProgress(100, 50_000_000, goOn: true));
+    }
+
+    [Theory]
+    [InlineData("play.acdreamweave.com", null, true)]
+    [InlineData("PLAY.ACDREAMWEAVE.COM.", "", true)]
+    [InlineData("127.0.0.1", "DreamWeave", true)]
+    [InlineData("notacdreamweave.com", "Coldeve", false)]
+    [InlineData(null, null, false)]
+    public void DreamWeave_is_known_by_address_or_name(string? host, string? world, bool there) =>
+        Assert.Equal(there, AcClient.Core.Servers.DreamWeave.Is(host, world));
 }
 
 public class CharacterMessageTests

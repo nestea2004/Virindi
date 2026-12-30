@@ -21,7 +21,7 @@ public partial class CharacterWindow : PanelContainer
     private readonly CharacterCommands _commands;
     private volatile bool _dirty = true;
 
-    private Label _name = null!, _subtitle = null!, _unassigned = null!, _credits = null!, _totalXp = null!;
+    private Label _name = null!, _subtitle = null!, _unassigned = null!, _credits = null!, _totalXp = null!, _nextLevel = null!, _luminance = null!;
     private XpMeter _xpBar = null!;
     private readonly Dictionary<AttributeId, StatRow> _attributeRows = new();
     private readonly Dictionary<VitalId, StatRow> _vitalRows = new();
@@ -396,9 +396,11 @@ public partial class CharacterWindow : PanelContainer
         _totalXp.AddThemeColorOverride("font_color", Acpp.Muted);
         _totalXp.AddThemeFontSizeOverride("font_size", 14);
         list.AddChild(_totalXp);
+        _nextLevel = new Label { MouseFilter = MouseFilterEnum.Pass };
+        _luminance = new Label { MouseFilter = MouseFilterEnum.Pass, TooltipText = "Luminance you have, and the most you can hold." };
         _unassigned = new Label { MouseFilter = MouseFilterEnum.Pass, TooltipText = "Experience earned but not yet spent on attributes, vitals or skills." };
         _credits = new Label { MouseFilter = MouseFilterEnum.Pass, TooltipText = "Skill credits train new skills. You earn more as you level." };
-        foreach (var l in new[] { _unassigned, _credits }) { l.AddThemeFontSizeOverride("font_size", 15); list.AddChild(l); }
+        foreach (var l in new[] { _nextLevel, _unassigned, _luminance, _credits }) { l.AddThemeFontSizeOverride("font_size", 15); list.AddChild(l); }
 
         list.AddChild(Band("Attributes"));
         foreach (var id in Enum.GetValues<AttributeId>())
@@ -530,19 +532,26 @@ public partial class CharacterWindow : PanelContainer
         string heritage = CharacterStats.HeritageName(s.Heritage);
         string gender = s.Gender switch { 1 => "Male", 2 => "Female", _ => "" };
         _subtitle.Text = string.Join(" ", new[] { s.Level > 0 ? $"Level {s.Level}" : "", $"{gender} {heritage}".Trim() }.Where(t => t != ""));
+        if (s.Int(CharacterStats.PropPlayerKillerStatus) is { } pk) _subtitle.Text += "  ·  " + (AcClient.Core.World.Appraisal.CreatureSheet.PkStatus(pk) ?? "Non-Player Killer");
         _totalXp.Text = $"Total XP {s.TotalXp:N0}";
         _totalXp.TooltipText = s.Deaths > 0 ? $"Deaths: {s.Deaths:N0}" : "";
 
-        if (Rules?.LevelProgress(s) is var (into, span) && span > 0)
+        var (into, span) = Rules?.LevelProgress(s) ?? (0, 0);
+        if (span > 0)
         {
             _xpBar.SetValue(into / (float)span, $"{into:N0} / {span:N0} to level {s.Level + 1}");
             _xpBar.TooltipText = $"{span - into:N0} experience to level {s.Level + 1}.";
+            _nextLevel.Text = $"XP to next level  {span - into:N0}";
         }
         else
         {
             _xpBar.SetValue(Rules is null ? 0 : 1, Rules is null ? "" : s.Level > 0 ? "Maximum level" : "");
             _xpBar.TooltipText = "";
         }
+        _nextLevel.Visible = span > 0;
+        long mostLuminance = s.Int64(CharacterStats.PropMaximumLuminance) ?? 0;
+        _luminance.Visible = mostLuminance > 0;
+        _luminance.Text = $"Luminance  {s.Int64(CharacterStats.PropAvailableLuminance) ?? 0:N0} / {mostLuminance:N0}";
         _unassigned.Text = $"Unassigned XP  {s.UnassignedXp:N0}";
         _credits.Text = s.TotalSkillCredits > 0 ? $"Skill credits  {s.SkillCredits} / {s.TotalSkillCredits}" : $"Skill credits  {s.SkillCredits}";
         _skillsCredits.Text = _untrainedCredits.Text = $"{_credits.Text}      Unassigned XP  {s.UnassignedXp:N0}";

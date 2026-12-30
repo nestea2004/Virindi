@@ -134,7 +134,9 @@ the name the server gives itself; `/plugins` lists the others as not loaded here
 Infinite Leaftide. RynthThreads (gem crafting) loads on DreamWeave.
 
 Build them with [rynthservers-virindi.patch](rynthservers-virindi.patch), RynthServers cloned beside RynthCore and
-RynthSuite: it keeps their files in Virindi's data folder and ties RynthThreads to DreamWeave.
+RynthSuite: it keeps their files in Virindi's data folder, ties RynthThreads to DreamWeave, and leaves out RynthDreamWeave's
+Character panel, which closed Virindi's Character window to open itself. That window shows the same: on DreamWeave the
+experience to the next level goes on past 275. Plugins can read the character's skills and costs, not spend experience.
 
 Not in Virindi: RynthCore's web panels, its choice of server by hand, and RynthILT's Bounties and Guardian panels.
 
