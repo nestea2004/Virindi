@@ -76,6 +76,37 @@ public sealed class ProfileLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Another_folder_takes_the_files_along()
+    {
+        Put(Path.Combine(Old("MetaFiles"), "Hunt.af"), "hunt");
+        Put(Path.Combine(_dir, "vtank", "Keep.utl"), "keep");
+        Prepare();
+        string first = ProfileLibrary.Root, tank = ProfileLibrary.VTankFolder;
+        File.WriteAllText(Path.Combine(first, "MetaFiles", "Hunt.af"), "edited");
+        Put(Path.Combine(tank, "Later.met"), "later");
+        ProfileLibrary.Root = Path.Combine(_dir, "Local", "Virindi");
+        string json = System.Text.Json.JsonSerializer.Serialize(new { Folder = tank });
+
+        Prepare();
+        Assert.Equal("edited", File.ReadAllText(Path.Combine(ProfileLibrary.Root, "MetaFiles", "Hunt.af")));
+        Assert.Equal("later", File.ReadAllText(Path.Combine(ProfileLibrary.VTankFolder, "Later.met")));
+        Assert.True(File.Exists(Path.Combine(first, "MetaFiles", "Hunt.af")));
+        File.WriteAllText(Path.Combine(Old("MetaFiles"), "New.af"), "new");
+        Assert.True(File.Exists(Path.Combine(ProfileLibrary.Root, "MetaFiles", "New.af")));
+
+        Assert.Empty(Prepare()); // and at later starts a character's saved path still follows
+        using var doc = System.Text.Json.JsonDocument.Parse(ProfileLibrary.Repoint(json)!);
+        Assert.Equal(ProfileLibrary.VTankFolder, doc.RootElement.GetProperty("Folder").GetString());
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("somewhere", false)]
+    [InlineData(" \"C:/My Files/Virindi/\" ", true)]
+    public void The_folder_typed_in_options(string typed, bool taken) =>
+        Assert.Equal(taken ? @"C:\My Files\Virindi" : ProfileLibrary.DefaultRoot, ProfileLibrary.RootFor(typed));
+
+    [Fact]
     public void Saved_paths_follow_the_copy()
     {
         const string json = """{"Folder":"C:\\Turbine\\Plugins-Dev\\VirindiTank","MetaFile":"c:\\turbine\\plugins-dev\\virinditank\\x\\Hunt.met","Other":"C:\\Turbine\\Plugins-Dev\\VirindiTankClassicLooter"}""";

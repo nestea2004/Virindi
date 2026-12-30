@@ -160,7 +160,8 @@ In `Documents\Virindi`, a folder for each kind:
 
 The first start copies your existing files there and deletes none: RynthAi's old folders are kept in
 `%APPDATA%\Godot\app_userdata\Virindi\rynth\before-documents`, with links left in their old places, and
-`C:\Turbine\Plugins-Dev\VirindiTank` is only copied from. Set `VIRINDI_PROFILES` to use another folder.
+`C:\Turbine\Plugins-Dev\VirindiTank` is only copied from. To use another
+folder, type it under "Profile folder" in Options: the next start copies your files there.
 
 ## VirindiTank files
 

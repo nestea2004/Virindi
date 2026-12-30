@@ -241,6 +241,7 @@ public partial class OptionsWindow : MenuWindow
         Check(grid, "Show all NPC and creature names", s.ShowNpcNames, v => s.ShowNpcNames = v)
             .TooltipText = "Off: only your target's name, the one under the mouse, and players'";
         ScreenshotRow(grid, s);
+        ProfileRow(grid, s);
         grid.Group("Camera and Mouse Options");
         Slider(grid, "Mouse-look sensitivity", 0.1, 3, 0.05, s.MouseSensitivity, v => $"{v:0.00}x", v => s.MouseSensitivity = (float)v);
         Check(grid, "Invert mouse Y", s.InvertY, v => s.InvertY = v);
@@ -293,6 +294,24 @@ public partial class OptionsWindow : MenuWindow
         var row = sheet.Row(new MenuChoice(label, items, selected, MathF.Max(80, MathF.Ceiling(width))));
         row.Drop.ItemSelected += i => changed((int)i);
         return row.Drop;
+    }
+
+    /// <summary>The folder for metas, routes and loot profiles: typed in (blank for Documents\Virindi), used from the next start.</summary>
+    private static void ProfileRow(Sheet sheet, GameSettings s)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        row.AddChild(MenuKit.Text("Profile folder", MenuKit.Ink));
+        var folder = MenuKit.Field("Documents\\Virindi", 100);
+        folder.Text = s.ProfileFolder;
+        folder.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        folder.TooltipText = "Where your metas, routes and loot profiles are, from the next start: your files are copied there. Leave blank for "
+            + AcClient.Core.Automation.VTank.ProfileLibrary.DefaultRoot;
+        void Take() => s.ProfileFolder = folder.Text;
+        folder.TextSubmitted += _ => Take();
+        folder.FocusExited += Take;
+        row.AddChild(folder);
+        sheet.Row(row);
     }
 
     /// <summary>The screenshot folder: typed in (blank for the game's own), taken on Enter or leaving the box.</summary>

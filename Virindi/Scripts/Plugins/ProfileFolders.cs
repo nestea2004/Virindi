@@ -5,7 +5,7 @@ namespace Virindi.Plugins;
 
 /// <summary>
 /// Brings the metas, routes and loot profiles to Documents\Virindi (<see cref="ProfileLibrary"/>) while the player
-/// signs in; the plugins and LifeTank wait for it. VIRINDI_PROFILES names another folder. Offline checks and
+/// signs in; the plugins and LifeTank wait for it. Options has another folder, VIRINDI_PROFILES one for this run. Offline checks and
 /// previews leave the player's folders alone unless it is set.
 /// </summary>
 public static class ProfileFolders
@@ -15,8 +15,8 @@ public static class ProfileFolders
     public static void Start(bool offline)
     {
         string? other = System.Environment.GetEnvironmentVariable("VIRINDI_PROFILES");
-        if (!string.IsNullOrWhiteSpace(other)) ProfileLibrary.Root = other;
-        else if (offline) return;
+        ProfileLibrary.Root = ProfileLibrary.RootFor(string.IsNullOrWhiteSpace(other) ? GameSettings.Current.ProfileFolder : other);
+        if (offline && string.IsNullOrWhiteSpace(other)) return;
         string rynth = ProjectSettings.GlobalizePath("user://rynth"), lifeTank = ProjectSettings.GlobalizePath("user://lifetank");
         _move = Task.Run(() =>
         {

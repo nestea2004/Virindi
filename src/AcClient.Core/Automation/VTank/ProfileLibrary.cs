@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace AcClient.Core.Automation.VTank;
 
 /// <summary>
-/// Where the player's metas, routes and loot profiles are: Documents\Virindi, a folder for each kind.
+/// Where the player's metas, routes and loot profiles are: Documents\Virindi or the folder chosen in Options, with
+/// a folder for each kind.
 /// MetaFiles, NavProfiles and LootProfiles are RynthAi's; the plugins look for them in their own data folder,
 /// so a folder link (junction) is left there. VirindiTank is what LifeTank reads, copied once from a Decal
 /// install; LifeTank\Routes and LifeTank\Profiles are what LifeTank saves.
@@ -18,7 +19,18 @@ public static class ProfileLibrary
     public static readonly string[] RynthFolders = ["MetaFiles", "NavProfiles", "LootProfiles"];
     private static readonly string[] VTankFiles = [".met", ".af", ".nav", ".utl", ".usd"];
 
-    public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Virindi");
+    public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Virindi");
+    public static string Root { get; set; } = DefaultRoot;
+    /// <summary>The library's folders before the player chose another: LifeTank's saved paths into them are turned too.</summary>
+    private static string[] _former = [];
+
+    /// <summary>The folder for what the player typed: the usual one when blank or not a full path.</summary>
+    public static string RootFor(string? chosen)
+    {
+        chosen = chosen?.Trim().Trim('"') ?? "";
+        try { return Path.IsPathFullyQualified(chosen) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen)) : DefaultRoot; }
+        catch (ArgumentException) { return DefaultRoot; }
+    }
     public static string VTankFolder => Path.Combine(Root, "VirindiTank");
     public static string Routes => Path.Combine(Root, "LifeTank", "Routes");
     public static string Profiles => Path.Combine(Root, "LifeTank", "Profiles");
@@ -30,19 +42,26 @@ public static class ProfileLibrary
     public static List<string> Prepare(string rynth, string lifeTank, string oldVTank = OldVTankFolder)
     {
         var said = new List<string>();
+        string? before = null;
         // Two clients started together: one moves, the other waits for it.
         using var one = new Mutex(false, "Virindi.ProfileLibrary");
         try { one.WaitOne(TimeSpan.FromMinutes(1)); } catch (AbandonedMutexException) { }
         try
         {
+            string rootsFile = Path.Combine(rynth, "profile-roots.txt");
+            Try("Folder", () => { before = Remember(rootsFile, Path.Combine(rynth, "suite", "RynthAi", RynthFolders[0])); return null; });
             foreach (string name in RynthFolders)
                 Try(name, () => Share(Path.Combine(rynth, "suite", "RynthAi", name), Path.Combine(Root, name), Path.Combine(rynth, "before-documents", name)));
-            Try("VirindiTank", () => CopyOnce(oldVTank, VTankFolder, VTankFiles));
-            Try("Routes", () => CopyOnce(Path.Combine(lifeTank, "routes"), Routes, [".json"]));
-            Try("Profiles", () => CopyOnce(Path.Combine(lifeTank, "profiles"), Profiles, [".json"]));
+            Try("VirindiTank", () => CopyOnce(From("VirindiTank", oldVTank), VTankFolder, VTankFiles));
+            Try("Routes", () => CopyOnce(From(@"LifeTank\Routes", Path.Combine(lifeTank, "routes")), Routes, [".json"]));
+            Try("Profiles", () => CopyOnce(From(@"LifeTank\Profiles", Path.Combine(lifeTank, "profiles")), Profiles, [".json"]));
         }
         finally { one.ReleaseMutex(); }
         return said;
+
+        // After a change of folder the files come from the last one, not from where they were first.
+        string From(string name, string first) =>
+            before is not null && Directory.Exists(Path.Combine(before, name)) ? Path.Combine(before, name) : first;
 
         void Try(string what, Func<string?> step)
         {
@@ -54,16 +73,47 @@ public static class ProfileLibrary
         }
     }
 
+    /// <summary>Notes the folder used last when it isn't <see cref="Root"/>, and reads the ones used before. Returns the last one.</summary>
+    private static string? Remember(string file, string link)
+    {
+        var roots = File.Exists(file) ? File.ReadAllLines(file).Where(l => l.Length > 0).ToList() : [];
+        string? last = new DirectoryInfo(link).LinkTarget is { } target ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(target)) : null;
+        if (last is not null && Same(last, Root)) last = null;
+        if (last is not null && !roots.Exists(r => Same(r, last)))
+        {
+            roots.Add(last);
+            File.WriteAllLines(file, roots);
+        }
+        _former = roots.Where(r => !Same(r, Root)).ToArray();
+        return last;
+    }
+
+    private static bool Same(string a, string b) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)).Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Copies <paramref name="old"/>'s files to <paramref name="shared"/> (a file already there stays), keeps the old folder
     /// as <paramref name="kept"/> and links the old place to the new. The full paths saved in settings go on working.
     /// </summary>
     private static string? Share(string old, string shared, string kept)
     {
-        if (IsLink(old))
+        if (new DirectoryInfo(old).LinkTarget is { } target)
         {
+            if (Same(target, shared))
+            {
+                Directory.CreateDirectory(shared);
+                return null;
+            }
+            int moved = Directory.Exists(target) ? Copy(target, shared, null) : 0;
             Directory.CreateDirectory(shared);
-            return null;
+            Directory.Delete(old); // the link only
+            try { Link(old, shared); }
+            catch
+            {
+                Link(old, target);
+                throw;
+            }
+            return $"{moved} files copied to {shared}; {target} is unchanged";
         }
         int copied = Directory.Exists(old) ? Copy(old, shared, null) : 0;
         Directory.CreateDirectory(shared);
@@ -115,8 +165,7 @@ public static class ProfileLibrary
         return copied;
     }
 
-    public static bool IsLink(string folder) =>
-        Directory.Exists(folder) && (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0;
+    public static bool IsLink(string folder) => new DirectoryInfo(folder).LinkTarget is not null;
 
     /// <summary>A junction: unlike a symbolic link it needs no administrator. .NET can't make one, so Windows' mklink does.</summary>
     private static void Link(string at, string to)
@@ -128,9 +177,14 @@ public static class ProfileLibrary
         if (made.ExitCode != 0 || !IsLink(at)) throw new IOException("Couldn't link the folder. " + error.Trim());
     }
 
-    private static readonly Regex OldPath = new(Regex.Escape(OldVTankFolder.Replace(@"\", @"\\")) + @"(?=""|\\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>A saved LifeTank profile's paths into the old VirindiTank folder, turned to the library's copy once there is one.</summary>
-    public static string? Repoint(string? json) =>
-        json is null || !Directory.Exists(VTankFolder) ? json : OldPath.Replace(json, _ => VTankFolder.Replace(@"\", @"\\"));
+    public static string? Repoint(string? json)
+    {
+        if (json is null || !Directory.Exists(VTankFolder)) return json;
+        foreach (string old in _former.Select(r => Path.Combine(r, "VirindiTank")).Prepend(OldVTankFolder))
+            json = Regex.Replace(json, Regex.Escape(old.Replace(@"\", @"\\")) + @"(?=""|\\)", _ => VTankFolder.Replace(@"\", @"\\"),
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return json;
+    }
 }

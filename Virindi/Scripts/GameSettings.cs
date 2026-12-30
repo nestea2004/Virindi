@@ -126,6 +126,7 @@ public sealed class GameSettings
     private bool _showQuestStamps;
     private bool _showNames = true;
     private bool _showNpcNames; // off: only the target's name (and players')
+    private string _profileFolder = ""; // "": Documents\Virindi. Not reset with the others: the files are there.
     private string _screenshotFolder = ""; // "": the game's own folder (user://screenshots)
     private float _mouseSensitivity = 1f;
     private bool _invertY;
@@ -158,6 +159,8 @@ public sealed class GameSettings
     public bool ShowNpcNames { get => _showNpcNames; set => Set(ref _showNpcNames, value, nameof(ShowNpcNames)); }
     /// <summary>Where screenshots go; empty for the game's own folder.</summary>
     public string ScreenshotFolder { get => _screenshotFolder; set => Set(ref _screenshotFolder, (value ?? "").Trim(), nameof(ScreenshotFolder)); }
+    /// <summary>Where the metas, routes and loot profiles are, from the next start; empty for Documents\Virindi.</summary>
+    public string ProfileFolder { get => _profileFolder; set => Set(ref _profileFolder, (value ?? "").Trim(), nameof(ProfileFolder)); }
     /// <summary>Mouse-look multiplier (0.1-3); see <see cref="MouseLook"/>.</summary>
     public float MouseSensitivity { get => _mouseSensitivity; set => Set(ref _mouseSensitivity, Mathf.Clamp(value, 0.1f, 3f), nameof(MouseSensitivity)); }
     public bool InvertY { get => _invertY; set => Set(ref _invertY, value, nameof(InvertY)); }
@@ -440,6 +443,7 @@ public sealed class GameSettings
         s._showQuestStamps = (bool)c.GetValue("interface", "show_quest_stamps", s._showQuestStamps);
         s._showNames = (bool)c.GetValue("interface", "show_names", s._showNames);
         s._showNpcNames = (bool)c.GetValue("interface", "show_npc_names", s._showNpcNames);
+        s._profileFolder = (string)c.GetValue("interface", "profile_folder", s._profileFolder);
         s._screenshotFolder = (string)c.GetValue("interface", "screenshot_folder", s._screenshotFolder);
         s._mouseSensitivity = Mathf.Clamp((float)c.GetValue("interface", "mouse_sensitivity", s._mouseSensitivity), 0.1f, 3f);
         s._invertY = (bool)c.GetValue("interface", "invert_y", s._invertY);
@@ -500,6 +504,7 @@ public sealed class GameSettings
         c.SetValue("interface", "show_quest_stamps", ShowQuestStamps);
         c.SetValue("interface", "show_names", ShowNames);
         c.SetValue("interface", "show_npc_names", ShowNpcNames);
+        c.SetValue("interface", "profile_folder", ProfileFolder);
         c.SetValue("interface", "screenshot_folder", ScreenshotFolder);
         c.SetValue("interface", "mouse_sensitivity", MouseSensitivity);
         c.SetValue("interface", "invert_y", InvertY);
