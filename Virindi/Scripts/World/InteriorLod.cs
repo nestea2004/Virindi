@@ -10,6 +10,10 @@ namespace Virindi.World;
 internal sealed class InteriorLod(ModelCache models, TextureLibrary textures)
 {
     private readonly Dictionary<uint, Color> _colours = new();
+    // CellBuilder builds rooms serially on the main thread. Reuse staging space across blocks.
+    private readonly List<Vector3> _vertices = new(), _normals = new();
+    private readonly List<Color> _vertexColours = new();
+    private Vector3[] _points = [];
     private readonly StandardMaterial3D _paint = new()
     {
         VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true,
@@ -19,9 +23,12 @@ internal sealed class InteriorLod(ModelCache models, TextureLibrary textures)
     public MeshInstance3D? Build(EnvCell cell, ModelMesh shell)
     {
         if (shell.TriangleCount == 0 || shell.Submeshes.Count + cell.StaticObjects.Count < 2) return null;
-        var vertices = new List<Vector3>();
-        var normals = new List<Vector3>();
-        var colours = new List<Color>();
+        var vertices = _vertices;
+        var normals = _normals;
+        var colours = _vertexColours;
+        vertices.Clear();
+        normals.Clear();
+        colours.Clear();
         var frame = CellBuilder.PlacementOf(cell.Frame);
         foreach (var sub in shell.Submeshes)
         {
@@ -37,7 +44,8 @@ internal sealed class InteriorLod(ModelCache models, TextureLibrary textures)
                 Append(sub, placement, true, transform);
         }
 
-        var arrays = new Godot.Collections.Array();
+        if (vertices.Count == 0) return null;
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
@@ -56,19 +64,21 @@ internal sealed class InteriorLod(ModelCache models, TextureLibrary textures)
         void Append(ModelSubmesh sub, Transform3D local, bool simplify, System.Numerics.Matrix4x4 part = default)
         {
             Color colour = Average(sub.SurfaceId);
-            Vector3 Point(int i)
+            // Transform each shared vertex once, rather than once for every incident triangle.
+            if (_points.Length < sub.Positions.Count) _points = new Vector3[sub.Positions.Count];
+            for (int i = 0; i < sub.Positions.Count; i++)
             {
-                var v = sub.Positions[sub.Indices[i]];
-                if (!simplify) return local * ModelCache.ToGodot(v);
-                var p = ModelCache.ToGodot(System.Numerics.Vector3.Transform(v, part));
-                // Collapse small furniture details on a 20 cm grid in object space.
-                return local * p.Snapped(Vector3.One * 0.2f);
+                var v = sub.Positions[i];
+                // Preserve the shell and openings exactly. Only snap furniture in object space.
+                _points[i] = local * (simplify
+                    ? ModelCache.ToGodot(System.Numerics.Vector3.Transform(v, part)).Snapped(Vector3.One * 0.2f)
+                    : ModelCache.ToGodot(v));
             }
             for (int i = 0; i + 2 < sub.Indices.Count; i += 3)
             {
-                var a = Point(i);
-                var b = Point(i + 1);
-                var c = Point(i + 2);
+                var a = _points[sub.Indices[i]];
+                var b = _points[sub.Indices[i + 1]];
+                var c = _points[sub.Indices[i + 2]];
                 var normal = (b - a).Cross(c - a);
                 if (normal.LengthSquared() < 1e-14f) continue;
                 normal = normal.Normalized();
