@@ -59,6 +59,9 @@ public partial class Terrain : Node3D
     private volatile bool _warming;
     private IEnumerator<bool>? _building;           // the block being built, a step per call
     private (int X, int Y)? _buildingKey;
+    private static readonly bool InteriorDetail = !OS.GetCmdlineUserArgs().Contains("--full-interiors");
+    private static readonly bool CullRooms = !OS.GetCmdlineUserArgs().Contains("--all-rooms");
+    private static readonly bool BatchScenery = !OS.GetCmdlineUserArgs().Contains("--single-scenery");
     private static readonly bool TraceBuilds = OS.GetCmdlineUserArgs().Contains("--trace-builds");
 
     public Terrain(DatCollection dats, ModelCache models, Texture2DArray? groundTextures, CellBuilder? cells = null)
@@ -355,9 +358,9 @@ public partial class Terrain : Node3D
         var block = _dats.GetLandblock(bx, by);
         if (block is null) yield break;
         var node = new Node3D { Name = $"Landblock {bx:X2}{by:X2}" };
-        var interiors = _cells?.CreateRoot(bx, by);
+        var interiors = _cells?.CreateRoot(bx, by, CullRooms && IsFlatAtSeaLevel(block));
         if (interiors is not null)
-            foreach (var step in _cells!.Fill(interiors, bx, by)) yield return step;
+            foreach (var step in _cells!.Fill(interiors, bx, by, InteriorDetail && !IsFlatAtSeaLevel(block))) yield return step;
         // Dungeon landblocks have no outdoor ground: all heights zero and only cells.
         if (interiors is null || !IsFlatAtSeaLevel(block))
             node.AddChild(new MeshInstance3D { Mesh = BuildMesh(block), Name = "Ground" });
@@ -382,8 +385,7 @@ public partial class Terrain : Node3D
         foreach (var s in _sceneryPlaced.GetValueOrDefault((bx, by)) ?? [])
             if (Virindi.Effects.FixedEffects.HasEffect(_models.Library, s.ModelId))
             {
-                var at = Placement(s.Origin, s.Orientation);
-                yield return new(s.ModelId, new Transform3D(at.Basis.Scaled(Vector3.One * s.Scale), at.Origin));
+                yield return new(s.ModelId, SceneryTransform(s));
             }
         if (_cells is null) yield break;
         var land = IsDungeon(bx, by) ? null : _dats.GetLandblockInfo(bx, by);
@@ -439,20 +441,34 @@ public partial class Terrain : Node3D
         if (_scenery is null) yield break;
         var items = _scenery.Generate(bx, by);
         _sceneryPlaced[(bx, by)] = items;
+        SceneryBatch? batch = null;
         foreach (var item in items)
         {
             if (_models.Get(item.ModelId) is not { } mesh) continue;
-            var o = item.Origin;
-            var q = item.Orientation;
-            node.AddChild(new MeshInstance3D
-            {
-                Mesh = mesh,
-                Position = new Vector3(o.X, o.Z, -o.Y),
-                Quaternion = new Quaternion(q.X, q.Z, -q.Y, q.W).Normalized(),
-                Scale = Vector3.One * item.Scale,
-            });
+            var transform = SceneryTransform(item);
+            if (BatchScenery)
+                (batch ??= new SceneryBatch()).Add(mesh, transform);
+            else
+                node.AddChild(new MeshInstance3D { Mesh = mesh, Transform = transform });
             yield return true;
         }
+        if (batch is not null) node.AddChild(batch);
+    }
+
+    private static Transform3D SceneryTransform(SceneryObject item)
+    {
+        var at = Placement(item.Origin, item.Orientation);
+        return new Transform3D(at.Basis.Scaled(Vector3.One * item.Scale), at.Origin);
+    }
+
+    /// <summary>Offline viewers report a settled frame for comparison with --all-rooms and --single-scenery.</summary>
+    internal void ReportRendering()
+    {
+        var rooms = FindChildren("Cell *", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().ToArray();
+        var batches = _blocks.Values.SelectMany(b => b.GetChildren().OfType<SceneryBatch>()).ToArray();
+        var view = GetViewport();
+        int Count(Viewport.RenderInfo info) => view.GetRenderInfo(Viewport.RenderInfoType.Visible, info);
+        GD.Print($"Render stats: {FindChildren("Distant *", nameof(MeshInstance3D), true, false).Count} interior LODs,  {rooms.Count(r => r.IsVisibleInTree())}/{rooms.Length} rooms, {batches.Sum(b => b.Count)} instances in {batches.Length} batches, {GetTree().GetNodeCount()} nodes, {Count(Viewport.RenderInfo.DrawCallsInFrame)} draws, {Count(Viewport.RenderInfo.PrimitivesInFrame)} primitives");
     }
 
     /// <summary>Height of the ground at an AC global x/y, if that landblock is loaded.</summary>

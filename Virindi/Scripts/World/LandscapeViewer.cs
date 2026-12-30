@@ -44,7 +44,12 @@ public partial class LandscapeViewer : Node3D
                 if (terrain.PendingBlocks > 0 && waited < 40) return;
                 timer.Stop();
                 // A few more seconds for the bounce light and the shafts to settle.
-                GetTree().CreateTimer(4.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
+                GetTree().CreateTimer(4.0).Timeout += () =>
+                {
+                    terrain.ReportRendering();
+                    GetViewport().GetTexture().GetImage().SavePng(file);
+                    GetTree().Quit();
+                };
             };
             AddChild(timer);
         }

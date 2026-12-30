@@ -20,6 +20,7 @@ public sealed class CellBuilder
     private readonly Dictionary<ModelMesh, ArrayMesh?> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly DatCollection _dats;
     private CollisionCache? _collision;
+    private readonly InteriorLod _lod;
 
     public CellBuilder(DatCollection dats, ModelCache models, TextureCache textures)
     {
@@ -27,6 +28,7 @@ public sealed class CellBuilder
         _cells = new CellLibrary(dats);
         _models = models;
         _textures = textures;
+        _lod = new InteriorLod(models, textures.Library);
     }
 
     /// <summary>The underlying loader (cell data, failure reasons).</summary>
@@ -50,7 +52,7 @@ public sealed class CellBuilder
         return added;
     }
 
-    private static Transform3D PlacementOf(PartFrame frame)
+    internal static Transform3D PlacementOf(PartFrame frame)
     {
         var o = frame.Origin;
         var q = frame.Orientation;
@@ -70,21 +72,45 @@ public sealed class CellBuilder
     }
 
     /// <summary>The empty node interiors go under, or null when the landblock has no cells; <see cref="Fill"/> adds them.</summary>
-    public Node3D? CreateRoot(int lbX, int lbY)
+    public Node3D? CreateRoot(int lbX, int lbY, bool dungeon = false)
     {
-        if (_cells.GetCells(lbX, lbY).Count == 0) return null;
+        var cells = _cells.GetCells(lbX, lbY);
+        if (cells.Count == 0) return null;
+        // Replicated doors disappear at range. An outdoor connection anywhere in this
+        // block disqualifies it from dungeon culling, even on flat sea-level terrain.
+        dungeon = dungeon && _dats.GetLandblockInfo(lbX, lbY) is { Buildings.Count: 0 } info
+            && cells.Count == info.NumCells
+            && !cells.Any(c => c.Cell.SeenOutside || c.Cell.Portals.Any(p => p.LeadsOutside));
         // Building floors sit exactly at ground level in the dats, so the landscape z-fought with them
         // (grass flickering through the floor). Lift the interiors a hair: invisible, and it always wins.
-        return new Node3D { Name = "Cells", Position = new Vector3(0, FloorLift, 0) };
+        Node3D root = dungeon ? new DungeonRooms() : new Node3D();
+        root.Name = "Cells";
+        root.Position = new Vector3(0, FloorLift, 0);
+        return root;
     }
 
     /// <summary>Adds the landblock's cells to <paramref name="root"/> one at a time, yielding after each (to spread the work over frames).</summary>
-    public IEnumerable<bool> Fill(Node3D root, int lbX, int lbY)
+    public IEnumerable<bool> Fill(Node3D root, int lbX, int lbY, bool useLod = false)
     {
         foreach (var (cell, model) in _cells.GetCells(lbX, lbY))
         {
+            Node3D visuals = root;
+            var distant = useLod && root is not DungeonRooms && model is not null ? _lod.Build(cell, model) : null;
+            if (distant is not null)
+            {
+                root.AddChild(distant);
+                visuals = distant;
+            }
             if (model is not null && MeshFor(model) is { } mesh)
-                root.AddChild(Place(new MeshInstance3D { Mesh = mesh, Layers = 1 | DungeonLight.RoomLayer, Name = $"Cell {cell.Id & 0xFFFF:X4}" }, cell.Frame));
+            {
+                var shell = Place(new MeshInstance3D { Mesh = mesh, Layers = 1 | DungeonLight.RoomLayer, Name = $"Cell {cell.Id & 0xFFFF:X4}" }, cell.Frame);
+                if (root is DungeonRooms rooms) visuals = rooms.AddRoom(cell, shell);
+                else
+                {
+                    visuals.AddChild(shell);
+                    if (distant is not null) shell.VisibilityParent = "..";
+                }
+            }
 
             // Static objects' frames are landblock-local, not relative to the cell.
             foreach (var placed in cell.StaticObjects)
@@ -97,7 +123,9 @@ public sealed class CellBuilder
                     root.AddChild(holder);
                 }
                 if (_models.Get(placed.ModelId) is not { } objMesh) continue;
-                root.AddChild(Place(new MeshInstance3D { Mesh = objMesh, Layers = 1 | DungeonLight.RoomLayer }, placed.Frame));
+                var item = Place(new MeshInstance3D { Mesh = objMesh, Layers = 1 | DungeonLight.RoomLayer }, placed.Frame);
+                visuals.AddChild(item);
+                if (distant is not null) item.VisibilityParent = "..";
             }
             yield return true;
         }

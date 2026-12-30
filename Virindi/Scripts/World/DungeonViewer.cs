@@ -154,10 +154,11 @@ public partial class DungeonViewer : Node3D
         camera.LookAtFromPosition(eye, eye + new Vector3(Mathf.Sin(heading), pitch, -Mathf.Cos(heading)), Vector3.Up);
     }
 
-    private async void Shoot(Node terrain, string file)
+    private async void Shoot(Terrain terrain, string file)
     {
         while (terrain.GetNodeOrNull($"Landblock {_x:X2}{_y:X2}") is null) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         for (int i = 0; i < 60; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        terrain.ReportRendering();
         GetViewport().GetTexture().GetImage().SavePng(file);
         // "--time": how long 200 frames take, as it is and then without the torches and lamps.
         if (OS.GetCmdlineUserArgs().Contains("--time"))

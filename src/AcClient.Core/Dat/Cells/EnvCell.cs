@@ -55,6 +55,21 @@ public sealed class EnvCell
 
     public bool SeenOutside => (Flags & EnvCellFlags.SeenOutside) != 0;
 
+    /// <summary>Union this room's potential visibility into a landblock-local set. A missing
+    /// visibility list is ambiguous, so the caller must draw the whole block in that case.</summary>
+    public bool TryAddVisibleRooms(HashSet<ushort> rooms)
+    {
+        if (SeenOutside || VisibleCells.Count == 0) return false;
+        rooms.Add((ushort)Id);
+        rooms.UnionWith(VisibleCells);
+        foreach (var portal in Portals)
+        {
+            if (portal.LeadsOutside) return false;
+            rooms.Add(portal.OtherCellId);
+        }
+        return true;
+    }
+
     /// <summary>Parses an EnvCell. Throws <see cref="InvalidDataException"/> or <see cref="EndOfStreamException"/> on bad data.</summary>
     public static EnvCell Parse(byte[] data)
     {
