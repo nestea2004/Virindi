@@ -11,7 +11,8 @@ namespace Virindi.Ui.Map;
 /// The map's picture and what is drawn over it: names of places on dark plates with a stem down to
 /// their spot (the more important first, the rest where there is room), your character, and the
 /// place picked. Left-drag moves the ground, right-drag turns the view, the wheel zooms about the
-/// pointer, a click picks a place or a spot, a double click goes closer.
+/// pointer, a click picks a place or a spot, a double click goes closer, and on a dungeon it (or
+/// a shift-click) opens the dungeon's own map.
 /// </summary>
 public partial class AtlasCanvas : Control
 {
@@ -20,7 +21,7 @@ public partial class AtlasCanvas : Control
     private List<MapPlace> _places = MapPlaces.TownsOnly();
     private readonly List<(Rect2 Box, MapPlace Place)> _shown = new();
     private readonly HashSet<PlaceKind> _hidden = new() { PlaceKind.Npc };
-    private MapPlace? _hover;
+    private MapPlace? _hover, _clicked;
     private Vector2 _pressedAt;
     private bool _panning, _turning, _moved;
 
@@ -42,6 +43,8 @@ public partial class AtlasCanvas : Control
     public event Action<AcVector3?>? Hovered;
     /// <summary>A place, or a bare spot, was clicked.</summary>
     public event Action<MapPlace?, AcVector3>? Picked;
+    /// <summary>A dungeon was double-clicked or shift-clicked.</summary>
+    public event Action<MapPlace>? Opened;
 
     public AcVector3 Player;
     public float Heading;
@@ -101,7 +104,14 @@ public partial class AtlasCanvas : Control
                 if (left.Pressed)
                 {
                     (_panning, _moved, _pressedAt) = (true, false, left.Position);
-                    if (left.DoubleClick && At(left.Position) is null && world.Pick(left.Position * Pixels) is { } spot)
+                    // The first click may have moved the name from under the pointer: it still counts.
+                    var on = At(left.Position) ?? (left.DoubleClick ? _clicked : null);
+                    if ((left.DoubleClick || left.ShiftPressed) && on is { Kind: PlaceKind.Dungeon })
+                    {
+                        (_panning, _clicked) = (false, null); // letting go is not another click
+                        Opened?.Invoke(on);
+                    }
+                    else if (left.DoubleClick && on is null && world.Pick(left.Position * Pixels) is { } spot)
                     {
                         world.GoTo(spot.X, spot.Y, world.Span * 0.35f);
                         _moved = true;
@@ -154,7 +164,8 @@ public partial class AtlasCanvas : Control
 
     private void Click(Vector2 p)
     {
-        if (At(p) is { } place) Picked?.Invoke(place, new AcVector3(place.Global, World!.HeightAt(place.Global.X, place.Global.Y)));
+        _clicked = At(p);
+        if (_clicked is { } place) Picked?.Invoke(place, new AcVector3(place.Global, World!.HeightAt(place.Global.X, place.Global.Y)));
         else if (World!.Pick(p * Pixels) is { } spot) Picked?.Invoke(null, spot);
     }
 

@@ -47,7 +47,7 @@ public partial class WorldMapWindow : Control
     public RoutePlotPanel Plotter => _plotter;
 
     /// <summary>Runs one of RynthNav's commands ("go 42.1N, 33.6E"); null or false when no such plugin is running.</summary>
-    public Func<string, bool>? Navigate { get; set; }
+    public Func<string, bool>? Navigate { get => _plotter.Navigate; set => _plotter.Navigate = value; }
 
     public WorldMapWindow()
     {
@@ -211,6 +211,8 @@ public partial class WorldMapWindow : Control
 
         _list.Picked += p => Choose(p, new AcVector3(p.Global, 0), go: true);
         _canvas.Picked += (p, at) => Choose(p, at, go: false);
+        _list.Opened += OpenDungeon;
+        _canvas.Opened += OpenDungeon;
         _canvas.Hovered += Tell;
         Resized += Arrange;
         FillList();
@@ -242,6 +244,14 @@ public partial class WorldMapWindow : Control
 
     // ------------------------------------------------------------------ the route plotter
 
+    /// <summary>A dungeon double-clicked or shift-clicked: its floor plan, from wherever you stand.</summary>
+    private void OpenDungeon(MapPlace p)
+    {
+        Choose(p, new AcVector3(p.Global, 0), go: false);
+        if (p.Landblock != 0) Plot(p.Landblock);
+        else _status.Text = $"The place list doesn't say which rooms are {p.Name}'s, so there is no map of it.";
+    }
+
     /// <summary>Opens a dungeon's floor plan to draw a route on.</summary>
     public void Plot(uint landblock)
     {
@@ -261,6 +271,7 @@ public partial class WorldMapWindow : Control
     {
         if (on && !Visible) Toggle();
         _plotter.Dats ??= Dats;
+        _plotter.EntranceOf = landblock => MapPlaces.EntranceOf(_canvas.Places, landblock, _canvas.Marked);
         _plotter.Visible = _back.Visible = on;
         foreach (var part in new Control[] { _side, _frame, _canvas, _gems, _status, _you }) part.Visible = !on;
         foreach (var (button, _) in _views) button.Visible = !on;
@@ -527,17 +538,18 @@ public partial class WorldMapWindow : Control
         buttons.AddChild(MenuKit.Button("Copy", () => DisplayServer.ClipboardSet(where), 60, low: true));
         if (p.Kind == PlaceKind.Dungeon && p.Landblock != 0)
         {
-            var plot = MenuKit.Button("Plot a Route", () => Plot(p.Landblock), 60, low: true);
-            plot.TooltipText = "The dungeon's floor plan, to draw a route on without going there";
+            var plot = MenuKit.Button("Dungeon Map", () => Plot(p.Landblock), 60, low: true);
+            plot.TooltipText = "The dungeon's floor plan, to look at or draw a route on without going there.\nDouble-click or shift-click the dungeon does the same.";
             buttons.AddChild(plot);
         }
         if (Navigate is { } navigate)
         {
             void Ask(string command) => _status.Text = navigate(command) ? $"RynthNav: {command}" : "RynthNav is not running.";
-            var arrow = MenuKit.Button("Arrow", () => Ask($"arrow {where}"), 60, low: true);
+            string target = spot ? p.Coordinates.Exact : p.TravelTarget;
+            var arrow = MenuKit.Button("Arrow", () => Ask($"arrow {target}"), 60, low: true);
             arrow.TooltipText = "RynthNav's arrow points the way";
             buttons.AddChild(arrow);
-            var walk = MenuKit.Button("Walk There", () => Ask($"go {where}"), 60, low: true);
+            var walk = MenuKit.Button("Walk There", () => Ask($"go {target}"), 60, low: true);
             walk.TooltipText = "RynthNav walks your character there, portals and recalls included";
             buttons.AddChild(walk);
         }

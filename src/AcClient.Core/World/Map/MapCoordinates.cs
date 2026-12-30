@@ -25,6 +25,11 @@ public readonly record struct MapCoordinates(float NorthSouth, float EastWest)
         string.Create(CultureInfo.InvariantCulture,
             $"{MathF.Abs(NorthSouth):0.0}{(NorthSouth >= 0 ? 'N' : 'S')}, {MathF.Abs(EastWest):0.0}{(EastWest >= 0 ? 'E' : 'W')}");
 
+    /// <summary>With a second decimal, "42.08N, 33.60E": within 1.2 m, where <see cref="ToString"/> is within 12.</summary>
+    public string Exact =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{MathF.Abs(NorthSouth):0.00}{(NorthSouth >= 0 ? 'N' : 'S')}, {MathF.Abs(EastWest):0.00}{(EastWest >= 0 ? 'E' : 'W')}");
+
     /// <summary>Parses "42.1N, 33.6E" (either order, comma or space separated, case-insensitive).</summary>
     public static bool TryParse(string text, out MapCoordinates coordinates)
     {

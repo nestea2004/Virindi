@@ -17,6 +17,12 @@ public sealed record MapPlace(PlaceKind Kind, string Name, MapCoordinates Coordi
     public uint Room { get; init; }
     /// <summary>A portal stands here: it is one, or a dungeon entered by one.</summary>
     public bool HasPortal { get; init; } = Kind == PlaceKind.Portal;
+
+    /// <summary>
+    /// What RynthNav's go and arrow take for this place: "21.54S, 1.70W Deep Hole". The name says which
+    /// place is meant there, and the second decimal keeps it within a few metres (one alone is 24 m).
+    /// </summary>
+    public string TravelTarget => $"{Coordinates.Exact} {Name}";
 }
 
 /// <summary>Something in a dungeon's room.</summary>
@@ -105,6 +111,16 @@ public static partial class MapPlaces
                 marks.Add(new RoomMark(PlaceKind.Dungeon, "Entrance", to));
         }
         return marks.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// The way into a dungeon: <paramref name="picked"/> when it is one, else an entrance with a portal
+    /// before one without. Null when no place on the surface leads there.
+    /// </summary>
+    public static MapPlace? EntranceOf(IEnumerable<MapPlace> places, uint landblock, MapPlace? picked = null)
+    {
+        bool Leads(MapPlace p) => p.Kind == PlaceKind.Dungeon && landblock != 0 && p.Landblock == landblock;
+        return picked is not null && Leads(picked) ? picked : places.Where(Leads).OrderBy(p => p.HasPortal ? 0 : 1).FirstOrDefault();
     }
 
     private static (uint, int, int) Spot(uint landblock, MapCoordinates at) =>

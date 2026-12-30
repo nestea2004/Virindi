@@ -64,6 +64,21 @@ public class AtlasTests
     }
 
     [Fact]
+    public void A_dungeon_is_travelled_to_by_the_entrance_picked_or_the_one_with_a_portal()
+    {
+        var walk = new MapPlace(PlaceKind.Dungeon, "Old Stairs", new MapCoordinates(10, 10), Landblock: 0x545A);
+        var portal = new MapPlace(PlaceKind.Dungeon, "Deep Hole", new MapCoordinates(-21.54f, -1.7f), Landblock: 0x545A) { HasPortal = true };
+        var other = new MapPlace(PlaceKind.Dungeon, "Elsewhere", new MapCoordinates(1, 1), Landblock: 0x0123);
+        MapPlace[] places = [walk, portal, other];
+        Assert.Same(portal, MapPlaces.EntranceOf(places, 0x545A));
+        Assert.Same(walk, MapPlaces.EntranceOf(places, 0x545A, walk));
+        Assert.Same(portal, MapPlaces.EntranceOf(places, 0x545A, other)); // what is picked on the map leads elsewhere
+        Assert.Null(MapPlaces.EntranceOf(places, 0x9999));
+        Assert.Null(MapPlaces.EntranceOf([new MapPlace(PlaceKind.Dungeon, "Unknown rooms", default)], 0));
+        Assert.Equal("21.54S, 1.70W Deep Hole", portal.TravelTarget);
+    }
+
+    [Fact]
     public void Search_puts_names_that_start_with_the_text_first()
     {
         var places = MapPlaces.Parse(File);

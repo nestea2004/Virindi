@@ -107,8 +107,9 @@ files using sample characters and items.
   - A rotating minimap with the LifeTank route drawn on it, and a quest log and tracker.
   - A route plotter on the world map: draw a LifeTank or VirindiTank `.nav` route on a dungeon's floor
     plan without going there. It fills in the way round corners, pits and furniture and marks legs
-    that can't be walked. Open it from a dungeon on the map (M), or with **Plot on map** on LifeTank's
-    Nav page. It draws dungeons only, and doesn't know of locked doors or monsters.
+    that can't be walked. Double-click or shift-click a dungeon on the map (M) or in its list, or use
+    **Plot on map** on LifeTank's Nav page. **Go There** has RynthNav take you to the dungeon, and
+    **Go, Then Walk It** has LifeTank walk the route once there. It draws dungeons only, and doesn't know of locked doors or monsters.
 
 ### The interface
 - **Layout:** a modern MMO HUD (unit frames, target frame, buff bar, XP bar, micro menu, bag bar)

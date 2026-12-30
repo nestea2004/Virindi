@@ -6,7 +6,8 @@ namespace Virindi.Ui.Map;
 
 /// <summary>
 /// The map's list of places: two lines each, the name and where it is. Only the rows on screen are
-/// drawn, so thousands cost no more than ten. Wheel or drag the bar to scroll; click to pick.
+/// drawn, so thousands cost no more than ten. Wheel or drag the bar to scroll; click to pick,
+/// double-click or shift-click a dungeon to open its own map.
 /// </summary>
 public partial class PlaceList : Control
 {
@@ -23,6 +24,8 @@ public partial class PlaceList : Control
     }
 
     public event Action<MapPlace>? Picked;
+    /// <summary>A dungeon was double-clicked or shift-clicked.</summary>
+    public event Action<MapPlace>? Opened;
     public MapPlace? Selected { get; private set; }
     public string Nothing { get; set; } = "Nothing found.";
 
@@ -66,7 +69,13 @@ public partial class PlaceList : Control
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } left:
                 _dragging = left.Pressed && Most > 0 && left.Position.X >= Size.X - Bar;
-                if (left.Pressed && RowAt(left.Position) is >= 0 and var row) { Select(_items[row]); Picked?.Invoke(_items[row]); }
+                if (left.Pressed && RowAt(left.Position) is >= 0 and var row)
+                {
+                    var place = _items[row];
+                    Select(place);
+                    if ((left.DoubleClick || left.ShiftPressed) && place.Kind == PlaceKind.Dungeon) Opened?.Invoke(place);
+                    else Picked?.Invoke(place);
+                }
                 AcceptEvent();
                 break;
             case InputEventMouseMotion motion:

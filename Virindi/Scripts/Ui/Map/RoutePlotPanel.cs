@@ -16,7 +16,8 @@ namespace Virindi.Ui.Map;
 /// <summary>
 /// The map window's route plotter: a dungeon's plan at the right (<see cref="PlotCanvas"/>), the route
 /// at the left. A route is drawn, or a saved one or a .nav file opened and changed, from anywhere, and
-/// then saved, written as a .nav file, or handed to LifeTank. It never moves the character.
+/// then saved, written as a .nav file, or handed to LifeTank. The character only moves when asked to
+/// with the travel buttons: RynthNav takes it to the dungeon, and LifeTank can walk the route from there.
 /// </summary>
 public partial class RoutePlotPanel : Control
 {
@@ -32,7 +33,7 @@ public partial class RoutePlotPanel : Control
     private readonly MenuChoice _open, _type, _kind;
     private readonly MenuTable _table = new(("#", 40), ("There", 0), ("", 58)) { SizeFlagsVertical = SizeFlags.ExpandFill, RowHeight = 24 };
     private readonly LineEdit _what, _fileName;
-    private readonly Button _undo, _remove, _use, _floorUp, _floorDown;
+    private readonly Button _undo, _remove, _use, _go, _goWalk, _stop, _floorUp, _floorDown;
     private readonly Control _gems = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly Panel _frame = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly List<Func<(NavRoute Route, NavType Type)?>> _choices = new();
@@ -52,6 +53,10 @@ public partial class RoutePlotPanel : Control
     public DatCollection? Dats { get; set; }
     /// <summary>LifeTank, for its route and its folders; null in a preview.</summary>
     public BotDriver? Driver { get; set; }
+    /// <summary>Runs one of RynthNav's commands; null or false when it is not running.</summary>
+    public Func<string, bool>? Navigate { get; set; }
+    /// <summary>The place on the surface that leads into a dungeon, by its landblock.</summary>
+    public Func<uint, MapPlace?>? EntranceOf { get; set; }
     public PlotCanvas Canvas => _canvas;
     public RoutePlotter? Plot => _plot;
 
@@ -100,6 +105,14 @@ public partial class RoutePlotPanel : Control
         keep.AddChild(MenuKit.Button("Save .nav...", SaveNav, 100, low: true));
         keep.AddChild(_use = MenuKit.Button("Use", Use, 60, low: true));
         _use.TooltipText = "Make it LifeTank's route. The macro walks it once it runs with navigation on.";
+
+        var travel = Row();
+        travel.AddChild(_go = MenuKit.Button("Go There", GoThere, 86, low: true));
+        _go.TooltipText = "RynthNav takes your character to this dungeon, portals and recalls included";
+        travel.AddChild(_goWalk = MenuKit.Button("Go, Then Walk It", GoThenWalk, 140, low: true));
+        _goWalk.TooltipText = "Saves the route, travels to the dungeon, then LifeTank walks the route.\nThis starts the macro, so it fights once there.";
+        travel.AddChild(_stop = MenuKit.Button("Stop", StopTrip, 56, low: true));
+        _stop.TooltipText = "Stops the trip";
 
         var border = new StyleBoxFlat { BgColor = Colors.Black, BorderColor = Color.FromHtml("#6A4A24") };
         border.SetBorderWidthAll(2);
@@ -328,6 +341,8 @@ public partial class RoutePlotPanel : Control
         _undo.Disabled = !plot.CanUndo;
         _remove.Disabled = plot.Selected < 0;
         _use.Disabled = Driver is null || plot.Route.Count == 0;
+        _go.Disabled = _stop.Disabled = Navigate is null;
+        _goWalk.Disabled = Navigate is null || Driver is null || plot.Route.Count == 0;
         ShowPicked(plot);
         Say("");
     }
@@ -472,6 +487,50 @@ public partial class RoutePlotPanel : Control
             _status.Text = Warned($"Saved {System.IO.Path.GetFileName(path)}.");
         }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { _status.Text = $"Not saved: {e.Message}"; }
+    }
+
+    // ------------------------------------------------------------------ going there
+
+    /// <summary>What to tell RynthNav for the dungeon shown: its entrance, else its name; null (said) when neither is known.</summary>
+    private string? Destination()
+    {
+        if (_plot is not { } plot) return null;
+        if (EntranceOf?.Invoke(plot.Landblock) is { } entrance) return entrance.TravelTarget;
+        if (DungeonNames.For(plot.Landblock) is { Length: > 0 } name) return name;
+        _status.Text = "No way into this dungeon is known, so RynthNav can't be sent there.";
+        return null;
+    }
+
+    private void GoThere()
+    {
+        if (Destination() is not { } place) return;
+        _status.Text = Navigate?.Invoke("go " + place) == true ? $"RynthNav: go {place}" : "RynthNav is not running.";
+    }
+
+    /// <summary>LifeTank's own "travel, then hunt" with this route, which it loads by name on arrival: so it is saved first.</summary>
+    private void GoThenWalk()
+    {
+        if (Driver is not { } driver || driver.Engine.TryModule<TravelModule>() is not { } travel || Destination() is not { } place) return;
+        if (driver.Host.Travel is not { Available: true }) { _status.Text = "RynthNav is not running."; return; }
+        if (Finished() is not { } route) return;
+        bool Kept() => _plot is { Dirty: false } p && p.Route.Name == route.Name && NavRouteFiles.Exists(route.Name);
+        if (!Kept()) Save();
+        if (!Kept()) return; // Save said why
+        if (travel.Start(driver.Engine.Context, place, route.Name) is { } why) { _status.Text = why; return; }
+        if (driver.Engine.TryModule<NavModule>() is { } nav) nav.Settings.NavType = _plot!.Type;
+        driver.Save();
+        _status.Text = Warned($"Going to {place}, then walking {route.Name}.");
+    }
+
+    private void StopTrip()
+    {
+        if (Driver is { } driver && driver.Engine.TryModule<TravelModule>() is { Trip: not TravelModule.Phase.None } travel)
+        {
+            travel.Cancel(driver.Engine.Context, "asked to");
+            driver.Engine.Stop(); // it was started for the trip: don't hunt halfway there
+        }
+        else if (Navigate?.Invoke("stop") != true) { _status.Text = "RynthNav is not running."; return; }
+        _status.Text = "Trip stopped.";
     }
 
     private void Use()
