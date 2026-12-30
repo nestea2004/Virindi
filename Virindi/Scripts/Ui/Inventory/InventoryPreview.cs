@@ -122,9 +122,11 @@ public partial class InventoryPreview : Node
             }
             // "--pick N": backpack slot N clicked once, to see it marked as the selected item.
             if (Arg("--pick") is { } pk && int.TryParse(pk, out int picked) && ui.Backpack.GridSlot(picked) is { } chosen) ui.Context.Clicked(chosen);
-            // "--equip N": backpack slot N Shift + right-clicked, to see it put on.
+            // "--equip N": backpack slot N right-clicked, which inspects it, then Shift + right-clicked, to see it put on.
             if (Arg("--equip") is { } eq && int.TryParse(eq, out int equipAt) && ui.Backpack.GridSlot(equipAt) is { Item: { } toWear } wearFrom)
             {
+                ui.Context.InspectRequested += (guid, window) => GD.Print($"equip: {model.Get(guid)?.Name} inspected, {(window ? "in the window" : "in chat only")}");
+                wearFrom._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true });
                 wearFrom._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, ShiftPressed = true });
                 GD.Print($"equip: {toWear.Name} is on {toWear.Details.CurrentWieldedLocation}");
             }
