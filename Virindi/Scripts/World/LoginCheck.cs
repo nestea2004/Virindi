@@ -60,6 +60,7 @@ public partial class LoginCheck : Node
         {
             if ((_signingIn -= delta) > 0) return;
             _jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
+            _parts.Clear(); // Exclude the town preview from the first world frame.
             _all.Start();
             _town?.QueueFree(); // as leaving the character select screen does
             _opening = ((Main)GetParent()).ShowWorldAsync();

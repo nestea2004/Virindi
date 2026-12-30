@@ -156,6 +156,17 @@ public partial class LoginScreen : Control
         else if (Preview) Choose(_accounts.All.First(a => a.HasPassword != OS.GetCmdlineUserArgs().Contains("--no-password")));
         else if (_accounts.Find(s.Account, s.Host, s.Port) is { } last) Choose(last);
         else Choose(_accounts.All[0]);
+        // Capture startup separately from the settled town, with preview accounts only.
+        if (Preview && Array.IndexOf(OS.GetCmdlineUserArgs(), "--first-shot") is >= 0 and var first && first + 1 < OS.GetCmdlineUserArgs().Length)
+        {
+            void CaptureFirst()
+            {
+                RenderingServer.FramePostDraw -= CaptureFirst;
+                if (IsInstanceValid(this) && IsInsideTree())
+                    GetViewport().GetTexture().GetImage().SavePng(OS.GetCmdlineUserArgs()[first + 1]);
+            }
+            RenderingServer.FramePostDraw += CaptureFirst;
+        }
         if (Preview && Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot") is >= 0 and var shot && shot + 1 < OS.GetCmdlineUserArgs().Length)
         {
             string path = OS.GetCmdlineUserArgs()[shot + 1];

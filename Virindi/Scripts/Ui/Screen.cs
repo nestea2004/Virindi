@@ -11,14 +11,20 @@ public static class Screen
         root.Theme = Palette.CreateTheme();
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
+        root.AddChild(MenuGradient());
+        return root;
+    }
+
+    public static TextureRect MenuGradient()
+    {
         var gradient = new Gradient();
         gradient.SetColor(0, new Color(0.10f, 0.09f, 0.12f));
         gradient.SetColor(1, new Color(0.02f, 0.02f, 0.03f));
         var texture = new GradientTexture2D { Gradient = gradient, FillFrom = new Vector2(0.5f, 0f), FillTo = new Vector2(0.5f, 1f), Width = 4, Height = 256 };
         var background = new TextureRect { Texture = texture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale };
         background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        root.AddChild(background);
-        return root;
+        background.MouseFilter = Control.MouseFilterEnum.Ignore;
+        return background;
     }
 
     /// <summary>A framed ACUI window (no title bar) centred in the window, holding a vertical stack.</summary>

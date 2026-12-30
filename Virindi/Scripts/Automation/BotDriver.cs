@@ -17,6 +17,27 @@ public partial class BotDriver : Node
     private double _saveIn = 30;
     private AcClient.Core.Automation.VTank.ClientLink? _link;
 
+    // Preparing methods alone misses the generic JSON converters and their reflection metadata.
+    // Warm the shared BotProfile options while signing in. These modules never attach to a host,
+    // and all real profile reads and changes to the running engine stay on the game thread.
+    internal static void PrepareProfiles()
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var modules = BotEngine.DiscoverModules().ToArray();
+                var defaults = new BotProfile();
+                defaults.Set("Macro", new MacroSettings());
+                foreach (var module in modules) module.SaveSettings(defaults);
+                var profile = BotProfile.FromJson(defaults.ToJson());
+                _ = profile.Get<MacroSettings>("Macro");
+                foreach (var module in modules) module.LoadSettings(profile);
+            }
+            catch (Exception) { /* Optional warm-up. Fall back to normal first use. */ }
+        });
+    }
+
     public BotDriver(GameClient client, Main main, ISteering? steering, Action<string> notify)
     {
         _client = client;

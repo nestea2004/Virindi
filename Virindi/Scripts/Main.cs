@@ -39,6 +39,7 @@ public partial class Main : Node
         AddChild(new GlobalHotkeys());
         // While the player signs in: what the first second in the world runs.
         AcClient.Core.WarmUp.Enabled = true;
+        Virindi.Automation.BotDriver.PrepareProfiles();
         AcClient.Core.WarmUp.Compile([typeof(AcClient.Core.WarmUp).Assembly, typeof(Main).Assembly, typeof(RynthCore.Engine.RynthUi).Assembly]);
         Virindi.Plugins.PluginDriver.Prepare();
 

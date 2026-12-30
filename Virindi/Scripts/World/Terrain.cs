@@ -200,8 +200,14 @@ public partial class Terrain : Node3D
     /// The same, of the 5x5 area round the centre: what an arrival waits for. Those farther out (a long
     /// <see cref="Radius"/>) come in afterwards, far enough off not to be missed.
     /// </summary>
-    public int PendingNearby => _centre is not { } c ? PendingBlocks
-        : _pending.Append(_buildingKey ?? (-100, -100)).Count(k => Math.Max(Math.Abs(k.Item1 - c.X), Math.Abs(k.Item2 - c.Y)) <= Nearby);
+    public int PendingNearby => PendingWithin(Nearby);
+
+    public int PendingWithin(int radius)
+    {
+        if (_centre is not { } c) return PendingBlocks;
+        bool Near((int X, int Y) k) => Math.Max(Math.Abs(k.X - c.X), Math.Abs(k.Y - c.Y)) <= radius;
+        return _pending.Count(Near) + (_buildingKey is { } key && Near(key) ? 1 : 0);
+    }
 
     /// <summary>How many landblocks are shown in each direction outdoors (the view distance). May change at any time.</summary>
     public int Radius
@@ -221,7 +227,7 @@ public partial class Terrain : Node3D
 
     /// <summary>
     /// Makes sure the landblocks around (x, y) exist and drops ones far away. The block (x, y)
-    /// itself is built now; the others are queued nearest first and built over the next frames.
+    /// itself is queued first, then its neighbours. All are built over the next frames.
     /// </summary>
     public void LoadAround(int x, int y)
     {

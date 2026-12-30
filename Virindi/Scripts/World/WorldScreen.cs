@@ -112,6 +112,7 @@ public partial class WorldScreen : Node3D
         // RynthSuite plugins: they share LifeTank's way into the game, see chat as it is shown, and may take typed lines.
         _plugins = new Virindi.Plugins.PluginDriver(_client, _main, _lifeTank.Host, () => _lifeTank.Engine.Running)
         {
+            Staged = true,
             Display = _hud.OnChat,
             Command = text => { if (_hud.Chat.Command?.Invoke(text) != true) _hud.Chat.Commands.TryHandle(text); },
         };
@@ -131,6 +132,7 @@ public partial class WorldScreen : Node3D
         _hud.ChatReplaced = () => _plugins.ReplacesChat;
         AddChild(_plugins);
         yield return "- plugin setup";
+        foreach (string stage in _plugins.LoadStages()) yield return stage;
         var marks = new Virindi.Plugins.PluginView(() => _lifeTank.Host.NavPosition);
         AddChild(marks);
         _plugins.View = marks;

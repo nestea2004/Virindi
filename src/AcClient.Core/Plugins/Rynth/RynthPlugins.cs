@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using AcClient.Core.Automation;
 using AcClient.Core.Messages;
@@ -112,6 +113,13 @@ public sealed unsafe class RynthPlugins : IDisposable
         if (WarmUp.Enabled) _toWelcome.Add(plugin); else Welcome(plugin);
     }
 
+    /// <summary>Optional per-callback timings for the offline login check, in milliseconds.</summary>
+    public Action<string, double>? Trace { get; set; }
+
+    /// <summary>The current frame includes a plugin's login or its first post-login tick.</summary>
+    public bool StartingPlugin { get; private set; }
+
+    private RynthPlugin? _waitingForFirstTick;
     private readonly List<RynthPlugin> _toWelcome = new();
     private long _welcomeFrom;
     private const int LongestWarmUp = 5000; // ms
@@ -130,16 +138,25 @@ public sealed unsafe class RynthPlugins : IDisposable
         if (_toWelcome.FirstOrDefault(p => late || p.File?.Warm.IsCompleted != false) is not { } next) return;
         _toWelcome.Remove(next);
         if (_toWelcome.Count == 0) _welcomeFrom = 0;
-        if (next.Running) Welcome(next);
+        if (next.Running)
+        {
+            Welcome(next);
+            _waitingForFirstTick = next;
+        }
     }
 
     // In the world now: and so is all this already. A plugin knows only the objects it was told of.
     private void Welcome(RynthPlugin plugin)
     {
+        long start = Stopwatch.GetTimestamp();
         Call(plugin, "RynthPluginOnLoginComplete");
+        Trace?.Invoke($"- {plugin.Name} login", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         if (!Has(plugin, "RynthPluginOnCreateObject", out var f)) return;
+        // Keep this snapshot in the login frame, before any later create/delete notifications.
+        start = Stopwatch.GetTimestamp();
         using var turn = RynthCalls.Into(plugin);
         foreach (var o in _game.Host.Objects.ToList()) ((delegate* unmanaged[Cdecl]<uint, void>)f)(o.Guid);
+        Trace?.Invoke($"- {plugin.Name} objects", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
     }
 
     private static string? TextOf(RynthPluginFile file, string export)
@@ -175,7 +192,12 @@ public sealed unsafe class RynthPlugins : IDisposable
         if (_disposed || !Any) return;
         var host = _game.Host;
         if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; _toWelcome.AddRange(_plugins.Where(p => p.Running)); }
-        WelcomeNext();
+        // Alternate login and first tick. Already-running plugins still tick on both frames.
+        // Without warm-up (tests and standalone hosts) WelcomeNext starts everyone immediately.
+        bool firstTick = _waitingForFirstTick is not null;
+        _waitingForFirstTick = null;
+        if (!firstTick) WelcomeNext();
+        StartingPlugin = firstTick || _waitingForFirstTick is not null;
 
         _game.View?.BeginFrame(); // as RynthCore's Nav3D: marks last one tick, the plugins give them again
         _acts.Tick();
@@ -210,7 +232,13 @@ public sealed unsafe class RynthPlugins : IDisposable
             if (vendor != 0) Each("RynthPluginOnVendorOpen", vendor);
         }
         if (_loggedIn && host.Enchantments.Version != _spellsVersion) SpellsChanged();
-        foreach (var p in _plugins) if (p.Running && !_toWelcome.Contains(p)) Call(p, "RynthPluginTick");
+        foreach (var p in _plugins)
+        {
+            if (!p.Running || p == _waitingForFirstTick || _toWelcome.Contains(p)) continue;
+            long start = Trace is null ? 0 : Stopwatch.GetTimestamp();
+            Call(p, "RynthPluginTick");
+            Trace?.Invoke($"- {p.Name} tick", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
         _game.View?.CommitFrame();
     }
 

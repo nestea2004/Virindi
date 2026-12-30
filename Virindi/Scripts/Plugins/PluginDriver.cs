@@ -281,12 +281,30 @@ public partial class PluginDriver : Node
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--navdata") is >= 0 and var navArg && navArg + 1 < OS.GetCmdlineUserArgs().Length)
             System.Environment.SetEnvironmentVariable("RYNTHNAV_NAVDATA", OS.GetCmdlineUserArgs()[navArg + 1]);
         System.Environment.SetEnvironmentVariable("RYNTHCORE_AC_DIR", _main.Settings.AcFolder);
+        if (!Staged) foreach (var _ in LoadStages()) { }
+    }
+
+    // WorldScreen advances these stages on the main thread, in folder order. Offline plugin
+    // previews still load synchronously in _Ready and must defer adding children to the root.
+    internal bool Staged { get; init; }
+
+    internal IEnumerable<string> LoadStages()
+    {
+        string folder = Folder;
+        string own = UiFolder ?? ProjectSettings.GlobalizePath("user://rynth");
         ShareData(Path.Combine(own, "suite"));
-        _plugins.LoadFolder(Folder);
-        Callable.From(OpenUi).CallDeferred(); // the root is still adding this screen
+        yield return "- plugin data";
+        foreach (string file in RynthPlugins.FilesIn(folder))
+        {
+            var plugin = _plugins.Load(file);
+            yield return $"- {plugin.Name} init";
+        }
+        if (Staged) OpenUi();
+        else Callable.From(OpenUi).CallDeferred();
         _client.ObjectStateChanged += OnObjectState;
         _client.InventoryChanged += OnInventory;
         _client.CombatNotice += OnCombat;
+        yield return "- plugin UI setup";
     }
 
     // RynthAi looks for the tables that come with it (which monster is weak to what) in its folder for files.
@@ -357,10 +375,14 @@ public partial class PluginDriver : Node
         using var watch = FrameWatch.Time("plugins");
         while (_changed.TryDequeue(out uint id)) _plugins.ObjectChanged(id);
         if (_inventoryChanged) { _inventoryChanged = false; _plugins.InventoryChanged(); }
+        _plugins.Trace = FrameWatch.Trace;
         _plugins.Tick();
         if (_ui is null) return;
+        // The panels are hidden in portal space. Read their manifests after the initial
+        // callbacks settle, without delaying UI work once the panels are visible.
+        if (_plugins.StartingPlugin && UiBlocked?.Invoke() == true) return;
         RynthUi.Character = _game.Host.Player?.Name ?? "";
-        RynthUi.Step();
+        using (FrameWatch.Time("- plugin UI step")) RynthUi.Step();
         if (RynthUi.Reload) { RynthUi.Reload = false; Reload(); }
     }
 

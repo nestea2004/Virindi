@@ -107,6 +107,40 @@ public unsafe class RynthPluginsTests
         Marshal.PtrToStringAnsi(((delegate* unmanaged[Cdecl]<uint, IntPtr>)p.Export("EchoReport"))(id))!;
 
     [Fact]
+    public void Staged_login_preserves_snapshot_order_and_keeps_started_plugins_ticking()
+    {
+        var host = new FakeBotHost();
+        host.Add(new WorldObject(FakeBotHost.Me) { Name = "Me" });
+        var events = new List<string>();
+        using var plugins = new RynthPlugins(new RynthGame(host)) { Trace = (label, _) => events.Add(label) };
+        // Load first with warm-up off so both plugins are immediately eligible, in order.
+        var first = plugins.Load(typeof(EchoPlugin).Assembly.Location);
+        var second = plugins.Load(typeof(EchoPlugin).Assembly.Location);
+        bool previous = WarmUp.Enabled;
+        try
+        {
+            WarmUp.Enabled = true;
+            plugins.Tick();
+            Assert.Equal(["- Echo login", "- Echo objects"], events);
+            Assert.True(plugins.StartingPlugin);
+            events.Clear();
+            plugins.Tick();
+            Assert.Equal(["- Echo tick"], events);
+            events.Clear();
+            plugins.Tick();
+            Assert.Equal(["- Echo login", "- Echo objects", "- Echo tick"], events);
+            events.Clear();
+            plugins.Tick();
+            Assert.Equal(["- Echo tick", "- Echo tick"], events);
+            Assert.StartsWith("login|create 50000001|tick ", Report(first, FakeBotHost.Me));
+            Assert.StartsWith("login|create 50000001|tick ", Report(second, FakeBotHost.Me));
+            plugins.Tick();
+            Assert.False(plugins.StartingPlugin);
+        }
+        finally { WarmUp.Enabled = previous; }
+    }
+
+    [Fact]
     public void A_plugin_sees_the_game_and_speaks()
     {
         var host = new FakeBotHost();

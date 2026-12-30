@@ -24,6 +24,8 @@ public partial class TownBackdrop : Node3D
     private readonly float _cameraShift;
     private Node3D _figure = null!, _rig = null!, _scene = null!;
     private HomeTown? _town;
+    private Terrain? _loading;
+    private TextureRect _cover = null!;
     private bool _dragging, _clearRoster;
     private const float PedestalHeight = 0.3f;
 
@@ -60,6 +62,11 @@ public partial class TownBackdrop : Node3D
         AcSpace.Origin = new System.Numerics.Vector3(spot.X, spot.Y, 0);
         var terrain = new Terrain(_main.Dats!, _main.Models!, _main.GroundTextures, _main.Cells); // with the rooms behind the doors
         _scene.AddChild(terrain);
+        // Even the centre block streams in. Keep the menu usable above the gradient
+        // until the figure and nearby portals have a town beneath them.
+        _loading = terrain;
+        _cover = Screen.MenuGradient();
+        _scene.AddChild(_cover);
         terrain.LoadAround(blockX, blockY);
         float ground = terrain.HeightAt(spot.X, spot.Y) ?? 0;
         AddLandmarks(terrain, spot);
@@ -281,6 +288,13 @@ public partial class TownBackdrop : Node3D
 
     public override void _Process(double delta)
     {
+        if (_loading is { } terrain && terrain.PendingWithin(1) == 0)
+        {
+            _loading = null;
+            var fade = _cover.CreateTween();
+            fade.TweenProperty(_cover, "modulate:a", 0f, 0.35f).SetTrans(Tween.TransitionType.Sine);
+            fade.TweenCallback(Callable.From(_cover.QueueFree));
+        }
         _rig.RotateY((float)delta * 0.03f);
         if (TurnSpeed != 0) _figure.RotateY(Mathf.DegToRad(TurnSpeed) * (float)delta);
     }
