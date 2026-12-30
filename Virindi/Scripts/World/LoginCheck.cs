@@ -11,6 +11,7 @@ namespace Virindi.World;
 /// select screen's town shows first, as in the game: it gets the graphics card ready for much of the world. Run it with
 /// APPDATA set to a scratch folder: it plays as a character of its own and saves like any game.
 /// "--bug C:/some/folder" writes a "/bug" report there at the same time, after logging a made-up login and speech.
+/// "--map-key" opens and closes the map with M, also with its text boxes in use, and prints what happened.
 /// "--press C" presses a key three seconds before the end, to see its window in the "--shot".
 /// </summary>
 public partial class LoginCheck : Node
@@ -53,6 +54,33 @@ public partial class LoginCheck : Node
         if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int seconds))
             _seconds = Math.Clamp(seconds, 12, 3600);
         FrameWatch.Trace = (part, ms) => _parts[part] = _parts.GetValueOrDefault(part) + ms;
+    }
+
+    private async Task MapKey()
+    {
+        var map = GetParent().FindChildren("*", "", true, false).OfType<Virindi.Ui.Map.WorldMapWindow>().First();
+        async Task Press(Key key, string when, bool open)
+        {
+            foreach (bool down in new[] { true, false })
+                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down && key == Key.M ? 'm' : 0, Pressed = down });
+            for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GD.Print($"map key: {key} {when}: map {(map.Visible ? "open" : "closed")}, {(map.Visible == open ? "right" : "WRONG")}");
+        }
+        void Type(Control inside, string box) => inside.FindChildren("*", nameof(LineEdit), true, false).OfType<LineEdit>().First(l => l.PlaceholderText.StartsWith(box)).Edit();
+        await Press(Key.M, "in the world", true);
+        await Press(Key.M, "again", false);
+        await Press(Key.M, "to search", true);
+        Type(map, "Search");
+        await Press(Key.M, "typed in the search", true);
+        map.Visible = false;
+        await Press(Key.M, "after closing it with the search in use", true);
+        map.Plot(0x01F6);
+        Type(map.Plotter, "Route name");
+        await Press(Key.M, "typed in a route's name", true);
+        map.Visible = false;
+        await Press(Key.M, "after closing it with the name in use", true);
+        await Press(Key.Escape, "with the map open", false);
+        await Press(Key.M, "after Escape", true);
     }
 
     private Task<bool>? _opening;
@@ -108,6 +136,7 @@ public partial class LoginCheck : Node
                 GD.Print("[Plugins] [BuffChat] pending=1 type=2 text='Somebody says, \"overheard words\"'");
                 GetParent().FindChildren("*", "", true, false).OfType<Virindi.Ui.Hud.ChatFrame>().First().Commands.TryHandle("/bug the door is missing");
             }
+            if (args.Contains("--map-key")) _ = MapKey();
             if (Array.IndexOf(args, "--press") is >= 0 and var press && press + 1 < args.Length)
             {
                 var key = OS.FindKeycodeFromString(args[press + 1]);

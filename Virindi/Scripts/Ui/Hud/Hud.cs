@@ -393,13 +393,11 @@ public partial class Hud : CanvasLayer
         _worldMap.SetPlayerPosition(position);
     }
 
-    /// <summary>Shows or hides the world map window (M).</summary>
+    /// <summary>Shows or hides the world map window (WorldScreen calls it for the map key, the micro menu for its button).</summary>
     public void ToggleWorldMap() => _worldMap.Toggle();
     public bool WorldMapShown => _worldMap.Visible;
     /// <summary>Lets the map ask RynthNav for an arrow or a walk.</summary>
     public Func<string, bool>? MapNavigate { set => _worldMap.Navigate = value; }
-
-    // The map opens from its keybinding (Menu.Handlers[GameAction.OpenMap]), not a fixed M.
 
     public void SetNearbyObjects(IReadOnlyCollection<WorldObject> objects) => _minimap.SetObjects(objects, _client.PlayerGuid);
 

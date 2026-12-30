@@ -120,6 +120,12 @@ public partial class AtlasWorld : SubViewport
 
     // ------------------------------------------------------------------ reading the world
 
+    /// <summary>The loading makes pictures with the engine: quitting in the middle of it must wait, or the game crashes on its way out.</summary>
+    public override void _ExitTree()
+    {
+        try { _loading?.Wait(); } catch (AggregateException) { }
+    }
+
     /// <summary>Starts reading the world's ground, once, off the main thread (about a second).</summary>
     public void Begin()
     {

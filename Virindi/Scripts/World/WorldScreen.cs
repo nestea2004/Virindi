@@ -1038,6 +1038,11 @@ public partial class WorldScreen : Node3D
             _menu.Open();
             GetViewport().SetInputAsHandled();
         }
+        else if (Keybinds.Matches(e, GameAction.OpenMap))
+        {
+            _hud.ToggleWorldMap();
+            GetViewport().SetInputAsHandled();
+        }
         else if (Keybinds.Matches(e, GameAction.OpenOptions))
         {
             _menu.OpenOptions();
