@@ -225,6 +225,13 @@ public partial class ChatFrame : VBoxContainer
         OpenInput(ChatCommands.TellPrefix(name));
     }
 
+    /// <summary>Starts a tell to whoever sent you the last one, or says that nobody has.</summary>
+    private void ReplyToLast()
+    {
+        if (Commands.ReplyTarget is { Length: > 0 } name) StartTell(name);
+        else Append(new ChatLine(ChatMessageType.System, "", "No one has sent you a tell."));
+    }
+
     /// <summary>Opens the input line with <paramref name="text"/> in it, for the player to finish and send. What they are typing is left alone.</summary>
     public void Paste(string text)
     {
@@ -239,6 +246,11 @@ public partial class ChatFrame : VBoxContainer
                 || (key.Keycode == Key.Slash && !Keybinds.Actions.Any(a => Keybinds.Matches(e, a.Id)))))
         {
             OpenInput(key.Keycode == Key.Slash && !Keybinds.Matches(e, GameAction.ChatFocus) ? "/" : "");
+            GetViewport().SetInputAsHandled();
+        }
+        else if (IsVisibleInTree() && GetViewport().GuiGetFocusOwner() is null && Keybinds.Matches(e, GameAction.Reply))
+        {
+            ReplyToLast();
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseButton { Pressed: true } click && GetViewport().GuiGetFocusOwner() is { } field and (LineEdit or TextEdit)

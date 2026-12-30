@@ -44,6 +44,7 @@ that feature until it's fixed.
 
 ## 4. With other people
 
+- [ ] **Reply key.** After someone sends you a tell, press Ctrl+R. The chat line opens with their name in it.
 - [ ] **Fellowship.** Create, recruit, change the leader, dismiss, quit.
 - [ ] **Allegiance.** Message of the day and the officer list are right. Don't press Break unless you mean it.
 - [ ] **Housing.** My House (H): look through For Sale and press Map on one. If you own a house: upkeep shown, add and remove a guest. Leave Buy and Abandon until the rest works.
