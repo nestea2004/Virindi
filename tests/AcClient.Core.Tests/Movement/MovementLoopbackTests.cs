@@ -92,6 +92,126 @@ public class MovementLoopbackTests
     }
 
     [Fact]
+    public async Task A_position_from_before_a_teleport_does_not_end_it()
+    {
+        using var server = new FakeServer();
+        await using var client = new GameClient();
+        var endpoint = await EnterWorldAsync(server, client);
+        await server.SendMessageAsync(endpoint, MovementMessageTests.ObjectCreate(CharacterId, Spot,
+            new ushort[] { 10, 11, 12, 13, 14, 15, 16, 17, 18 }, withMotion: false));
+        await server.SendMessageAsync(endpoint, Landing(cell: 0xA9B40018, position: 11, teleport: 14, force: 16));
+        await server.SendMessageAsync(endpoint, Opcode.PlayerTeleport, w => w.Write((ushort)15).Write((ushort)0));
+
+        // Late: sent before the teleport, or before the last forced move.
+        int ends = 0;
+        client.PlayerTeleportEnded += _ => ends++;
+        await server.SendMessageAsync(endpoint, Landing(cell: 0xA9B40019, position: 12, teleport: 14, force: 16));
+        await server.SendMessageAsync(endpoint, Landing(cell: 0xA9B4001A, position: 12, teleport: 15, force: 15));
+        await SettleAsync(server, client, endpoint);
+        Assert.True(client.IsTeleporting);
+        Assert.Equal(0, ends);
+        Assert.Equal(0xA9B40018u, client.Player!.Position!.Value.Cell);
+        Assert.Equal(new MotionSequences(18, 15, 15, 16), client.PlayerSequences);
+
+        await server.SendMessageAsync(endpoint, Landing(cell: 0x7D640013, position: 13, teleport: 15, force: 16));
+        // Overtaken by the one that landed us.
+        await server.SendMessageAsync(endpoint, Landing(cell: 0x7D640014, position: 12, teleport: 15, force: 16));
+        await SettleAsync(server, client, endpoint);
+        Assert.False(client.IsTeleporting);
+        Assert.Equal(1, ends);
+        Assert.Equal(0x7D640013u, client.Player!.Position!.Value.Cell);
+    }
+
+    [Fact]
+    public async Task Lost_and_reordered_packets_are_delivered_in_order()
+    {
+        using var server = new FakeServer();
+        await using var client = new GameClient();
+        var endpoint = await EnterWorldAsync(server, client);
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        client.Chat += line => heard.Enqueue(line.Text);
+
+        var packets = Enumerable.Range(0, 6).Select(i => server.Prepare(Speech($"{i}"))).ToArray();
+        await server.SendAsync(endpoint, packets[1]); // swapped with 0
+        await server.SendAsync(endpoint, packets[0]);
+        await server.SendAsync(endpoint, packets[1]); // a second copy
+        await server.SendAsync(endpoint, packets[3]); // 2 is damaged on the way, 4 is lost
+        var damaged = (byte[])packets[2].Bytes.Clone();
+        damaged[^1] ^= 0x40;
+        await server.SendAsync(endpoint, (packets[2].Sequence, damaged));
+        await server.SendAsync(endpoint, packets[5]);
+
+        var asked = await server.ReceiveRequestAsync();
+        Assert.Equal([packets[2].Sequence, packets[4].Sequence], asked);
+        Assert.Equal(["0", "1"], heard);
+
+        await server.SendAsync(endpoint, packets[2]);
+        await server.RejectAsync(endpoint, packets[4].Sequence);
+        await SettleAsync(server, client, endpoint);
+        Assert.Equal(["0", "1", "2", "3", "5"], heard.Where(t => t != "settled"));
+    }
+
+    [Fact]
+    public async Task A_forged_disconnect_is_ignored()
+    {
+        using var server = new FakeServer();
+        await using var client = new GameClient();
+        var endpoint = await EnterWorldAsync(server, client);
+        await server.SendForgedDisconnectAsync(endpoint);
+        await SettleAsync(server, client, endpoint);
+        Assert.Equal(ClientStage.InWorld, client.Stage);
+    }
+
+    [Fact]
+    public async Task Objects_can_be_read_while_the_server_changes_them()
+    {
+        using var server = new FakeServer();
+        await using var client = new GameClient();
+        var endpoint = await EnterWorldAsync(server, client);
+        using var stop = new CancellationTokenSource();
+        var reader = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                _ = client.Objects.Values.ToList();
+                foreach (var (_, o) in client.Objects) _ = o.Position;
+            }
+        });
+        for (uint i = 0; i < 1500; i++)
+        {
+            await server.SendMessageAsync(endpoint, MovementMessageTests.ObjectCreate(0x80000000 + i, Spot, new ushort[9], withMotion: false));
+            if (i % 100 == 99) await SettleAsync(server, client, endpoint);
+        }
+        stop.Cancel();
+        await reader.WaitAsync(Wait);
+        Assert.Equal(1500, client.Objects.Count);
+    }
+
+    private static GameMessage Landing(uint cell, ushort position, ushort teleport, ushort force)
+    {
+        var w = new PacketWriter();
+        w.Write(CharacterId).Write(0x8u | 0x10 | 0x20);
+        w.Write(cell).Write(10f).Write(20f).Write(30f).Write(1f);
+        w.Write((ushort)18).Write(position).Write(teleport).Write(force);
+        return new GameMessage(Opcode.UpdatePosition, w.ToArray());
+    }
+
+    private static GameMessage Speech(string text)
+    {
+        var w = new PacketWriter();
+        w.WriteString16L(text).WriteString16L("Asheron").Write(0x50000099u).Write((uint)ChatMessageType.Speech);
+        return new GameMessage(Opcode.HearSpeech, w.ToArray());
+    }
+
+    /// <summary>Returns once the client has dealt with everything sent so far.</summary>
+    private static async Task SettleAsync(FakeServer server, GameClient client, IPEndPoint endpoint)
+    {
+        var done = Signal<bool>(h => client.Chat += line => { if (line.Text == "settled") h(true); });
+        await server.SendMessageAsync(endpoint, Speech("settled"));
+        await done.WaitAsync(Wait);
+    }
+
+    [Fact]
     public async Task Health_queries_are_sent_and_answered()
     {
         using var server = new FakeServer();
@@ -218,8 +338,42 @@ public class MovementLoopbackTests
                 Array.Empty<byte>(), new[] { fragment }, _serverKeys.Next());
         }
 
+        /// <summary>The next packet, ready to send whenever the test likes.</summary>
+        public (uint Sequence, byte[] Bytes) Prepare(GameMessage message)
+        {
+            uint n = ++_fragmentSequence;
+            var fragment = new Fragment { Sequence = n, Id = n, Count = 1, Index = 0, Queue = 9, Data = message.ToBytes() };
+            return (++_sequence, Raw(PacketFlags.BlobFragments | PacketFlags.EncryptedChecksum, _sequence, [], [fragment], _serverKeys.Next()));
+        }
+
+        public async Task SendAsync(IPEndPoint client, (uint Sequence, byte[] Bytes) packet) => await Connect.SendAsync(packet.Bytes, client);
+
+        /// <summary>Tells the client a packet is gone, as ACE does: a plain packet with a number of its own.</summary>
+        public Task RejectAsync(IPEndPoint client, params uint[] sequences)
+        {
+            var body = new PacketWriter().Write((uint)sequences.Length);
+            foreach (uint s in sequences) body.Write(s);
+            return SendRawAsync(Connect, client, PacketFlags.RejectRetransmit, ++_sequence, body.ToArray(), [], key: 0);
+        }
+
+        public Task SendForgedDisconnectAsync(IPEndPoint client) =>
+            SendRawAsync(Connect, client, PacketFlags.Disconnect, _sequence + 1, [], [], key: 0xBAD);
+
+        /// <summary>The sequence numbers in the client's next request for lost packets.</summary>
+        public async Task<List<uint>> ReceiveRequestAsync()
+        {
+            while (true)
+            {
+                var (packet, _) = await ReceiveAsync(Login);
+                if (packet.Header.Has(PacketFlags.RequestRetransmit)) return packet.RetransmitRequests;
+            }
+        }
+
         private static async Task SendRawAsync(UdpClient socket, IPEndPoint to, PacketFlags flags, uint sequence,
-            byte[] optional, IReadOnlyList<Fragment> fragments, uint key)
+            byte[] optional, IReadOnlyList<Fragment> fragments, uint key) =>
+            await socket.SendAsync(Raw(flags, sequence, optional, fragments, key), to);
+
+        private static byte[] Raw(PacketFlags flags, uint sequence, byte[] optional, IReadOnlyList<Fragment> fragments, uint key)
         {
             var w = new PacketWriter();
             w.Zeros(PacketHeader.Size).Write(optional);
@@ -230,7 +384,7 @@ public class MovementLoopbackTests
             var header = new PacketHeader { Sequence = sequence, Flags = flags, Id = 0x0B, DataSize = (ushort)(bytes.Length - PacketHeader.Size) };
             header.Checksum = header.Hash() + (payload ^ key);
             header.Write(bytes);
-            await socket.SendAsync(bytes, to);
+            return bytes;
         }
 
         public void Dispose()
