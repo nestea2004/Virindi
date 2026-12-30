@@ -242,16 +242,26 @@ public partial class MapPreview : Control
         // A click on a portal moves the map to where it leads; the button goes back.
         var portals = canvas.Places.Where(p => p.Kind == PlaceKind.Portal).ToList();
         GD.Print($"portals: {portals.Count} on the map, {portals.Count(p => p.Exit?.Surface is not null)} lead to the surface, {portals.Count(p => p.Exit is { Surface: null })} into a dungeon, {portals.Count(p => p.Exit is null)} unknown");
-        async Task Follows(string what, MapPlace? portal, Action<Vector2> click)
+        // With "--shot map.png", the picture after each is saved as map-1.png, map-2.png...
+        int pictures = 0;
+        async Task Picture()
+        {
+            if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot") is not (>= 0 and var shot)) return;
+            for (int i = 0; i < 600 && _window.Waiting > 0; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.ChangeExtension(OS.GetCmdlineUserArgs()[shot + 1], null) + $"-{++pictures}.png");
+        }
+        async Task Follows(string what, MapPlace? portal, Action<Vector2> click, bool swirl = false)
         {
             if (portal is null) { GD.Print($"portals: {what}: none to try"); return; }
-            world.GoTo(portal.Global.X, portal.Global.Y, 250, atOnce: true);
+            world.GoTo(portal.Global.X, portal.Global.Y, swirl ? 40 : 250, atOnce: true);
             canvas.Mark(portal);
             await Settle();
-            if (canvas.PlateOf(portal.Name) is not { } on) { GD.Print($"portals: {what}: {portal.Name} is not in view"); return; }
+            if (swirl) await Picture();
+            if ((swirl ? canvas.SwirlOf(portal.Name) : canvas.PlateOf(portal.Name)) is not { } on) { GD.Print($"portals: {what}: {portal.Name} is not in view"); return; }
             click(on + canvas.GlobalPosition);
             bool plan = _window.Plotter.Visible;
             await Settle();
+            await Picture();
             if (portal.Exit!.Surface is { } end)
                 GD.Print($"portals: {what} on {portal.Name} at {portal.Coordinates} shows {MapCoordinates.FromGlobal(world.Target.X, world.Target.Y)}, {(!plan && System.Numerics.Vector2.Distance(end.Global, world.Target) < 1 ? "right" : "WRONG")}: it leads to {end}");
             else
@@ -271,6 +281,7 @@ public partial class MapPreview : Control
             GD.Print($"portals: Back to Portal shows {MapCoordinates.FromGlobal(world.Target.X, world.Target.Y)}, {(System.Numerics.Vector2.Distance(far.Global, world.Target) < 1 ? "right" : "WRONG")}");
         }
         await Follows("a double-click", far, Twice);
+        await Follows("a click on the swirl", far, Once, swirl: true);
         await Follows("a click", portals.FirstOrDefault(p => p.Exit is { Surface: null }), Once);
         // On a dungeon's plan a shift-click follows a portal.
         _window.Plot(0x0007);

@@ -161,6 +161,9 @@ public partial class AtlasCanvas : Control
     /// <summary>For previews: the middle of the plate naming <paramref name="name"/>, if it is on the picture.</summary>
     public Vector2? PlateOf(string name) => _shown.Where(s => s.Place.Name == name).Select(s => (Vector2?)s.Box.GetCenter()).FirstOrDefault();
 
+    /// <summary>For previews: the middle of the swirl under the name of <paramref name="name"/>, if it is on the picture.</summary>
+    public Vector2? SwirlOf(string name) => _feet.Where(f => f.Place.Name == name).Select(f => (Vector2?)f.Box.GetCenter()).FirstOrDefault();
+
     /// <summary>The place whose name is drawn at a point of the canvas.</summary>
     public MapPlace? At(Vector2 p)
     {
