@@ -47,6 +47,8 @@ public interface IMetaWorld
     IReadOnlyList<uint> KnownSpells { get; }
     SpellInfo? Spell(uint id);
     SpellInfo? SpellByName(string name);
+    /// <summary>A spell component by its number in formulas.</summary>
+    SpellComponentInfo? Component(uint id);
     /// <summary>Seconds left on an active spell on the player (infinity for permanent ones), or null when it is not on.</summary>
     double? SpellRemaining(uint id);
 
@@ -79,12 +81,16 @@ public interface IMetaWorld
     void ChatBox(string text);
     /// <summary>A line shown only to the player (echo[]), in a chat colour (VTank's colour numbers).</summary>
     void Echo(string text, int color);
+    /// <summary>Puts text in the chat box, unsent, for the player to finish. False when there is no chat box.</summary>
+    bool PasteInChat(string text);
     ISteering Steering { get; }
 
     // ---- social, world
     Fellowship? Fellowship { get; }
     QuestLog? Quests { get; }
     string WorldName { get; }
+    /// <summary>The account's name; only ever given to metas as a hash.</summary>
+    string Account { get; }
     /// <summary>Server time in seconds (the game calendar's clock), NaN when not known.</summary>
     double ServerTime { get; }
 }
@@ -109,4 +115,9 @@ public interface IMetaControl
 
     /// <summary>The windows the meta has made, for the ui functions; null when there are none to have.</summary>
     Meta.MetaViews? Views => null;
+
+    /// <summary>Gives someone what a loot profile keeps ("/ub ig"). False when something else is still being given.</summary>
+    bool GiveProfile(string profile, string target) => false;
+    /// <summary>Names of the links to the player's other clients on this PC.</summary>
+    IReadOnlyList<string> OtherClients => [];
 }

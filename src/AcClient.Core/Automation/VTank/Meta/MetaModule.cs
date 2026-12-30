@@ -145,6 +145,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             _chat.Add(line);
             if (_chat.Count > 100) _chat.RemoveRange(0, _chat.Count - 100);
         };
+        ctx.Host.MagConfirmationRequested += request => { if (Listening && _dialogs.Count < 20) _dialogs.Add(request.Text); };
         ctx.Host.CombatNotice += n => { if (n.Kind == CombatNoticeKind.YouDied && Listening) _died = true; };
         if (Expressions is IMetaExpressionHost eh) eh.Attach(ctx, this);
         // "/vt loot load <profile>": the looter's VTank profile, by name from the meta folder or a full path.
@@ -220,6 +221,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         _calls.Clear();
         Views.Clear();
         _chat.Clear();
+        _dialogs.Clear();
         _died = _portalEntered = _portalExited = false;
         _watchdog = null;
         _warned.Clear();
@@ -300,6 +302,8 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
     {
         _ctx = ctx;
         StepBroadcasts(ctx);
+        StepDelayed(ctx);
+        StepCram(ctx);
         if (!ctx.Engine.Running || ctx.Engine.Paused || ctx.Host.PlayerGuid is null)
         {
             if (!ctx.Engine.Running) _wasRunning = false;
@@ -347,6 +351,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
         {
             _replaying = false;
             _chat.Clear();
+            _dialogs.Clear();
             _died = _portalEntered = _portalExited = false;
         }
     }
@@ -424,9 +429,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 if (Expressions is not { } ex) { Warn("noexpr", "No expression engine: expression conditions are false."); return false; }
                 try { return ex.IsTrue(ex.Evaluate(c.Expression)); }
                 catch (Exception e) { Warn("expr:" + c.Expression, $"Expression \"{c.Expression}\" failed: {e.Message}"); return false; }
-            case MetaConditionType.ClientDialogPopup:
-                Warn("dialog", "Client Dialog Popup conditions aren't supported (always false).");
-                return false;
+            case MetaConditionType.ClientDialogPopup: return DialogShown(c);
             default:
                 Warn("c" + (int)c.Type, $"Unknown condition type {(int)c.Type} (false).");
                 return false;
@@ -730,8 +733,7 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 else Note($"/vt setattackbar needs a number from 0 to 1, not \"{rest}\".", BotLogLevel.Warning);
                 break;
             case "addnavpt":
-                if (MetaFunctions.ParseCoordinates(rest) is { } spot) ctx.TryModule<NavModule>()?.AddPoint(VTankNav.ToPosition(spot.EastWest, spot.NorthSouth, spot.Z));
-                else Note($"/vt addnavpt: \"{rest}\" isn't a place.", BotLogLevel.Warning);
+                AddNavPoint(ctx, verb, rest, NavWaypointKind.Point);
                 break;
             case "start": ctx.Engine.Start(); break;
             case "stop": ctx.Engine.Stop(); break;
@@ -741,7 +743,8 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 ctx.TryModule<JumpModule>()?.Jump(ctx, new JumpOrder(vt.Heading, Math.Clamp(vt.Milliseconds, 0, 1000), vt.Shift ? 0 : 1));
                 break;
             case var _ when verb.StartsWith("jump"): Jump(ctx, verb, rest); break;
-            default: Warn("vt:" + verb, $"\"/vt {verb}\" isn't supported (skipped)."); break;
+            default:
+                if (!MoreVt(ctx, verb, rest)) Warn("vt:" + verb, $"\"/vt {verb}\" isn't supported (skipped)."); break;
         }
     }
 
@@ -766,6 +769,8 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
                 string name = arg.Split(' ', 2)[0];
                 if (sub == "set") SetUbOption(ctx, name, value);
                 else if (sub == "get") Reply(ctx, $"{name} = {GetUbOption(name) ?? "(not set)"}");
+                else if (sub == "toggle" && name.Length > 0) SetUbOption(ctx, name, MetaOptions.ParseBool(GetUbOption(name) ?? "false") == true ? "False" : "True");
+                else if (sub == "list") ListUbOptions(ctx);
                 break;
             }
             case "select" or "selectp" or "selecti" or "selectip" or "selectl" or "selectlp":
@@ -804,13 +809,14 @@ public sealed partial class MetaModule : BotModule<MetaSettings>, IMacroCommandH
             case "fellow" when rest.Equals("quit", StringComparison.OrdinalIgnoreCase):
                 ctx.Host.MagFellowQuit(disband: false);
                 break;
-            case "face" or "combatstate":
+            case "face" or "combatstate" or "fellow" or "logout" or "quit" or "autostack":
                 if (ctx.TryModule<MagTools.Commands.MagCommandsModule>() is { } mag)
-                    mag.Run(ctx, text, line => Note(line));
+                    mag.Run(ctx, verb == "autostack" ? "autopack stack" : text, line => Note(line));
                 else Warn("mag:" + verb, $"/ub {verb} needs the Mag-Tools commands module.");
                 break;
             case var _ when verb.StartsWith("jump"): Jump(ctx, verb, rest); break;
-            default: Warn("ub:" + verb, $"\"/ub {verb}\" isn't supported (skipped)."); break;
+            default:
+                if (!MoreUb(ctx, verb, rest)) Warn("ub:" + verb, $"\"/ub {verb}\" isn't supported (skipped)."); break;
         }
     }
 

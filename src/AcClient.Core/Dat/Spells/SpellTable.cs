@@ -81,6 +81,13 @@ public sealed record SpellInfo(
     public float BaseRange { get; init; }
     public float RangePerSkill { get; init; }
 
+    /// <summary>Seconds an enchantment lasts, or a summoned portal stands (0: neither).</summary>
+    public double Duration { get; init; }
+    public float Economy { get; init; }
+    public uint FormulaVersion { get; init; }
+    public uint CasterEffect { get; init; }
+    public uint TargetEffect { get; init; }
+
     /// <summary>
     /// True for spells cast without a target (recalls, portal summons, rings), sent as
     /// CastUntargetedSpell: no target type, or self-only spells that don't act on a creature.
@@ -169,20 +176,26 @@ public sealed class SpellTable
         uint mana = r.ReadUInt32();
         float range = r.ReadSingle(), rangePerSkill = r.ReadSingle();
         uint power = r.ReadUInt32();
-        r.ReadSingle(); // spell economy
-        r.ReadUInt32(); // formula version
+        float economy = r.ReadSingle();
+        uint formulaVersion = r.ReadUInt32();
         r.ReadSingle(); // component loss
         var type = (SpellType)r.ReadUInt32();
         r.ReadUInt32(); // the spell id again
 
-        if (type is SpellType.Enchantment or SpellType.FellowEnchantment) r.Skip(8 + 4 + 4); // duration, degrade modifier, degrade limit
-        else if (type == SpellType.PortalSummon) r.Skip(8); // portal lifetime
+        double duration = 0;
+        if (type is SpellType.Enchantment or SpellType.FellowEnchantment)
+        {
+            duration = r.ReadDouble();
+            r.Skip(4 + 4); // degrade modifier, degrade limit
+        }
+        else if (type == SpellType.PortalSummon) duration = r.ReadDouble(); // portal lifetime
 
         Span<uint> raw = stackalloc uint[8];
         for (int i = 0; i < 8; i++) raw[i] = r.ReadUInt32();
         var formula = DecryptFormula(raw, name, description);
 
-        r.Skip(4 * 3); // caster, target and fizzle effects
+        uint casterEffect = r.ReadUInt32(), targetEffect = r.ReadUInt32();
+        r.ReadUInt32(); // fizzle effect
         r.Skip(8 + 4); // recovery interval and amount
         uint displayOrder = r.ReadUInt32();
         uint targetMask = r.ReadUInt32();
@@ -190,7 +203,10 @@ public sealed class SpellTable
 
         return new SpellInfo(id, name, description, school, icon, category, flags, mana, power, type,
             targetMask, displayOrder, LevelOf(name, formula, power), formula)
-            { BaseRange = range, RangePerSkill = rangePerSkill };
+            {
+                BaseRange = range, RangePerSkill = rangePerSkill, Duration = duration, Economy = economy,
+                FormulaVersion = formulaVersion, CasterEffect = casterEffect, TargetEffect = targetEffect,
+            };
     }
 
     /// <summary>A ushort length, then bytes whose nibbles are swapped (0xAB stored as 0xBA), then 4-byte alignment.</summary>

@@ -130,6 +130,12 @@ public partial class WorldScreen : Node3D
         host.ExprSelector = guid => SetTarget(host.Find(guid));
         host.ExprQuests = _quests.Log;
         _quests.Changed += () => host.ExprQuests = _quests.Log;
+        host.ExprChatPaster = text => _hud.Chat.Paste(text);
+        if (_main.Dats?.Portal is { } portalDat)
+        {
+            host.ExprComponents = AcClient.Core.Dat.Spells.SpellComponents.Load(portalDat).DistinctBy(c => c.Id).ToDictionary(c => c.Id);
+            AcClient.Core.Automation.VTank.Loot.VTankColors.Palettes = PaletteColors(portalDat);
+        }
         try { if (_main.Dats?.Portal is { } portal) host.ExprSkills = AcClient.Core.World.Character.SkillTable.Load(portal)?.Skills; }
         catch (Exception e) { GD.PushWarning($"Skill table not loaded for meta expressions: {e.Message}"); }
         Interaction();
@@ -314,6 +320,17 @@ public partial class WorldScreen : Node3D
     }
 
     private double _detailsIn = 5;
+
+    /// <summary>Reads palettes for the loot rules on colour, each once.</summary>
+    private static Func<uint, uint[]?> PaletteColors(AcClient.Core.Dat.DatDatabase files)
+    {
+        var read = new System.Collections.Concurrent.ConcurrentDictionary<uint, uint[]?>();
+        return id => read.GetOrAdd(id, static (id, files) =>
+        {
+            try { return files.Read(id) is { } data ? AcClient.Core.Dat.Textures.Palette.Parse(data).Colors : null; }
+            catch (Exception e) when (e is System.IO.InvalidDataException or System.IO.EndOfStreamException) { return null; }
+        }, files);
+    }
 
     /// <summary>Level and whereabouts for the character select cards.</summary>
     private void RememberDetails()

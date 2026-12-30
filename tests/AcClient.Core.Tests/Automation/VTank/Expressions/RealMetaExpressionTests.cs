@@ -39,14 +39,12 @@ public class RealMetaExpressionTests(ITestOutputHelper output)
 
         var failures = new List<(Found Found, string Error)>();
         var unknown = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var unsupported = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in all)
         {
             if (!MetaExpressionEngine.TryParse(f.Expression, out var node, out var error)) { failures.Add((f, error!)); continue; }
             foreach (var name in node!.Functions)
             {
                 if (!MetaExpressionEngine.IsKnownFunction(name)) unknown[name] = unknown.GetValueOrDefault(name) + 1;
-                else if (!MetaExpressionEngine.IsSupportedFunction(name)) unsupported[name] = unsupported.GetValueOrDefault(name) + 1;
             }
         }
 
@@ -54,7 +52,6 @@ public class RealMetaExpressionTests(ITestOutputHelper output)
         output.WriteLine($"{all.Count} expressions ({distinct} different) in {all.Select(f => f.File).Distinct().Count()} metas; {failures.Count} don't read.");
         foreach (var (f, error) in failures.DistinctBy(x => x.Found.Expression)) output.WriteLine($"  {Path.GetFileName(f.File)} [{f.Kind}] {f.Expression}\n      -> {error}");
         output.WriteLine("Functions used that the library lacks: " + (unknown.Count == 0 ? "none" : string.Join(", ", unknown.Select(kv => $"{kv.Key} ×{kv.Value}"))));
-        output.WriteLine("Functions used that give 0 here: " + (unsupported.Count == 0 ? "none" : string.Join(", ", unsupported.Select(kv => $"{kv.Key} ×{kv.Value}"))));
 
         var unexpected = failures.Where(x => !KnownMistakes.Any(m => x.Error.Contains(m, StringComparison.Ordinal))).ToList();
         Assert.True(unexpected.Count == 0, "Expressions that don't read:\n" + string.Join("\n", unexpected.Select(x => $"{x.Found.File} [{x.Found.Kind}] {x.Found.Expression} -> {x.Error}")));

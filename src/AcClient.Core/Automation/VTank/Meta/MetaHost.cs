@@ -17,6 +17,9 @@ namespace AcClient.Core.Automation
 
         /// <summary>Sets one of the character's own game options by its retail name. False when it can't be set here.</summary>
         bool MetaPlayerOption(string name, bool on) => false;
+
+        /// <summary>Swears allegiance to a player, or breaks from them. False when it can't be asked here.</summary>
+        bool MetaAllegiance(uint player, bool swear) => false;
     }
 
     public sealed partial class GameClientBotHost
@@ -33,6 +36,12 @@ namespace AcClient.Core.Automation
         {
             if (!name.Equals("UseCraftSuccessDialog", StringComparison.OrdinalIgnoreCase)) return false;
             if (Client.CraftChanceDialog != on) Client.SetCraftChanceDialog(on);
+            return true;
+        }
+
+        public bool MetaAllegiance(uint player, bool swear)
+        {
+            Client.SendAction(s => swear ? ChatMessages.SwearAllegiance(s, player) : ChatMessages.BreakAllegiance(s, player));
             return true;
         }
 

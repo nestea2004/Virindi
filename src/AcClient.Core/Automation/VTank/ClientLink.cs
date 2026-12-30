@@ -14,6 +14,8 @@ public interface IClientLink
     bool TryReceive(out string command, out TimeSpan wait);
     /// <summary>What went wrong since last asked, or null.</summary>
     string? TakeProblem();
+    /// <summary>The other clients, by the names of their links.</summary>
+    IReadOnlyList<string> Others() => [];
 }
 
 /// <summary>

@@ -225,6 +225,12 @@ public partial class ChatFrame : VBoxContainer
         OpenInput(ChatCommands.TellPrefix(name));
     }
 
+    /// <summary>Opens the input line with <paramref name="text"/> in it, for the player to finish and send. What they are typing is left alone.</summary>
+    public void Paste(string text)
+    {
+        if (!IsTyping || _input.Text == "") OpenInput(text.ReplaceLineEndings(" "));
+    }
+
     public override void _Input(InputEvent e)
     {
         // "Open chat" from its keybinding; "/" opens it with a slash typed, unless "/" is bound to something.

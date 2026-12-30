@@ -137,6 +137,8 @@ public sealed class BotHostMetaWorld : IMetaWorld, IDisposable
     public SpellInfo? SpellByName(string name) =>
         _host.BuffsSpellTable.Values.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    public SpellComponentInfo? Component(uint id) => _host.ExprComponents?.GetValueOrDefault(id);
+
     public double? SpellRemaining(uint id)
     {
         double? best = null;
@@ -208,12 +210,14 @@ public sealed class BotHostMetaWorld : IMetaWorld, IDisposable
     }
 
     public void Echo(string text, int color) => _host.Notify(text);
+    public bool PasteInChat(string text) => _host.ExprChatPaste(text);
     public ISteering Steering => _host.Steering;
 
     // ---- social, world
 
     public Fellowship? Fellowship => _host.SocialFellowship;
     public QuestLog? Quests => _host.ExprQuests;
+    public string Account => _host.ExprAccount;
     public string WorldName => _host.ExprWorldName;
     public double ServerTime => _host.ExprServerTime;
 }

@@ -4,7 +4,7 @@ using AcClient.Core.World;
 namespace AcClient.Core.Automation.VTank.Expressions;
 
 /// <summary>A library function: its name, how many arguments it takes, and what it does.</summary>
-internal sealed record MetaFunction(string Name, int Min, int Max, Func<MetaCall, object> Body, bool Supported = true);
+internal sealed record MetaFunction(string Name, int Min, int Max, Func<MetaCall, object> Body);
 
 /// <summary>One call of a function: its arguments, read with the helpers, and the engine and game.</summary>
 internal sealed class MetaCall(MetaExpressionEngine engine, MetaRun run, string name, object[] args)
@@ -76,9 +76,8 @@ internal static partial class MetaFunctions
     {
         var t = new Dictionary<string, MetaFunction>(StringComparer.OrdinalIgnoreCase);
         void Add(string name, int min, int max, Func<MetaCall, object> body) => t[name] = new MetaFunction(name, min, max, body);
-        void No(string name, int min = 0, int max = int.MaxValue) => t[name] = new MetaFunction(name, min, max, _ => MetaValue.Zero, Supported: false);
         Core(Add);
-        Game(Add, No);
+        Game(Add);
         return t;
     }
 

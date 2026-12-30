@@ -11,10 +11,8 @@ namespace AcClient.Core.Automation.VTank.Expressions;
 /// <summary>UB's game functions: the character, spells, places, world objects, actions, chat, fellowship, quests, calendar and VTank control.</summary>
 internal static partial class MetaFunctions
 {
-    private static void Game(Action<string, int, int, Func<MetaCall, object>> add, Action<string, int, int> no)
+    private static void Game(Action<string, int, int, Func<MetaCall, object>> add)
     {
-        const int Many = int.MaxValue;
-
         // ---- character properties (AC property ids)
         add("getcharintprop", 1, 1, c => (object?)c.World.CharacterInt(c.UInt(0)) ?? MetaValue.Zero);
         add("getcharquadprop", 1, 1, c => (object?)c.World.CharacterInt64(c.UInt(0)) ?? MetaValue.Zero);
@@ -48,7 +46,7 @@ internal static partial class MetaFunctions
             return MetaValue.True;
         });
         add("getbusystate", 0, 0, _ => MetaValue.Zero); // the client doesn't track a busy count: always idle
-        no("getequippedweapontype", 0, 0);
+        add("getequippedweapontype", 0, 0, WeaponType);
 
         // ---- motion and heading
         add("setmotion", 2, 2, c => SetMotion(c, c.Str(0), c.Bool(1)));
@@ -70,9 +68,9 @@ internal static partial class MetaFunctions
         add("getspellexpirationbyname", 1, 1, c => c.World.SpellByName(c.Str(0)) is { } s ? Remaining(c.World.SpellRemaining(s.Id)) : 0.0);
         add("spellname", 1, 1, c => c.World.Spell(c.UInt(0))?.Name ?? "");
         add("getknownspells", 0, 0, c => new MetaList(c.World.KnownSpells.Select(id => (object)(double)id)));
-        no("spelldata", 1, 2);
-        no("componentname", 1, 1);
-        no("componentdata", 1, 2);
+        add("spelldata", 1, 1, SpellData);
+        add("componentname", 1, 1, c => c.World.Component(c.UInt(0))?.Name ?? "");
+        add("componentdata", 1, 1, ComponentData);
 
         // ---- where the player is
         add("getplayerlandcell", 0, 0, c => c.World.Position is { } p ? (double)p.Cell : 0.0);
@@ -184,7 +182,7 @@ internal static partial class MetaFunctions
             c.World.Give(c.Obj(1).Id, item.Id, Math.Max(1, amount));
             return MetaValue.True;
         });
-        no("actiontrygiveprofile", 2, 2);
+        add("actiontrygiveprofile", 2, 2, c => MetaValue.Bool(Control(c)?.GiveProfile(c.Str(0), c.Str(1)) == true));
         add("actiontryequipanywand", 0, 0, c => MetaValue.Bool(EquipWand(c)));
         add("actiontrycastbyid", 1, 1, c => TryCast(c, c.UInt(0), null));
         add("actiontrycastbyidontarget", 2, 2, c => TryCast(c, c.UInt(0), c.Obj(1).Id));
@@ -205,7 +203,7 @@ internal static partial class MetaFunctions
 
         // ---- chat and screen
         add("chatbox", 1, 1, c => { c.World.ChatBox(c.Str(0)); return MetaValue.True; });
-        no("chatboxpaste", 1, 1);
+        add("chatboxpaste", 1, 1, c => MetaValue.Bool(c.World.PasteInChat(c.Str(0))));
         add("echo", 1, 2, c => { c.World.Echo(c.Str(0), c.Int(1, 0)); return MetaValue.True; });
         add("statushud", 2, 2, c => { c.Engine.SetStatusHud(c.Str(0), c.Str(1), -1); return MetaValue.True; });
         add("statushudcolored", 3, 3, c => { c.Engine.SetStatusHud(c.Str(0), c.Str(1), c.Int(2)); return MetaValue.True; });
@@ -268,8 +266,8 @@ internal static partial class MetaFunctions
 
         // ---- world and game calendar
         add("getworldname", 0, 0, c => c.World.WorldName);
-        no("getaccounthash", 0, 0);
-        no("netclients", 0, Many);
+        add("getaccounthash", 0, 0, c => c.World.Account is { Length: > 0 } account ? AccountHash(account) : "");
+        add("netclients", 0, 1, NetClients);
         add("getgameticks", 0, 0, c => Calendar(c).Ticks);
         add("getgameyear", 0, 0, c => Calendar(c).Year);
         add("getgamemonth", 0, 0, c => Calendar(c).Month);

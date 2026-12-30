@@ -58,6 +58,8 @@ public sealed class MetaExpressionBridge : IMetaExpressions, IMetaVariables, IMe
     public bool LegacyQuestStatus => _meta?.Settings.LegacyQuestStatus ?? false;
     public string MetaState => _meta?.CurrentState ?? "";
     public MetaViews? Views => _meta?.Views;
+    public bool GiveProfile(string profile, string target) => _ctx is not null && _meta?.GiveProfile(_ctx, profile, target) == true;
+    public IReadOnlyList<string> OtherClients => _meta?.Link?.Others() ?? [];
 
     public bool SetMetaState(string state)
     {

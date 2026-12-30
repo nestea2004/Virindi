@@ -551,6 +551,13 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     /// <summary>The monster list changed by itself (a monster was auto-added).</summary>
     public event Action? MonsterListChanged;
 
+    /// <summary>The monster list was changed from outside its page (a command).</summary>
+    public void ListEdited()
+    {
+        Targets.MonstersChanged();
+        MonsterListChanged?.Invoke();
+    }
+
     private void OnNotice(CombatNotice n)
     {
         if (_ctx is not { } ctx) return;

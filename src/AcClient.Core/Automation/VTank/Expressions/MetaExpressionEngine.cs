@@ -35,7 +35,7 @@ public sealed class MetaExpressionEngine
     public MetaVariables Variables { get; }
     /// <summary>The meta runner, for vtgetmetastate and the settings functions.</summary>
     public IMetaControl? Control { get; set; }
-    /// <summary>Where errors and "not supported" notes go.</summary>
+    /// <summary>Where errors and notes go.</summary>
     public Action<string>? Log { get; set; }
     /// <summary>The clock for delayexec and the date functions. Replaceable for tests.</summary>
     public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
@@ -103,14 +103,8 @@ public sealed class MetaExpressionEngine
         catch (MetaExpressionException e) { node = null; error = e.Message; return false; }
     }
 
-    /// <summary>Whether a function name is in the library (supported or not), ignoring case.</summary>
+    /// <summary>Whether a function name is in the library, ignoring case.</summary>
     public static bool IsKnownFunction(string name) => MetaFunctions.Table.ContainsKey(name);
-
-    /// <summary>Whether a function is known and does something here (not just "0, not supported").</summary>
-    public static bool IsSupportedFunction(string name) => MetaFunctions.Table.TryGetValue(name, out var f) && f.Supported;
-
-    public static IEnumerable<string> FunctionNames(bool supported) =>
-        MetaFunctions.Table.Values.Where(f => f.Supported == supported).Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal);
 
     /// <summary>Runs the delayexec[] expressions that are due. Call it every tick.</summary>
     public void Tick()
@@ -152,8 +146,6 @@ public sealed class MetaExpressionEngine
         }
         Log?.Invoke(message);
     }
-
-    internal void Unsupported(string name) => Report($"Meta expressions: {name}[] is not supported in this client yet; it gives 0.");
 
     internal Regex Regex(string pattern)
     {
@@ -198,11 +190,6 @@ public sealed class MetaExpressionEngine
         {
             string wanted = f.Min == f.Max ? $"{f.Min}" : f.Max == int.MaxValue ? $"at least {f.Min}" : $"{f.Min} to {f.Max}";
             throw new MetaExpressionException($"{f.Name}[] takes {wanted} argument{(f.Max == 1 && f.Min == 1 ? "" : "s")}, not {args.Length}", position);
-        }
-        if (!f.Supported)
-        {
-            Unsupported(f.Name);
-            return MetaValue.Zero;
         }
         try
         {

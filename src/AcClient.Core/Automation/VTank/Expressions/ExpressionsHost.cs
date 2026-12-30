@@ -1,3 +1,4 @@
+using AcClient.Core.Dat.Spells;
 using AcClient.Core.World.Character;
 using AcClient.Core.World.Quests;
 
@@ -23,6 +24,12 @@ namespace AcClient.Core.Automation
         double ExprServerTime { get; }
         /// <summary>Runs a typed /command (chatbox[\/vt ...]). False when nothing handled it.</summary>
         bool ExprCommand(string text);
+        /// <summary>The spell components by their number in formulas, or null when not loaded.</summary>
+        IReadOnlyDictionary<uint, SpellComponentInfo>? ExprComponents => null;
+        /// <summary>The account logged in to; empty when not known.</summary>
+        string ExprAccount => "";
+        /// <summary>Puts text in the chat box for the player to finish. False when there is no chat box.</summary>
+        bool ExprChatPaste(string text) => false;
     }
 
     public sealed partial class GameClientBotHost
@@ -41,6 +48,21 @@ namespace AcClient.Core.Automation
 
         /// <summary>Handles typed commands (the UI's chat command handler). Returns true if it took the line.</summary>
         public Func<string, bool>? ExprCommandHandler { get; set; }
+
+        /// <summary>Set by the UI once the dats are read.</summary>
+        public IReadOnlyDictionary<uint, SpellComponentInfo>? ExprComponents { get; set; }
+
+        /// <summary>Opens the UI's chat box with a text in it.</summary>
+        public Action<string>? ExprChatPaster { get; set; }
+
+        public string ExprAccount => Client.Account;
+
+        public bool ExprChatPaste(string text)
+        {
+            if (ExprChatPaster is not { } paste) return false;
+            Post(() => paste(text));
+            return true;
+        }
 
         public CharacterStats ExprCharacter => Client.Character;
         public uint? ExprSelected => ExprSelection?.Invoke();

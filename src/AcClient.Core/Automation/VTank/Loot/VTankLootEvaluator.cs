@@ -44,6 +44,9 @@ public sealed class VTankLootEvaluator(VTankLootProfile profile)
     /// <summary>How many carried items a rule matches (for KeepUpTo); null: counted as none.</summary>
     public Func<VTankLootRule, int>? CarriedMatching { get; set; }
 
+    /// <summary>A palette's colours, for the similar-colour requirements.</summary>
+    public Func<uint, uint[]?>? Palettes { get; set; } = id => VTankColors.Palettes?.Invoke(id);
+
     public VTankLootDecision Decide(LootItem item, bool final = false)
     {
         item = Prepare(item, final);
@@ -165,10 +168,26 @@ public sealed class VTankLootEvaluator(VTankLootProfile profile)
                 int slot = q.Int(0);
                 return Of(slot >= 0 && slot < palettes.Count && (palettes[slot].PaletteId & 0x00FFFFFF) == (q.Key(1) & 0x00FFFFFF));
             }
+            case VTankLootRuleType.AnySimilarColor: return Of(view.Object.Appearance.SubPalettes.Any(p => Similar(q, p)));
+            case VTankLootRuleType.SimilarColorArmorType:
+            {
+                var palettes = view.Object.Appearance.SubPalettes;
+                return Of(VTankColors.Group(q.Text(5)).Any(i => i >= 0 && i < palettes.Count && Similar(q, palettes[i])));
+            }
+            case VTankLootRuleType.SlotSimilarColor:
+            {
+                var palettes = view.Object.Appearance.SubPalettes;
+                int slot = q.Int(5);
+                return Of(slot >= 0 && slot < palettes.Count && Similar(q, palettes[slot]));
+            }
+            case VTankLootRuleType.DamagePercentGE: return VTankMatch.No; // as in VTClassic, which never says yes to it
             case VTankLootRuleType.DisabledRule: return VTankMatch.Yes;
             default: return VTankMatch.No;
         }
     }
+
+    private bool Similar(VTankLootRequirement q, World.Appearance.SubPalette swap) =>
+        VTankColors.Example(swap, Palettes) is { } color && VTankColors.Similar(q.Color, color, q.MaxHue, q.MaxSaturationValue);
 
     private static VTankMatch Compare<T>(T? value, Func<T, bool> test) where T : struct =>
         value is { } v ? Of(test(v)) : VTankMatch.NeedsAppraisal;

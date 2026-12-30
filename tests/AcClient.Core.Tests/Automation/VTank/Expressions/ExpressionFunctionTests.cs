@@ -624,18 +624,12 @@ public class ExpressionFunctionTests
     }
 
     [Fact]
-    public void Unsupported_functions_give_zero_and_are_logged_once()
+    public void Function_names_are_known_whatever_their_case()
     {
-        Assert.Equal(0.0, Num("spelldata[1]"));
-        Assert.Equal(0.0, Num("netclients[]"));
         Assert.Equal(1.0, Num("getquestktprogress[stipendscollectedinamonth]<4 || 0"));
-        Assert.Equal(2, _log.Count); // spelldata, netclients
-        Num("spelldata[1]");
-        Assert.Equal(2, _log.Count);
         Assert.True(MetaExpressionEngine.IsKnownFunction("spelldata"));
-        Assert.False(MetaExpressionEngine.IsSupportedFunction("spelldata"));
-        Assert.True(MetaExpressionEngine.IsSupportedFunction("uisetlabel"));
-        Assert.True(MetaExpressionEngine.IsSupportedFunction("GetVar"));
+        Assert.True(MetaExpressionEngine.IsKnownFunction("GetVar"));
+        Assert.False(MetaExpressionEngine.IsKnownFunction("coordinateddistancewithz"));
     }
 
     private sealed class FakeControl : IMetaControl

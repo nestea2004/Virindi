@@ -74,16 +74,17 @@ public sealed partial class MetaModule
         ctx.Host.Notify(done);
     }
 
-    private void UsePortal(BotContext ctx, string name)
+    /// <summary>"/ub portal &lt;name&gt;"; with no name ("/ub closestportal"), the nearest portal of all.</summary>
+    private void UsePortal(BotContext ctx, string? name)
     {
         if ((ctx.Host.NavPosition ?? ctx.Host.Player?.Position) is { } pos &&
             ctx.Host.Objects.Where(o => o.IsInWorld && o.Guid != ctx.Host.PlayerGuid &&
-                MetaObjectClass.Of(o) is MetaObjectClass.Portal or MetaObjectClass.Npc &&
-                o.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                (name is null ? MetaObjectClass.Of(o) == MetaObjectClass.Portal
+                    : MetaObjectClass.Of(o) is MetaObjectClass.Portal or MetaObjectClass.Npc && o.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(o => NavGeometry.Distance2D(pos, o.Position!.Value)).FirstOrDefault() is { } target &&
             NavGeometry.Distance2D(pos, target.Position!.Value) <= VTankChatCommands.UseRange)
             ctx.Host.Use(target.Guid);
-        else Note($"No nearby portal named \"{name}\".", BotLogLevel.Warning);
+        else Note(name is null ? "No portal nearby." : $"No nearby portal named \"{name}\".", BotLogLevel.Warning);
     }
 
     private sealed record Gift(uint Item, string Name, int Amount, uint To, string Order);

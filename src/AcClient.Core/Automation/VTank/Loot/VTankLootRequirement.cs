@@ -46,7 +46,8 @@ public enum VTankLootRuleType
 /// the buffed ones [value, key]; ObjectClass [class]; SpellCountGE [n]; SpellMatch [regex,
 /// regex not, count]; MinDamageGE, BuffedMedianDamageGE, TotalRatingsGE and the character
 /// level / pack slot ones [value]; LongValKeyFlagExists [flags, key]; CharacterSkillGE [value,
-/// skill]; CharacterBaseSkill [skill, min, max]; DisabledRule [true/false].
+/// skill]; CharacterBaseSkill [skill, min, max]; the similar-colour
+/// ones [red, green, blue, hue apart, saturation and brightness apart] and then an armour group or a palette slot; DisabledRule [true/false].
 /// </summary>
 public sealed class VTankLootRequirement
 {
@@ -66,14 +67,13 @@ public sealed class VTankLootRequirement
 
     /// <summary>
     /// Whether this client can check it. Unsupported requirements never match, so their rules never
-    /// fire: the similar-colour ones (they need the palettes' colours from the dat), and the "calced" damage ones whose
-    /// formula VTClassic doesn't publish (damage percent).
+    /// fire, and nothing they might have kept is sold or salvaged: a type this client doesn't know, or
+    /// an armour group VTClassic's list (read from its folder) doesn't have.
     /// </summary>
     public bool Supported => Type switch
     {
-        VTankLootRuleType.Unsupported or VTankLootRuleType.DamagePercentGE
-            or VTankLootRuleType.AnySimilarColor or VTankLootRuleType.SimilarColorArmorType
-            or VTankLootRuleType.SlotSimilarColor => false,
+        VTankLootRuleType.Unsupported => false,
+        VTankLootRuleType.SimilarColorArmorType => VTankColors.Group(Text(5)).Length > 0,
         _ => true,
     };
 
@@ -83,7 +83,9 @@ public sealed class VTankLootRequirement
         VTankLootRuleType.ObjectClass or VTankLootRuleType.DisabledRule
             or VTankLootRuleType.CharacterSkillGE or VTankLootRuleType.CharacterMainPackEmptySlotsGE
             or VTankLootRuleType.CharacterLevelGE or VTankLootRuleType.CharacterLevelLE
-            or VTankLootRuleType.CharacterBaseSkill or VTankLootRuleType.SlotExactPalette => false,
+            or VTankLootRuleType.CharacterBaseSkill or VTankLootRuleType.SlotExactPalette
+            or VTankLootRuleType.DamagePercentGE or VTankLootRuleType.AnySimilarColor
+            or VTankLootRuleType.SimilarColorArmorType or VTankLootRuleType.SlotSimilarColor => false,
         VTankLootRuleType.StringValueMatch => Key(1) is not (1 or VTankLootKeys.SecondaryName),
         VTankLootRuleType.LongValKeyLE or VTankLootRuleType.LongValKeyGE or VTankLootRuleType.LongValKeyE
             or VTankLootRuleType.LongValKeyNE or VTankLootRuleType.LongValKeyFlagExists => !VTankLootKeys.LongInHeader(Key(1)),
@@ -117,6 +119,13 @@ public sealed class VTankLootRequirement
         catch (ArgumentException) { return null; }
     }
 
+    /// <summary>The similar-colour rules: the colour looked for (red, green and blue lines), and how far off hue, then saturation and brightness, may be.</summary>
+    public System.Drawing.Color Color => System.Drawing.Color.FromArgb(Channel(0), Channel(1), Channel(2));
+    public double MaxHue => Double(3);
+    public double MaxSaturationValue => Double(4);
+    private int Channel(int i) => Math.Clamp(Int(i), 0, 255);
+    private string ColorText => $"#{Channel(0):X2}{Channel(1):X2}{Channel(2):X2}";
+
     /// <summary>The requirement as VTClassic's editor shows it.</summary>
     public string Describe() => Type switch
     {
@@ -129,7 +138,7 @@ public sealed class VTankLootRequirement
         VTankLootRuleType.LongValKeyFlagExists => $"{VTankLootKeys.LongName(Key(1))} has flags 0x{Int(0):X}",
         VTankLootRuleType.DoubleValKeyLE => $"{VTankLootKeys.DoubleName(Key(1))} <= {Text(0)}",
         VTankLootRuleType.DoubleValKeyGE => $"{VTankLootKeys.DoubleName(Key(1))} >= {Text(0)}",
-        VTankLootRuleType.DamagePercentGE => $"Damage % >= {Text(0)}",
+        VTankLootRuleType.DamagePercentGE => $"Damage % >= {Text(0)} (never true, in VTClassic too)",
         VTankLootRuleType.ObjectClass => $"Class = {(VTankObjectClass)Int(0)}",
         VTankLootRuleType.SpellCountGE => $"Spells >= {Text(0)}",
         VTankLootRuleType.SpellMatch => Text(1).Length > 0
@@ -147,9 +156,9 @@ public sealed class VTankLootRequirement
         VTankLootRuleType.CalcdBuffedTinkedDamageGE => $"Buffed tinked damage >= {Text(0)}",
         VTankLootRuleType.TotalRatingsGE => $"Total ratings >= {Text(0)}",
         VTankLootRuleType.CalcedBuffedTinkedTargetMeleeGE => $"Melee target: {Text(0)} DoT, {Text(1)} md, {Text(2)} a",
-        VTankLootRuleType.AnySimilarColor => "Any similar colour",
-        VTankLootRuleType.SimilarColorArmorType => "Armour type similar colour",
-        VTankLootRuleType.SlotSimilarColor => $"Slot {Text(0)} similar colour",
+        VTankLootRuleType.AnySimilarColor => $"Any colour like {ColorText}",
+        VTankLootRuleType.SimilarColorArmorType => $"{Text(5)} colour like {ColorText}",
+        VTankLootRuleType.SlotSimilarColor => $"Slot {Text(5)} colour like {ColorText}",
         VTankLootRuleType.SlotExactPalette => $"Slot {Text(0)} palette 0x{Int(1):X}",
         VTankLootRuleType.DisabledRule => Bool(0) ? "Disabled" : "Enabled",
         _ => $"Unknown requirement {RawType}",

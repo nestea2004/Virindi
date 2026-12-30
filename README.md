@@ -155,11 +155,12 @@ LifeTank reads the files you already have from VirindiTank, read-only, from the 
 | **Routes** (`.nav`) | Nav tab, Route, "VTank routes" | Circular, linear, once and follow routes, with every waypoint kind: points, portals, recalls, pauses, chat lines, NPC talk, vendors, jumps and checkpoints. |
 | **Metas** (`.met`) | Meta page | States and rules run as VTank runs them: all its conditions and actions, call/return, watchdogs, embedded routes and VTank options. |
 | **Expressions** | in metas, `/ub mexec` | VTank's expression language with UtilityBelt's functions: variables (`$` memory, `@` per character, `&` per server), lists, dictionaries, world objects, actions, fellowship, quests, stopwatches and the game calendar. |
-| **Loot profiles** (`.utl`) | Loot tab, "VTank profile" | VTClassic's rules, checked in order, decide what is kept, salvaged or sold; its salvage-combine ranges feed the salvager. |
+| **Loot profiles** (`.utl`) | Loot tab, "VTank profile" | VTClassic's rules, checked in order, decide what is kept, salvaged or sold; its salvage-combine ranges feed the salvager. Rules on colour read the armour groups from your VirindiTankClassicLooter folder. |
 
 Typed `/vt` and `/ub` lines (for example `/vt opt set EnableNav true`, `/ub mexec setvar[x,1]`)
-work in chat and from metas and routes. A few UtilityBelt functions that need things Virindi
-doesn't have yet (views and network clients) answer 0.
+work in chat and from metas and routes. Every UtilityBelt function answers; `netclients[]` lists
+the other Virindi clients on this PC, without their names or tags. Commands that write VirindiTank's
+files (`/vt nav save` and the like) are skipped, as LifeTank keeps its own.
 
 Press **K**, save your current LifeTank profile, then open **Profiles** and select a `.usd`
 from your VTank folder. **Import** stops the macro. Review the monster list and settings

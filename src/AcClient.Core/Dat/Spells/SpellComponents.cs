@@ -7,7 +7,16 @@ public enum ComponentKind { Scarab = 1, Herb, Powder, Potion, Talisman, Taper, P
 
 /// <param name="Id">Its number in spell formulas.</param>
 /// <param name="Wcid">The item's class, as carried and sold (0 when the files don't say).</param>
-public sealed record SpellComponentInfo(uint Id, uint Wcid, string Name, ComponentKind Kind, uint Icon);
+public sealed record SpellComponentInfo(uint Id, uint Wcid, string Name, ComponentKind Kind, uint Icon)
+{
+    /// <summary>Where the game's own lists put it.</summary>
+    public uint Category { get; init; }
+    public uint Gesture { get; init; }
+    public float GestureSpeed { get; init; }
+    /// <summary>The word spoken for it.</summary>
+    public string Word { get; init; } = "";
+    public float BurnRate { get; init; }
+}
 
 /// <summary>
 /// Every spell component: portal.dat 0x0E00000F (name, kind, icon), with the item each one is
@@ -45,14 +54,16 @@ public static class SpellComponents
         {
             uint id = r.ReadUInt32();
             string name = SpellTable.ReadObfuscated(ref r).Trim();
-            r.ReadUInt32(); // category
+            uint category = r.ReadUInt32();
             uint icon = r.ReadUInt32(), type = r.ReadUInt32();
-            r.Skip(8); // gesture, its time
-            SpellTable.ReadObfuscated(ref r); // the word spoken
-            r.ReadSingle(); // how likely it is to burn
+            uint gesture = r.ReadUInt32();
+            float speed = r.ReadSingle();
+            string word = SpellTable.ReadObfuscated(ref r);
+            float burn = r.ReadSingle();
             // Talisman peas are filed under talismans: with the other peas is where one looks.
             var kind = name.EndsWith(" Pea", StringComparison.Ordinal) || type > (uint)ComponentKind.Pea ? ComponentKind.Pea : (ComponentKind)type;
-            if (items.GetValueOrDefault(id) is > 0 and var wcid) all.Add(new SpellComponentInfo(id, wcid, name, kind, icon));
+            if (items.GetValueOrDefault(id) is > 0 and var wcid) all.Add(new SpellComponentInfo(id, wcid, name, kind, icon)
+                { Category = category, Gesture = gesture, GestureSpeed = speed, Word = word, BurnRate = burn });
         }
         return all;
     }
