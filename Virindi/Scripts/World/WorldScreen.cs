@@ -341,7 +341,7 @@ public partial class WorldScreen : Node3D
         _hud.CombatTextSelfAnchor = () => _client.PlayerGuid is { } me && _markers.TryGetValue(me, out var own) ? OverHead(own) : null;
 
         // Anything that arrived before this screen existed.
-        foreach (var obj in _client.Objects.Values.ToList()) { Warm(obj); Arrive(obj); }
+        foreach (var obj in _client.Objects.Values.ToList()) Arrive(obj, Warm(obj));
     }
 
     private void OnSettingChanged(string name)
@@ -461,8 +461,8 @@ public partial class WorldScreen : Node3D
     // Network thread -> main thread.
     private void OnObjectAdded(WorldObject obj)
     {
-        Warm(obj);
-        _main.Post(this, () => Arrive(obj));
+        var warm = Warm(obj);
+        _main.Post(this, () => Arrive(obj, warm));
     }
     private void OnObjectMoved(WorldObject obj) => _main.Post(this, () => Move(obj));
     private void OnObjectRemoved(uint guid) => _main.Post(this, () => Remove(guid));
@@ -632,29 +632,38 @@ public partial class WorldScreen : Node3D
 
     // Objects that arrived but aren't drawn yet. A town or a busy dungeon sends hundreds at once, and building
     // them all in one frame froze the game for a second or more on entering the world.
-    private readonly Dictionary<uint, WorldObject> _waiting = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, System.Threading.Tasks.Task> _warming = new();
+    private readonly Dictionary<uint, (WorldObject Object, Task Warm)> _waiting = new();
     private double _placedMs;
-    private const double PlaceBudgetMs = 5, HurryPlaceBudgetMs = 20;
+    private ulong _placementFrame;
+
+    private void BeginPlacementFrame()
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (frame == _placementFrame) return;
+        _placementFrame = frame;
+        _placedMs = 0;
+    }
+    private const double PlaceBudgetMs = 5, HurryPlaceBudgetMs = 8;
 
     /// <summary>Reads an object's model, textures and motions in the background, so that placing it is quick. Any thread.</summary>
-    private void Warm(WorldObject obj)
-    {
-        if (obj.IsInWorld) _warming[obj.Guid] = ObjectMarker.Warm(obj, _main.Models!, _effects);
-    }
+    private Task Warm(WorldObject obj) => obj.IsInWorld
+        ? ObjectMarker.Warm(obj, _main.Models!, _effects) : Task.CompletedTask;
 
-    /// <summary>Draws an object that arrived: now if there is time for it in this frame, else in one of the next.</summary>
-    private void Arrive(WorldObject obj)
+    // Keep the task with this arrival. Retiring an old marker must not discard the new model's read.
+    private void Arrive(WorldObject obj, Task? warm = null)
     {
+        BeginPlacementFrame();
+        warm ??= Warm(obj);
         bool now = !obj.IsInWorld || obj.Guid == _client.PlayerGuid
-            || (_waiting.Count == 0 && !_portal.IsActive && _placedMs < PlaceBudgetMs);
+            || (warm.IsCompleted && _waiting.Count == 0 && !_portal.IsActive && _placedMs < PlaceBudgetMs);
         if (now) { PlaceTimed(obj); return; }
         Remove(obj.Guid);
-        _waiting[obj.Guid] = obj;
+        _waiting[obj.Guid] = (obj, warm);
     }
 
     private void PlaceTimed(WorldObject obj)
     {
+        BeginPlacementFrame();
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
         Place(obj);
         _placedMs += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
@@ -663,24 +672,25 @@ public partial class WorldScreen : Node3D
     /// <summary>Draws as many of the waiting objects as this frame has time for, the nearest first.</summary>
     private void PlaceWaiting()
     {
-        _placedMs = 0;
+        BeginPlacementFrame();
         if (_waiting.Count == 0) return;
         using var watch = FrameWatch.Time("new objects");
         double budget = _portal.IsActive ? HurryPlaceBudgetMs : PlaceBudgetMs;
+        if (_placedMs >= budget) return;
         var here = (_player.PredictedPosition ?? _client.Player?.Position)?.Global ?? default;
         // Those still being read wait their turn.
-        foreach (var obj in _waiting.Values.Where(o => !_warming.TryGetValue(o.Guid, out var warm) || warm.IsCompleted)
+        foreach (var obj in _waiting.Values.Where(entry => entry.Warm.IsCompleted).Select(entry => entry.Object)
                      .OrderBy(o => o.Position is { } p ? System.Numerics.Vector3.DistanceSquared(p.Global, here) : 0).ToList())
         {
             PlaceTimed(obj);
-            if (_placedMs >= budget) return;
+            if (_placedMs >= budget) break;
         }
     }
 
     /// <summary>An object something is about to happen to: draws it now if it was still waiting.</summary>
     private bool Drawn(uint guid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ObjectMarker? marker)
     {
-        if (_waiting.TryGetValue(guid, out var obj)) PlaceTimed(obj);
+        if (_waiting.TryGetValue(guid, out var entry)) PlaceTimed(entry.Object);
         return _markers.TryGetValue(guid, out marker);
     }
 
@@ -767,7 +777,6 @@ public partial class WorldScreen : Node3D
     private void Remove(uint guid)
     {
         _waiting.Remove(guid);
-        _warming.TryRemove(guid, out _);
         Unhold(guid);
         if (_markers.Remove(guid, out var marker))
         {
