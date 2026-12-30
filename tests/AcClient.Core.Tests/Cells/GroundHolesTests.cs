@@ -1,4 +1,5 @@
 using System.Numerics;
+using AcClient.Core.Dat.Models;
 using AcClient.Core.Dat.Scenery;
 
 namespace AcClient.Core.Tests.Cells;
@@ -61,4 +62,32 @@ public class GroundHolesTests
     {
         Assert.Null(new GroundHoles([Box(new(2, 2, 0), new(4, 5, 3)), Box(new(2, 2, -5), new(4, 5, -1)), Box(new(20, 20, -3), new(23, 23, 3))]).Cut(A, B, C));
     }
+
+    /// <summary>A flat roof as a model, its corners given anticlockwise from above.</summary>
+    private static ModelMesh Roof(params Vector3[] corners)
+    {
+        var part = new ModelSubmesh();
+        part.Positions.AddRange(corners);
+        for (int i = 1; i + 1 < corners.Length; i++) part.Indices.AddRange([0, i, i + 1]);
+        return new ModelMesh { Submeshes = [part] };
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // faces down: hides the hole just as well
+    public void Ground_is_missed_only_where_a_room_reaches_out_from_under_its_building(bool down)
+    {
+        var holes = new GroundHoles([Box(new(2, 2, -3), new(6, 5, 2))]);
+        Assert.Equal(12, Area(holes.Bare(A, B, C)!), 2);
+        Vector3[] roof = [new(0, 0, 4), new(4, 0, 4), new(4, 6, 4), new(0, 6, 4)];
+        if (down) Array.Reverse(roof);
+        holes.AddCover(Roof(roof), Matrix4x4.CreateTranslation(1, 0, 0));
+        Assert.Equal(3, Area(holes.Bare(A, B, C)!), 2);
+        Assert.Equal(288 - 12, Area(holes.Cut(A, B, C)!), 2); // the hole itself is as it was
+        holes.AddCover(Roof(roof), Matrix4x4.CreateTranslation(3, 0, 0));
+        Assert.Null(holes.Bare(A, B, C));
+    }
+
+    [Fact]
+    public void Whole_ground_misses_nothing() => Assert.Null(new GroundHoles([Box(new(2, 2, 0), new(4, 5, 3))]).Bare(A, B, C));
 }

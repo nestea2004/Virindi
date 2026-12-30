@@ -27,6 +27,9 @@ public partial class RoomBlock : Node3D
     private readonly List<int> _inside = new();
     private readonly HashSet<int> _kept = new();
 
+    /// <summary>Ground lying over some of the rooms: drawn for an eye outdoors, a lid over the way for one inside.</summary>
+    internal Node3D? GroundOver { get; set; }
+
     internal RoomBlock(RoomCulling culling, bool isSealed, IReadOnlyList<EnvCell> cells, Func<EnvCell, CellStruct?> shapeOf, IEnumerable<Aabb> buildings, Func<SysVector3, bool> underground)
     {
         _culling = culling;
@@ -80,6 +83,7 @@ public partial class RoomBlock : Node3D
         // In a dungeon but in none of its rooms (the orbiting camera, in a wall or a gap): walls don't hide
         // what is behind them from there, so everything is drawn.
         bool all = _sealed && _inside.Count == 0;
+        if (GroundOver is { } ground && ground.Visible != (_inside.Count == 0)) ground.Visible = _inside.Count == 0;
         var at = ToAc(ToLocal(eye));
         var sky = all ? ScreenRect.None : _portals.Look(at, ClipOf(camera), _inside, _sealed ? ScreenRect.None : outdoors,
             underground: _inside.Count == 0 && _underground(at));
