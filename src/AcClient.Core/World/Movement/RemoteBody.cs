@@ -77,7 +77,11 @@ public sealed class RemoteBody
     {
         _facing = target;
         _faceLeft = CarrySeconds;
+        Turning = target != null;
     }
+
+    /// <summary>True from being told to face a target until it does.</summary>
+    public bool Turning { get; private set; }
 
     public void ContinueFacing()
     {
@@ -319,7 +323,10 @@ public sealed class RemoteBody
     private void FacePoint(Vector2 point, float dt)
     {
         var offset = point - Position;
-        if (offset.LengthSquared() > 1e-6f) Face(MathF.Atan2(offset.X, offset.Y), dt);
+        float wanted = MathF.Atan2(offset.X, offset.Y);
+        if (offset.LengthSquared() > 1e-6f) Face(wanted, dt);
+        else wanted = Heading;
+        if (MathF.Abs(Wrap(wanted - Heading)) < 0.02f) Turning = false;
     }
 
     private void Face(float wanted, float dt)

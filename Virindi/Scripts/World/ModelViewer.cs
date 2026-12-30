@@ -90,6 +90,16 @@ public partial class ModelViewer : Node3D
         if (_cast != 0) marker.SetMotion(MotionState.Idle with { Stance = 0x80000049 });
         else if (motion != 0) marker.SetMotion(MotionState.Idle with { ForwardCommand = motion, ForwardSpeed = 1f });
         _marker = marker;
+        // "--turn-to 90": told to face that heading, as an NPC is when used; prints what it plays each half second.
+        if (args.Contains("--turn-to"))
+        {
+            marker.SetMotion(MotionState.Idle);
+            marker.SetMotion(MotionState.Idle with { TurnCommand = AcClient.Core.Messages.MotionCommands.TurnRight, TurnsTo = true });
+            marker.FaceHeading(Mathf.DegToRad(Number("--turn-to")));
+            var told = new Godot.Timer { WaitTime = 0.5, Autostart = true };
+            told.Timeout += () => GD.Print($"turn check: heading {-marker.RotationDegrees.Y:0}, playing {marker.PlayingMotion:X8}");
+            AddChild(told);
+        }
         if (act != 0) marker.ActGesture(act);
         _then = Hex("--then", 0);
         // "--hold 0200xxxx --at 2": another model held in a hand (1 right, 2 left, 3 shield),

@@ -324,7 +324,7 @@ public static class MovementMessages
                 r.ReadUInt32();                 // movement parameter flags
                 float speed = r.ReadSingle();
                 heading = r.ReadSingle();
-                var state = new MotionState { Stance = stance, TurnCommand = MotionCommands.TurnRight, TurnSpeed = speed == 0 ? 1 : speed };
+                var state = new MotionState { Stance = stance, TurnCommand = MotionCommands.TurnRight, TurnSpeed = speed == 0 ? 1 : speed, TurnsTo = true };
                 return (type, state, new MotionTarget(target, 0, default, heading, 1));
             }
             default:

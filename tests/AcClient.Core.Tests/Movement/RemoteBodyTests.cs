@@ -29,6 +29,28 @@ public class RemoteBodyTests
     }
 
     [Fact]
+    public void A_turn_to_face_someone_is_over_once_it_faces_them()
+    {
+        var m = Monster(Vector2.Zero);
+        m.FaceTarget(() => new(Vector2.UnitX * 2, PlayerRadius));
+        Assert.True(m.Turning);
+        m.Step(Dt, 0, []);
+        Assert.True(m.Turning);
+        for (int i = 0; i < 30; i++) m.Step(Dt, 0, []);
+        Assert.False(m.Turning);
+        Assert.Equal(MathF.PI / 2, m.Heading, 4);
+    }
+
+    [Fact]
+    public void A_turn_to_face_someone_who_is_gone_is_over()
+    {
+        var m = Monster(Vector2.Zero);
+        m.FaceTarget(() => null);
+        m.Step(Dt, 0, []);
+        Assert.False(m.Turning);
+    }
+
+    [Fact]
     public void In_range_creature_finishes_turning_and_tracks_during_a_stationary_attack()
     {
         var m = Monster(Vector2.Zero);
