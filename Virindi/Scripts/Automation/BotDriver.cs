@@ -142,7 +142,8 @@ public partial class BotDriver : Node
     {
         string path = PathFor(_profileName);
         string? json = FileAccess.FileExists(path) ? FileAccess.GetFileAsString(path) : null;
-        Engine.Load(BotProfile.FromJson(json));
+        Plugins.ProfileFolders.Ready();
+        Engine.Load(BotProfile.FromJson(AcClient.Core.Automation.VTank.ProfileLibrary.Repoint(json)));
     }
 
     /// <summary>Writes the current character's profile now.</summary>

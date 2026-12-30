@@ -21,7 +21,7 @@ public sealed class MetaSettings
     /// <summary>Do what "/ub bc" on another of the player's clients on this PC passes on.</summary>
     public bool TakeBroadcasts { get; set; } = true;
     /// <summary>Where .met (and .nav) files are looked for by name.</summary>
-    public string Folder { get; set; } = @"C:\Turbine\Plugins-Dev\VirindiTank";
+    public string Folder { get; set; } = ProfileLibrary.VTankFolder;
     /// <summary>The meta file loaded, loaded again at the next login.</summary>
     public string MetaFile { get; set; } = "";
     /// <summary>Seconds between passes over the current state's rules.</summary>

@@ -148,10 +148,24 @@ control, Decal memory hooks, and uploads to outside websites.
 
 ---
 
+## Where your metas, routes and loot profiles are
+
+In `Documents\Virindi`, a folder for each kind:
+
+| Folder | What is in it |
+| --- | --- |
+| `MetaFiles`, `NavProfiles`, `LootProfiles` | RynthAi's metas, routes and loot profiles |
+| `VirindiTank` | the VirindiTank files LifeTank reads |
+| `LifeTank\Routes`, `LifeTank\Profiles` | the routes and named profiles you save in LifeTank |
+
+The first start copies your existing files there and deletes none: RynthAi's old folders are kept in
+`%APPDATA%\Godot\app_userdata\Virindi\rynth\before-documents`, with links left in their old places, and
+`C:\Turbine\Plugins-Dev\VirindiTank` is only copied from. Set `VIRINDI_PROFILES` to use another folder.
+
 ## VirindiTank files
 
 LifeTank reads the files you already have from VirindiTank, read-only, from the folder you pick
-(by default `C:\Turbine\Plugins-Dev\VirindiTank`):
+(by default `Documents\Virindi\VirindiTank`):
 
 | File | Where | What it does |
 | --- | --- | --- |

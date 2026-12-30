@@ -56,8 +56,8 @@ public sealed class LootSettings
     public bool UnknownScrolls { get; set; }
 
     // ---- VirindiTank loot profile
-    /// <summary>Where VTank keeps its profiles (the default VirindiTank folder of a Decal install).</summary>
-    public const string DefaultVTankFolder = @"C:\Turbine\Plugins-Dev\VirindiTank";
+    /// <summary>Where VTank keeps its profiles (the copy in Documents\Virindi).</summary>
+    public static string DefaultVTankFolder => VTank.ProfileLibrary.VTankFolder;
     /// <summary>Let a VTClassic loot profile (.utl) decide what to keep, salvage and sell, instead of the filters above.</summary>
     public bool UseVTankProfile { get; set; }
     /// <summary>The profile's full path.</summary>

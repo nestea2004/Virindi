@@ -34,7 +34,7 @@ public sealed class NavSettings
     /// "/lt nav load". Only ever read: nothing is written there.
     /// </summary>
     public string VTankFolder { get; set; } = DefaultVTankFolder;
-    public const string DefaultVTankFolder = @"C:\Turbine\Plugins-Dev\VirindiTank";
+    public static string DefaultVTankFolder => VTank.ProfileLibrary.VTankFolder;
 
     /// <summary>
     /// Walk round walls when the straight way to a waypoint is blocked or the walk gets stuck:

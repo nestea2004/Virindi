@@ -294,6 +294,7 @@ public partial class PluginDriver : Node
 
     public override void _Ready()
     {
+        ProfileFolders.Ready();
         // Plugins built for Virindi keep their files here, apart from the ones they keep for RynthCore.
         string own = UiFolder ?? ProjectSettings.GlobalizePath("user://rynth");
         System.Environment.SetEnvironmentVariable("RYNTHCORE_DATA_DIR", Path.Combine(own, "plugins"));

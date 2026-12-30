@@ -7,13 +7,13 @@ namespace Virindi.Ui.LifeTank;
 
 /// <summary>
 /// Named LifeTank profiles (LifeTank's profile save-as/load): the whole macro's settings in
-/// user://lifetank/profiles/&lt;name&gt;.json. Also reads other characters' own profiles
+/// Documents\Virindi\LifeTank\Profiles\&lt;name&gt;.json. Also reads other characters' own profiles
 /// (user://lifetank/&lt;character&gt;.json, kept by the <see cref="Automation.BotDriver"/>) so settings
 /// can be copied from one character to another.
 /// </summary>
 public sealed class ProfileStore : IProfileStore
 {
-    public const string Folder = "user://lifetank/profiles";
+    public static string Folder => AcClient.Core.Automation.VTank.ProfileLibrary.Profiles;
     private const string CharacterFolder = "user://lifetank";
     private readonly Automation.BotDriver _driver;
 
@@ -56,7 +56,7 @@ public sealed class ProfileStore : IProfileStore
         var engine = _driver.Engine;
         bool wasRunning = engine.Running;
         if (wasRunning) engine.Stop();
-        engine.Load(BotProfile.FromJson(FileAccess.GetFileAsString(path)));
+        engine.Load(BotProfile.FromJson(AcClient.Core.Automation.VTank.ProfileLibrary.Repoint(FileAccess.GetFileAsString(path))));
         _driver.Save();
         engine.Log("Profile", "Loaded " + what, BotLogLevel.Action);
         return true;

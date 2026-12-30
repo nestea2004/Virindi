@@ -5,10 +5,10 @@ using FileAccess = Godot.FileAccess;
 
 namespace Virindi.Ui.LifeTank;
 
-/// <summary>The saved routes: one JSON file each in user://lifetank/routes/&lt;name&gt;.json (LifeTank's Routes folder).</summary>
+/// <summary>The saved routes: one JSON file each in Documents\Virindi\LifeTank\Routes\&lt;name&gt;.json (LifeTank's Routes folder).</summary>
 public static class NavRouteFiles
 {
-    public const string Folder = "user://lifetank/routes";
+    public static string Folder => ProfileLibrary.Routes;
 
     public static string PathFor(string name) => $"{Folder}/{NavRoute.FileName(name)}.json";
 
