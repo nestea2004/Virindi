@@ -4,6 +4,9 @@ config_version=5
 
 [application]
 
+boot_splash/image="res://Assets/opening.png"
+boot_splash/bg_color=Color(0.055, 0.032, 0.02, 1)
+boot_splash/fullsize=true
 config/icon="res://Assets/icon/virindi.png"
 config/windows_native_icon="res://Assets/icon/virindi.ico"
 

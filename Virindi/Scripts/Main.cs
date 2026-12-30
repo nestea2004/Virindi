@@ -235,6 +235,13 @@ public partial class Main : Node
         catch (Exception ex) { GD.PushWarning($"Dats not opened yet ({ex.Message}); the login screen has no backdrop."); }
         AddChild(new Virindi.Audio.MusicPlayer());
         ShowLogin();
+        // Only on launch. Returning from the world or a failed login goes straight to the menu.
+        if (args.Contains("--splash-preview") || !args.Contains("--login-preview") && !args.Contains("--servers-preview"))
+        {
+            var layer = new CanvasLayer { Layer = 100 };
+            layer.AddChild(new OpeningSplash());
+            AddChild(layer);
+        }
     }
 
     public override void _Process(double delta)
