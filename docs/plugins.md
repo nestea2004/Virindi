@@ -118,7 +118,7 @@ fed from Virindi's character sheet: each skill, attribute and vital with its buf
 the next raise, +1 / +10 / +100 / Max raises and training with skill credits (sent as Virindi's own raises), its
 buffs with time left, and the XP planner. A vital's buffed maximum shows as its base, luminance isn't shown yet,
 and Aelrynth's skill mastery isn't in Virindi. Its quest-list update, wiki feed and Ask
-AI stay off until you switch them on. Its files are in `rynth/plugins` (`rynthoracle.json`, `RynthOracle`). Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
+AI stay off until you switch them on. The wiki feed reads tethana.tycel.me, or asheron.fandom.com when that can't be reached. Its files are in `rynth/plugins` (`rynthoracle.json`, `RynthOracle`). Choose its files in the drawer on its left edge. RynthCore's settings for the original client (hiding its windows, borderless, frame limits) are
 left out.
 
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the

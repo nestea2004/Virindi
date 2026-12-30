@@ -543,10 +543,45 @@ index 1c12b7c..c091eaf 100644
      /// <summary>Leaves this node's marker. Never throws.</summary>
      public static void Add(string pipeName)
 diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs b/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
-index a22bd43..8020e5a 100644
+index a22bd43..8bae7df 100644
 --- a/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
 +++ b/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
-@@ -50,7 +50,7 @@ internal sealed class CommunityWikiFeed
+@@ -1,3 +1,4 @@
++// Virindi: read from tethana.tycel.me (Asheron's Call Wiki); asheron.fandom.com is the backup (ReadAnyAsync).
+ // The AC Community Wiki feed (2026-11-27): RynthOracle's own quest guide, read from asheron.fandom.com's public
+ // MediaWiki API (no login), on every server. OFF by default: nothing is fetched until the player turns it on, and
+ // the About tab, the Guide tab and "/ro wiki on" say what is read and from where before the first read.
+@@ -25,9 +26,16 @@ namespace RynthCore.Plugin.RynthOracle.Data;
+ 
+ internal sealed class CommunityWikiFeed
+ {
+-    public const string Host = "asheron.fandom.com";
+-    public const string Api = "https://asheron.fandom.com/api.php";
+-    public const string WikiBase = "https://asheron.fandom.com/wiki/";
++    /// <summary>A wiki the guide can come from: its host, its API and what its page addresses start with.</summary>
++    internal sealed record WikiSource(string Host, string Api, string WikiBase);
++
++    public const string Host = "tethana.tycel.me";
++    public const string Api = "https://tethana.tycel.me/api.php";
++    public const string BackupHost = "asheron.fandom.com";
++    internal static readonly WikiSource Main = new(Host, Api, "https://tethana.tycel.me/index.php/");
++    internal static readonly WikiSource Backup = new(BackupHost, "https://asheron.fandom.com/api.php", "https://asheron.fandom.com/wiki/");
++    /// <summary>A saved copy of the main wiki younger than this is kept when the wiki can't be reached; the backup isn't read.</summary>
++    internal static readonly TimeSpan KeepSaved = TimeSpan.FromDays(14);
+     public const string QuestTemplate = "Template:Quest_Summary";
+     public const string QuestsCategory = "Category:Quests";
+     public const string KillTasksCategory = "Category:Kill_Tasks";
+@@ -42,7 +50,8 @@ internal sealed class CommunityWikiFeed
+ 
+     /// <summary>What the feed reads and from where: said before the first read (About, Guide, /ro wiki on).</summary>
+     public const string WhatItReads =
+-        "the quest, kill task, society quest and contract pages of the AC Community Wiki, from " + Api
++        "the quest, kill task, society quest and contract pages of Asheron's Call Wiki, from " + Api
++        + ", or from " + BackupHost + " when that can't be reached"
+         + " (public pages, no login; about a thousand pages the first time, then only the pages edited since; "
+         + "requests a quarter second apart). Nothing about you or your character is sent.";
+ 
+@@ -50,9 +59,10 @@ internal sealed class CommunityWikiFeed
      internal static string? PathOverride;
  
      public static string DefaultPath => PathOverride ?? Path.Combine(
@@ -554,7 +589,188 @@ index a22bd43..8020e5a 100644
 +        OracleHome.Dir, "RynthOracle", "community-wiki-guide.json");
  
      private readonly string _path;
++    private readonly WikiSource _main, _backup;
      private CancellationTokenSource? _cts;
+     private Task? _task;
+     private volatile QuestGuide? _ready;
+@@ -67,8 +77,12 @@ internal sealed class CommunityWikiFeed
+     public string Status => _status;
+     public string FilePath => _path;
+ 
+-    public CommunityWikiFeed(string? path = null)
++    public CommunityWikiFeed(string? path = null) : this(path, Main, Backup) { }
++
++    internal CommunityWikiFeed(string? path, WikiSource main, WikiSource backup)
+     {
++        _main = main;
++        _backup = backup;
+         _path = path ?? DefaultPath;
+         try
+         {
+@@ -84,7 +98,7 @@ internal sealed class CommunityWikiFeed
+ 
+     /// <summary>The saved guide wants reading: none yet, a day old, or made by an older page reader.</summary>
+     internal static bool Due(QuestGuide g, DateTime utcNow) =>
+-        g.IsEmpty || g.Reader < QuestWikiText.ReaderVersion || utcNow - g.UpdatedUtc >= RefreshAfter;
++        g.IsEmpty || g.Source != Host || g.Reader < QuestWikiText.ReaderVersion || utcNow - g.UpdatedUtc >= RefreshAfter;
+ 
+     /// <summary>Pump thread, at login with the feed on: one read a session, when the saved guide is due. True when it started one.</summary>
+     public bool LoginRead(bool on, bool daily, DateTime utcNow)
+@@ -105,8 +119,8 @@ internal sealed class CommunityWikiFeed
+         _status = "reading...";
+         _task = Task.Run(async () =>
+         {
+-            try { _status = await ReadAsync(old, token).ConfigureAwait(false); }
+-            catch (OperationCanceledException) { _status = "stopped"; }
++            try { _status = await ReadAnyAsync(old, token).ConfigureAwait(false); }
++            catch (OperationCanceledException) when (token.IsCancellationRequested) { _status = "stopped"; }
+             catch (Exception ex) { _status = "couldn't read the wiki: " + ex.GetType().Name + ": " + ex.Message; }
+         }, token);
+         return true;
+@@ -161,8 +175,33 @@ internal sealed class CommunityWikiFeed
+         || category.Contains("Images", StringComparison.OrdinalIgnoreCase)
+         || category.Contains("Maps", StringComparison.OrdinalIgnoreCase);
+ 
+-    private async Task<string> ReadAsync(QuestGuide old, CancellationToken token)
++    /// <summary>
++    /// The main wiki, or the backup when it can't be read. A recent copy of the main wiki is kept instead: the two
++    /// wikis number their page edits apart, so changing over reads every page again.
++    /// </summary>
++    private async Task<string> ReadAnyAsync(QuestGuide old, CancellationToken token)
++    {
++        string why;
++        try { return await ReadAsync(old, _main, token).ConfigureAwait(false); }
++        catch (Exception ex) when (!token.IsCancellationRequested) { why = ex.Message; }
++        if (KeepsSaved(old, _main.Host, DateTime.UtcNow))
++            return $"couldn't read {_main.Host} ({why}); still using the saved copy: {Summary(old)}";
++        string read = await ReadAsync(old, _backup, token).ConfigureAwait(false);
++        return $"{read}; from {_backup.Host}, as {_main.Host} couldn't be read ({why})";
++    }
++
++    internal static bool KeepsSaved(QuestGuide old, string mainHost, DateTime utcNow) =>
++        !old.IsEmpty && old.Source == mainHost && utcNow - old.UpdatedUtc < KeepSaved;
++
++    /// <summary>A wiki's test, archive and user pages carry the quest box too, but aren't quests.</summary>
++    internal static bool SkipPage(string title) =>
++        title.StartsWith("User:", StringComparison.OrdinalIgnoreCase) || title.EndsWith("/Archive", StringComparison.OrdinalIgnoreCase)
++        || title.EndsWith("Test Page", StringComparison.OrdinalIgnoreCase) || title.Equals("Test Quest Page", StringComparison.OrdinalIgnoreCase);
++
++    private async Task<string> ReadAsync(QuestGuide old, WikiSource wiki, CancellationToken token)
+     {
++        // Revision ids are one wiki's own: a copy from another is read again whole.
++        if (old.Source != wiki.Host) old = new QuestGuide { Reader = 0 };
+         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+         http.DefaultRequestHeaders.UserAgent.ParseAdd("RynthOracle/" + RynthOraclePlugin.Version + " (RynthCore quest guide)");
+ 
+@@ -170,25 +209,25 @@ internal sealed class CommunityWikiFeed
+         var killTasks = new SortedSet<string>(StringComparer.Ordinal);
+         var contracts = new SortedSet<string>(StringComparer.Ordinal);
+         var society = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+-        void Add(string p) { if (titles.Count < MaxPages) titles.Add(p); }
++        void Add(string p) { if (titles.Count < MaxPages && !SkipPage(p)) titles.Add(p); }
+ 
+         _status = "listing the quest pages...";
+-        await ListAsync(http, "embeddedin", new[] { ("list", "embeddedin"), ("eititle", QuestTemplate), ("einamespace", "0"), ("eilimit", "max") },
++        await ListAsync(http, wiki.Api, "embeddedin", new[] { ("list", "embeddedin"), ("eititle", QuestTemplate), ("einamespace", "0"), ("eilimit", "max") },
+             Add, _ => { }, token).ConfigureAwait(false);
+-        await WalkAsync(http, QuestsCategory, (p, _) => Add(p), token).ConfigureAwait(false);
++        await WalkAsync(http, wiki.Api, QuestsCategory, (p, _) => Add(p), token).ConfigureAwait(false);
+         _status = "listing the kill tasks...";
+-        await WalkAsync(http, KillTasksCategory, (p, _) => { killTasks.Add(p); Add(p); }, token).ConfigureAwait(false);
++        await WalkAsync(http, wiki.Api, KillTasksCategory, (p, _) => { killTasks.Add(p); Add(p); }, token).ConfigureAwait(false);
+         _status = "listing the society quests...";
+-        await WalkAsync(http, SocietyCategory, (p, cat) =>
++        await WalkAsync(http, wiki.Api, SocietyCategory, (p, cat) =>
+         {
+             Add(p);
+             string rank = RankOf(cat);
+             if (rank.Length > 0) society.TryAdd(p, rank);
+         }, token).ConfigureAwait(false);
+         _status = "listing the contracts...";
+-        await ListAsync(http, "categorymembers", new[] { ("list", "categorymembers"), ("cmtitle", ContractsCategory), ("cmlimit", "max"), ("cmtype", "page") },
++        await ListAsync(http, wiki.Api, "categorymembers", new[] { ("list", "categorymembers"), ("cmtitle", ContractsCategory), ("cmlimit", "max"), ("cmtype", "page") },
+             p => { contracts.Add(p); Add(p); }, _ => { }, token).ConfigureAwait(false);
+-        if (titles.Count == 0) return "the wiki listed no quest pages";
++        if (titles.Count == 0) throw new InvalidDataException("the wiki listed no quest pages");
+ 
+         var list = new List<string>(titles);
+         var revs = new Dictionary<string, long>(StringComparer.Ordinal);
+@@ -196,7 +235,7 @@ internal sealed class CommunityWikiFeed
+         foreach (string batch in QuestWikiText.Batches(list))
+         {
+             _status = $"checking pages ({done}/{list.Count})...";
+-            string json = await GetAsync(http, QuestWikiText.ApiUrl(Api, ("action", "query"), ("prop", "info"), ("titles", batch)), token).ConfigureAwait(false);
++            string json = await GetAsync(http, QuestWikiText.ApiUrl(wiki.Api, ("action", "query"), ("prop", "info"), ("titles", batch)), token).ConfigureAwait(false);
+             foreach (KeyValuePair<string, long> kv in QuestWikiText.LastRevisions(json)) revs[kv.Key] = kv.Value;
+             done += QuestWikiText.TitlesPerRequest;
+         }
+@@ -208,18 +247,19 @@ internal sealed class CommunityWikiFeed
+         foreach (string batch in QuestWikiText.Batches(changed))
+         {
+             _status = $"reading pages ({read}/{changed.Count})...";
+-            string json = await GetAsync(http, QuestWikiText.ApiUrl(Api, ("action", "query"), ("prop", "revisions"), ("rvprop", "content|ids"),
++            string json = await GetAsync(http, QuestWikiText.ApiUrl(wiki.Api, ("action", "query"), ("prop", "revisions"), ("rvprop", "content|ids"),
+                 ("rvslots", "main"), ("titles", batch)), token).ConfigureAwait(false);
+             foreach (var (title, rev, text) in QuestWikiText.Contents(json))
+             {
+-                if (QuestWikiText.IsQuestPage(text)) fresh[title] = QuestWikiText.ParseQuest(title, text, rev, WikiBase);
++                if (QuestWikiText.IsQuestPage(text)) fresh[title] = QuestWikiText.ParseQuest(title, text, rev, wiki.WikiBase);
+                 else if (contracts.Contains(title) && QuestWikiText.IsContractPage(title, text))
+-                    freshContracts[title] = QuestWikiText.ParseContract(title, text, rev, WikiBase);
++                    freshContracts[title] = QuestWikiText.ParseContract(title, text, rev, wiki.WikiBase);
+             }
+             read += QuestWikiText.TitlesPerRequest;
+         }
+ 
+         QuestGuide g = Merge(old, revs, fresh, freshContracts, DateTime.UtcNow);
++        g.Source = wiki.Host;
+         g.KillTasks = new List<string>(killTasks);
+         g.Society = society;
+         token.ThrowIfCancellationRequested();
+@@ -273,7 +313,7 @@ internal sealed class CommunityWikiFeed
+     }
+ 
+     /// <summary>A category's pages and, breadth first, its sub-categories' (each page with the category it was in).</summary>
+-    private static async Task WalkAsync(HttpClient http, string root, Action<string, string> page, CancellationToken token)
++    private static async Task WalkAsync(HttpClient http, string api, string root, Action<string, string> page, CancellationToken token)
+     {
+         var queue = new Queue<string>();
+         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { root.Replace('_', ' '), root };
+@@ -281,12 +321,12 @@ internal sealed class CommunityWikiFeed
+         while (queue.Count > 0 && seen.Count <= MaxCategories)
+         {
+             string cat = queue.Dequeue();
+-            await ListAsync(http, "categorymembers", new[] { ("list", "categorymembers"), ("cmtitle", cat), ("cmlimit", "max"), ("cmtype", "page|subcat") },
++            await ListAsync(http, api, "categorymembers", new[] { ("list", "categorymembers"), ("cmtitle", cat), ("cmlimit", "max"), ("cmtype", "page|subcat") },
+                 p => page(p, cat), sub => { if (!SkipCategory(sub) && seen.Add(sub)) queue.Enqueue(sub); }, token).ConfigureAwait(false);
+         }
+     }
+ 
+-    private static async Task ListAsync(HttpClient http, string listName, (string, string)[] args, Action<string> page, Action<string> sub, CancellationToken token)
++    private static async Task ListAsync(HttpClient http, string api, string listName, (string, string)[] args, Action<string> page, Action<string> sub, CancellationToken token)
+     {
+         var cont = new List<(string, string)>();
+         for (int i = 0; i < 100; i++)
+@@ -294,7 +334,7 @@ internal sealed class CommunityWikiFeed
+             var all = new List<(string, string)> { ("action", "query") };
+             all.AddRange(args);
+             all.AddRange(cont);
+-            string json = await GetAsync(http, QuestWikiText.ApiUrl(Api, all.ToArray()), token).ConfigureAwait(false);
++            string json = await GetAsync(http, QuestWikiText.ApiUrl(api, all.ToArray()), token).ConfigureAwait(false);
+             var (pages, subs, next) = QuestWikiText.Members(json, listName);
+             foreach (string p in pages) page(p);
+             foreach (string s in subs) sub(s);
+@@ -308,6 +348,9 @@ internal sealed class CommunityWikiFeed
+         await Task.Delay(RequestGapMs, token).ConfigureAwait(false);
+         using HttpResponseMessage resp = await http.GetAsync(url + "&maxlag=5", token).ConfigureAwait(false);
+         resp.EnsureSuccessStatusCode();
+-        return await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
++        string json = await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
++        // MediaWiki answers 200 with an error object (busy, refused): not an empty list.
++        if (json.StartsWith("{\"error\"", StringComparison.Ordinal)) throw new InvalidDataException("the wiki answered with an error");
++        return json;
+     }
+ }
 diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs b/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs
 index d1d182e..c58d6b1 100644
 --- a/Plugins/RynthCore.Plugin.RynthOracle/Data/QuestBook.cs
@@ -586,6 +802,60 @@ index a5e80b2..7273ae7 100644
          $"quests.{SafeFileName(serverId)}.csv");
  
      /// <summary>A server id as a file name part (RynthCore ids are a-z, 0-9 and '-'; anything else becomes '_').</summary>
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/OracleCommand.cs b/Plugins/RynthCore.Plugin.RynthOracle/OracleCommand.cs
+index 933b4ad..42bd120 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/OracleCommand.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/OracleCommand.cs
+@@ -55,7 +55,7 @@ internal readonly record struct OracleCommand(OracleVerb Verb, string Tab = "",
+         + "/ro skills|attributes|progress (those tabs), /ro void (Void window), "
+         + "/ro timers (Quest Timers window), /ro fellowship (Fellowship tab), "
+         + "/ro trackers (Quests tab, trackers only), /ro legendary (John's 30 key quests), /ro markers, "
+-        + "/ro guide (Guide tab: wiki quests with steps; /ro killtasks, /ro guide society, /ro contracts), /ro quests (read quest flags), /ro wiki on|off|read|status (the AC Community Wiki feed, off until turned on), /ro status, "
++        + "/ro guide (Guide tab: wiki quests with steps; /ro killtasks, /ro guide society, /ro contracts), /ro quests (read quest flags), /ro wiki on|off|read|status (the Asheron's Call Wiki feed, off until turned on), /ro status, "
+         + "/ro about (About tab: settings, server, quest list). A server's own pages are its server plugin's (/rserver).";
+ 
+     public const string NoWindows =
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/OracleContext.cs b/Plugins/RynthCore.Plugin.RynthOracle/OracleContext.cs
+index a39d02c..b0f6e59 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/OracleContext.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/OracleContext.cs
+@@ -74,16 +74,16 @@ internal sealed class OracleContext
+     public (bool Ok, string Text) SetWikiFeed(bool on)
+     {
+         if (Settings.WikiFeedOn == on)
+-            return (true, on ? "The AC Community Wiki feed is already on. " + WikiStatus() : "The AC Community Wiki feed is already off: nothing is fetched.");
++            return (true, on ? "The Asheron's Call Wiki feed is already on. " + WikiStatus() : "The Asheron's Call Wiki feed is already off: nothing is fetched.");
+         Settings.WikiFeedOn = on;
+         Settings.Save();
+         if (!on)
+         {
+             Wiki.Stop();
+-            return (true, "AC Community Wiki feed off: nothing more is fetched (the copy already saved stays in the Guide tab).");
++            return (true, "Asheron's Call Wiki feed off: nothing more is fetched (the copy already saved stays in the Guide tab).");
+         }
+         bool started = Wiki.Start(on: true);
+-        return (true, "AC Community Wiki feed on. It reads " + CommunityWikiFeed.WhatItReads
++        return (true, "Asheron's Call Wiki feed on. It reads " + CommunityWikiFeed.WhatItReads
+                       + (started ? " Reading it now." : " A read is already under way."));
+     }
+ 
+@@ -91,12 +91,12 @@ internal sealed class OracleContext
+     public (bool Ok, string Text) ReadWikiNow()
+     {
+         if (!Settings.WikiFeedOn)
+-            return (false, "The AC Community Wiki feed is off, so nothing is fetched. Turn it on first (About tab, Guide tab, or /ro wiki on); it reads "
++            return (false, "The Asheron's Call Wiki feed is off, so nothing is fetched. Turn it on first (About tab, Guide tab, or /ro wiki on); it reads "
+                            + CommunityWikiFeed.WhatItReads);
+-        if (Wiki.Running) return (false, "The AC Community Wiki is being read already: " + Wiki.Status);
++        if (Wiki.Running) return (false, "Asheron's Call Wiki is being read already: " + Wiki.Status);
+         return Wiki.Start(on: true)
+-            ? (true, "Reading the AC Community Wiki (" + CommunityWikiFeed.Host + "): only the pages edited since the last read.")
+-            : (false, "Couldn't start reading the AC Community Wiki.");
++            ? (true, "Reading Asheron's Call Wiki (" + CommunityWikiFeed.Host + "): only the pages edited since the last read.")
++            : (false, "Couldn't start reading Asheron's Call Wiki.");
+     }
+ 
+     /// <summary>"on: 812 quests, ... (read ...)" or "off".</summary>
 diff --git a/Plugins/RynthCore.Plugin.RynthOracle/OracleHome.cs b/Plugins/RynthCore.Plugin.RynthOracle/OracleHome.cs
 new file mode 100644
 index 0000000..e0f7b61
@@ -632,7 +902,7 @@ index ef49cc0..b512e0b 100644
           count the same session as the Mini Remote's Session Stats. -->
      <Compile Include="..\Shared\RynthAiHubApi.cs" Link="Shared\RynthAiHubApi.cs" />
 diff --git a/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs b/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs
-index ef884b1..d3e7a59 100644
+index ef884b1..8af17f6 100644
 --- a/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs
 +++ b/Plugins/RynthCore.Plugin.RynthOracle/RynthOraclePlugin.cs
 @@ -72,6 +72,7 @@ public sealed class RynthOraclePlugin : RynthPluginBase
@@ -643,6 +913,135 @@ index ef884b1..d3e7a59 100644
          _c.Reply = new CommandReply("[RynthOracle]", (t, c) => Host.WriteToChat(t, c), t => Host.Log(t));
          _c.Settings.Load();
          _c.RequestQuests = RequestQuests;
+@@ -426,7 +427,7 @@ public sealed class RynthOraclePlugin : RynthPluginBase
+                     "on" => _c.SetWikiFeed(true),
+                     "off" => _c.SetWikiFeed(false),
+                     "read" or "refresh" => _c.ReadWikiNow(),
+-                    _ => (true, "AC Community Wiki feed: " + _c.WikiStatus() + (_c.Settings.WikiFeedOn ? "" : " /ro wiki on reads " + CommunityWikiFeed.WhatItReads)),
++                    _ => (true, "Asheron's Call Wiki feed: " + _c.WikiStatus() + (_c.Settings.WikiFeedOn ? "" : " /ro wiki on reads " + CommunityWikiFeed.WhatItReads)),
+                 };
+                 if (ok) _c.Print(text); else _c.PrintFail(text);
+                 if (_main != null) _main.NeedsPass = true;
+@@ -657,7 +658,7 @@ public sealed class RynthOraclePlugin : RynthPluginBase
+         // A finished read of the AC Community Wiki (the feed is off by default; nothing reads it then).
+         if (_c.Wiki.TakeResult())
+         {
+-            Host.Log("[RynthOracle] AC Community Wiki read: " + _c.Wiki.Status);
++            Host.Log("[RynthOracle] Asheron's Call Wiki read: " + _c.Wiki.Status);
+             if (_main != null) _main.NeedsPass = true;
+         }
+ 
+@@ -701,7 +702,7 @@ public sealed class RynthOraclePlugin : RynthPluginBase
+         // With the feed on (and its daily read on): once a session, after the login read's delay, when the copy is a day old.
+         if (_questReadAtMs < 0 && now - _loginMs >= QuestReadDelayMs
+             && _c.Wiki.LoginRead(_c.Settings.WikiFeedOn, _c.Settings.WikiFeedDaily, _c.UtcNow))
+-            Host.Log($"[RynthOracle] Reading the AC Community Wiki ({CommunityWikiFeed.Host}): the saved copy is a day old or missing.");
++            Host.Log($"[RynthOracle] Reading Asheron's Call Wiki ({CommunityWikiFeed.Host}): the saved copy is a day old or missing.");
+ 
+         // Once a day, however long the session (it ran once per login only, so a client that stayed
+         // logged in never checked again).
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Views/AboutTab.cs b/Plugins/RynthCore.Plugin.RynthOracle/Views/AboutTab.cs
+index b77f313..f94f460 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Views/AboutTab.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Views/AboutTab.cs
+@@ -89,7 +89,7 @@ internal sealed partial class OracleView
+         w.BulletText("/ro void  open or close the Void window");
+         w.BulletText("/ro quests  read your quest flags now");
+         w.BulletText("/ro guide  the Guide tab: wiki quests with their steps (/ro killtasks, /ro guide society, /ro contracts)");
+-        w.BulletText("/ro wiki on|off|read|status  the AC Community Wiki feed (off until you turn it on)");
++        w.BulletText("/ro wiki on|off|read|status  the Asheron's Call Wiki feed (off until you turn it on)");
+         w.BulletText("/ro help  list the commands in chat");
+         w.TextDisabled("A server quest pack can be replaced without a rebuild: put quests.<server id>.csv in %APPDATA%\\RynthCore\\RynthOracle\\packs.");
+     }
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Views/GuideTab.cs b/Plugins/RynthCore.Plugin.RynthOracle/Views/GuideTab.cs
+index 2655192..ebaf77a 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Views/GuideTab.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Views/GuideTab.cs
+@@ -116,7 +116,7 @@ internal sealed partial class OracleView
+         if (set.IsEmpty)
+         {
+             w.Spacing();
+-            w.TextWrapped("No quest guide yet. The AC Community Wiki feed gives one on every server once you turn it on;"
++            w.TextWrapped("No quest guide yet. The Asheron's Call Wiki feed gives one on every server once you turn it on;"
+                           + " a server plugin can also hand RynthOracle its own server's guide.");
+             DrawWikiFeedControls(w, "g", full: false);
+             return;
+@@ -185,7 +185,7 @@ internal sealed partial class OracleView
+         {
+             ServerQuestGuideInfo info = sg.Info!;
+             w.TextDisabled(Cut($"{sg.Tag} Wiki ({info.Plugin}): {(info.Running ? "reading... " : "")}{sg.Guide.Quests.Count} quests. {info.Status}", 90));
+-            w.Tooltip($"{sg.Tag}'s own quests, from its server plugin; they come first, over the AC Community Wiki's of the same name.");
++            w.Tooltip($"{sg.Tag}'s own quests, from its server plugin; they come first, over Asheron's Call Wiki's of the same name.");
+             if (info.Takes(RynthServerQuestGuide.CommandRefresh))
+             {
+                 w.SameLine();
+@@ -201,10 +201,10 @@ internal sealed partial class OracleView
+         }
+         CommunityWikiFeed feed = _c.Wiki;
+         string line = _c.Settings.WikiFeedOn
+-            ? "AC Community Wiki: " + (feed.Running ? "reading... " : "") + feed.Status
+-            : feed.Guide.IsEmpty ? "AC Community Wiki feed: off (nothing is fetched)." : "AC Community Wiki feed: off; the copy saved earlier: " + feed.Status;
++            ? "Asheron's Call Wiki: " + (feed.Running ? "reading... " : "") + feed.Status
++            : feed.Guide.IsEmpty ? "Asheron's Call Wiki feed: off (nothing is fetched)." : "Asheron's Call Wiki feed: off; the copy saved earlier: " + feed.Status;
+         w.TextDisabled(Cut(line, 100));
+-        if (!set.IsEmpty && w.CollapsingHeader("AC Community Wiki feed", "g.feed"))
++        if (!set.IsEmpty && w.CollapsingHeader("Asheron's Call Wiki feed", "g.feed"))
+             DrawWikiFeedControls(w, "g", full: false);
+     }
+ 
+@@ -391,7 +391,7 @@ internal sealed partial class OracleView
+             w.Tooltip("Prints the page's address in chat: " + q.Url);
+             w.SameLine();
+         }
+-        w.TextDisabled(set.FromServer(q) ? $"From {_c.ServerGuide.Tag}'s guide" : "From the AC Community Wiki");
++        w.TextDisabled(set.FromServer(q) ? $"From {_c.ServerGuide.Tag}'s guide" : "From Asheron's Call Wiki");
+ 
+         if (q.StartsWith.Length > 0 || q.StartsAt.Length > 0)
+         {
+@@ -633,7 +633,7 @@ internal sealed partial class OracleView
+         if (_c.ServerGuide.Available && _c.ServerGuide.Info!.Takes(RynthServerQuestGuide.CommandRefresh)
+             && _c.ServerGuide.Command(RynthServerQuestGuide.CommandRefresh))
+             more += $" Asked {_c.ServerGuide.Info.Plugin} to read {_c.ServerGuide.Tag}'s guide again.";
+-        if (_c.Settings.WikiFeedOn && !_c.Wiki.Running && _c.Wiki.Start(on: true)) more += " Reading the AC Community Wiki (only pages edited since).";
++        if (_c.Settings.WikiFeedOn && !_c.Wiki.Running && _c.Wiki.Start(on: true)) more += " Reading Asheron's Call Wiki (only pages edited since).";
+         RefreshResult r = RefreshQuests();
+         return r with { What = r.What + more };
+     }
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Views/OracleView.cs b/Plugins/RynthCore.Plugin.RynthOracle/Views/OracleView.cs
+index 3c6910f..8cfede5 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Views/OracleView.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Views/OracleView.cs
+@@ -42,7 +42,7 @@ internal sealed partial class OracleView
+                 () => "Sends /myquests to the server and reads the reply."),
+             // The quest guide (2026-11-27): wiki quests with their steps (the server plugin's guide and the AC Community Wiki feed).
+             new(TabGuide, DrawGuide, true, RefreshGuide,
+-                () => "Reads your quest flags again (/myquests), and the guides: the server plugin's and, when its feed is on, the AC Community Wiki's."),
++                () => "Reads your quest flags again (/myquests), and the guides: the server plugin's and, when its feed is on, Asheron's Call Wiki's."),
+             new(TabCharacter, DrawCharacter, true, RefreshCharacter,
+                 () => "Re-reads your level, experience, buffs and skills from the game now (and RynthAi's session)."),
+             // Skills / Attributes / Progress: RynthCore draws its Skills panel body under the tab
+diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Views/WikiFeedPanel.cs b/Plugins/RynthCore.Plugin.RynthOracle/Views/WikiFeedPanel.cs
+index 0e07af0..002c1ff 100644
+--- a/Plugins/RynthCore.Plugin.RynthOracle/Views/WikiFeedPanel.cs
++++ b/Plugins/RynthCore.Plugin.RynthOracle/Views/WikiFeedPanel.cs
+@@ -16,7 +16,7 @@ internal sealed partial class OracleView
+         CommunityWikiFeed feed = _c.Wiki;
+         if (!s.WikiFeedOn)
+         {
+-            w.TextColored(UiColors.Yellow, "AC Community Wiki feed: off. Nothing is fetched.");
++            w.TextColored(UiColors.Yellow, "Asheron's Call Wiki feed: off. Nothing is fetched.");
+             w.TextWrapped("When on, RynthOracle reads " + CommunityWikiFeed.WhatItReads
+                           + " The copy is saved on this PC: " + feed.FilePath + ".");
+             w.Button("Turn the feed on and read it", id + ".wiki.on", () => _wikiMsg = _c.SetWikiFeed(true).Text);
+@@ -24,7 +24,7 @@ internal sealed partial class OracleView
+         }
+         else
+         {
+-            w.TextColored(UiColors.Green, "AC Community Wiki feed: on (" + CommunityWikiFeed.Host + ").");
++            w.TextColored(UiColors.Green, "Asheron's Call Wiki feed: on (" + (feed.Guide.IsEmpty ? CommunityWikiFeed.Host : feed.Guide.Source) + ").");
+             w.TextDisabled((feed.Running ? "Reading: " : "") + feed.Status);
+             if (!feed.Running)
+             {
 diff --git a/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs b/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
 index 25a46eb..6573121 100644
 --- a/Plugins/RynthCore.Plugin.RynthVision/RynthVisionPlugin.Markers.cs
@@ -777,6 +1176,52 @@ index 28f96f1..b7dc18c 100644
          if (log != null) _log = log;
          if (Interlocked.Exchange(ref _configured, 1) != 0) return;
          try
+diff --git a/Plugins/Shared/QuestWikiText.cs b/Plugins/Shared/QuestWikiText.cs
+index 41159d1..64a52e3 100644
+--- a/Plugins/Shared/QuestWikiText.cs
++++ b/Plugins/Shared/QuestWikiText.cs
+@@ -35,7 +35,7 @@ internal static class QuestWikiText
+     /// This reader's version, saved in a guide (QuestGuide.Reader). Raise it when the reader changes what it takes
+     /// from a page: a feed then reads every page again, not only those edited since.
+     /// </summary>
+-    public const int ReaderVersion = 1;
++    public const int ReaderVersion = 2; // Virindi: 2 reads ACpedia's page layout too (Quest Overview, Walk Through)
+ 
+     private const RegexOptions Ci = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+ 
+@@ -79,12 +79,12 @@ internal static class QuestWikiText
+         }
+ 
+         Dictionary<string, string> box = TemplateParams(text, "Quest Summary");
+-        q.Level = Clean(Param(box, "Level"));
+-        q.RecommendedLevel = Clean(Param(box, "Recommended Level", "Recommended"));
++        q.Level = Clean(Param(box, "Level", "Level Restrictions"));
++        q.RecommendedLevel = Clean(Param(box, "Recommended Level", "Recommended", "Level Suggestions"));
+         q.Type = Clean(Param(box, "Quest Type", "Type"));
+         q.KillTask = Clean(Param(box, "Kill Task"));
+         q.StartsWith = Clean(Param(box, "Starts With", "NPC"));
+-        q.StartsAt = Clean(Param(box, "Starts At", "Location"));
++        q.StartsAt = Clean(Param(box, "Starts At", "Location", "Start Location"));
+         q.Repeat = Clean(Param(box, "Repeat Timer", "Timer", "Repeat"));
+         q.RepeatSec = RepeatSeconds(q.Repeat);
+         q.TimeToComplete = Clean(Param(box, "Time to Complete"));
+@@ -96,13 +96,13 @@ internal static class QuestWikiText
+         foreach (var (heading, lines) in Sections(text))
+         {
+             string h = heading.ToLowerInvariant();
+-            if (h.StartsWith("overview", StringComparison.Ordinal) || h.Contains("description", StringComparison.Ordinal))
++            if (h.StartsWith("overview", StringComparison.Ordinal) || h == "quest overview" || h.Contains("description", StringComparison.Ordinal))
+             {
+                 string o = Clean(string.Join(" ", lines));
+-                if (o.Length > 0 && (h.StartsWith("overview", StringComparison.Ordinal) || overview.Length == 0)) overview = o;
++                if (o.Length > 0 && (h.StartsWith("overview", StringComparison.Ordinal) || h == "quest overview" || overview.Length == 0)) overview = o;
+             }
+             else if (h.StartsWith("walkthrough", StringComparison.Ordinal) || h == "steps" || h.StartsWith("quest steps", StringComparison.Ordinal)
+-                     || h == "notes" && walk == null)
++                     || h.StartsWith("walk through", StringComparison.Ordinal) && walk == null || h == "notes" && walk == null)
+                 walk = lines;
+             else if (h.Contains("stamp", StringComparison.Ordinal))
+             {
 diff --git a/Plugins/Shared/TrackerSessionStore.cs b/Plugins/Shared/TrackerSessionStore.cs
 index d812495..243a713 100644
 --- a/Plugins/Shared/TrackerSessionStore.cs
@@ -793,3 +1238,93 @@ index d812495..243a713 100644
  
      // ── Format ───────────────────────────────────────────────────────────────
  
+diff --git a/Tools/RynthOracle.Tests/GuideTabTests.cs b/Tools/RynthOracle.Tests/GuideTabTests.cs
+index 135fcca..364cc9a 100644
+--- a/Tools/RynthOracle.Tests/GuideTabTests.cs
++++ b/Tools/RynthOracle.Tests/GuideTabTests.cs
+@@ -77,7 +77,7 @@ namespace RynthOracle.Tests
+             Check(Array.IndexOf(view.VisibleTabs(), OracleView.TabGuide) == 1, "the Guide tab is the second tab");
+             view.ShowGuide(GuideList.All);
+             string all = Draw("Guide: All");
+-            Check(all.Contains("Test Daily Errand") && all.Contains("Test Story Quest") && all.Contains("AC Community Wiki feed: off"),
++            Check(all.Contains("Test Daily Errand") && all.Contains("Test Story Quest") && all.Contains("Asheron's Call Wiki feed: off"),
+                   "All lists the guide's quests and says the feed is off");
+             view.ShowGuide(GuideList.Dailies, "w:Test Daily Errand");
+             string opened = Draw("Guide: a quest opened");
+@@ -143,7 +143,7 @@ namespace RynthOracle.Tests
+             empty.Settings.TabName = OracleView.TabGuide;
+             ew.Begin(); emptyView.Draw(ew); ew.End();
+             string none = Encoding.UTF8.GetString(ew.Body);
+-            Check(none.Contains("No quest guide yet") && none.Contains("Turn the feed on and read it") && none.Contains("asheron.fandom.com/api.php"),
++            Check(none.Contains("No quest guide yet") && none.Contains("Turn the feed on and read it") && none.Contains("tethana.tycel.me/api.php"),
+                   "no guide: the feed's button, and what it reads and from where");
+ 
+             // ── /ro guide ──
+diff --git a/Tools/RynthOracle.Tests/RynthOracle.Tests.csproj b/Tools/RynthOracle.Tests/RynthOracle.Tests.csproj
+index c778d28..99155d2 100644
+--- a/Tools/RynthOracle.Tests/RynthOracle.Tests.csproj
++++ b/Tools/RynthOracle.Tests/RynthOracle.Tests.csproj
+@@ -30,6 +30,7 @@
+   <ItemGroup>
+     <Compile Include="..\..\Plugins\RynthCore.Plugin.RynthOracle\**\*.cs" Exclude="..\..\Plugins\RynthCore.Plugin.RynthOracle\obj\**;..\..\Plugins\RynthCore.Plugin.RynthOracle\bin\**" Link="RynthOracle\%(RecursiveDir)%(Filename)%(Extension)" />
+     <Compile Include="..\..\Plugins\RynthCore.Plugin.RynthAi\Combat\FellowshipTracker.cs" Link="RynthOracle\Shared\FellowshipTracker.cs" />
++    <!-- Virindi: FellowshipTracker asks the host for the fellowship. --><Compile Include="..\..\Plugins\Shared\HostWorld.cs" Link="Shared\HostWorld.cs" />
+     <Compile Include="..\..\Plugins\RynthCore.Plugin.RynthAi\RynthClock.cs" Link="RynthOracle\Shared\RynthClock.cs" />
+     <Compile Include="..\..\Plugins\Shared\RynthAiHubApi.cs" Link="RynthOracle\Shared\RynthAiHubApi.cs" />
+     <Compile Include="..\..\Plugins\Shared\RynthAiSessionClient.cs" Link="RynthOracle\Shared\RynthAiSessionClient.cs" />
+diff --git a/Tools/RynthOracle.Tests/WikiFeedTests.cs b/Tools/RynthOracle.Tests/WikiFeedTests.cs
+index 3dbf80c..28413f0 100644
+--- a/Tools/RynthOracle.Tests/WikiFeedTests.cs
++++ b/Tools/RynthOracle.Tests/WikiFeedTests.cs
+@@ -112,14 +112,14 @@ Sample Questgiver wants a '''fang''' from the [[Sample Beast|beast]] in the hill
+             for (int i = 0; i < 120; i++) titles.Add("T" + i);
+             Check(QuestWikiText.Batches(titles).Count == 3, "titles in batches of 50");
+             string url = QuestWikiText.ApiUrl(CommunityWikiFeed.Api, ("action", "query"), ("titles", "A B|C&D"));
+-            Check(url.StartsWith("https://asheron.fandom.com/api.php?format=json&formatversion=2&action=query&titles=A%20B%7CC%26D"), "the API address, values escaped: " + url);
++            Check(url.StartsWith("https://tethana.tycel.me/api.php?format=json&formatversion=2&action=query&titles=A%20B%7CC%26D"), "the API address, values escaped: " + url);
+ 
+             // ── The feed's pure parts ──
+             Check(CommunityWikiFeed.RankOf("Category:Society Quests: Knight Rank") == "Knight" && CommunityWikiFeed.RankOf("Category:Joining a Society Quests") == "Joining"
+                   && CommunityWikiFeed.RankOf("Category:Other") == "", "society ranks from category names");
+             Check(CommunityWikiFeed.SkipCategory("Category:Quest Items") && CommunityWikiFeed.SkipCategory("Category:Quest NPCs")
+                   && !CommunityWikiFeed.SkipCategory("Category:Society Quests"), "item and NPC lists aren't followed");
+-            var old = new QuestGuide { Reader = QuestWikiText.ReaderVersion, UpdatedUtc = DateTime.UtcNow.AddHours(-1) };
++            var old = new QuestGuide { Source = CommunityWikiFeed.Host, Reader = QuestWikiText.ReaderVersion, UpdatedUtc = DateTime.UtcNow.AddHours(-1) };
+             old.Quests.Add(new GuideQuest { Title = "Same", Rev = 1 });
+             old.Quests.Add(new GuideQuest { Title = "Edited", Rev = 1 });
+             old.Quests.Add(new GuideQuest { Title = "Dropped", Rev = 1 });
+@@ -135,16 +135,32 @@ Sample Questgiver wants a '''fang''' from the [[Sample Beast|beast]] in the hill
+             Check(!CommunityWikiFeed.Due(old, DateTime.UtcNow) && CommunityWikiFeed.Due(old, DateTime.UtcNow.AddDays(1)) && CommunityWikiFeed.Due(new QuestGuide(), DateTime.UtcNow),
+                   "read again once a day old (or when there is none)");
+ 
++            // ── Virindi: tethana.tycel.me first, Fandom the backup ──
++            var fandom = new QuestGuide { Source = CommunityWikiFeed.BackupHost, Reader = QuestWikiText.ReaderVersion, UpdatedUtc = DateTime.UtcNow };
++            fandom.Quests.Add(new GuideQuest { Title = "Same", Rev = 1 });
++            Check(CommunityWikiFeed.Due(fandom, DateTime.UtcNow), "a copy from the backup is read again from the main wiki");
++            Check(CommunityWikiFeed.KeepsSaved(old, CommunityWikiFeed.Host, DateTime.UtcNow) && !CommunityWikiFeed.KeepsSaved(old, CommunityWikiFeed.Host, DateTime.UtcNow.AddDays(15))
++                  && !CommunityWikiFeed.KeepsSaved(fandom, CommunityWikiFeed.Host, DateTime.UtcNow) && !CommunityWikiFeed.KeepsSaved(new QuestGuide(), CommunityWikiFeed.Host, DateTime.UtcNow),
++                  "a recent copy of the main wiki is kept when it can't be reached; no other");
++            Check(CommunityWikiFeed.SkipPage("Some Quest/Archive") && CommunityWikiFeed.SkipPage("User:Someone/Quests") && CommunityWikiFeed.SkipPage("Someone's Test Page")
++                  && !CommunityWikiFeed.SkipPage("Test Daily Errand"), "archive, user and test pages aren't quests");
++            GuideQuest ap = QuestWikiText.ParseQuest("Old Errand", "{{Quest Summary\n | Start Location = [[Sampletown]]\n | Timer = 13 days\n | Kill Task = False\n | Level Restrictions = 70+\n | Level Suggestions = 90+\n}}\n"
++                + "== Quest Overview ==\nFind the beast.\n== Walk Through ==\n#Speak to [[Someone]] at 59.7S 88.2W.\n#Go north.\n== Notes ==\n* A note.", 1, TestWiki);
++            Check(ap.StartsAt == "Sampletown" && ap.Level == "70+" && ap.RecommendedLevel == "90+" && ap.RepeatSec == 13 * 86400 && !ap.IsKillTaskPage
++                  && ap.Overview == "Find the beast." && ap.Steps.Count == 2 && ap.Steps[0].Coords.Count == 1, "ACpedia's page layout");
++            GuideQuest both = QuestWikiText.ParseQuest("Errand", "== Walkthrough ==\n# Now.\n== ACpedia archive ==\n=== Quest Overview ===\nOld words.\n=== Walk Through ===\n# Then.\n# Later.", 1, TestWiki);
++            Check(both.Steps.Count == 1 && both.Steps[0].Text == "Now." && both.Overview == "", "an ACpedia archive under a current page stays out of its steps");
++
+             // ── Off by default; it says what it reads and from where ──
+             Check(!new OracleSettings().WikiFeedOn, "the feed is off by default");
+             var feed = new CommunityWikiFeed(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "RynthOracleTests-" + Guid.NewGuid().ToString("N") + "-feed.json"));
+             Check(!feed.Start(on: false) && !feed.Running && !feed.LoginRead(on: false, daily: true, DateTime.UtcNow), "off: no read starts");
+-            Check(CommunityWikiFeed.WhatItReads.Contains("https://asheron.fandom.com/api.php") && CommunityWikiFeed.WhatItReads.Contains("no login"),
++            Check(CommunityWikiFeed.WhatItReads.Contains("https://tethana.tycel.me/api.php") && CommunityWikiFeed.WhatItReads.Contains("asheron.fandom.com") && CommunityWikiFeed.WhatItReads.Contains("no login"),
+                   "the disclosure names the address");
+             OracleContext ctx = Context();
+             ctx.Settings.WikiFeedOn = false;
+             var (readOk, readText) = ctx.ReadWikiNow();
+-            Check(!readOk && readText.Contains("off") && readText.Contains("asheron.fandom.com/api.php") && !ctx.Wiki.Running, "Read now with the feed off fetches nothing and says why");
++            Check(!readOk && readText.Contains("off") && readText.Contains("tethana.tycel.me/api.php") && !ctx.Wiki.Running, "Read now with the feed off fetches nothing and says why");
+             Check(ctx.SetWikiFeed(false).Text.Contains("already off"), "turning it off when off says so");
+             Check(OracleCommand.Parse("wiki on") is { Verb: OracleVerb.Wiki, Word: "on" } && OracleCommand.Parse("wiki") is { Verb: OracleVerb.Wiki, Word: "status" }
+                   && OracleCommand.Parse("wiki read") is { Verb: OracleVerb.Wiki, Word: "read" }, "/ro wiki words");
