@@ -1,6 +1,7 @@
 using AcClient.Core.Dat;
 using AcClient.Core.Dat.Cells;
 using AcClient.Core.Dat.Models;
+using AcClient.Core.Dat.Scenery;
 using Godot;
 using SysVector3 = System.Numerics.Vector3;
 
@@ -86,10 +87,19 @@ public sealed class CellBuilder
         // Building floors sit exactly at ground level in the dats, so the landscape z-fought with them
         // (grass flickering through the floor). Lift the interiors a hair: invisible, and it always wins.
         Node3D root = culling is not null ? new RoomBlock(culling, dungeon, cells.Select(c => c.Cell).ToList(), _cells.GetStructure,
-            info!.Buildings.Select(b => _models.Get(b.ModelId) is { } shell ? PlacementOf(new PartFrame(b.Origin, b.Orientation)) * shell.GetAabb() : default).Where(b => b.HasSurface())) : new Node3D();
+            info!.Buildings.Select(b => _models.Get(b.ModelId) is { } shell ? PlacementOf(new PartFrame(b.Origin, b.Orientation)) * shell.GetAabb() : default).Where(b => b.HasSurface()),
+            p => Underground(lbX, lbY, p)) : new Node3D();
         root.Name = "Cells";
         root.Position = new Vector3(0, FloorLift, 0);
         return root;
+    }
+
+    /// <summary>Whether a point (AC axes, from the landblock's corner; it may be past its edges) is under the landscape. Off the map counts as under.</summary>
+    private bool Underground(int lbX, int lbY, SysVector3 p)
+    {
+        int bx = lbX + (int)MathF.Floor(p.X / Landblock.Size), by = lbY + (int)MathF.Floor(p.Y / Landblock.Size);
+        return _dats.GetLandblock(bx, by) is not { } land
+            || p.Z < TerrainGeometry.Height(land, _dats.Region, p.X - (bx - lbX) * Landblock.Size, p.Y - (by - lbY) * Landblock.Size);
     }
 
     /// <summary>Adds the landblock's cells to <paramref name="root"/> one at a time, yielding after each (to spread the work over frames).</summary>

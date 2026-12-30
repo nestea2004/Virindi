@@ -150,16 +150,17 @@ public sealed class RoomPortals
     /// Looks from <paramref name="eye"/>. <paramref name="toClip"/> takes landblock-local AC points to clip space.
     /// The view starts in <paramref name="inside"/> with the whole screen, and outdoors with
     /// <paramref name="outdoors"/>. An eye in none of the rooms but within a building's outline may be in a
-    /// wall or under the roof, where walls hide nothing: its rooms all show. (Not so by a dungeon's rooms: some
-    /// stick out of the hillside over them, and must not be seen there.) Returns the part of the screen that shows outdoors from the inside rooms.
+    /// wall or under the roof, where walls hide nothing: its rooms all show. So do a dungeon's round an eye
+    /// that is <paramref name="underground"/>. (Not from above the ground: some stick out of the hillside over
+    /// them, and must not be seen there.) Returns the part of the screen that shows outdoors from the inside rooms.
     /// </summary>
-    public ScreenRect Look(Vector3 eye, in Matrix4x4 toClip, IReadOnlyList<int> inside, ScreenRect outdoors)
+    public ScreenRect Look(Vector3 eye, in Matrix4x4 toClip, IReadOnlyList<int> inside, ScreenRect outdoors, bool underground = false)
     {
         Array.Fill(_seen, ScreenRect.None);
         Array.Clear(_queued);
         _queue.Clear();
         foreach (int room in inside) Reach(room, ScreenRect.Whole);
-        if (inside.Count == 0 && _buildings.Any(b => Near(eye, b.Low, b.High)))
+        if (inside.Count == 0 && (underground || _buildings.Any(b => Near(eye, b.Low, b.High))))
             foreach (var (house, low, high) in _houses)
                 if (Near(eye, low, high))
                     foreach (int room in house) Reach(room, ScreenRect.Whole);

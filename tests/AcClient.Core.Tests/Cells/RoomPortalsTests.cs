@@ -96,7 +96,7 @@ public class RoomPortalsTests(CellDatFixture dat, ITestOutputHelper output) : IC
         foreach (var (eye, inside) in eyes)
         {
             var at = new List<int>();
-            if (view.RoomsOfEye(eye, at) != inside) continue; // the client draws all of a dungeon then
+            if (view.RoomsOfEye(eye, at) != inside) continue; // see An_eye_in_a_wall_underground_sees_the_dungeon_round_it
             for (int turn = 0; turn < 3; turn++)
             {
                 float h = rng.NextSingle() * MathF.Tau;
@@ -126,6 +126,37 @@ public class RoomPortalsTests(CellDatFixture dat, ITestOutputHelper output) : IC
         foreach (var m in missed.Take(12)) output.WriteLine("  " + m);
         Assert.True(lines > 100);
         Assert.Empty(missed);
+    }
+
+    /// <summary>A camera up against a dungeon's wall is in none of its rooms: under the landscape the dungeon must still show, and from above the ground it must not.</summary>
+    [Theory]
+    [InlineData(0x20, 0x0F)]
+    [InlineData(0x89, 0x54)]
+    [InlineData(0xF9, 0x3B)]
+    public void An_eye_in_a_wall_underground_sees_the_dungeon_round_it(int x, int y)
+    {
+        if (dat.Library is not { } lib) return;
+        var rooms = lib.GetCells(x, y).Select(c => c.Cell).ToList();
+        var view = new RoomPortals(rooms, lib.GetStructure, []);
+        var lens = Matrix4x4.CreatePerspectiveFieldOfView(1.2f, 1.6f, 0.05f, 2000);
+        var at = new List<int>();
+        int tried = 0;
+        for (int i = 0; i < rooms.Count; i += Math.Max(1, rooms.Count / 60))
+        {
+            // Out from the middle of the room until it is up against a wall.
+            var eye = rooms[i].Frame.Origin + new Vector3(0, 0, 1.7f);
+            if (!view.RoomsOfEye(eye, at) || !at.Contains(i)) continue;
+            for (int step = 0; step < 400 && view.RoomsOfEye(eye, at); step++) eye += new Vector3(0.05f, 0.02f, 0);
+            if (at.Count > 0) continue;
+            tried++;
+            var clip = Matrix4x4.CreateLookAt(eye, eye - Vector3.UnitX, Vector3.UnitZ) * lens;
+            view.Look(eye, clip, at, ScreenRect.Whole, underground: true);
+            Assert.All(view.HouseOf(i), r => Assert.True(view.Shows(r)));
+            view.Look(eye, clip, at, ScreenRect.Whole);
+            Assert.False(view.HouseOf(i).All(view.Shows));
+        }
+        output.WriteLine($"{x:X2}{y:X2}: {tried} eyes in walls");
+        Assert.True(tried > 5);
     }
 
     /// <summary>The room of the first face a line meets from its front; walls can't be seen from behind.</summary>
