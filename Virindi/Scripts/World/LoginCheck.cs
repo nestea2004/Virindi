@@ -14,7 +14,7 @@ namespace Virindi.World;
 public partial class LoginCheck : Node
 {
     private const int Objects = 300;
-    private const double Seconds = 12;
+    private readonly int _seconds = 12;
     private readonly Dictionary<string, double> _parts = new();
     private readonly Stopwatch _all = new();
     private double _last, _longest, _jit;
@@ -45,6 +45,10 @@ public partial class LoginCheck : Node
 
     public LoginCheck()
     {
+        var args = OS.GetCmdlineUserArgs();
+        int at = Array.IndexOf(args, "--login-seconds");
+        if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int seconds))
+            _seconds = Math.Clamp(seconds, 12, 3600);
         FrameWatch.Trace = (part, ms) => _parts[part] = _parts.GetValueOrDefault(part) + ms;
     }
 
@@ -89,8 +93,8 @@ public partial class LoginCheck : Node
             GD.Print($"at {now / 1000:0.00} s, a frame of {took:0} ms: " + string.Join(", ", _parts.Where(p => p.Value >= 3).OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value:0}")));
         }
         _parts.Clear();
-        if (now < Seconds * 1000) return;
-        GD.Print($"longest frame {_longest:0} ms, {_over50} over 50 ms, {_frames} frames in {Seconds:0} s");
+        if (now < _seconds * 1000) return;
+        GD.Print($"longest frame {_longest:0} ms, {_over50} over 50 ms, {_frames} frames in {_seconds:0} s");
         int drawn = GetParent().FindChildren("*", nameof(Node3D), true, false).OfType<ObjectMarker>().Count();
         GD.Print($"{drawn} of {Objects + 1} objects drawn");
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--shot") is >= 0 and var at) GetViewport().GetTexture().GetImage().SavePng(OS.GetCmdlineUserArgs()[at + 1]);

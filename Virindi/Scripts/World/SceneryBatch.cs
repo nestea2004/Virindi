@@ -7,6 +7,7 @@ namespace Virindi.World;
 /// individual trees and sorting translucent surfaces. A MultiMesh per patch broke those batches.</summary>
 public partial class SceneryBatch : Node3D
 {
+    private static readonly bool FullRange = OS.GetCmdlineUserArgs().Contains("--full-scenery");
     private readonly List<(ArrayMesh Mesh, Transform3D Local)> _items = new();
     private readonly List<Rid> _instances = new();
     internal int Count => _items.Count;
@@ -18,11 +19,23 @@ public partial class SceneryBatch : Node3D
         var scenario = GetWorld3D().Scenario;
         var transform = GlobalTransform;
         bool visible = IsVisibleInTree();
+        var sizes = new Dictionary<ArrayMesh, float>();
         foreach (var (mesh, local) in _items)
         {
             var instance = RenderingServer.InstanceCreate2(mesh.GetRid(), scenario);
             _instances.Add(instance);
             RenderingServer.InstanceSetTransform(instance, transform * local);
+            // Only generated scenery. Keep trees, architecture, interiors and server objects
+            // independent of this cutoff. Small props fade from relevance at a few pixels.
+            if (!FullRange)
+            {
+                if (!sizes.TryGetValue(mesh, out float size))
+                    sizes[mesh] = size = mesh.GetAabb().Size.Length();
+                float extent = size * local.Basis.X.Length();
+                if (extent is > 0 and < 4)
+                    RenderingServer.InstanceGeometrySetVisibilityRange(instance, 0, Math.Max(105f, extent * 125f),
+                        0, 10, RenderingServer.VisibilityRangeFadeMode.Disabled);
+            }
             if (!visible) RenderingServer.InstanceSetVisible(instance, false);
         }
         SetNotifyTransform(true);

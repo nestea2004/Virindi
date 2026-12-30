@@ -34,11 +34,12 @@ public partial class PluginDriver : Node
         _client = client;
         _main = main;
         Name = "Plugins";
+        bool timeLogin = OS.GetCmdlineUserArgs().Contains("--login-check");
         _game = new RynthGame(host)
         {
             Write = (text, type) => Show(new ChatLine(type, "", text)),
             Command = Run,
-            Log = text => GD.Print("[Plugins] " + text),
+            Log = text => GD.Print(timeLogin ? $"[Plugins {Time.GetTicksMsec()} ms] {text}" : "[Plugins] " + text),
             Post = action => _main.Post(this, action),
             Account = () => _client.Account,
             Windows = new PluginWindows(this),
@@ -71,6 +72,7 @@ public partial class PluginDriver : Node
     public static void Prepare() => RynthPluginFile.Prepare(Folder);
 
     public IReadOnlyList<RynthPlugin> All => _plugins.All;
+    internal bool StartupPending => _plugins.StartupPending;
 
     /// <summary>The panels stay back while this says so (the game menu, a portal).</summary>
     public Func<bool>? UiBlocked { get; set; }
@@ -318,7 +320,13 @@ public partial class PluginDriver : Node
             try
             {
                 Directory.CreateDirectory(to);
-                foreach (string file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
+                foreach (string file in Directory.GetFiles(from))
+                {
+                    var source = new FileInfo(file);
+                    var dest = new FileInfo(Path.Combine(to, source.Name));
+                    if (dest.Exists && dest.Length == source.Length && dest.LastWriteTimeUtc == source.LastWriteTimeUtc) continue;
+                    source.CopyTo(dest.FullName, overwrite: true);
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning("[Plugins] " + e.Message); }
         }

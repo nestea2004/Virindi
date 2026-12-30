@@ -85,7 +85,7 @@ public sealed class PlayerInventory
     public IReadOnlyList<WorldObject> OpenContainers
     {
         // Checked on read too: at login the server lists our side packs before it says they are ours.
-        get { lock (_lock) return Resolve(_viewing.Where(g => !IsOwn(g))); }
+        get { lock (_lock) return _viewing.Count == 0 ? Array.Empty<WorldObject>() : Resolve(_viewing.Where(g => !IsOwn(g))); }
     }
 
     /// <summary>The container holding <paramref name="item"/>, or 0 if it is not in a known container.</summary>

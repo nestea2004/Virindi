@@ -334,7 +334,8 @@ interface. Pass the flag after `--`:
 | `--map-preview --map-only --map-plot 0002` | The route plotter on a dungeon, with a route clicked in |
 | `--magtools-preview [Page]` | The Mag-Tools window |
 | `--login-preview`, `--servers-preview`, `--charselect-preview`, `--chargen-preview` | The screens before the world |
-| `--landscape A9B4`, `--dungeon 0002` | A landblock or a dungeon |
+| `--landscape A9B4`, `--dungeon 0002` | A landblock or a dungeon. Add `--full-scenery` to compare distant vegetation and rocks without the size cutoff. |
+| `--login-check 01300113 --login-seconds 190` | Offline world with 300 objects plus the player. Use a scratch APPDATA folder since the test loads plugins and saves settings. Check `user://session-performance.log` for FPS, memory and draw counts. |
 | `--model 02000001 [--mtable 09000001 --motion 44000007]` | A model with an animation |
 | `--effects`, `--portal-preview`, `--collision` | Particle effects, portal space and collision |
 

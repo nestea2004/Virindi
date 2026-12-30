@@ -40,7 +40,7 @@ public sealed unsafe class RynthPlugins : IDisposable
     private readonly RynthActs _acts;
     private uint _selected;
     private CombatMode _mode = CombatMode.NonCombat;
-    private HashSet<uint> _open = new();
+    private HashSet<uint> _open = new(), _nextOpen = new();
     private uint _vendor;
     private int _spellsVersion = -1;
     private Dictionary<uint, long> _spells = new();
@@ -118,6 +118,10 @@ public sealed unsafe class RynthPlugins : IDisposable
 
     /// <summary>The current frame includes a plugin's login or its first post-login tick.</summary>
     public bool StartingPlugin { get; private set; }
+
+    /// <summary>A login or first tick is pending. Let the world reserve time for that callback.</summary>
+    public bool StartupPending => _loggedIn ? _waitingForFirstTick != null || _toWelcome.Count != 0
+        : Any && _game.Host.Player is { Name.Length: > 0 };
 
     private RynthPlugin? _waitingForFirstTick;
     private readonly List<RynthPlugin> _toWelcome = new();
@@ -223,7 +227,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         var open = OpenContainers();
         foreach (uint id in _open) if (!open.Contains(id)) Each("RynthPluginOnStopViewingObjectContents", id);
         foreach (uint id in open) if (!_open.Contains(id)) Each("RynthPluginOnViewObjectContents", id);
-        _open = open;
+        if (!ReferenceEquals(open, _open)) (_open, _nextOpen) = (open, _open);
         uint vendor = host.MagVendor?.Guid ?? 0;
         if (vendor != _vendor)
         {
@@ -280,7 +284,13 @@ public sealed unsafe class RynthPlugins : IDisposable
 
     private HashSet<uint> OpenContainers()
     {
-        try { return _game.Host.MagOpenContainers.ToHashSet(); }
+        try
+        {
+            _nextOpen.Clear();
+            var ids = _game.Host.MagOpenContainers;
+            for (int i = 0; i < ids.Count; i++) _nextOpen.Add(ids[i]);
+            return _nextOpen;
+        }
         catch (InvalidOperationException) { return _open; } // changed on the network thread mid-read: next frame
     }
 

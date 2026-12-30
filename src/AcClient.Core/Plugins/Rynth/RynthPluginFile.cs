@@ -3,6 +3,8 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace AcClient.Core.Plugins.Rynth;
 
@@ -28,7 +30,33 @@ public sealed class RynthPluginFile
             foreach (var m in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
                 if (m.GetCustomAttribute<UnmanagedCallersOnlyAttribute>()?.EntryPoint is { Length: > 0 } entry)
                     _exports[entry] = m.MethodHandle.GetFunctionPointer();
-        Warm = WarmUp.Compile([assembly], () => _gone);
+        Warm = WarmUp.Enabled ? Prepare(assembly) : Task.CompletedTask;
+    }
+
+    private async Task Prepare(Assembly assembly)
+    {
+        await WarmUp.Compile([assembly], () => _gone).ConfigureAwait(false);
+        await Task.Run(() => PrepareJson(assembly)).ConfigureAwait(false);
+    }
+
+    // A plugin reads its settings as it logs in, and .NET compiles the JSON code for each type in them on
+    // first use: most of RynthAi's login. Working out the types' metadata does that ahead of time; it reads
+    // no file and makes none of the plugin's own objects.
+    private void PrepareJson(Assembly assembly)
+    {
+        try
+        {
+            foreach (var type in assembly.GetTypes().Where(t => !t.IsAbstract && t.IsSubclassOf(typeof(JsonSerializerContext))))
+            {
+                if (type.GetProperty("Default", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is not JsonSerializerContext context) continue;
+                foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                {
+                    if (_gone) return;
+                    if (typeof(JsonTypeInfo).IsAssignableFrom(p.PropertyType)) (p.GetValue(context) as JsonTypeInfo)?.MakeReadOnly();
+                }
+            }
+        }
+        catch (Exception) { /* it only saves time: whatever is left is worked out when it is used */ }
     }
 
     /// <summary>The function with this export name, or zero when the plugin doesn't have it.</summary>

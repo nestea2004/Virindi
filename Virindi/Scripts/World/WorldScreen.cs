@@ -633,6 +633,7 @@ public partial class WorldScreen : Node3D
     // Objects that arrived but aren't drawn yet. A town or a busy dungeon sends hundreds at once, and building
     // them all in one frame froze the game for a second or more on entering the world.
     private readonly Dictionary<uint, (WorldObject Object, Task Warm)> _waiting = new();
+    private readonly List<WorldObject> _nearby = new();
     private double _placedMs;
     private ulong _placementFrame;
 
@@ -675,7 +676,7 @@ public partial class WorldScreen : Node3D
         BeginPlacementFrame();
         if (_waiting.Count == 0) return;
         using var watch = FrameWatch.Time("new objects");
-        double budget = _portal.IsActive ? HurryPlaceBudgetMs : PlaceBudgetMs;
+        double budget = _terrain.Hurry ? HurryPlaceBudgetMs : PlaceBudgetMs;
         if (_placedMs >= budget) return;
         var here = (_player.PredictedPosition ?? _client.Player?.Position)?.Global ?? default;
         // Those still being read wait their turn.
@@ -856,7 +857,8 @@ public partial class WorldScreen : Node3D
     public override void _Process(double delta)
     {
         using var watch = FrameWatch.Time("world");
-        _terrain.Hurry = _portal.IsActive;
+        // Keep the portal's large terrain burst off a plugin's login and first tick.
+        _terrain.Hurry = _portal.IsActive && !_plugins.StartupPending;
         PlaceWaiting();
         // The server may send our character before saying which one is us (PlayerCreate): it was
         // then drawn as a stranger and nothing placed the world, which stayed black until the first
@@ -868,7 +870,9 @@ public partial class WorldScreen : Node3D
         if (_minimapTimer <= 0)
         {
             _minimapTimer = 0.25;
-            _hud.SetNearbyObjects(_markers.Values.Select(m => m.Object).ToList());
+            _nearby.Clear();
+            foreach (var marker in _markers.Values) _nearby.Add(marker.Object);
+            _hud.SetNearbyObjects(_nearby);
         }
         AnimateOwnCharacter();
         UpdateHover(delta);

@@ -52,7 +52,17 @@ namespace AcClient.Core.Automation
         public VendorInfo? MagVendor => Client.Vendor;
         public void MagVendorBuy(IReadOnlyList<(uint Amount, uint Item)> items) { if (Client.Vendor is { } v) Client.VendorBuy(v.Guid, items, v.CurrencyWcid); }
         public void MagVendorSell(IReadOnlyList<(uint Amount, uint Item)> items) { if (Client.Vendor is { } v) Client.VendorSell(v.Guid, items); }
-        public IReadOnlyList<uint> MagOpenContainers => Client.Inventory.OpenContainers.Select(c => c.Guid).ToList();
+        public IReadOnlyList<uint> MagOpenContainers
+        {
+            get
+            {
+                var containers = Client.Inventory.OpenContainers;
+                if (containers.Count == 0) return Array.Empty<uint>();
+                var ids = new uint[containers.Count];
+                for (int i = 0; i < ids.Length; i++) ids[i] = containers[i].Guid;
+                return ids;
+            }
+        }
         public bool MagQuit()
         {
             if (MagQuitHandler is not { } quit) return false;

@@ -120,6 +120,7 @@ public unsafe class RynthPluginsTests
         try
         {
             WarmUp.Enabled = true;
+            Assert.True(plugins.StartupPending);
             plugins.Tick();
             Assert.Equal(["- Echo login", "- Echo objects"], events);
             Assert.True(plugins.StartingPlugin);
@@ -136,6 +137,7 @@ public unsafe class RynthPluginsTests
             Assert.StartsWith("login|create 50000001|tick ", Report(second, FakeBotHost.Me));
             plugins.Tick();
             Assert.False(plugins.StartingPlugin);
+            Assert.False(plugins.StartupPending);
         }
         finally { WarmUp.Enabled = previous; }
     }
