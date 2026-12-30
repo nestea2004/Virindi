@@ -16,8 +16,6 @@ namespace Virindi.Ui;
 /// </summary>
 public partial class CharacterSelectScreen : Node
 {
-    private static readonly Color Ember = new(0.42f, 0.07f, 0.04f);
-    private static readonly Color EmberHover = new(0.56f, 0.11f, 0.05f);
     private static readonly Color Deleting = new(1f, 0.45f, 0.40f);
 
     private readonly Main _main;
@@ -31,12 +29,11 @@ public partial class CharacterSelectScreen : Node
     private TownBackdrop _backdrop = null!;
     private readonly List<Label> _cardNames = new();
     private readonly List<Control> _cardAccents = new();
-    private double _glow;
-    private StyleBoxFlat _enterNormal = null!, _enterHover = null!;
+    private ScrollContainer _scroll = null!;
     private Control _root = null!;
     private ColorRect _veil = null!;
     private Tween? _opening;
-    private const int MaxEmptySlots = 3;
+    private const int MaxEmptySlots = 1;
     private static readonly Color NameSelected = Palette.TitleGold;
     private static readonly Color NameIdle = Palette.TitleGold.Lerp(Palette.TextDim, 0.45f);
 
@@ -77,18 +74,6 @@ public partial class CharacterSelectScreen : Node
             if (k.Keycode is Key.Enter or Key.KpEnter) EnterWorld();
             else if (k.Keycode == Key.Up && _selected > 0) Select(_selected - 1);
             else if (k.Keycode == Key.Down && _selected < Characters.Count - 1) Select(_selected + 1);
-        }
-    }
-
-    public override void _Process(double delta)
-    {
-        // Enter World breathes a soft gold glow, so the eye finds it.
-        _glow += delta;
-        float pulse = 0.5f + 0.5f * Mathf.Sin((float)_glow * 2.2f);
-        if (_enterNormal is not null)
-        {
-            _enterNormal.ShadowSize = (int)(6 + pulse * 8);
-            _enterNormal.ShadowColor = Palette.Gold with { A = 0.18f + pulse * 0.22f };
         }
     }
 
@@ -141,6 +126,7 @@ public partial class CharacterSelectScreen : Node
 
         // Log out, bottom left.
         var logout = AcuiArt.LowButton(new Button { Text = "Log Out", CustomMinimumSize = new Vector2(130, 36), TooltipText = "Back to the login screen" }, 16);
+        logout.Icon = AcuiArt.Get("status_sym_logoff_gold");
         logout.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
         logout.GrowVertical = Control.GrowDirection.Begin;
         logout.OffsetLeft = logout.OffsetRight = 24;
@@ -160,32 +146,22 @@ public partial class CharacterSelectScreen : Node
     /// <summary>A full-width band, black at the screen edge fading to clear.</summary>
     private static Control Shade(bool top, float height)
     {
-        var band = new ShadeBand(top) { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var fade = new GradientTexture2D
+        {
+            Width = 1, Height = (int)height,
+            FillFrom = top ? Vector2.Zero : Vector2.Down,
+            FillTo = top ? Vector2.Down : Vector2.Zero,
+            Gradient = new Gradient
+            {
+                Offsets = [0f, 0.5f, 1f],
+                Colors = [new Color(0, 0, 0, 0.86f), new Color(0, 0, 0, 0.28f), new Color(0, 0, 0, 0)]
+            }
+        };
+        var band = new TextureRect { Texture = fade, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore };
         band.SetAnchorsAndOffsetsPreset(top ? Control.LayoutPreset.TopWide : Control.LayoutPreset.BottomWide);
         if (top) band.OffsetBottom = height;
         else band.OffsetTop = -height;
         return band;
-    }
-
-    private partial class ShadeBand(bool top) : Control
-    {
-        public override void _Draw()
-        {
-            // Strips of falling darkness: dark at the screen edge, clear at the inner edge.
-            const int Strips = 48;
-            float h = Size.Y / Strips;
-            for (int i = 0; i < Strips; i++)
-            {
-                float t = (i + 0.5f) / Strips;            // 0 at the band's top, 1 at its bottom
-                float edge = top ? 1 - t : t;              // 1 at the screen edge
-                DrawRect(new Rect2(0, i * h, Size.X, h + 1), new Color(0, 0, 0, 0.8f * edge * edge));
-            }
-        }
-
-        public override void _Notification(int what)
-        {
-            if (what == NotificationResized) QueueRedraw();
-        }
     }
 
     /// <summary>The realm's name in gold between gem rules, with how many are online.</summary>
@@ -197,26 +173,30 @@ public partial class CharacterSelectScreen : Node
         crest.GrowHorizontal = Control.GrowDirection.Both;
         crest.OffsetTop = crest.OffsetBottom = 22;
 
-        var kicker = Centred(Screen.Caption("R E A L M"));
-        kicker.AddThemeColorOverride("font_color", Palette.TextDim);
-        kicker.AddThemeFontSizeOverride("font_size", 12);
-        crest.AddChild(kicker);
-        crest.AddChild(AcuiArt.Rule());
+        crest.OffsetLeft = crest.OffsetRight = -192;
+        var banner = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        banner.AddThemeConstantOverride("separation", 16);
+        banner.AddChild(AcuiArt.HeadingLine());
         var realm = Centred(new Label { Text = Server?.Name ?? "Dereth" });
         realm.AddThemeFontOverride("font", Palette.SerifBold);
         realm.AddThemeFontSizeOverride("font_size", 34);
         realm.AddThemeColorOverride("font_color", Palette.TitleGold);
         realm.AddThemeConstantOverride("outline_size", 8);
         realm.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.85f));
-        crest.AddChild(realm);
+        banner.AddChild(realm);
+        banner.AddChild(AcuiArt.HeadingLine());
+        crest.AddChild(banner);
         crest.AddChild(AcuiArt.Rule());
         if (Server is { } s)
         {
-            var online = Centred(Screen.Caption($"●  {s.Online} {(s.Online == 1 ? "adventurer" : "adventurers")} online"));
-            online.AddThemeColorOverride("font_color", new Color(0.55f, 0.9f, 0.5f));
+            var population = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+            population.AddChild(new TextureRect { Texture = AcuiArt.Get("dot_green"), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore });
+            var online = Centred(Screen.Caption($"{s.Online} {(s.Online == 1 ? "adventurer" : "adventurers")} online"));
+            online.AddThemeColorOverride("font_color", Palette.Text);
             online.AddThemeConstantOverride("outline_size", 4);
             online.AddThemeColorOverride("font_outline_color", Colors.Black);
-            crest.AddChild(online);
+            population.AddChild(online);
+            crest.AddChild(population);
         }
         return crest;
     }
@@ -240,6 +220,8 @@ public partial class CharacterSelectScreen : Node
         stack.AddChild(title);
 
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        _scroll = scroll;
+        AcuiArt.ChainScrollBar(scroll.GetVScrollBar());
         stack.AddChild(scroll);
         var cards = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         cards.AddThemeConstantOverride("separation", 6);
@@ -261,7 +243,7 @@ public partial class CharacterSelectScreen : Node
         int open = (int)Math.Min(Math.Max(0L, List.SlotCount - Characters.Count), MaxEmptySlots);
         for (int i = 0; i < open; i++) cards.AddChild(EmptySlotCard());
 
-        stack.AddChild(AcuiArt.Rule(gem: false));
+        stack.AddChild(AcuiArt.Rule());
         bool full = Characters.Count >= List.SlotCount;
         var create = new Button { Text = "Create New Character", CustomMinimumSize = new Vector2(0, 44), Disabled = full };
         create.AddThemeFontOverride("font", Palette.SerifBold);
@@ -275,11 +257,9 @@ public partial class CharacterSelectScreen : Node
     /// <summary>The selected character's name, heritage and whereabouts under the pedestal, then Enter World.</summary>
     private void BuildCentre(Control root)
     {
-        // A soft dark plate behind the name and button, so they read over the pedestal and town.
-        var plate = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(560, 0) };
-        var plateStyle = Palette.Box(new Color(0.02f, 0.02f, 0.03f, 0.62f), new Color(Palette.PanelEdge, 0.55f), border: 1, radius: 10, margin: 14);
-        plateStyle.ShadowColor = new Color(0, 0, 0, 0.45f);
-        plateStyle.ShadowSize = 18;
+        var plate = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(500, 0) };
+        var plateStyle = AcuiArt.Window(titleHeight: 0, side: 22, bottom: 14);
+        plateStyle.ContentMarginTop = 12;
         plate.AddThemeStyleboxOverride("panel", plateStyle);
         plate.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
         plate.GrowHorizontal = Control.GrowDirection.Both;
@@ -295,34 +275,26 @@ public partial class CharacterSelectScreen : Node
         // Name between turn arrows.
         var nameRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         nameRow.AddThemeConstantOverride("separation", 18);
-        nameRow.AddChild(TurnButton("◀", -120));
-        _name = new Label { HorizontalAlignment = HorizontalAlignment.Center, CustomMinimumSize = new Vector2(340, 0) };
+        nameRow.AddChild(TurnButton(-120));
+        _name = new Label { HorizontalAlignment = HorizontalAlignment.Center, CustomMinimumSize = new Vector2(316, 0), ClipText = true };
         _name.AddThemeFontOverride("font", Palette.SerifBold);
         _name.AddThemeFontSizeOverride("font_size", 36);
         _name.AddThemeColorOverride("font_color", Palette.TitleGold);
         _name.AddThemeConstantOverride("outline_size", 8);
         _name.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
         nameRow.AddChild(_name);
-        nameRow.AddChild(TurnButton("▶", 120));
+        nameRow.AddChild(TurnButton(120));
         centre.AddChild(nameRow);
 
         _subtitle = OutlinedCaption(17, Palette.Text);
+        _subtitle.Visible = false;
         centre.AddChild(_subtitle);
         _whereabouts = OutlinedCaption(14, Palette.TextDim);
+        _whereabouts.Visible = false;
         centre.AddChild(_whereabouts);
-        centre.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12), MouseFilter = Control.MouseFilterEnum.Ignore });
+        centre.AddChild(AcuiArt.Rule());
 
-        _enter = new Button { Text = "Enter World", CustomMinimumSize = new Vector2(300, 58), Disabled = Characters.Count == 0, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
-        _enterNormal = Palette.Box(Ember, Palette.Gold, border: 2, radius: 6, margin: 10);
-        _enterHover = Palette.Box(EmberHover, Palette.TitleGold, border: 2, radius: 6, margin: 10);
-        _enterHover.ShadowColor = Palette.Gold with { A = 0.55f };
-        _enterHover.ShadowSize = 16;
-        var pressed = Palette.Box(new Color(0.30f, 0.05f, 0.03f), Palette.Gold, border: 2, radius: 6, margin: 10);
-        var disabled = Palette.Box(new Color(0.18f, 0.16f, 0.15f), Palette.InkDisabled, border: 2, radius: 6, margin: 10);
-        _enter.AddThemeStyleboxOverride("normal", _enterNormal);
-        _enter.AddThemeStyleboxOverride("hover", _enterHover);
-        _enter.AddThemeStyleboxOverride("pressed", pressed);
-        _enter.AddThemeStyleboxOverride("disabled", disabled);
+        _enter = new Button { Text = "Enter World", CustomMinimumSize = new Vector2(310, 52), Disabled = Characters.Count == 0, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
         _enter.AddThemeFontOverride("font", Palette.SerifBold);
         _enter.AddThemeFontSizeOverride("font_size", 25);
         _enter.AddThemeColorOverride("font_color", Palette.TitleGold);
@@ -341,18 +313,20 @@ public partial class CharacterSelectScreen : Node
         // Quiet reminders of the keys, under everything.
         if (Characters.Count > 0)
         {
-            var hint = OutlinedCaption(12, Palette.TextDim with { A = 0.7f });
-            hint.Text = "Enter  play     ·     ↑ ↓  choose     ·     drag  turn";
+            var hint = OutlinedCaption(12, Palette.TextDim);
+            hint.Text = "Enter to play     ·     ↑ ↓ to select     ·     Drag to turn";
             centre.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4), MouseFilter = Control.MouseFilterEnum.Ignore });
             centre.AddChild(hint);
         }
     }
 
     /// <summary>Hold to turn the character (drag on the scene works too).</summary>
-    private Button TurnButton(string glyph, float speed)
+    private AcuiButton TurnButton(float speed)
     {
-        var button = new Button { Text = glyph, CustomMinimumSize = new Vector2(38, 38), FocusMode = Control.FocusModeEnum.None, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Hold to turn" };
-        button.AddThemeFontSizeOverride("font_size", 16);
+        var button = new AcuiButton(speed < 0 ? "page_arrow_left" : "page_arrow_right", 40)
+        {
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Hold to turn"
+        };
         button.ButtonDown += () => _backdrop.TurnSpeed = speed;
         button.ButtonUp += () => _backdrop.TurnSpeed = 0;
         return button;
@@ -374,20 +348,25 @@ public partial class CharacterSelectScreen : Node
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", 10);
         row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        row.OffsetLeft = 12; row.OffsetRight = -10; row.OffsetTop = 6; row.OffsetBottom = -6;
+        row.OffsetLeft = 10; row.OffsetRight = -32; row.OffsetTop = 6; row.OffsetBottom = -6;
         card.AddChild(row);
         AddHoverLift(card, row);
 
-        // The selected card's thin gold accent down its left edge.
-        var accent = new ColorRect { Color = Palette.Gold, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
-        accent.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.LeftWide);
-        accent.OffsetLeft = 3; accent.OffsetRight = 6; accent.OffsetTop = 8; accent.OffsetBottom = -8;
+        var accent = new TextureRect
+        {
+            Texture = AcuiArt.Get("rule_gem"), MouseFilter = Control.MouseFilterEnum.Ignore,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, Visible = false
+        };
+        accent.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterRight);
+        accent.GrowHorizontal = Control.GrowDirection.Begin;
+        accent.GrowVertical = Control.GrowDirection.Both;
+        accent.OffsetRight = accent.OffsetLeft = -10;
         card.AddChild(accent);
         _cardAccents.Add(accent);
 
         // Heritage icon in a small dark frame.
         var frame = new PanelContainer { CustomMinimumSize = new Vector2(52, 52), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        frame.AddThemeStyleboxOverride("panel", Palette.Box(new Color(0, 0, 0, 0.55f), Palette.ThinLine, border: 1, radius: 3, margin: 2));
+        frame.AddThemeStyleboxOverride("panel", AcuiArt.Nine("slot_filled_ready", 4));
         var icon = look is not null && _heritages.TryGetValue((uint)look.Heritage, out var h) ? h.Icon : null;
         if (icon is not null)
             frame.AddChild(new TextureRect { Texture = icon, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -413,7 +392,7 @@ public partial class CharacterSelectScreen : Node
         name.AddThemeConstantOverride("shadow_offset_y", 1);
         text.AddChild(name);
         _cardNames.Add(name);
-        text.AddChild(CardLine(Describe(look, details) is { Length: > 0 } d ? d : "Not yet seen by this client", Palette.Text));
+        text.AddChild(CardLine(Describe(look, details) is { Length: > 0 } d ? d : "Details available after login", Palette.Text));
         if (character.PendingDeletion)
             text.AddChild(CardLine($"Deleting in {Span(TimeSpan.FromSeconds(character.SecondsUntilDeleted))}", Deleting));
         else if (Whereabouts(details) is { Length: > 0 } w)
@@ -434,13 +413,13 @@ public partial class CharacterSelectScreen : Node
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = Colors.White with { A = 0.75f } };
         row.AddThemeConstantOverride("separation", 10);
         row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        row.OffsetLeft = 12; row.OffsetRight = -10; row.OffsetTop = 6; row.OffsetBottom = -6;
+        row.OffsetLeft = 10; row.OffsetRight = -32; row.OffsetTop = 6; row.OffsetBottom = -6;
         card.AddChild(row);
         AddHoverLift(card, row, restAlpha: 0.75f);
 
         // An empty frame, the same width as the icons above, with a plus in it.
         var frame = new PanelContainer { CustomMinimumSize = new Vector2(52, 42), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        frame.AddThemeStyleboxOverride("panel", Palette.Box(new Color(0, 0, 0, 0.35f), new Color(Palette.ThinLine, 0.6f), border: 1, radius: 3, margin: 2));
+        frame.AddThemeStyleboxOverride("panel", AcuiArt.Nine("slot_empty_ready", 4));
         var plus = Centred(new Label { Text = "+", VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore });
         plus.AddThemeFontOverride("font", Palette.SerifBold);
         plus.AddThemeFontSizeOverride("font_size", 24);
@@ -542,7 +521,9 @@ public partial class CharacterSelectScreen : Node
         var look = _main.Looks.Get(Account, character.Name);
         var details = _main.Looks.Details(Account, character.Name);
         _name.Text = character.Name.TrimStart('+');
+        _scroll.EnsureControlVisible(_cards[index]);
         _subtitle.Text = Describe(look, details);
+        _subtitle.Visible = _subtitle.Text != "";
         _whereabouts.Text = details?.Place is { } place ? $"Last seen in {place}" : "";
         _whereabouts.Visible = _whereabouts.Text != "";
         _backdrop.ShowCharacter(look);
