@@ -168,8 +168,34 @@ public partial class RynthUiLayer : CanvasLayer
 
     // ------------------------------------------------------------------ input
 
+    // Things dragged out of Virindi's own windows onto a plugin's (RynthDefective's item bar).
+    private readonly Dictionary<string, (Rect2 Area, bool Accepting, ulong Frame)> _targets = new();
+    private readonly Dictionary<string, uint> _dropped = new();
+
+    public uint Dropped(string window, Rect2 area, bool accepting, out bool dragging)
+    {
+        _targets[window] = (area, accepting, Engine.GetProcessFrames());
+        dragging = GetViewport() is { } view && view.GuiIsDragging() && Virindi.Ui.Inventory.InventoryContext.ReadDrag(view.GuiGetDragData()) is not null;
+        return _dropped.Remove(window, out uint item) ? item : 0;
+    }
+
+    private bool LetGo(InputEventMouseButton b)
+    {
+        var view = GetViewport();
+        if (!Live || !view.GuiIsDragging() || Virindi.Ui.Inventory.InventoryContext.ReadDrag(view.GuiGetDragData()) is not { } drag) return false;
+        foreach (var (window, target) in _targets)
+        {
+            if (!target.Accepting || Engine.GetProcessFrames() - target.Frame > 2 || !target.Area.HasPoint(b.Position * _factor)) continue;
+            _dropped[window] = drag.Guid;
+            view.GuiCancelDrag(); // the item stays where it was
+            return true;
+        }
+        return false;
+    }
+
     public override void _Input(InputEvent e)
     {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } up && LetGo(up)) { GetViewport().SetInputAsHandled(); return; }
         bool taken = e switch
         {
             InputEventMouseMotion m => Moved(m),

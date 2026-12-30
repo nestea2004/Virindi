@@ -286,7 +286,7 @@ namespace RynthCore.Engine.ImGuiBackend
 
 namespace RynthCore.Engine.UI.Sections
 {
-    /// <summary>A server a plugin window is only for. Virindi tells them none, so those windows stay away.</summary>
+    /// <summary>A server a plugin window is only for. See RynthUi.Server.</summary>
     internal sealed record ServerState(string Id, bool Active);
 }
 

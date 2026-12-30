@@ -35,6 +35,8 @@ public sealed class GameClient : IAsyncDisposable
 
     public ClientStage Stage { get; private set; } = ClientStage.Disconnected;
     public string Account { get; private set; } = "";
+    /// <summary>The address logged in to, as the player gave it.</summary>
+    public string Host { get; private set; } = "";
     public CharacterList? Characters { get; private set; }
     public ServerName? Server { get; private set; }
     public uint? PlayerGuid { get; private set; }
@@ -199,6 +201,7 @@ public sealed class GameClient : IAsyncDisposable
 
         var address = await ResolveAsync(host, ct);
         Account = account;
+        Host = host;
         _characterListReady = new TaskCompletionSource<CharacterList>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         _net = new NetSession(new IPEndPoint(address, port), _log);

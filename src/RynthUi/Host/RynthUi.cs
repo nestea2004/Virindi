@@ -62,6 +62,8 @@ public static unsafe class RynthUi
     public static Func<(uint Cell, Vector3 Local, Quaternion Rotation)?>? PlayerPose { get; set; }
     public static Action? ToggleWorldMap { get; set; }
     public static string Character { get; set; } = "";
+    /// <summary>The server a running plugin is for (null: none is).</summary>
+    public static Func<(string Id, string Name)?>? Server { get; set; }
     public static string PluginFolder { get; set; } = "";
     /// <summary>The bar's reload button was pressed.</summary>
     public static bool Reload { get; set; }
@@ -157,14 +159,17 @@ public static unsafe class RynthUi
         if (!_started || Character.Length == 0 || Environment.TickCount64 < _nextManifests) return;
         _nextManifests = Environment.TickCount64 + 2000; // as often as RynthCore reads them
         var manifests = new List<UI.Sections.SectionManifest>();
+        var server = Server?.Invoke();
         foreach (var p in Plugins?.Invoke() ?? [])
         {
             if (p.Failed) continue;
             string name = p.Name.Split(' ')[0];
             var get = (delegate* unmanaged[Cdecl]<IntPtr>)(Export?.Invoke(name, "RynthPluginGetSectionsJson") ?? IntPtr.Zero);
-            if (get != null) manifests.Add(UI.Sections.SectionManifestParser.Parse(name, Marshal.PtrToStringUTF8(get()), out _));
+            if (get == null) continue;
+            var manifest = UI.Sections.SectionManifestParser.Parse(name, Marshal.PtrToStringUTF8(get()), out _);
+            manifests.Add(server is { } on ? ServerViewsFace.WithWindow(manifest, on.Id, on.Name) : manifest);
         }
-        UI.Sections.PluginWindows.Sync(manifests, []);
+        UI.Sections.PluginWindows.Sync(manifests, server is { } here ? [new UI.Sections.ServerState(here.Id, true)] : []);
     }
 
     /// <summary>The plugins were unloaded: everything bound to them is let go of before anything else runs.</summary>

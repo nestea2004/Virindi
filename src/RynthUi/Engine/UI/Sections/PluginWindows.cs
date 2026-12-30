@@ -119,7 +119,8 @@ internal static class PluginWindows
                 continue;
             }
             SectionWindowDecl decl = w;
-            Func<IImGuiPanel> face = () => new PluginWindowFace(decl.Plugin, decl.Surface, decl.Title, decl.FitHeight, decl.MinWidth, decl.DrawScale);
+            Func<IImGuiPanel> face = () => decl.Surface == ServerViewsFace.Surface ? new ServerViewsFace(decl.Plugin) // Virindi
+                : new PluginWindowFace(decl.Plugin, decl.Surface, decl.Title, decl.FitHeight, decl.MinWidth, decl.DrawScale);
             if (takeOvers.Contains(title))
             {
                 // An engine panel's place: its key, saved place and open state stay; nothing to reopen.

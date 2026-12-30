@@ -17,6 +17,8 @@ public sealed class RynthPlugin
     public string? Problem { get; internal set; }
     public bool Running => Problem is null;
     internal RynthPluginFile? File;
+    /// <summary>The one server it is for; null: every server.</summary>
+    public RynthServer? Server { get; internal set; }
     /// <summary>The server messages it asked to see: opcodes, and game events.</summary>
     internal (uint[] Opcodes, uint[] Events) Wants = ([], []);
 
@@ -56,6 +58,7 @@ public sealed unsafe class RynthPlugins : IDisposable
             Pass = Heard,
         };
         game.Find = name => _plugins.FirstOrDefault(p => p.Running && p.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
+        game.ServerState = () => RynthServer.StateJson(Servers(), Active, Owner?.Name ?? "", Host, _game.Host.ExprWorldName);
         RynthCalls.Attach(game);
         game.Host.ObjectAdded += OnAdded;
         game.Host.ObjectRemoved += OnRemoved;
@@ -64,6 +67,50 @@ public sealed unsafe class RynthPlugins : IDisposable
     }
 
     public IReadOnlyList<RynthPlugin> All => _plugins;
+
+    // ---- plugins for one server
+
+    private readonly List<(string Path, RynthServer Server)> _elsewhere = new();
+    private string _world = "";
+    private long _nextNotice;
+    /// <summary>The servers there are plugins for that aren't this one.</summary>
+    public IReadOnlyList<RynthServer> Elsewhere => _elsewhere.Select(e => e.Server).DistinctBy(s => s.Id).ToList();
+    /// <summary>The server this is, when a running plugin is for it.</summary>
+    public RynthServer? Active => Owner?.Server;
+    private string Host => _game.ServerHost?.Invoke() ?? "";
+    // The plugin other plugins ask about the server: one that answers such questions.
+    private RynthPlugin? Owner => _plugins.FirstOrDefault(p => p.Running && p.Server is not null && p.Export("RynthPluginQueryInterface") != IntPtr.Zero);
+    private IEnumerable<RynthServer> Servers() => _plugins.Where(p => p.Server is not null).Select(p => p.Server!).Concat(_elsewhere.Select(e => e.Server)).DistinctBy(s => s.Id);
+
+    // A server may be reached by an address its plugin doesn't know: then the name it gives itself tells.
+    private void CheckWorld()
+    {
+        string world = _game.Host.ExprWorldName;
+        if (world == _world) return;
+        _world = world;
+        foreach (var (path, server) in _elsewhere.Where(e => e.Server.Is(Host, world)).ToList())
+        {
+            _elsewhere.RemoveAll(e => e.Path == path);
+            Load(path);
+        }
+    }
+
+    // As RynthCore does, now and again: a plugin that missed it once still hears which server this is.
+    private void NoticeServer()
+    {
+        if (!_loggedIn || _toWelcome.Count > 0 || Environment.TickCount64 < _nextNotice) return;
+        _nextNotice = Environment.TickCount64 + 10_000;
+        if (Active is null) return;
+        IntPtr verb = Marshal.StringToHGlobalAnsi("servermenu"), text = Marshal.StringToHGlobalAnsi(RynthServer.Notice(Servers(), Active));
+        try
+        {
+            foreach (var p in _plugins)
+                if ((p.Server is not null || p.Name == "RynthAi") && Has(p, "RynthPluginApplyRemoteCommand", out var f))
+                    using (RynthCalls.Into(p)) ((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)f)(verb, text);
+        }
+        finally { Marshal.FreeHGlobal(verb); Marshal.FreeHGlobal(text); }
+    }
+
     private volatile RynthPlugin[] _listeners = []; // the same, for the network thread
     public bool Any => _plugins.Any(p => p.Running);
 
@@ -82,7 +129,13 @@ public sealed unsafe class RynthPlugins : IDisposable
 
     public RynthPlugin Load(string path)
     {
-        var plugin = new RynthPlugin(path) { Problem = RynthPluginFile.WhyNot(path) };
+        var plugin = new RynthPlugin(path) { Problem = RynthPluginFile.WhyNot(path), Server = RynthServer.Of(path) };
+        if (plugin.Server is { } server && !server.Is(Host, _game.Host.ExprWorldName))
+        {
+            _elsewhere.Add((path, server));
+            plugin.Problem ??= $"it is only for {server.Name}";
+            return plugin;
+        }
         _plugins.Add(plugin);
         _listeners = _plugins.ToArray();
         if (plugin.Problem is null)
@@ -193,7 +246,9 @@ public sealed unsafe class RynthPlugins : IDisposable
     /// <summary>Call once a frame: tells the plugins what changed, then gives each its turn.</summary>
     public void Tick()
     {
-        if (_disposed || !Any) return;
+        if (_disposed) return;
+        CheckWorld();
+        if (!Any) return;
         var host = _game.Host;
         if (!_loggedIn && host.Player is { Name.Length: > 0 }) { _loggedIn = true; _toWelcome.AddRange(_plugins.Where(p => p.Running)); }
         // Alternate login and first tick. Already-running plugins still tick on both frames.
@@ -202,6 +257,7 @@ public sealed unsafe class RynthPlugins : IDisposable
         _waitingForFirstTick = null;
         if (!firstTick) WelcomeNext();
         StartingPlugin = firstTick || _waitingForFirstTick is not null;
+        NoticeServer();
 
         _game.View?.BeginFrame(); // as RynthCore's Nav3D: marks last one tick, the plugins give them again
         _acts.Tick();
@@ -369,9 +425,11 @@ public sealed unsafe class RynthPlugins : IDisposable
         Each("RynthPluginShutdown");
         _acts.Dispose();
         if (_game.Acts == _acts) _game.Acts = null;
+        _game.ServerState = null;
         RynthCalls.Detach(_game);
         foreach (var p in _plugins) p.File?.Unload();
         _plugins.Clear();
+        _elsewhere.Clear();
         // The table itself is left: a plugin's own thread may still hold it, and its calls now answer "no game".
     }
 }

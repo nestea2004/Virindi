@@ -103,7 +103,7 @@ public sealed class RynthPluginFile
                 lock (Ahead)
                 {
                     if (Ahead.TryGetValue(path, out var known) && known.Written == File.GetLastWriteTimeUtc(path)) continue;
-                    if (WhyNot(path) is not null) continue;
+                    if (WhyNot(path) is not null || RynthServer.Of(path) is not null) continue; // which server isn't known yet
                     if (known.File is { } old) old.Unload();
                     Ahead[path] = (File.GetLastWriteTimeUtc(path), Read(path));
                 }

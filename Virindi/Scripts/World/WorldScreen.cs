@@ -162,14 +162,21 @@ public partial class WorldScreen : Node3D
         yield return "- character window";
         var inventory = Virindi.Ui.Inventory.InventoryUi.ForClient(_client, _main.Dats, _hud.Bags, () => _hud.IsTypingChat || _menu.IsOpen);
         AddChild(inventory);
-        _hud.QuickBarHost?.AddChild(new Virindi.Ui.Inventory.QuickBar(inventory.Context, _client.Shortcuts,
+        var quickBar = new Virindi.Ui.Inventory.QuickBar(inventory.Context, _client.Shortcuts,
             (index, item) => { try { _client.SetShortcut(index, item); } catch (Exception) { /* not connected */ } },
             index => { try { _client.ClearShortcut(index); } catch (Exception) { /* not connected */ } })
         {
             IsTyping = () => _hud.IsTypingChat || _menu.IsOpen,
             SpellBarVisible = () => _hud.ActionBar.Visible,
             OpenMainPack = () => { if (_client.PlayerGuid is { } me) inventory.Backpack.Open(me); },
-        });
+        };
+        _hud.QuickBarHost?.AddChild(quickBar);
+        _plugins.Shortcut = (what, slot, item) =>
+        {
+            if (what == 0) { quickBar.Use(slot); return; }
+            try { if (what == 1) _client.SetShortcut(slot, item); else _client.ClearShortcut(slot); } catch (Exception) { /* not connected */ }
+        };
+        _plugins.Panel = PluginPanel;
         _inventory = inventory;
         // Kits, mana stones and salvage picked up to use on a target: say so, and show a crosshair cursor
         // Dropping an item on someone hands it to them.
@@ -986,6 +993,8 @@ public partial class WorldScreen : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: true } middle && Pick(middle.Position) is { } thing)
+            _plugins.MiddleClicked(thing.Guid); // RynthDefective's Appraisal window
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } click && !Input.IsMouseButtonPressed(MouseButton.Right))
         {
             var target = Pick(click.Position);
@@ -1124,6 +1133,25 @@ public partial class WorldScreen : Node3D
         AcClient.Core.World.Interaction.Interactions.Classify(o) is AcClient.Core.World.Interaction.InteractionKind.Creature
             or AcClient.Core.World.Interaction.InteractionKind.Npc or AcClient.Core.World.Interaction.InteractionKind.Vendor
             or AcClient.Core.World.Interaction.InteractionKind.Player or AcClient.Core.World.Interaction.InteractionKind.Corpse;
+
+    // The original client's panels as plugins number them, and Virindi's window for each.
+    private int PluginPanel(int panel, int what)
+    {
+        (string Action, bool Open)? window = panel switch
+        {
+            7 => (GameAction.OpenInventory, _inventory?.Backpack.Visible == true),
+            10 => (GameAction.OpenOptions, _menu.IsOpen),
+            11 => (GameAction.OpenCharacter, GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault()?.Window.Visible == true),
+            12 => (GameAction.OpenFriends, _hud.Social.Visible),
+            13 => (GameAction.OpenSpellbook, _combat.SpellbookVisible),
+            16 => (GameAction.OpenMap, _hud.WorldMapShown),
+            25 => (GameAction.OpenQuests, _hud.Quests.Visible),
+            _ => null,
+        };
+        if (window is not { } w || !_hud.Menu.Handlers.TryGetValue(w.Action, out var toggle)) return -1;
+        if (what == 1 || (what == 2 && !w.Open) || (what == 3 && w.Open)) toggle();
+        return w.Open ? 1 : 0;
+    }
 
     private WorldObject? Pick(Vector2 screen, bool includeSelf = false)
     {

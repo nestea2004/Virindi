@@ -42,7 +42,12 @@ public partial class PluginDriver : Node
             Log = text => GD.Print(timeLogin ? $"[Plugins {Time.GetTicksMsec()} ms] {text}" : "[Plugins] " + text),
             Post = action => _main.Post(this, action),
             Account = () => _client.Account,
+            // Previews and checks: "--as-server play.coldeve.ac" stands in for being connected there.
+            ServerHost = () => OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--as-server") is >= 0 and var s && s + 1 < a.Length ? a[s + 1] : _client.Host,
             Windows = new PluginWindows(this),
+            Shortcuts = () => _client.Shortcuts,
+            Keys = action => action.StartsWith("UseQuickSlot_") && int.TryParse(action[13..], out int slot) && slot is >= 1 and <= 9
+                ? string.Join(", ", Enumerable.Range(0, Keybinds.Slots).Select(i => Keybinds.Get(GameAction.QuickSlot(slot), i)).Where(k => k != KeyChord.None)) : "",
             LifeTank = lifeTank,
             Motion = id => _client.Motions.GetValueOrDefault(id),
             Body = o => o.SetupId >> 24 == 0x02 && _main.Models?.Library.GetSetup(o.SetupId) is { } setup
@@ -95,6 +100,12 @@ public partial class PluginDriver : Node
         finally { _commanding--; }
     }
 
+    /// <summary>The quick bar's slots and the game's own windows, for a plugin's item bar.</summary>
+    public Action<int, int, uint>? Shortcut { set => _game.Shortcut = value; }
+    public Func<int, int, int>? Panel { set => _game.Panel = value; }
+    /// <summary>The player middle-clicked something in the world.</summary>
+    public void MiddleClicked(uint id) => _game.Picked(id, 2);
+
     /// <summary>Where plugins mark the world.</summary>
     public PluginView? View { set => _game.View = value; }
 
@@ -117,6 +128,11 @@ public partial class PluginDriver : Node
         public float Drawer(byte* key, float width, float room, int flags) => RynthUi.SettingsDrawer(key, width, room, flags);
         public int Scale(byte* panel, int percent) => RynthUi.PanelScale(panel, percent);
         public void Drag() => RynthUi.DragPanel();
+        public uint Dropped(string window, float left, float top, float right, float bottom, bool accepting, out bool dragging)
+        {
+            dragging = false;
+            return driver._ui?.Dropped(window, new Rect2(left, top, right - left, bottom - top), accepting, out dragging) ?? 0;
+        }
         public int Submit(string plugin, byte* data, int length) => RynthUi.Submit(plugin, data, length);
         public int Events(string plugin, byte* buffer, int capacity, int* remaining) => RynthUi.Events(plugin, buffer, capacity, remaining);
         public int Info(void* info) => RynthUi.Info(info);
@@ -241,6 +257,7 @@ public partial class PluginDriver : Node
         if (!_plugins.Any) return; // no plugins: no bar
         RynthUi.Export = (name, export) => _plugins.All.FirstOrDefault(p => p.Running && p.Name.Contains(name, StringComparison.OrdinalIgnoreCase))?.Export(export) ?? IntPtr.Zero;
         RynthUi.Plugins = () => _plugins.All.Select(p => new UiPlugin($"{p.Name} {p.Version}".Trim(), p.Running ? "OK" : p.Problem!, !p.Running));
+        RynthUi.Server = () => _plugins.Active is { } s ? (s.Id, s.Name) : null;
         RynthUi.Selected = () => _game.Host.MagSelected is { } id && _client.Objects.TryGetValue(id, out var o) ? new UiSelection(id, o.Name, (uint)o.Type,
             o.WeenieClassId, (uint)o.DescriptionFlags, o.Details.PetOwner, (o.DescriptionFlags & AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable) != 0) : default;
         RynthUi.SpellName = id => _game.Host.BuffsSpellTable.TryGetValue(id, out var spell) ? spell.Name : null;
@@ -346,6 +363,7 @@ public partial class PluginDriver : Node
         // OpenUi binds static panel callbacks to this session. Release them on logout,
         // including the game host whose selection delegates capture the world and its inventory.
         RynthUi.Plugins = null;
+        RynthUi.Server = null;
         RynthUi.Selected = null;
         RynthUi.SpellName = null;
         RynthUi.PlayerId = null;
@@ -378,6 +396,7 @@ public partial class PluginDriver : Node
 
     public override void _Process(double delta)
     {
+        _game.WatchSelection();
         // LifeTank loads its profile when the player's name arrives. Give plugin login
         // its own frame, keeping queued changes intact until then.
         if (!_sawPlayer && _game.Host.Player is { Name.Length: > 0 })
@@ -463,6 +482,8 @@ public partial class PluginDriver : Node
         if (_plugins.All.Count == 0) yield return "No plugins. They go in folders of their own in: " + Path.GetFullPath(Folder);
         foreach (var p in _plugins.All)
             yield return p.Running ? $"{p.Name} {p.Version}: running" : $"{p.Name}: not loaded, because {p.Problem}.";
+        if (_plugins.Elsewhere is { Count: > 0 } others)
+            yield return $"Only for other servers, so not loaded here: {string.Join(", ", others.Select(s => s.Name))}.";
     }
 
     /// <summary>"--plugins-check": loads the plugins with no game, prints how each did, and quits.</summary>

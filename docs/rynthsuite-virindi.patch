@@ -1,8 +1,8 @@
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs b/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
-index ca33dd7..924dd6e 100644
+index efd7d3d..3131a54 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Combat/CombatManager.cs
-@@ -1983,7 +1983,7 @@ public partial class CombatManager : IDisposable
+@@ -1992,7 +1992,7 @@ public partial class CombatManager : IDisposable
          try
          {
              _raycastSystem = new MainLogic();
@@ -318,7 +318,7 @@ index 313b6c1..fc7fd4f 100644
  
              switch (point.Type)
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
-index f4b6c5e..7680d74 100644
+index fea2a7c..286b6d2 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Meta/ExpressionEngine.cs
 @@ -288,6 +288,14 @@ internal sealed partial class ExpressionEngine
@@ -345,7 +345,7 @@ index f4b6c5e..7680d74 100644
          return BitConverter.Int64BitsToDouble(raw);
      }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs b/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs
-index c919e5d..443cb62 100644
+index b6fda5b..da5757a 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/NavigationEngine.cs
 @@ -2047,6 +2047,14 @@ internal sealed partial class NavigationEngine
@@ -364,10 +364,10 @@ index c919e5d..443cb62 100644
          {
              _host.Log($"Nav: PortalNPC — cache/target/UseObject unavailable for '{pt.TargetName}'");
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
-index dc6b1a1..750cbca 100644
+index 7bb0c5f..b90f498 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/Raycasting/GeometryLoader.cs
-@@ -2339,6 +2339,7 @@ namespace RynthCore.Plugin.RynthAi.Raycasting
+@@ -2402,6 +2402,7 @@ namespace RynthCore.Plugin.RynthAi.Raycasting
          {
              string[] searchPaths = new string[]
              {
@@ -376,10 +376,10 @@ index dc6b1a1..750cbca 100644
                  @"C:\Program Files\Turbine\Asheron's Call",
                  @"C:\Program Files (x86)\Turbine\Asheron's Call",
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs
-index 2cf0c69..fb9fbc8 100644
+index d0007f6..5e01a0d 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiCommands.cs
-@@ -1410,7 +1410,13 @@ public sealed partial class RynthAiPlugin
+@@ -1439,7 +1439,13 @@ public sealed partial class RynthAiPlugin
          return route;
      }
  
@@ -394,7 +394,7 @@ index 2cf0c69..fb9fbc8 100644
      {
          var settings = _dashboard?.Settings;
          if (settings == null)
-@@ -1435,6 +1441,17 @@ public sealed partial class RynthAiPlugin
+@@ -1464,6 +1470,17 @@ public sealed partial class RynthAiPlugin
              return;
          }
  
@@ -425,10 +425,10 @@ index 13b1e18..72d87a0 100644
          return DerethClock.IsUsable(raw) ? new DayNightView(true, DerethClock.At(raw), now) : DayNightView.NotReady;
      }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
-index ad3c2ec..def3108 100644
+index 4548574..effe299 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
 +++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
-@@ -248,6 +248,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
+@@ -249,6 +249,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
          // the settings store, sub-managers and the bridge those exports call; its
          // constructor does no ImGui work. (RynthAi no longer exports RynthPluginRender
          // and never reads Host.ImGuiContext.)
@@ -436,7 +436,7 @@ index ad3c2ec..def3108 100644
          ComponentDatabase.SetLog(msg => Log(msg));
          InitLocalDiagnostics();
          StartDataFolderCheck();   // RynthAiPlugin.DataFolders.cs: can metas/navs/settings be saved?
-@@ -4389,7 +4390,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
+@@ -4401,7 +4402,7 @@ public sealed partial class RynthAiPlugin : RynthPluginBase
              case "buffprofile":  HandleBuffProfileCommand(parts); break;
              case "buffitems":    HandleBuffItemsCommand(parts); break;
              case "groundloot":   HandleGroundLootCommand(parts); break;
@@ -527,6 +527,21 @@ index 81963d9..25baf54 100644
  
      public static NavDataConfig Resolve()
      {
+diff --git a/Plugins/RynthCore.Plugin.RynthNet/Transport/PipeMarkers.cs b/Plugins/RynthCore.Plugin.RynthNet/Transport/PipeMarkers.cs
+index 1c12b7c..c091eaf 100644
+--- a/Plugins/RynthCore.Plugin.RynthNet/Transport/PipeMarkers.cs
++++ b/Plugins/RynthCore.Plugin.RynthNet/Transport/PipeMarkers.cs
+@@ -27,7 +27,9 @@ internal static class PipeMarkers
+     internal static Func<int, bool>? IsAliveOverride;
+ 
+     public static string Folder => FolderOverride ?? Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore", "RynthNet", "pipes");
++        // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps these files there.
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore"), "RynthNet", "pipes");
+ 
+     /// <summary>Leaves this node's marker. Never throws.</summary>
+     public static void Add(string pipeName)
 diff --git a/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs b/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
 index a22bd43..8020e5a 100644
 --- a/Plugins/RynthCore.Plugin.RynthOracle/Data/CommunityWikiFeed.cs
@@ -688,68 +703,6 @@ index 48214b6..2b7cee7 100644
  
      public void Save()
      {
-diff --git a/Plugins/Shared/HostWorld.cs b/Plugins/Shared/HostWorld.cs
-new file mode 100644
-index 0000000..50940c8
---- /dev/null
-+++ b/Plugins/Shared/HostWorld.cs
-@@ -0,0 +1,56 @@
-+// HostWorld.cs - the fellowship and the game clock from a client that isn't acclient.exe.
-+// Virindi (a client of its own, 64-bit) answers GetPluginInterface("Virindi", "Virindi.World", 1) with
-+// this table. RynthCore answers null, and the reads of acclient.exe's memory go on as they were.
-+using System;
-+using System.Collections.Generic;
-+using System.Runtime.InteropServices;
-+using RynthCore.PluginSdk;
-+
-+namespace RynthCore.Plugin.Shared;
-+
-+internal static unsafe class HostWorld
-+{
-+    private const int MaxFellows = 64;
-+
-+    [StructLayout(LayoutKind.Sequential)]
-+    private struct Table
-+    {
-+        public delegate* unmanaged[Cdecl]<double> GameClock;                        // what 0x008379A8 holds in acclient.exe
-+        public delegate* unmanaged[Cdecl]<uint*, uint*, int> Fellowship;            // leader, flags (1 shares xp, 2 open, 4 locked, 8 the player leads) -> members, 0 none
-+        public delegate* unmanaged[Cdecl]<uint*, int*, int, int> Fellows;           // ids, levels, room -> written
-+        public delegate* unmanaged[Cdecl]<uint, IntPtr> FellowName;                 // ANSI; 0 = the fellowship's own name
-+    }
-+
-+    private static Table* _table;
-+
-+    /// <summary>acclient.exe's memory must not be read: this isn't its process.</summary>
-+    public static bool Here => _table != null || IntPtr.Size != 4;
-+
-+    public static void Init(RynthCoreHost host) =>
-+        _table = host.HasGetPluginInterface ? (Table*)host.GetPluginInterface("Virindi", "Virindi.World", 1) : null;
-+
-+    public static double GameClock => _table != null ? _table->GameClock() : 0;
-+
-+    public static int Members(out uint leader, out uint flags)
-+    {
-+        uint l = 0, f = 0;
-+        int n = _table != null ? _table->Fellowship(&l, &f) : 0;
-+        leader = l; flags = f;
-+        return n;
-+    }
-+
-+    public static string Name(uint id) => _table == null ? "" : Marshal.PtrToStringAnsi(_table->FellowName(id)) ?? "";
-+
-+    public static void Read(Dictionary<int, string> names, Dictionary<int, int> levels)
-+    {
-+        if (_table == null) return;
-+        uint* ids = stackalloc uint[MaxFellows];
-+        int* lv = stackalloc int[MaxFellows];
-+        int n = _table->Fellows(ids, lv, MaxFellows);
-+        for (int i = 0; i < n; i++)
-+        {
-+            names[(int)ids[i]] = Name(ids[i]);
-+            levels[(int)ids[i]] = lv[i];
-+        }
-+    }
-+}
 diff --git a/Plugins/Shared/ImGuiNativeBinding.cs b/Plugins/Shared/ImGuiNativeBinding.cs
 index 28f96f1..b7dc18c 100644
 --- a/Plugins/Shared/ImGuiNativeBinding.cs

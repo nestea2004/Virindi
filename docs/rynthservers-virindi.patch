@@ -1,0 +1,91 @@
+diff --git a/Plugins/RynthCore.Plugin.RynthAelrynth/AelrynthPlugin.cs b/Plugins/RynthCore.Plugin.RynthAelrynth/AelrynthPlugin.cs
+index cbf9d83..a09d606 100644
+--- a/Plugins/RynthCore.Plugin.RynthAelrynth/AelrynthPlugin.cs
++++ b/Plugins/RynthCore.Plugin.RynthAelrynth/AelrynthPlugin.cs
+@@ -24,7 +24,9 @@ public sealed partial class ServerPackPlugin
+ 
+     /// <summary>Where RynthOracle kept the reply-hiding choice before it moved here (read once).</summary>
+     internal static string OracleSettingsPath => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "rynthoracle.json");
++        // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps these files there.
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore"), "rynthoracle.json");
+ 
+     partial void ServerPages(System.Collections.Generic.List<ServerPage> pages)
+     {
+diff --git a/Plugins/RynthCore.Plugin.RynthConquest/ConquestPlugin.cs b/Plugins/RynthCore.Plugin.RynthConquest/ConquestPlugin.cs
+index 9958ff6..552b456 100644
+--- a/Plugins/RynthCore.Plugin.RynthConquest/ConquestPlugin.cs
++++ b/Plugins/RynthCore.Plugin.RynthConquest/ConquestPlugin.cs
+@@ -19,7 +19,9 @@ public sealed partial class ServerPackPlugin
+ 
+     /// <summary>Where RynthOracle kept the Conquest settings before they moved here (read once).</summary>
+     internal static string OracleSettingsPath => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "rynthoracle.json");
++        // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps these files there.
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore"), "rynthoracle.json");
+ 
+     partial void ServerPages(System.Collections.Generic.List<ServerPage> pages)
+     {
+diff --git a/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs b/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs
+index f11791b..bda219c 100644
+--- a/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs
++++ b/Plugins/RynthCore.Plugin.RynthILT/RynthILTPlugin.cs
+@@ -1168,7 +1168,9 @@ public sealed class RynthILTPlugin : RynthPluginBase
+ 
+     /// <summary>RynthILT's settings folder: %APPDATA%\RynthCore\RynthILT.</summary>
+     internal static string SettingsRoot => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", "RynthILT");
++        // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps these files there.
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore"), "RynthILT");
+ 
+     /// <summary>A name safe as one folder: invalid characters become '_', no leading/trailing dots or spaces, at most 64 chars.</summary>
+     internal static string SafeName(string name)
+diff --git a/Plugins/RynthCore.Plugin.RynthThreads/RynthCore.Plugin.RynthThreads.csproj b/Plugins/RynthCore.Plugin.RynthThreads/RynthCore.Plugin.RynthThreads.csproj
+index e614bc1..7f39939 100644
+--- a/Plugins/RynthCore.Plugin.RynthThreads/RynthCore.Plugin.RynthThreads.csproj
++++ b/Plugins/RynthCore.Plugin.RynthThreads/RynthCore.Plugin.RynthThreads.csproj
+@@ -29,6 +29,11 @@
+          and character names are behind HasGetWorldName / HasGetObjectName, the window behind HasUi
+          (script windows, v71). Below v71 it still records (/rthreads stats|export). -->
+     <RynthPluginMinEngineApi>66</RynthPluginMinEngineApi>
++    <!-- Virindi: loaded only on its server, as the other server plugins. -->
++    <RynthPluginServerId>dreamweave</RynthPluginServerId>
++    <RynthPluginServerName>DreamWeave</RynthPluginServerName>
++    <RynthPluginServerHosts>play.acdreamweave.com</RynthPluginServerHosts>
++    <RynthPluginServerWorldNames>DreamWeave|Dream Weave</RynthPluginServerWorldNames>
+     <RynthPluginDescription>DreamWeave only: records Fragment Press results and shows the odds of each modifier per component.</RynthPluginDescription>
+   </PropertyGroup>
+ 
+diff --git a/Plugins/RynthCore.Plugin.RynthThreads/Threads/PressStore.cs b/Plugins/RynthCore.Plugin.RynthThreads/Threads/PressStore.cs
+index 1a016c6..7b2ecc6 100644
+--- a/Plugins/RynthCore.Plugin.RynthThreads/Threads/PressStore.cs
++++ b/Plugins/RynthCore.Plugin.RynthThreads/Threads/PressStore.cs
+@@ -45,7 +45,9 @@ internal sealed class PressStore
+ 
+     /// <summary>%LOCALAPPDATA%\RynthCore\RynthThreads.</summary>
+     public static string DefaultFolder => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore", "RynthThreads");
++        // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps these files there.
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RynthCore"), "RynthThreads");
+ 
+     // ── Writing ─────────────────────────────────────────────────────────────
+ 
+diff --git a/Plugins/Shared/ServerPack/ServerPackSettings.cs b/Plugins/Shared/ServerPack/ServerPackSettings.cs
+index 0b9b1ac..d3a7090 100644
+--- a/Plugins/Shared/ServerPack/ServerPackSettings.cs
++++ b/Plugins/Shared/ServerPack/ServerPackSettings.cs
+@@ -24,7 +24,9 @@ internal sealed class ServerPackSettings
+ 
+     /// <summary>%APPDATA%\RynthCore\&lt;plugin name, lower case&gt;.json.</summary>
+     public static string DefaultPath(string pluginName) => Path.Combine(
+-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore", pluginName.ToLowerInvariant() + ".json");
++        // Virindi: a host that gives plugins a data folder of their own (RYNTHCORE_DATA_DIR) keeps these files there.
++        Environment.GetEnvironmentVariable("RYNTHCORE_DATA_DIR") is { Length: > 0 } own ? own
++            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RynthCore"), pluginName.ToLowerInvariant() + ".json");
+ 
+     public string FilePath { get; }
+ 

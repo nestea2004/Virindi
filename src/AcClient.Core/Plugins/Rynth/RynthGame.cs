@@ -21,6 +21,8 @@ public unsafe interface IRynthWindows
     int TextSize(byte* panel, int delta) => -1;
     float Drawer(byte* key, float width, float room, int flags) => -1;
     int Scale(byte* panel, int percent) => -1;
+    /// <summary>A window's area takes things dragged out of the pack; answers what was let go on it since the last call (0: nothing).</summary>
+    uint Dropped(string window, float left, float top, float right, float bottom, bool accepting, out bool dragging) { dragging = false; return 0; }
     void Drag() { }
 }
 
@@ -68,6 +70,32 @@ public sealed class RynthGame(IBotHost host)
     public Func<World.WorldObject, (float Height, float Radius)?>? Body { get; init; }
     /// <summary>The character's two option words, once the server sent them.</summary>
     public Func<(uint One, uint Two)?>? Options { get; init; }
+    /// <summary>The game's 18 shortcut slots.</summary>
+    public Func<World.Combat.Shortcuts>? Shortcuts { get; init; }
+    /// <summary>Uses a shortcut slot (0), puts something in it (1) or empties it (2).</summary>
+    public Action<int, int, uint>? Shortcut { get; set; }
+    /// <summary>The keys of an action of the original client's keymap ("UseQuickSlot_1"), as the player reads them.</summary>
+    public Func<string, string>? Keys { get; init; }
+    /// <summary>One of the original client's panels (7 inventory, 13 spellbook): asks (0), toggles (1), opens (2) or shuts it (3). 1 open, 0 shut, -1 there is none.</summary>
+    public Func<int, int, int>? Panel { get; set; }
+    /// <summary>What the player last picked: how many picks so far, the object, and how (1 selected, 2 middle-clicked).</summary>
+    public (int Count, uint Id, uint How) LastPick { get; private set; }
+    public void Picked(uint id, uint how) => LastPick = (LastPick.Count + 1, id, how);
+    internal uint SelectedByPlugin;
+    private uint _selected;
+    /// <summary>Once a frame: a selection no plugin made was the player's.</summary>
+    public void WatchSelection()
+    {
+        uint now = Host.MagSelected ?? 0;
+        if (now == _selected) return;
+        _selected = now;
+        if (now != 0 && now != SelectedByPlugin) Picked(now, 1);
+        SelectedByPlugin = 0;
+    }
+    /// <summary>The address connected to, for the plugins that are for one server.</summary>
+    public Func<string>? ServerHost { get; init; }
+    /// <summary>Which server this is, as RynthCore words it for plugins.</summary>
+    internal Func<string>? ServerState { get; set; }
     internal RynthActs? Acts { get; set; }
 
     /// <summary>A creature's last known health, 0 to 1, as plugins are told it (null: not known).</summary>

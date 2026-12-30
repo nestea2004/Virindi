@@ -40,6 +40,7 @@ internal static unsafe partial class RynthCalls
         table.ImGuiContext = imgui;
         Acts(ref table);
         Items(ref table);
+        Bar(ref table);
         Windows(ref table);
         return table;
     }
@@ -157,7 +158,7 @@ internal static unsafe partial class RynthCalls
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int SelectItem(uint id) => Ask(g => { if (g.Host.Find(id) is null) return false; g.Acts?.Selecting(id); g.Post(() => g.Host.MagSelect(id)); return true; });
+    private static int SelectItem(uint id) => Ask(g => { if (g.Host.Find(id) is null) return false; g.Acts?.Selecting(id); g.SelectedByPlugin = id; g.Post(() => g.Host.MagSelect(id)); return true; });
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static uint GetSelectedItemId() => Ask(0u, g => g.Host.MagSelected ?? 0);

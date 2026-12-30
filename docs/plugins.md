@@ -14,7 +14,8 @@ What works:
 
 - acting in the game: moving, fighting, casting, using and moving items, trading, shops
 
-RynthChat, RynthTracker, RynthInventory, RynthAi, RynthLua, RynthNav, RynthVision and RynthOracle are the plugins tried so far.
+RynthChat, RynthTracker, RynthInventory, RynthAi, RynthLua, RynthNav, RynthVision, RynthOracle, RynthNet, RynthSort,
+RynthDefective and the server plugins are the ones tried so far.
 
 ## The bar
 
@@ -123,6 +124,29 @@ left out.
 It must be built with [rynthsuite-virindi.patch](rynthsuite-virindi.patch): without it, it reads the
 original client's memory at fixed addresses, and Virindi refuses to load it. Its files are in Virindi's
 data folder, under `rynth`, apart from the ones it keeps for RynthCore.
+
+## Server plugins
+
+[RynthServers](https://aelrynth.com/git/rynth/RynthServers) has a plugin for each of several servers (RynthColdeve,
+RynthDreamWeave, RynthILT and so on). Virindi loads one only on its own server, told by the address you connect to or
+the name the server gives itself; `/plugins` lists the others as not loaded here. The tower button on the bar, or
+`/rserver`, opens its window. RynthILT's pages, which RynthCore shows in its Mini Remote, are tabs of a window named
+Infinite Leaftide. RynthThreads (gem crafting) loads on DreamWeave.
+
+Build them with [rynthservers-virindi.patch](rynthservers-virindi.patch), RynthServers cloned beside RynthCore and
+RynthSuite: it keeps their files in Virindi's data folder and ties RynthThreads to DreamWeave.
+
+Not in Virindi: RynthCore's web panels, its choice of server by hand, and RynthILT's Bounties and Guardian panels.
+
+## RynthNet, RynthSort and RynthDefective
+
+- RynthNet links the clients running on this computer (nothing goes over the network). RynthCore clients of the same
+  Windows user that run RynthNet are linked too.
+- RynthSort (`/rsort`) sorts items into your packs by rules. Auto-sort is off until you switch it on.
+- RynthDefective (`/rdef`) is an item bar over the game's 18 shortcut slots and slots of its own, with a weapon picker,
+  a Selection window, and an Appraisal window that a middle-click on something opens. Drag items onto it from your
+  pack. Its slots' keys can't be set from it: set the quick bar's in Options, Key Bindings. Its Game Panels buttons open
+  Virindi's windows; those for spells on you and character information do nothing.
 
 ## Adding one
 

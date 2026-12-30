@@ -54,6 +54,7 @@ internal static unsafe partial class RynthCalls
         t.GetAmbientLightFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint*, uint*, int>)&GetAmbientLight;
         t.GetClientDataFolderFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&GetClientDataFolder;
         t.GetObjectBodyFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint, uint*, float*, float*, int>)&GetObjectBody;
+        t.GetServerStateJsonFn = (IntPtr)(delegate* unmanaged[Cdecl]<byte*, int, int>)&GetServerStateJson;
         t.GetCharacterOptionsFn = (IntPtr)(delegate* unmanaged[Cdecl]<uint*, uint*, int>)&GetCharacterOptions;
         t.Nav3DAddRingFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, uint, void>)&Nav3DAddRing;
         t.Nav3DAddRingExFn = (IntPtr)(delegate* unmanaged[Cdecl]<float, float, float, float, float, float, uint, void>)&Nav3DAddRingEx;
@@ -460,6 +461,19 @@ internal static unsafe partial class RynthCalls
         g.Host.Find(id) is { } o && g.Body?.Invoke(o) is var (h, r) && Put(setup, o.SetupId) && Put(height, h) && Put(radius, r));
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GetCharacterOptions(uint* one, uint* two) => Ask(g => g.Options?.Invoke() is var (a, b) && Put(one, a) && Put(two, b));
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GetServerStateJson(byte* utf8, int length) => Ask(-1, g =>
+    {
+        if (g.ServerState?.Invoke() is not { } json) return -1;
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
+        if (utf8 != null && length > bytes.Length)
+        {
+            bytes.CopyTo(new Span<byte>(utf8, length));
+            utf8[bytes.Length] = 0;
+        }
+        return bytes.Length;
+    });
 
     /// <summary>The folder Virindi reads the dats from (RYNTHCORE_AC_DIR, which Virindi sets): its UTF-8 bytes, and the count needed.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
