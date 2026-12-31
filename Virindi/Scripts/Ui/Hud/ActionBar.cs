@@ -64,14 +64,18 @@ public partial class ActionBar : PanelContainer
         picker.AddChild(Arrow("down", 1));
         Page = 0;
 
-        // The wielded caster's own spell, set apart from the bar's spells by a small gap.
+        // The wielded caster's own spell, set apart from the bar's spells by a line with 12 px on either side (the row's own 4 included).
         _casterSlot = new Slot(46);
         _casterSlot.Pressed += () => SelectedIndex = CasterSpell.Index;
         _casterSlot.Scrolled += StepSelection;
         _casterGroup = new HBoxContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
-        _casterGroup.AddThemeConstantOverride("separation", 6);
+        _casterGroup.AddThemeConstantOverride("separation", 0);
         _casterGroup.AddChild(_casterSlot);
-        _casterGroup.AddChild(new ColorRect { Color = HudArt.ThinLine, CustomMinimumSize = new Vector2(1, 0), MouseFilter = MouseFilterEnum.Ignore });
+        var divider = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        divider.AddThemeConstantOverride("margin_left", 12);
+        divider.AddThemeConstantOverride("margin_right", 8);
+        divider.AddChild(new ColorRect { Color = HudArt.ThinLine, CustomMinimumSize = new Vector2(1, 0), MouseFilter = MouseFilterEnum.Ignore });
+        _casterGroup.AddChild(divider);
         row.AddChild(_casterGroup);
 
         for (int i = 0; i < SlotCount; i++)
