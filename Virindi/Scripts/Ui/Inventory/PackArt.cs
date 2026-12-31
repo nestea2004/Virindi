@@ -371,7 +371,7 @@ public partial class FramelessWindow : Control
             if (button.Pressed) MoveToFront();
             AcceptEvent();
         }
-        else if (e is InputEventMouseMotion motion && _dragging)
+        else if (e is InputEventMouseMotion motion && _dragging && !GameSettings.Current.LockWindows)
         {
             var viewport = GetViewportRect().Size;
             Position = (Position + motion.Relative).Clamp(Vector2.Zero, (viewport - Size).Max(Vector2.Zero));

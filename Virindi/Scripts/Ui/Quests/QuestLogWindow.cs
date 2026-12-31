@@ -64,7 +64,7 @@ public partial class QuestLogWindow : PanelContainer
         var title = Palette.TitleRow("Quest Log", out _);
         title.GuiInput += e =>
         {
-            if (e is InputEventMouseMotion { ButtonMask: MouseButtonMask.Left } m) Position += m.Relative;
+            if (e is InputEventMouseMotion { ButtonMask: MouseButtonMask.Left } m && !GameSettings.Current.LockWindows) Position += m.Relative;
         };
         _count = new Label { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         _count.AddThemeColorOverride("font_color", Palette.TextDim);

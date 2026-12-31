@@ -108,10 +108,7 @@ public partial class ChatFrame : VBoxContainer
             MetaUnderlined = false,
         };
         _log.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var font = ThemeDB.FallbackFont;
-        _log.AddThemeFontOverride("normal_font", font);
-        _log.AddThemeFontSizeOverride("normal_font_size", ChatFontSize);
-        _log.AddThemeConstantOverride("line_separation", Math.Max(0, LineHeight - (int)Math.Ceiling(font.GetHeight(ChatFontSize))));
+        _log.AddThemeFontOverride("normal_font", ThemeDB.FallbackFont);
         _log.AddThemeColorOverride("font_outline_color", Colors.Black);
         _log.AddThemeConstantOverride("outline_size", 2);
         _log.AddThemeStyleboxOverride("normal", new StyleBoxEmpty { ContentMarginLeft = 4, ContentMarginTop = 2, ContentMarginRight = 2 });
@@ -164,6 +161,7 @@ public partial class ChatFrame : VBoxContainer
         _input.TextSubmitted += Submit;
         _input.GuiInput += InputKey;
         input.AddChild(_input);
+        ApplyTextSize();
         var send = new Button { Text = "Send", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(96, 32) };
         send.AddThemeFontOverride("font", Palette.Serif);
         send.AddThemeFontSizeOverride("font_size", 15);
@@ -185,6 +183,8 @@ public partial class ChatFrame : VBoxContainer
 
     /// <summary>True while the input line has focus, so the world should ignore the keyboard.</summary>
     public bool IsTyping => _input.HasFocus();
+
+    public override void _EnterTree() => GameSettings.Changed += OnSettingChanged;
 
     public override void _Ready()
     {
@@ -657,8 +657,25 @@ public partial class ChatFrame : VBoxContainer
         config.Save(ConfigPath);
     }
 
-    /// <summary>The chat font's size and line height (AC++ draws the game's font on 21-pixel lines).</summary>
-    private const int ChatFontSize = 16, LineHeight = 21;
+    /// <summary>
+    /// The lines in the chosen size, spaced as AC++ draws the game's font (16 on 21-pixel lines),
+    /// and what you type as large as its box allows.
+    /// </summary>
+    private void ApplyTextSize()
+    {
+        int size = GameSettings.Current.ChatTextSize, lineHeight = (int)MathF.Round(size * 21 / 16f);
+        _log.AddThemeFontSizeOverride("normal_font_size", size);
+        _log.AddThemeConstantOverride("line_separation", Math.Max(0, lineHeight - (int)Math.Ceiling(ThemeDB.FallbackFont.GetHeight(size))));
+        if (size == GameSettings.DefaultChatTextSize) _input.RemoveThemeFontSizeOverride("font_size");
+        else _input.AddThemeFontSizeOverride("font_size", Math.Min(size, 18));
+    }
+
+    private void OnSettingChanged(string name)
+    {
+        if (name is nameof(GameSettings.ChatTextSize) or "*") ApplyTextSize();
+    }
+
+    public override void _ExitTree() => GameSettings.Changed -= OnSettingChanged;
 
     /// <summary>
     /// AC++'s chat ground (#0B0A09) inside the thin border. Kept a little see-through, Virindi's

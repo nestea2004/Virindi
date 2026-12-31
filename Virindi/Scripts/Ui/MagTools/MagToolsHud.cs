@@ -58,7 +58,7 @@ public partial class MagToolsHud : PanelContainer
                 _grab = b.Pressed ? b.Position : null;
                 AcceptEvent();
                 break;
-            case InputEventMouseMotion m when _grab is { } grab:
+            case InputEventMouseMotion m when _grab is { } grab && !GameSettings.Current.LockWindows:
                 Position += m.Position - grab;
                 AcceptEvent();
                 break;

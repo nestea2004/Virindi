@@ -189,6 +189,10 @@ public partial class OptionsWindow : MenuWindow
         Choice(grid, "Frame rate limit", limits.Select(f => f == 0 ? "Unlimited" : $"{f} fps").ToArray(), fpsIndex < 0 ? 0 : fpsIndex,
             i => s.MaxFps = limits[i]);
         Check(grid, "Show frame rate (fps)", s.ShowFps, v => s.ShowFps = v).TooltipText = "At the top of the screen while in the world. A key turns it on and off too (Keybinds, System).";
+        grid.Group("Sky and Weather");
+        Check(grid, "Always daylight outdoors", s.AlwaysDaylight, v => s.AlwaysDaylight = v).TooltipText = "It stays midday for you, whatever the time in Dereth.";
+        Check(grid, "Weather effects", s.Weather, v => s.Weather = v).TooltipText = "Off: no rain or snow falls around you in bad weather. The sky stays as dark as it is.";
+        Check(grid, "Distance fog", s.DistanceFog, v => s.DistanceFog = v).TooltipText = "The haze that hides where the land stops being drawn. Off: you see clearly to that edge, and there are no light shafts either.";
         grid.Group("Graphics Options", right: true);
         Slider(grid, "Render scale", 50, 100, 5, s.RenderScale * 100, v => $"{v:0}%", v => s.RenderScale = (float)v / 100f);
         Choice(grid, "Anti-aliasing (MSAA)", new[] { "Off", "2x", "4x", "8x" }, (int)s.Msaa, i => s.Msaa = (MsaaSetting)i);
@@ -231,6 +235,9 @@ public partial class OptionsWindow : MenuWindow
         grid.Group("User Interface Options");
         // The UI scale resizes this window too, so it applies when the slider is let go.
         Slider(grid, "Interface scale", 75, 150, 5, s.UiScale * 100, v => $"{v:0}%", v => s.UiScale = (float)v / 100f, onRelease: true);
+        Check(grid, "Lock windows in place", s.LockWindows, v => s.LockWindows = v).TooltipText =
+            "Windows, the chat and the other pieces of the screen can't be dragged or resized by accident. /lockui does the same.\nPlugin windows keep their own locks.";
+        Slider(grid, "Chat text size", GameSettings.MinChatTextSize, GameSettings.MaxChatTextSize, 1, s.ChatTextSize, v => $"{v:0} px", v => s.ChatTextSize = (int)v);
         Check(grid, "Chat timestamps", s.ChatTimestamps, v => s.ChatTimestamps = v);
         Check(grid, "Always show quest stamps in chat", s.ShowQuestStamps, v => s.ShowQuestStamps = v)
             .TooltipText = "Off: the quest list only shows in chat when you type /myquests, not when a meta or plugin asks for it";

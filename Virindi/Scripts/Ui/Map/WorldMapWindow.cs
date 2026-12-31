@@ -623,7 +623,7 @@ public partial class WorldMapWindow : Control
             case InputEventMouseButton: // the wheel over the window's edges must not zoom the game
                 AcceptEvent();
                 break;
-            case InputEventMouseMotion motion when _dragging:
+            case InputEventMouseMotion motion when _dragging && !GameSettings.Current.LockWindows:
                 var view = GetViewportRect().Size;
                 var at = Position + motion.Relative;
                 Position = new Vector2(Mathf.Clamp(at.X, 80 - Size.X, view.X - 80), Mathf.Clamp(at.Y, 0, view.Y - 40));

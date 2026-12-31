@@ -73,6 +73,9 @@ public sealed class GameSettings
     private int _viewDistance = 2;
     private float _fov = 60f;
     private float _dungeonBrightness = 1f;
+    private bool _alwaysDaylight;
+    private bool _weather = true;
+    private bool _distanceFog = true;
 
     public WindowModeSetting WindowMode { get => _windowMode; set => Set(ref _windowMode, value, nameof(WindowMode)); }
     /// <summary>The window size when <see cref="WindowMode"/> is Windowed.</summary>
@@ -95,6 +98,13 @@ public sealed class GameSettings
 
     /// <summary>The light in dungeons away from torches, 0.4 (dark) to 2.5; 1 is the usual.</summary>
     public float DungeonBrightness { get => _dungeonBrightness; set => Set(ref _dungeonBrightness, Mathf.Clamp(value, 0.4f, 2.5f), nameof(DungeonBrightness)); }
+
+    /// <summary>The original client's "Always Daylight Outdoors": it is midday whatever the server's clock says.</summary>
+    public bool AlwaysDaylight { get => _alwaysDaylight; set => Set(ref _alwaysDaylight, value, nameof(AlwaysDaylight)); }
+    /// <summary>The rain that falls around you (off is the original client's "Disable Most Weather Effects").</summary>
+    public bool Weather { get => _weather; set => Set(ref _weather, value, nameof(Weather)); }
+    /// <summary>The haze over the distance (off is the original client's "Disable Distance Fog").</summary>
+    public bool DistanceFog { get => _distanceFog; set => Set(ref _distanceFog, value, nameof(DistanceFog)); }
 
     // ------------------------------------------------------------------ audio (linear 0-1)
 
@@ -123,6 +133,8 @@ public sealed class GameSettings
 
     private float _uiScale = 1f;
     private bool _chatTimestamps;
+    private int _chatTextSize = DefaultChatTextSize;
+    private bool _lockWindows;
     private bool _showQuestStamps;
     private bool _showNames = true;
     private bool _showNpcNames; // off: only the target's name (and players')
@@ -151,6 +163,11 @@ public sealed class GameSettings
     /// <summary>Multiplies the whole 2D UI (0.75-1.5).</summary>
     public float UiScale { get => _uiScale; set => Set(ref _uiScale, Mathf.Clamp(value, 0.75f, 1.5f), nameof(UiScale)); }
     public bool ChatTimestamps { get => _chatTimestamps; set => Set(ref _chatTimestamps, value, nameof(ChatTimestamps)); }
+    /// <summary>The chat window's text, in pixels.</summary>
+    public int ChatTextSize { get => _chatTextSize; set => Set(ref _chatTextSize, Math.Clamp(value, MinChatTextSize, MaxChatTextSize), nameof(ChatTextSize)); }
+    public const int MinChatTextSize = 12, MaxChatTextSize = 28, DefaultChatTextSize = 16;
+    /// <summary>Windows and HUD pieces stay where they are: dragging does not move or resize them (the original client's @lockui).</summary>
+    public bool LockWindows { get => _lockWindows; set => Set(ref _lockWindows, value, nameof(LockWindows)); }
     /// <summary>Show the quest stamp lines metas and plugins ask the server for (off: only when the player types /myquests).</summary>
     public bool ShowQuestStamps { get => _showQuestStamps; set => Set(ref _showQuestStamps, value, nameof(ShowQuestStamps)); }
     /// <summary>Floating names over players, creatures and NPCs.</summary>
@@ -225,6 +242,7 @@ public sealed class GameSettings
             _windowMode = d._windowMode; _resolution = d._resolution; _vsync = d._vsync; _maxFps = d._maxFps; _showFps = d._showFps;
             _renderScale = d._renderScale; _msaa = d._msaa; _fxaa = d._fxaa; _shadows = d._shadows; _lighting = d._lighting;
             _viewDistance = d._viewDistance; _fov = d._fov; _dungeonBrightness = d._dungeonBrightness;
+            _alwaysDaylight = d._alwaysDaylight; _weather = d._weather; _distanceFog = d._distanceFog;
         }
         if (group is null or "audio")
         {
@@ -233,7 +251,7 @@ public sealed class GameSettings
         }
         if (group is null or "interface")
         {
-            _uiScale = d._uiScale; _chatTimestamps = d._chatTimestamps; _showQuestStamps = d._showQuestStamps; _showNames = d._showNames; _showNpcNames = d._showNpcNames; _screenshotFolder = d._screenshotFolder;
+            _uiScale = d._uiScale; _chatTimestamps = d._chatTimestamps; _chatTextSize = d._chatTextSize; _lockWindows = d._lockWindows; _showQuestStamps = d._showQuestStamps; _showNames = d._showNames; _showNpcNames = d._showNpcNames; _screenshotFolder = d._screenshotFolder;
             _mouseSensitivity = d._mouseSensitivity; _invertY = d._invertY; _cameraDistance = d._cameraDistance;
             _barText = d._barText; _lowHealthWarning = d._lowHealthWarning; _buffIconSize = d._buffIconSize; _showItemSpells = d._showItemSpells;
             _debuffIconSize = d._debuffIconSize; _buffsPerRow = d._buffsPerRow; _debuffsPerRow = d._debuffsPerRow;
@@ -434,6 +452,9 @@ public sealed class GameSettings
         s._viewDistance = Math.Clamp((int)c.GetValue("video", "view_distance", s._viewDistance), 1, 6);
         s._fov = Mathf.Clamp((float)c.GetValue("video", "fov", s._fov), 45f, 100f);
         s._dungeonBrightness = Mathf.Clamp((float)c.GetValue("video", "dungeon_brightness", s._dungeonBrightness), 0.4f, 2.5f);
+        s._alwaysDaylight = (bool)c.GetValue("video", "always_daylight", s._alwaysDaylight);
+        s._weather = (bool)c.GetValue("video", "weather", s._weather);
+        s._distanceFog = (bool)c.GetValue("video", "distance_fog", s._distanceFog);
 
         s._masterVolume = Volume(c, "master", s._masterVolume);
         s._musicVolume = Volume(c, "music", s._musicVolume);
@@ -444,6 +465,8 @@ public sealed class GameSettings
 
         s._uiScale = Mathf.Clamp((float)c.GetValue("interface", "ui_scale", s._uiScale), 0.75f, 1.5f);
         s._chatTimestamps = (bool)c.GetValue("interface", "chat_timestamps", s._chatTimestamps);
+        s._chatTextSize = Math.Clamp((int)c.GetValue("interface", "chat_text_size", s._chatTextSize), MinChatTextSize, MaxChatTextSize);
+        s._lockWindows = (bool)c.GetValue("interface", "lock_windows", s._lockWindows);
         s._showQuestStamps = (bool)c.GetValue("interface", "show_quest_stamps", s._showQuestStamps);
         s._showNames = (bool)c.GetValue("interface", "show_names", s._showNames);
         s._showNpcNames = (bool)c.GetValue("interface", "show_npc_names", s._showNpcNames);
@@ -495,6 +518,9 @@ public sealed class GameSettings
         c.SetValue("video", "view_distance", ViewDistance);
         c.SetValue("video", "fov", Fov);
         c.SetValue("video", "dungeon_brightness", DungeonBrightness);
+        c.SetValue("video", "always_daylight", AlwaysDaylight);
+        c.SetValue("video", "weather", Weather);
+        c.SetValue("video", "distance_fog", DistanceFog);
 
         c.SetValue("audio", "master", MasterVolume);
         c.SetValue("audio", "music", MusicVolume);
@@ -505,6 +531,8 @@ public sealed class GameSettings
 
         c.SetValue("interface", "ui_scale", UiScale);
         c.SetValue("interface", "chat_timestamps", ChatTimestamps);
+        c.SetValue("interface", "chat_text_size", ChatTextSize);
+        c.SetValue("interface", "lock_windows", LockWindows);
         c.SetValue("interface", "show_quest_stamps", ShowQuestStamps);
         c.SetValue("interface", "show_names", ShowNames);
         c.SetValue("interface", "show_npc_names", ShowNpcNames);

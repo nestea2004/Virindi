@@ -148,11 +148,12 @@ public sealed record ChatCommand(ChatCommandKind Kind, string Text = "", string 
             case "commands": return Local("help", "commands");
             case "lt" or "lifetank": return new ChatCommand(ChatCommandKind.LifeTank, rest);
             case "chat" or "notell" or "filter" or "unfilter" or "messagetypes" or "join" or "leave" or "log" or "loadfile"
-                or "loc" or "objinfo" or "version" or "emotes" or "endurance" or "title" or "fillcomps" or "music" or "bug":
+                or "loc" or "objinfo" or "version" or "emotes" or "endurance" or "title" or "fillcomps" or "music" or "bug"
+                or "lockui" or "day" or "framerate":
                 return Local(verb, rest);
-            // Not in Virindi: render and display settings, speaker, deaths, the retail UI layout files.
-            case "render" or "day" or "framerate" or "speaker" or "deaths" or "saveui" or "loadui"
-                or "saveautoui" or "loadautoui" or "lockui":
+            // Not in Virindi: render settings, speaker, deaths, the retail UI layout files.
+            case "render" or "speaker" or "deaths" or "saveui" or "loadui"
+                or "saveautoui" or "loadautoui":
                 return new ChatCommand(ChatCommandKind.Unknown, $"@{verb} is not available in Virindi.");
             default:
                 // @age, @lifestone, @house ...; anything else is the server's (ACE's @commands).

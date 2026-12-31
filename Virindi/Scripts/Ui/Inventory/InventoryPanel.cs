@@ -74,7 +74,7 @@ public partial class InventoryPanel : PanelContainer
             _dragging = button.Pressed;
             if (button.Pressed) MoveToFront();
         }
-        else if (e is InputEventMouseMotion motion && _dragging)
+        else if (e is InputEventMouseMotion motion && _dragging && !GameSettings.Current.LockWindows)
         {
             var viewport = GetViewportRect().Size;
             Position = (Position + motion.Relative).Clamp(Vector2.Zero, (viewport - Size).Max(Vector2.Zero));

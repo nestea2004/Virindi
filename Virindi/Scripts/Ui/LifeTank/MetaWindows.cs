@@ -163,7 +163,7 @@ public partial class MetaWindows : Control
                 else if (_moved) _owner.Moved(this);
                 AcceptEvent();
             }
-            else if (e is InputEventMouseMotion m && _dragging)
+            else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
             {
                 _moved = true;
                 Position = (Position + m.Position - _grab).Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));

@@ -729,7 +729,7 @@ public partial class CharacterWindow : PanelContainer
     private void OnTitleInput(InputEvent e)
     {
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } b) _dragging = b.Pressed;
-        else if (e is InputEventMouseMotion m && _dragging)
+        else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             var parent = GetParentAreaSize();
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (parent - Size).Max(Vector2.Zero));

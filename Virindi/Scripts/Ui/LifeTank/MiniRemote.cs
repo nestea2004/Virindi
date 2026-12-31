@@ -182,7 +182,7 @@ public partial class MiniRemote : PanelContainer
             }
             AcceptEvent();
         }
-        else if (e is InputEventMouseMotion m && _dragging)
+        else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             _moved = true;
             var parent = GetParentAreaSize();

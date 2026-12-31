@@ -32,7 +32,7 @@ public partial class Grip : Control
             _held = button.Pressed;
             AcceptEvent();
         }
-        else if (e is InputEventMouseMotion motion && _held)
+        else if (e is InputEventMouseMotion motion && _held && !GameSettings.Current.LockWindows)
         {
             _drag(motion.Relative);
             AcceptEvent();

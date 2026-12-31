@@ -330,6 +330,22 @@ public sealed class ChatCommands
                     + "evading uses, and gives some natural resistance to drains, harms and the seven damage types. "
                     + "The character panel shows your levels.");
                 break;
+            // The original client's switches for these; Options has them too.
+            case "lockui":
+                GameSettings.Current.LockWindows = !GameSettings.Current.LockWindows;
+                GameSettings.Current.Save();
+                Say(GameSettings.Current.LockWindows ? "Windows are locked in place." : "Windows can be moved again.");
+                break;
+            case "day":
+                GameSettings.Current.AlwaysDaylight = !GameSettings.Current.AlwaysDaylight;
+                GameSettings.Current.Save();
+                Say(GameSettings.Current.AlwaysDaylight ? "It is always daylight outdoors now." : "Day and night follow the server's clock again.");
+                break;
+            case "framerate":
+                GameSettings.Current.ShowFps = !GameSettings.Current.ShowFps;
+                GameSettings.Current.Save();
+                Say(GameSettings.Current.ShowFps ? "The frame rate is shown." : "The frame rate is hidden.");
+                break;
             case "title":
                 if (rest == "") Say("Usage: @title name");
                 else TitleRequested?.Invoke(rest);
@@ -471,13 +487,14 @@ public sealed class ChatCommands
         "allegiance" or "allegiances" or "motd" => "Allegiance: @allegiance boot [-account] name, ban add|remove name, ban list, info name, chat on|off|kick|gag|ungag name, "
             + "broadcast text (@ab), officer add level name|remove name|clear|list, title set level title|clear|list, name [set name|clear], "
             + "lock on|off|toggle|check|bypass [name|clear], hometown, motd [set text|clear].",
+        "display" => "Display: @lockui locks the windows in place, @day keeps it daylight outdoors, @framerate shows the frame rate. Each again to undo; the Options window has them too.",
         "friends" => "Friends: @friends, @friends online, @friends add name, @friends remove name, @friends remove -all.",
         "travel" => "Travel: @lifestone, @marketplace, @house recall, @house mansion_recall, @allegiance hometown, @pkarena, @pklarena.",
         "commands" => "Commands: say s tell t send whisper w reply r rp retell rt emote e em emotes afk chat notell f a p v m c mr pr general trade lfg roleplay "
             + "society olthoi join leave friends squelch unsquelch messagetypes filter unfilter clear title log loadfile timestamps age birth loc "
-            + "version endurance lifestone marketplace pkarena pklarena die corpse consent permit pklite house hslist allegiance ab fs logout lt. "
-            + "@help topic: chatting, channels, emote, squelch, text, status, death, house, allegiance, friends, travel.",
-        _ => $"No help on \"{topic}\". Topics: chatting, channels, emote, squelch, text, status, death, house, allegiance, friends, travel, commands.",
+            + "version endurance lifestone marketplace pkarena pklarena die corpse consent permit pklite house hslist allegiance ab fs lockui day framerate logout lt. "
+            + "@help topic: chatting, channels, emote, squelch, text, status, death, display, house, allegiance, friends, travel.",
+        _ => $"No help on \"{topic}\". Topics: chatting, channels, emote, squelch, text, status, death, display, house, allegiance, friends, travel, commands.",
     };
 
     /// <summary>Starts a tell to <paramref name="name"/> from a click: the text to put in the input line.</summary>

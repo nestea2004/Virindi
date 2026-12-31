@@ -121,7 +121,7 @@ public partial class MacroHud : PanelContainer
             }
             AcceptEvent();
         }
-        else if (e is InputEventMouseMotion m && _dragging)
+        else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             var parent = GetParentAreaSize();
             Position = (Position + m.Position - _grab).Clamp(Vector2.Zero, (parent - Size).Max(Vector2.Zero));

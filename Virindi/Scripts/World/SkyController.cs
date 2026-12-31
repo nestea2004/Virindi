@@ -87,6 +87,7 @@ public partial class SkyController : Node3D
     /// <summary>How high over the player's feet the carried light hangs, and where it is going (m).</summary>
     private float _headroom = DungeonLight.CarriedHeight, _headroomGoal = DungeonLight.CarriedHeight;
     private const float BelowSeconds = 0.6f;
+    private const double Midday = 0.5; // Midsong: what "Always daylight" shows
     private const float NightAmbient = 1.25f;
 
     /// <summary>The sky as last evaluated, or null before the first frame or without sky data.</summary>
@@ -270,7 +271,7 @@ public partial class SkyController : Node3D
     private void Evaluate()
     {
         double? now = ServerTime();
-        double fraction = now is double t ? _clock.DayFraction(t) : FixedDayFraction;
+        double fraction = UseShadowSetting && GameSettings.Current.AlwaysDaylight ? Midday : now is double t ? _clock.DayFraction(t) : FixedDayFraction;
         int group = FixedDayGroup ?? (now is double t2 ? SkyEvaluator.PickDayGroup(_sky!.DayGroups, _clock.DayNumber(t2)) : 0);
         group = Math.Clamp(group, 0, _sky!.DayGroups.Count - 1);
         if (group != _groupIndex)
@@ -308,14 +309,15 @@ public partial class SkyController : Node3D
         _light.LightColor = sunColor;
         _light.LightEnergy = sunEnergy * above;
         _light.Visible = above > 0;
-        _weather.Visible = above > 0;
+        _weather.Visible = above > 0 && (!UseShadowSetting || GameSettings.Current.Weather);
         _carried.Visible = below > 0;
         _carried.LightEnergy = DungeonLight.CarriedEnergy * brightness * below;
         env.BackgroundEnergyMultiplier = above; // the openings a dungeon has lead nowhere: black
-        env.FogEnabled = above > 0;
+        bool hazy = !UseShadowSetting || GameSettings.Current.DistanceFog; // the login screen's town keeps its look
+        env.FogEnabled = above > 0 && hazy;
         env.FogDensity = above;
         // Below ground the dungeon lighting stays as tuned: no shafts of sunlight, no bounce from outside.
-        env.VolumetricFogEnabled = Quality >= LightingSetting.Enhanced && above > 0.5f;
+        env.VolumetricFogEnabled = Quality >= LightingSetting.Enhanced && above > 0.5f && hazy;
         bool filmic = (Quality >= LightingSetting.Enhanced && above > 0.5f) || _sky is null;
         env.TonemapMode = filmic ? Godot.Environment.ToneMapper.Filmic : Godot.Environment.ToneMapper.Linear;
         env.TonemapExposure = filmic && _sky is not null ? 1.2f : 1f;

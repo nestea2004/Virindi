@@ -187,7 +187,7 @@ public partial class MenuWindow : Control
                 AcceptEvent();
                 break;
             case InputEventMouseMotion motion:
-                if (_dragging)
+                if (_dragging && !GameSettings.Current.LockWindows)
                 {
                     var view = GetViewportRect().Size;
                     var at = Position + motion.Relative;

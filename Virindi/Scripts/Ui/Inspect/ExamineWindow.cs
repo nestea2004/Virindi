@@ -151,7 +151,7 @@ public abstract partial class ExamineWindow : Control
             if (b.Pressed) MoveToFront();
             AcceptEvent();
         }
-        else if (e is InputEventMouseMotion m && _dragging)
+        else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));
             AcceptEvent();

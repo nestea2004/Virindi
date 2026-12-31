@@ -345,6 +345,9 @@ public class SocialMessageTests
     [InlineData("/squelch Spammer", ChatCommandKind.Squelch, "", "Spammer")]
     [InlineData("/tell Bob", ChatCommandKind.Usage, "Usage: /tell name, message", "")]
     [InlineData("/frobnicate now", ChatCommandKind.Say, "@frobnicate now", "")]
+    [InlineData("/lockui", ChatCommandKind.Local, "", "lockui")]
+    [InlineData("@day", ChatCommandKind.Local, "", "day")]
+    [InlineData("/framerate", ChatCommandKind.Local, "", "framerate")]
     [InlineData("/render radius 5", ChatCommandKind.Unknown, "@render is not available in Virindi.", "")]
     public void Parses_commands(string input, ChatCommandKind kind, string text, string target)
     {
