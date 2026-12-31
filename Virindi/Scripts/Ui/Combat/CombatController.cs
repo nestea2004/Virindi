@@ -138,6 +138,7 @@ public partial class CombatController : Node
         bar.AcceptsDrop = data => SpellFromDrag(data) is not null;
         bar.SlotDropped += (index, data) => { if (SpellFromDrag(data) is { } id) Bind(index, id); };
         bar.SlotPressed += slot => bar.SelectedIndex = bar.Offset + slot; // a click selects; keys cast
+        bar.NameOf = index => _client.Spellbook.Bar(bar.Page) is var spells && index < spells.Count ? SpellName(spells[index]) : "";
         bar.ViewChanged += RefreshSpells;
         bar.SlotCleared += Unbind;
         bar.SavedBarsRequested += ToggleSavedBars;
@@ -589,6 +590,8 @@ public partial class CombatController : Node
         if (index < bar.Count) Send(() => _client.RemoveSpellFavorite(bar[index], _hud.ActionBar.Page), refresh: true);
     }
 
+    private string SpellName(uint id) => _data?.Spell(id)?.Name ?? $"Spell {id}";
+
     private void RefreshSpells()
     {
         var bar = _client.Spellbook.Bar(_hud.ActionBar.Page);
@@ -609,7 +612,7 @@ public partial class CombatController : Node
             uint id = bar[index];
             _slotSpells[i] = id;
             var spell = _data?.Spell(id);
-            string name = spell?.Name ?? $"Spell {id}";
+            string name = SpellName(id);
             string tip = spell is null ? name : $"{name}\n{SpellData.SchoolName(spell.School)}, level {SpellText.Roman(spell.Level)}, {spell.BaseMana} mana";
             ui.SetSlot(i, _data?.Tile(id), name, tip);
             ui.SetSlotTooltip(i, spell is null ? null : () => SpellTooltip.Build(spell, _data?.Icon(id), ActionBar.KeyHintOf(key), Usability(id),

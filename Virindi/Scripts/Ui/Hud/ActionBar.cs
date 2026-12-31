@@ -7,7 +7,8 @@ namespace Virindi.Ui.Hud;
 /// caption or an icon; clicks, right-clicks and drops are reported by index for a controller
 /// to act on. A spell bar can hold more spells than there are slots: the slots are a window
 /// (<see cref="Offset"/>) onto its <see cref="Total"/> spells, scrolled with the arrows on the right or by
-/// moving the selection. One spell can be <see cref="SelectedIndex"/> (teal edge); the wheel over the
+/// moving the selection. One spell can be <see cref="SelectedIndex"/> (teal edge), its name written over the
+/// slots (<see cref="NameOf"/>); the wheel over the
 /// slots moves the selection, over the picker it changes bar. While an action is under way the
 /// slots show a clockwise swipe (<see cref="SetSwipe"/>); slots can be tinted when their action
 /// can't be used (<see cref="SetSlotState"/>). The key hints follow the player's keybindings.
@@ -25,9 +26,23 @@ public partial class ActionBar : PanelContainer
         // The ACUI Shortcut Menu's thin-border panel on the stone ground, slots on the ACUI slot pieces.
         AddThemeStyleboxOverride("panel", HudArt.ThinPanel(margin: 6));
 
-        var row = new HBoxContainer();
+        var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        column.AddThemeConstantOverride("separation", 2);
+        AddChild(column);
+
+        // The selected spell's name. The line stays when nothing is selected, so the bar keeps its height.
+        _nameLabel = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _nameLabel.AddThemeFontSizeOverride("font_size", 14);
+        column.AddChild(_nameLabel);
+
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 4);
-        AddChild(row);
+        column.AddChild(row);
 
         // Bar picker: up / number / down, to the left of the slots. The wheel over the bar works too.
         var picker = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(22, 0) };
@@ -78,6 +93,7 @@ public partial class ActionBar : PanelContainer
         _track = new ScrollTrack { CustomMinimumSize = new Vector2(34, 4), SizeFlagsHorizontal = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Pass };
         _scroll.AddChild(_track);
         UpdateRange();
+        UpdateSelection();
     }
 
     public override void _EnterTree()
@@ -288,8 +304,16 @@ public partial class ActionBar : PanelContainer
         }
     }
 
+    /// <summary>The name of the spell at a bar position, which may be scrolled out of view.</summary>
+    public Func<int, string>? NameOf { get; set; }
+
+    private readonly Label _nameLabel;
+
     private void UpdateSelection()
     {
+        string name = _selectedIndex >= 0 ? NameOf?.Invoke(_selectedIndex) ?? "" : "";
+        _nameLabel.Text = name.Length > 0 ? name : "No spell selected";
+        _nameLabel.AddThemeColorOverride("font_color", name.Length > 0 ? HudArt.Gold : HudArt.Gold with { A = 0.45f });
         int slot = _selectedIndex >= 0 ? SlotOf(_selectedIndex) : -1;
         for (int i = 0; i < SlotCount; i++) _slots[i].Selected = i == slot;
     }

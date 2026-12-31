@@ -146,7 +146,7 @@ is what the original client had and Virindi didn't yet.
   - A power bar, attack height, targeting (with the original's Auto Target), and floating combat text.
 - **Resting:** sit, crouch or lie down to recover faster.
 - **Camera:** third person at any distance, or first person.
-- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards. A
+- **Magic:** a spellbook with filters, several spell bars that name the selected spell, a cast bar, and spell hover cards. A
   spell you don't want can be deleted from the book. Filters include recalls and Fellowship spells. Spell bars can be saved by name and loaded on another character. On the Tethana
   server its own level IX spells are there too, with no game file to patch and nothing changed for other servers.
 - **Inventory:**
