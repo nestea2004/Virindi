@@ -84,6 +84,8 @@ public partial class SkyController : Node3D
     private readonly OmniLight3D _carried = new() { Name = "Carried light", LightColor = new Color(1f, 0.95f, 0.87f), LightSpecular = 0, OmniRange = DungeonLight.CarriedRange, Visible = false };
     /// <summary>0 under the sky, 1 below ground; between the two on the way in or out.</summary>
     private float _below = -1;
+    /// <summary>How high over the player's feet the carried light hangs, and where it is going (m).</summary>
+    private float _headroom = DungeonLight.CarriedHeight, _headroomGoal = DungeonLight.CarriedHeight;
     private const float BelowSeconds = 0.6f;
     private const float NightAmbient = 1.25f;
 
@@ -105,6 +107,7 @@ public partial class SkyController : Node3D
         AddChild(_light);
         AddChild(_weather);
         AddChild(_carried);
+        AddChild(new LampShadows(_carried, () => Underground?.Invoke() ?? GetViewport().GetCamera3D()?.GlobalPosition));
 
         if (_sky is null || _sky.DayGroups.Count == 0 || _main.Models is null)
         {
@@ -237,7 +240,11 @@ public partial class SkyController : Node3D
             _below = _below < 0 ? goal : Mathf.MoveToward(_below, goal, (float)delta / BelowSeconds);
             if (State is { } now) ApplyLight(now);
         }
-        if (at is { } here) _carried.GlobalPosition = here + Vector3.Up * 2.2f;
+        if (at is { } here)
+        {
+            _headroom = Mathf.MoveToward(_headroom, _headroomGoal, (float)delta * 3);
+            _carried.GlobalPosition = here + Vector3.Up * _headroom;
+        }
         _viewport.Follow(camera, GetViewport().GetVisibleRect().Size);
         if (camera is not null) _weather.GlobalPosition = camera.GlobalPosition;
         if (State is { } state)
@@ -245,6 +252,17 @@ public partial class SkyController : Node3D
             _viewport.Pieces.Update(state, _elapsed);
             _weatherPieces?.Update(state, _elapsed);
         }
+    }
+
+    /// <summary>Keeps the carried light under the ceiling.</summary>
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_below <= 0 || Underground?.Invoke() is not { } here) return;
+        var ray = PhysicsRayQueryParameters3D.Create(here + Vector3.Up * 1.5f, here + Vector3.Up * (DungeonLight.CarriedHeight + DungeonLight.CarriedClear), CollisionCache.WorldLayer);
+        ray.HitBackFaces = true;
+        var hit = GetViewport().World3D.DirectSpaceState.IntersectRay(ray);
+        float room = hit.Count == 0 ? DungeonLight.CarriedHeight : hit["position"].AsVector3().Y - here.Y - DungeonLight.CarriedClear;
+        _headroomGoal = Mathf.Clamp(room, DungeonLight.CarriedLowest, DungeonLight.CarriedHeight);
     }
 
     private double? ServerTime() => _serverTime?.Invoke() is double t && !double.IsNaN(t) ? t : null;

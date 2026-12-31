@@ -472,7 +472,7 @@ public partial class Terrain : Node3D
             if (placed.ModelId >> 24 == 0x02 && _models.Library.GetSetup(placed.ModelId) is { Lights.Count: > 0 } lamp)
             {
                 var holder = new Node3D { Name = "Lights", Transform = Placement(o, q) };
-                foreach (var light in lamp.Lights) holder.AddChild(DungeonLight.MakeTown(light, indoors: false));
+                foreach (var light in lamp.Lights) holder.AddChild(LampShadows.Mark(DungeonLight.MakeTown(light, indoors: false)));
                 node.AddChild(holder);
             }
             yield return true;

@@ -46,9 +46,12 @@ public static class DungeonLight
     }
 
     /// <summary>The light in every corner, as a share of full brightness on screen.</summary>
-    public const float Ambient = 0.48f;
-    /// <summary>The light that goes with the player: its strength, and its reach in metres.</summary>
-    public const float CarriedEnergy = 0.75f, CarriedRange = 13f;
+    public const float Ambient = 0.32f;
+    /// <summary>
+    /// The light that goes with the player: its strength, its reach, and how high over the feet it hangs (m):
+    /// high enough for a shadow to fall by whoever casts it, lower under a low ceiling.
+    /// </summary>
+    public const float CarriedEnergy = 2.4f, CarriedRange = 15f, CarriedHeight = 3.6f, CarriedLowest = 2.2f, CarriedClear = 0.35f;
 
     /// <summary>The least ambient light a plugin asks for, 0x00RRGGBB (0: none; RynthVision's Dungeon Light).</summary>
     public static uint Floor;

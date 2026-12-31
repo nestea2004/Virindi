@@ -118,7 +118,7 @@ public partial class DungeonViewer : Node3D
         int hourAt = Array.IndexOf(OS.GetCmdlineUserArgs(), "--hour");
         double hour = hourAt >= 0 && hourAt + 1 < OS.GetCmdlineUserArgs().Length
             && double.TryParse(OS.GetCmdlineUserArgs()[hourAt + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double h) ? h : 0.55;
-        AddChild(new SkyController(main, null) { FixedDayFraction = hour, FixedDayGroup = 0, ShadowDistance = 200f, Underground = () => terrain.IsDungeon(_x, _y) ? camera.GlobalPosition + Vector3.Down * 1.7f : null });
+        AddChild(new SkyController(main, null) { FixedDayFraction = hour, FixedDayGroup = 0, ShadowDistance = 200f, UseShadowSetting = true, Underground = () => terrain.IsDungeon(_x, _y) ? _player ?? camera.GlobalPosition + Vector3.Down * 1.7f : null });
         AddChild(camera);
         var args = OS.GetCmdlineUserArgs();
         // "--shot file.png": save one frame once it has loaded, and quit.
@@ -152,7 +152,18 @@ public partial class DungeonViewer : Node3D
         float pitch = eyeAt + 5 < args.Length && float.TryParse(args[eyeAt + 5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float p)
             ? Mathf.Tan(Mathf.DegToRad(p)) : -0.15f;
         camera.LookAtFromPosition(eye, eye + new Vector3(Mathf.Sin(heading), pitch, -Mathf.Cos(heading)), Vector3.Up);
+        // "--stand 0x02000001": figures of that model, the first where the player would be (5 m ahead, the eye
+        // 2.5 m up) with the light that goes with them, the others round it.
+        int figureAt = Array.IndexOf(args, "--stand");
+        if (figureAt < 0 || _models.Get(Convert.ToUInt32(args[figureAt + 1], 16)) is not { } figure) return;
+        Vector3 ahead = new(Mathf.Sin(heading), 0, -Mathf.Cos(heading)), right = new(Mathf.Cos(heading), 0, Mathf.Sin(heading));
+        var middle = eye + ahead * 5 + Vector3.Down * 2.5f;
+        _player = middle;
+        foreach (var (x, y) in new[] { (0f, 0f), (-1.6f, 1.2f), (1.6f, 1.2f), (-2.8f, -0.8f), (2.5f, 3f) })
+            AddChild(new MeshInstance3D { Mesh = figure, Layers = 1 | DungeonLight.FigureLayer, Position = middle + right * x + ahead * y });
     }
+
+    private Vector3? _player;
 
     private async void Shoot(Terrain terrain, string file)
     {

@@ -130,7 +130,7 @@ public sealed class CellBuilder
                 if (placed.ModelId >> 24 == 0x02 && _models.Library.GetSetup(placed.ModelId) is { Lights.Count: > 0 } lamp)
                 {
                     var holder = Place(new Node3D { Name = "Lights" }, placed.Frame);
-                    foreach (var light in lamp.Lights) holder.AddChild(cell.SeenOutside ? DungeonLight.MakeTown(light, indoors: true) : DungeonLight.Make(light));
+                    foreach (var light in lamp.Lights) holder.AddChild(LampShadows.Mark(cell.SeenOutside ? DungeonLight.MakeTown(light, indoors: true) : DungeonLight.Make(light)));
                     root.AddChild(holder);
                 }
                 if (_models.GetFurnishing(placed.ModelId) is not { } objMesh) continue;
