@@ -155,6 +155,20 @@ index fee30c4..d0d2c40 100644
                      "The retail-style window with tabs (Main, Monsters, Gear, Buffs, Route, Loot, Meta, Tuning)."))
              {
                  ImGui.CloseCurrentPopup();
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/Huds/MiniRemoteHud.cs b/Plugins/RynthCore.Plugin.RynthAi/Huds/MiniRemoteHud.cs
+index 1be1092..7db1727 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/Huds/MiniRemoteHud.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/Huds/MiniRemoteHud.cs
+@@ -491,7 +491,8 @@ internal sealed class MiniRemoteHud
+     /// <summary>The time to the next level at the session's XP rate (XpReport.NextLevelEta); "--" until the level is read.</summary>
+     private string LevelEtaText(RynthCore.Plugin.Shared.SessionStatsView v)
+         => _hud.SessionStats is { } t
+-            ? RynthCore.Plugin.Shared.XpReport.NextLevelEta(v, t.Level, t.CharacterXp)
++            ? RynthCore.Plugin.Shared.XpReport.NextLevelEta(v, t.Level, t.CharacterXp,
++                RynthCore.Plugin.Shared.LevelXp.ChartFor(_hud.Host.HasGetWorldName && _hud.Host.TryGetWorldName(out string world) ? world : "", t.Level, t.CharacterXp))
+             : "--";
+ 
+     /// <summary>
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs b/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs
 index 4dee0c0..5edb680 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/LegacyUi/LegacyDashboardRenderer.Layouts.cs
@@ -424,6 +438,28 @@ index 13b1e18..72d87a0 100644
                       ?? BitConverter.Int64BitsToDouble(System.Runtime.InteropServices.Marshal.ReadInt64(new IntPtr(unchecked((int)DerethClock.ClockAddress))));
          return DerethClock.IsUsable(raw) ? new DayNightView(true, DerethClock.At(raw), now) : DayNightView.NotReady;
      }
+diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.XpReport.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.XpReport.cs
+index 80af7ca..162ede5 100644
+--- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.XpReport.cs
++++ b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.XpReport.cs
+@@ -10,7 +10,7 @@ namespace RynthCore.Plugin.RynthAi;
+ //
+ // The numbers are the Mini Remote's session (SessionStats, the one the Tracker panel shows too), so
+ // Reset on either starts it over. A line only you see; it is not said to anyone. The XP to the next
+-// level (or to [level]) uses the retail chart and, past 275, DreamWeave's curve (XpReport.cs).
++// level (or to [level]) uses the retail chart and, past 275, the server's own (LevelXp.ChartFor).
+ public sealed partial class RynthAiPlugin
+ {
+     private const uint XpReportIntLevel = 25;          // PropertyInt Level
+@@ -44,6 +44,7 @@ public sealed partial class RynthAiPlugin
+             totalXp = xp;
+         if (totalXp <= 0) level = 0;   // no experience reading: leave the level half out rather than guess
+ 
+-        ChatLine("[RynthAi] " + XpReport.Format(tracker.View, level, totalXp, target));
++        string world = Host.HasGetWorldName && Host.TryGetWorldName(out string name) ? name : "";
++        ChatLine("[RynthAi] " + XpReport.Format(tracker.View, level, totalXp, target, LevelXp.ChartFor(world, level, totalXp)));
+     }
+ }
 diff --git a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs b/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
 index 4548574..effe299 100644
 --- a/Plugins/RynthCore.Plugin.RynthAi/RynthAiPlugin.cs
@@ -1238,6 +1274,143 @@ index d812495..243a713 100644
  
      // ── Format ───────────────────────────────────────────────────────────────
  
+diff --git a/Plugins/Shared/XpReport.cs b/Plugins/Shared/XpReport.cs
+index fe7c9b1..2f00c2c 100644
+--- a/Plugins/Shared/XpReport.cs
++++ b/Plugins/Shared/XpReport.cs
+@@ -9,6 +9,8 @@
+ //  DreamWeave server grows each step by the chart's last growth (step 275 / step 274), cut off to a
+ //  whole number each step (ACE-DreamWeave EnlightenmentXpCurve); checked against a level-344 character with
+ //  600,303,541,190 XP, who needs 2,512,986,244 more. A server with no level past 275 never asks.
++//  Infinite Leaftide has a chart of its own (1.4234603% more each level). Which chart a character is on:
++//  LevelXp.ChartFor. On neither, the XP to the next level isn't known and isn't shown.
+ // ============================================================================
+ using System;
+ using System.Collections.Generic;
+@@ -16,6 +18,9 @@ using System.Globalization;
+ 
+ namespace RynthCore.Plugin.Shared;
+ 
++/// <summary>How a server's levels go on past 275.</summary>
++internal enum LevelChart { DreamWeave, Leaftide, Unknown }
++
+ internal static class LevelXp
+ {
+     public const int RetailMaxLevel = 275;
+@@ -59,8 +64,37 @@ internal static class LevelXp
+ 
+     private static readonly List<long> Total = new(Retail);
+     private static readonly object Gate = new();
++    private static readonly long[] Leaftide = BuildLeaftide();
++
++    // In doubles, as the server's published chart was made; it ends at the last total a long holds (level 1510).
++    private static long[] BuildLeaftide()
++    {
++        var totals = new List<long>(Retail);
++        double step = Retail[275] - Retail[274], total = Retail[275];
++        while ((total += step *= 1.014234603) < long.MaxValue) totals.Add((long)total);
++        return totals.ToArray();
++    }
++
++    /// <summary>
++    /// The chart for a character: DreamWeave's on DreamWeave. Elsewhere Leaftide's, if past 275 the level and total
++    /// agree with it, or up to 275 if the world is Leaftide; else unknown (which only matters past 275).
++    /// </summary>
++    public static LevelChart ChartFor(string? world, int level, long totalXp)
++    {
++        string key = ServerNameKey.Compact(world);
++        if (key.Contains("dreamweave")) return LevelChart.DreamWeave;
++        if (level > RetailMaxLevel || level == RetailMaxLevel && totalXp > Retail[RetailMaxLevel])
++            return level + 1 < Leaftide.Length && totalXp >= Leaftide[level] && totalXp < Leaftide[level + 1]
++                ? LevelChart.Leaftide : LevelChart.Unknown;
++        return key.Contains("leaftide") ? LevelChart.Leaftide : LevelChart.Unknown;
++    }
++
++    /// <summary>The total XP that reaches <paramref name="level"/> on <paramref name="chart"/>; -1 when it isn't known.</summary>
++    public static long ToReach(int level, LevelChart chart) =>
++        level <= RetailMaxLevel || chart == LevelChart.DreamWeave ? ToReach(level)
++        : chart == LevelChart.Leaftide && level < Leaftide.Length ? Leaftide[level] : -1;
+ 
+-    /// <summary>The total XP that reaches <paramref name="level"/> (0 for level 1 and below).</summary>
++    /// <summary>The total XP that reaches <paramref name="level"/> (0 for level 1 and below), on DreamWeave past 275.</summary>
+     public static long ToReach(int level)
+     {
+         if (level <= 1) return 0;
+@@ -105,7 +139,7 @@ internal static class XpReport
+     /// <paramref name="totalXp"/> its total experience; <paramref name="targetLevel"/> 0 means the next level.
+     /// The "to reach level" half is left out when the level isn't known or the target is out of range.
+     /// </summary>
+-    public static string Format(SessionStatsView v, int level, long totalXp, int targetLevel = 0)
++    public static string Format(SessionStatsView v, int level, long totalXp, int targetLevel = 0, LevelChart chart = LevelChart.DreamWeave)
+     {
+         string text = $"You've made {Num(v.Xp)} XP in {Clock(v.SessionSeconds)} for {Num(PerHour(v.XpPerHour))} XP/hour "
+                     + $"(5min {Num(PerHour(v.XpPerHour5Min))} XP/hour).";
+@@ -113,7 +147,9 @@ internal static class XpReport
+ 
+         int target = targetLevel > 0 ? targetLevel : level + 1;
+         if (target > LevelXp.MaxLevel) return text + $" Level {target} is out of range (the most is {LevelXp.MaxLevel}).";
+-        long remaining = LevelXp.ToReach(target) - totalXp;
++        long needed = LevelXp.ToReach(target, chart);
++        if (needed < 0) return text + $" The XP to reach level {target} isn't known on this server.";
++        long remaining = needed - totalXp;
+         if (remaining <= 0) return text + $" Level {target} is already reached.";
+ 
+         // The ETA runs at this session's rate (the session average, as Virindi's does).
+@@ -128,11 +164,13 @@ internal static class XpReport
+     /// "0m" when the level is already due, and "--" when the level or
+     /// XP isn't known yet or the session has no rate to go by.
+     /// </summary>
+-    public static string NextLevelEta(SessionStatsView v, int level, long totalXp)
++    public static string NextLevelEta(SessionStatsView v, int level, long totalXp, LevelChart chart = LevelChart.DreamWeave)
+     {
+         if (v.MaxLevel) return "max level";
+         if (level < 1 || totalXp <= 0 || level >= LevelXp.MaxLevel) return "--";
+-        long remaining = LevelXp.ToReach(level + 1) - totalXp;
++        long needed = LevelXp.ToReach(level + 1, chart);
++        if (needed < 0) return "--";
++        long remaining = needed - totalXp;
+         if (remaining <= 0) return "0m";
+         if (!(v.XpPerHour >= 1) || !double.IsFinite(v.XpPerHour)) return "--";
+         double minutes = Math.Ceiling(remaining / v.XpPerHour * 60.0);
+diff --git a/Tools/RynthCore.TrackerSessionTests/RynthCore.TrackerSessionTests.csproj b/Tools/RynthCore.TrackerSessionTests/RynthCore.TrackerSessionTests.csproj
+index 7bca142..5fa0d7c 100644
+--- a/Tools/RynthCore.TrackerSessionTests/RynthCore.TrackerSessionTests.csproj
++++ b/Tools/RynthCore.TrackerSessionTests/RynthCore.TrackerSessionTests.csproj
+@@ -26,6 +26,7 @@
+     <Compile Include="..\..\Plugins\Shared\CombatText.cs" Link="Linked\CombatText.cs" />
+     <Compile Include="..\..\Plugins\Shared\SessionStats.cs" Link="Linked\SessionStats.cs" />
+     <Compile Include="..\..\Plugins\Shared\XpReport.cs" Link="Linked\XpReport.cs" />
++    <Compile Include="..\..\Plugins\Shared\ServerNameKey.cs" Link="Linked\ServerNameKey.cs" />
+   </ItemGroup>
+ 
+ </Project>
+diff --git a/Tools/RynthCore.TrackerSessionTests/SessionStatsTests.cs b/Tools/RynthCore.TrackerSessionTests/SessionStatsTests.cs
+index b3b0c25..54df3ab 100644
+--- a/Tools/RynthCore.TrackerSessionTests/SessionStatsTests.cs
++++ b/Tools/RynthCore.TrackerSessionTests/SessionStatsTests.cs
+@@ -430,6 +430,22 @@ internal static partial class Program
+         Check(LevelXp.ToReach(500) > LevelXp.ToReach(499), "keeps rising");
+         Check(LevelXp.ToReach(LevelXp.MaxLevel) > 0, "the far end is a number");
+         Eq(LevelXp.ToReach(1), 0L, "level 1 is free");
++
++        // Infinite Leaftide's own chart: level 674 with 68,201,048,151,680 XP needs 680,458,763,972.
++        const long xp = 68_201_048_151_680;
++        Check(LevelXp.ChartFor("Infinite Leaftide", 674, xp) == LevelChart.Leaftide, "Leaftide's chart on Leaftide");
++        Check(LevelXp.ChartFor("Eversong", 674, xp) == LevelChart.Leaftide, "or wherever the character fits it");
++        Check(LevelXp.ChartFor("Eversong", 674, 5_000_000_000_000) == LevelChart.Unknown, "not where it doesn't");
++        Check(LevelXp.ChartFor("DreamWeave", 344, 600_303_541_190) == LevelChart.DreamWeave, "DreamWeave keeps its own");
++        Check(LevelXp.ChartFor("InfiniteLeaftide", 200, 1) == LevelChart.Leaftide, "a target past 275 from below it");
++        Eq(LevelXp.ToReach(675, LevelChart.Leaftide) - xp, 680_458_763_972L, "level 675 on Leaftide");
++        Eq(LevelXp.ToReach(275, LevelChart.Unknown), 191_226_310_247L, "up to 275 every server is the same");
++        Check(LevelXp.ToReach(1510, LevelChart.Leaftide) > 0 && LevelXp.ToReach(1511, LevelChart.Leaftide) == -1, "Leaftide's end");
++        var v = new SessionStatsView(S0, 381, 0, 680_458_763_972, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, false);
++        Check(XpReport.Format(v, 674, xp, 0, LevelChart.Leaftide).EndsWith(" 680,458,763,972 XP to reach level 675, ETA 01:00:00."), "the report there");
++        Eq(XpReport.NextLevelEta(v, 674, xp, LevelChart.Leaftide), "1h", "the Mini Remote there");
++        Check(XpReport.Format(v, 674, 5_000_000_000_000, 0, LevelChart.Unknown).EndsWith("isn't known on this server."), "no guess on an unknown chart");
++        Eq(XpReport.NextLevelEta(v, 674, 5_000_000_000_000, LevelChart.Unknown), "--", "nor in the Mini Remote");
+     }
+ 
+     private static void TestKillsAndXpPerKill()
 diff --git a/Tools/RynthOracle.Tests/GuideTabTests.cs b/Tools/RynthOracle.Tests/GuideTabTests.cs
 index 135fcca..364cc9a 100644
 --- a/Tools/RynthOracle.Tests/GuideTabTests.cs
