@@ -30,10 +30,16 @@ public partial class OptionsWindow : MenuWindow
     public static Func<CharacterOption, bool?>? ReadOption { get; set; }
     public static Action<CharacterOption, bool>? SetOption { get; set; }
 
-    public OptionsWindow() : base("Settings", "Close (Esc)")
+    private readonly List<Page> _shown = new(); // the pages this window has, in tab order
+
+    /// <param name="characterPage">False at character select: the Character page needs a character in the world.</param>
+    public OptionsWindow(bool characterPage = true) : base("Settings", "Close (Esc)")
     {
         Name = "Options";
-        for (int i = 0; i < (int)Page.Keybindings; i++) Fill((Page)i, AddPage(Titles[i]));
+        foreach (var page in Enum.GetValues<Page>())
+            if (page != Page.Character || characterPage) _shown.Add(page);
+        foreach (var page in _shown)
+            if (page != Page.Keybindings) Fill(page, AddPage(Titles[(int)page]));
         var keys = AddPage(Titles[(int)Page.Keybindings]);
         _keys = new KeybindingsTab();
         _keys.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -58,7 +64,7 @@ public partial class OptionsWindow : MenuWindow
     /// <summary>True while the Keybindings tab waits for a key (Escape then cancels it, not the window).</summary>
     public bool IsCapturingKey => _keys.IsCapturing;
 
-    public void ShowPage(Page page) => ShowPage((int)page);
+    public void ShowPage(Page page) => ShowPage(_shown.IndexOf(page));
 
     public override void Close()
     {
@@ -79,7 +85,7 @@ public partial class OptionsWindow : MenuWindow
             return;
         }
         GameSettings.Current.ResetToDefaults(Groups[(int)page]);
-        var holder = Page((int)page);
+        var holder = Page(_shown.IndexOf(page));
         foreach (var child in holder.GetChildren()) { holder.RemoveChild(child); child.QueueFree(); }
         Fill(page, holder);
     }

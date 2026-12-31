@@ -29,7 +29,7 @@ public partial class CharacterSelectScreen : Node
     private Button _enter = null!, _delete = null!;
     private CanvasLayer _layer = null!;
     private DeleteCharacterWindow? _asking;
-    private readonly Virindi.Ui.Options.EscapeMenu _options = new(null) { OptionsOnly = true };
+    private readonly Virindi.Ui.Options.EscapeMenu _options = new(null, optionsOnly: true);
     private bool _busy;
     private Label _status = null!, _name = null!, _subtitle = null!, _whereabouts = null!;
     private TownBackdrop _backdrop = null!;

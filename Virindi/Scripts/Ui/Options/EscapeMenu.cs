@@ -11,7 +11,7 @@ public partial class EscapeMenu : Control
 {
     private readonly Main? _main;
     private readonly Control _menu;
-    private readonly OptionsWindow _options = new() { Visible = false };
+    private readonly OptionsWindow _options;
 
     /// <summary>What "Log out" does. Defaults to disconnecting and showing the login screen.</summary>
     public Func<Task>? Logout { get; set; }
@@ -19,15 +19,17 @@ public partial class EscapeMenu : Control
     /// <summary>"Character select": log the character out but stay connected (the world screen sets it).</summary>
     public Action? CharacterSelect { get; set; }
 
-    /// <summary>Only the Settings window, without the menu: closing it closes everything (character select).</summary>
-    public bool OptionsOnly { get; init; }
-
     /// <summary>Raised when the menu closes (resume), so the owner can give focus back to the game.</summary>
     public event Action? Resumed;
 
-    public EscapeMenu(Main? main)
+    /// <param name="optionsOnly">
+    /// For character select: only the Settings window, without the menu (closing it closes everything)
+    /// and without the options that belong to a character.
+    /// </param>
+    public EscapeMenu(Main? main, bool optionsOnly = false)
     {
         _main = main;
+        _options = new OptionsWindow(characterPage: !optionsOnly) { Visible = false };
         Name = "EscapeMenu";
         Visible = false;
         Theme = MenuKit.Theme;
@@ -45,7 +47,7 @@ public partial class EscapeMenu : Control
         AddChild(_options);
         _options.Closed += () =>
         {
-            if (!OptionsOnly) { _menu.Visible = true; return; }
+            if (!optionsOnly) { _menu.Visible = true; return; }
             Visible = false;
             Resumed?.Invoke();
         };
