@@ -388,8 +388,8 @@ public partial class WorldScreen : Node3D
         RynthCore.Engine.RynthUi.WorldMapShown = null;
         RynthCore.Engine.RynthUi.ToggleWorldMap = null;
         RynthCore.Engine.RynthUi.OpenCharacter = null;
-        OptionsWindow.CraftChanceDialog = null;
-        OptionsWindow.SetCraftChanceDialog = null;
+        OptionsWindow.ReadOption = null;
+        OptionsWindow.SetOption = null;
         _client.ObjectAdded -= OnObjectAdded;
         _client.ObjectMoved -= OnObjectMoved;
         _client.ObjectRemoved -= OnObjectRemoved;
@@ -1347,11 +1347,11 @@ public partial class WorldScreen : Node3D
         _portal.Enter(DestinationReady);
 
         _menu = new EscapeMenu(_main) { CharacterSelect = LogOutToCharacterSelect };
-        // Character options kept on the server, shown on the options' Interface page.
-        Virindi.Ui.Options.OptionsWindow.CraftChanceDialog = () => _client.CraftChanceDialog;
-        Virindi.Ui.Options.OptionsWindow.SetCraftChanceDialog = on =>
+        // Character options kept on the server: the options' Character page.
+        OptionsWindow.ReadOption = _client.Option;
+        OptionsWindow.SetOption = (option, on) =>
         {
-            try { _client.SetCraftChanceDialog(on); }
+            try { _client.SetOption(option, on); }
             catch (InvalidOperationException) { /* not connected */ }
         };
         root.AddChild(_menu);

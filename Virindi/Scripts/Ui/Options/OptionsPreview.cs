@@ -1,10 +1,11 @@
 using Godot;
+using AcClient.Core.World.Character;
 
 namespace Virindi.Ui.Options;
 
 /// <summary>
 /// Development aid: the escape menu or one options page over a backdrop, no login needed.
-/// Pages: menu, video, audio, interface, keys, capture (a binding waiting for a key), question (a
+/// Pages: menu, video, audio, interface, character, keys, capture (a binding waiting for a key), question (a
 /// question window), map (the world map window and minimaps; reads the game files).
 /// </summary>
 public partial class OptionsPreview : Control
@@ -47,6 +48,14 @@ public partial class OptionsPreview : Control
             case "menu": menu.Open(); break;
             case "audio": menu.OpenOptions(OptionsWindow.Page.Audio); break;
             case "interface": menu.OpenOptions(OptionsWindow.Page.Interface); break;
+            case "character":
+                // As a new character has them, changed only here.
+                var on = new HashSet<CharacterOption> { CharacterOption.AutoRepeatAttacks, CharacterOption.IgnoreFellowshipRequests, CharacterOption.AutoTarget,
+                    CharacterOption.ShareFellowshipExperience, CharacterOption.LeadMissileTargets, CharacterOption.ConfirmRareGems, CharacterOption.ShowHelm, CharacterOption.ShowCloak };
+                OptionsWindow.ReadOption = o => on.Contains(o);
+                OptionsWindow.SetOption = (o, v) => { if (v) on.Add(o); else on.Remove(o); };
+                menu.OpenOptions(OptionsWindow.Page.Character);
+                break;
             case "keys" or "capture": menu.OpenOptions(OptionsWindow.Page.Keybindings); break;
             default: menu.OpenOptions(OptionsWindow.Page.Video); break;
         }

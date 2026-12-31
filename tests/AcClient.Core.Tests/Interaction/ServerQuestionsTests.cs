@@ -39,7 +39,7 @@ public class ServerQuestionsTests
     [Fact]
     public void The_crafting_question_option_is_set_by_number()
     {
-        var m = AcClient.Core.World.Character.CharacterOptions.SetSingle(42, AcClient.Core.World.Character.CharacterOptions.UseCraftingChanceOfSuccessDialog, true);
+        var m = AcClient.Core.World.Character.CharacterOptions.SetSingle(42, AcClient.Core.World.Character.CharacterOption.AskBeforeCrafting, true);
         Assert.Equal(AcClient.Core.Messages.Opcode.GameAction, m.Opcode);
         var r = m.Reader();
         Assert.Equal(42u, r.ReadUInt32());     // sequence

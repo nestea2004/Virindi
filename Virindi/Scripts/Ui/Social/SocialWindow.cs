@@ -1,6 +1,7 @@
 using AcClient.Core.Messages;
 using AcClient.Core.Session;
 using AcClient.Core.World;
+using AcClient.Core.World.Character;
 using AcClient.Core.World.Social;
 using Godot;
 using Virindi.Ui.Options;
@@ -394,6 +395,9 @@ public partial class SocialWindow : MenuWindow
         Place(_fellowship, name, x, 129);
         var share = MenuKit.Check("Share Fellowship Experience", true);
         Place(_fellowship, share, x, 175, w);
+        // The character's own option, as in the original.
+        _fellowship.VisibilityChanged += () => share.SetPressedNoSignal(_client?.Option(CharacterOption.ShareFellowshipExperience) ?? true);
+        share.Toggled += on => { if (_client?.CharacterOptions1 is not null) _client.SetOption(CharacterOption.ShareFellowshipExperience, on); };
         var create = MenuKit.Button("Create Fellowship", null, w);
         create.Disabled = true;
         void Create()

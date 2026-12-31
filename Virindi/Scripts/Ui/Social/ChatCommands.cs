@@ -1,6 +1,7 @@
 using Godot;
 using AcClient.Core.Messages;
 using AcClient.Core.Session;
+using AcClient.Core.World.Character;
 using AcClient.Core.World.Social;
 
 namespace Virindi.Ui.Social;
@@ -187,7 +188,7 @@ public sealed class ChatCommands
                 Say($"You unsquelch {c.Target}.");
                 break;
 
-            case ChatCommandKind.FellowshipCreate: _client.SendAction(s => ChatMessages.FellowshipCreate(s, c.Target)); break;
+            case ChatCommandKind.FellowshipCreate: _client.SendAction(s => ChatMessages.FellowshipCreate(s, c.Target, _client.Option(CharacterOption.ShareFellowshipExperience) ?? true)); break;
             case ChatCommandKind.FellowshipQuit: _client.SendAction(s => ChatMessages.FellowshipQuit(s, disband: false)); break;
             case ChatCommandKind.FellowshipDisband: _client.SendAction(s => ChatMessages.FellowshipQuit(s, disband: true)); break;
             case ChatCommandKind.FellowshipInvite:

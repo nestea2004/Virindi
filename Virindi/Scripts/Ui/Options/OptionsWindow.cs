@@ -1,38 +1,40 @@
 using Godot;
+using AcClient.Core.World.Character;
 
 namespace Virindi.Ui.Options;
 
 /// <summary>
 /// The options window, as AC++'s Settings section of the main menu window (ACUI
-/// layouts/windows/settings): pages Video, Audio, Interface and Keybinds under the section row.
+/// layouts/windows/settings): pages Video, Audio, Interface, Character and Keybinds under the section row.
 /// Each page is one scroll box (840 by 538) over two columns of option groups, headings with the
 /// marker and line, slider rows 47, drop-down rows 32 and check rows 21, 10 apart and 20 between
-/// groups, and Defaults at the bottom right (it asks first, then resets only that page). Every
+/// groups, and Defaults at the bottom right (it asks first, then resets only that page; the
+/// Character page has none, its options are kept on the server). Every
 /// change applies at once through <see cref="GameSettings.Current"/> (or <see cref="Keybinds"/>);
 /// closing the window writes settings.cfg.
 /// </summary>
 public partial class OptionsWindow : MenuWindow
 {
-    public enum Page { Video, Audio, Interface, Keybindings }
+    public enum Page { Video, Audio, Interface, Character, Keybindings }
 
     private static readonly string[] Groups = { "video", "audio", "interface" };
-    private static readonly string[] Titles = { "Video", "Audio", "Interface", "Keybinds" };
+    private static readonly string[] Titles = { "Video", "Audio", "Interface", "Character", "Keybinds" };
 
     private KeybindingsTab _keys = null!;
-    private CheckBox? _craftDialog;
+    private readonly List<(CharacterOption Option, bool Inverted, CheckBox Box)> _character = new();
 
     /// <summary>
-    /// "Ask before crafting": a character option kept on the server, so the world screen reads it
-    /// (null while not logged in) and sets it.
+    /// The Character page's options are kept on the server, so the world screen reads one (null
+    /// while not logged in) and sets it.
     /// </summary>
-    public static Func<bool?>? CraftChanceDialog { get; set; }
-    public static Action<bool>? SetCraftChanceDialog { get; set; }
+    public static Func<CharacterOption, bool?>? ReadOption { get; set; }
+    public static Action<CharacterOption, bool>? SetOption { get; set; }
 
     public OptionsWindow() : base("Settings", "Close (Esc)")
     {
         Name = "Options";
-        for (int i = 0; i < 3; i++) Fill((Page)i, AddPage(Titles[i]));
-        var keys = AddPage(Titles[3]);
+        for (int i = 0; i < (int)Page.Keybindings; i++) Fill((Page)i, AddPage(Titles[i]));
+        var keys = AddPage(Titles[(int)Page.Keybindings]);
         _keys = new KeybindingsTab();
         _keys.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _keys.OffsetLeft = _keys.OffsetTop = Padding;
@@ -45,18 +47,12 @@ public partial class OptionsWindow : MenuWindow
     /// <summary>Shows the server's current value of the character options (greyed out while not logged in).</summary>
     public void RefreshServerOptions()
     {
-        if (_craftDialog is null || !IsInstanceValid(_craftDialog)) return;
-        bool? on = CraftChanceDialog?.Invoke();
-        _craftDialog.SetPressedNoSignal(on ?? false);
-        _craftDialog.Disabled = on is null;
-    }
-
-    private void BuildCharacterOptions(Sheet grid)
-    {
-        grid.Group("Character Options");
-        _craftDialog = Check(grid, "Ask before crafting (show chance of success)", false, v => SetCraftChanceDialog?.Invoke(v));
-        _craftDialog.TooltipText = "Before tinkering, imbuing or another craft that can fail, the server asks first and the Tinkering window shows your chance. Off: it just goes ahead. Saved on the server with your character; change it while logged in.";
-        RefreshServerOptions();
+        foreach (var (option, inverted, box) in _character)
+        {
+            bool? on = ReadOption?.Invoke(option);
+            box.SetPressedNoSignal(on is { } v && v != inverted);
+            box.Disabled = on is null;
+        }
     }
 
     /// <summary>True while the Keybindings tab waits for a key (Escape then cancels it, not the window).</summary>
@@ -105,7 +101,8 @@ public partial class OptionsWindow : MenuWindow
         {
             case Page.Video: BuildVideo(sheet, s); break;
             case Page.Audio: BuildAudio(sheet, s); break;
-            case Page.Interface: BuildInterface(sheet, s); BuildCharacterOptions(sheet); break;
+            case Page.Interface: BuildInterface(sheet, s); break;
+            case Page.Character: BuildCharacter(sheet); return;
         }
         var defaults = MenuKit.Button("Defaults", () => AskDefaults(page));
         defaults.TooltipText = "Restore this page's defaults";
@@ -271,6 +268,53 @@ public partial class OptionsWindow : MenuWindow
             "One row of debuffs, the rest folded into a \"+N\" icon. The arrow tab beside the debuffs toggles this.";
         var items = Check(grid, "Show item spells on the buff bar", s.ShowItemSpells, v => s.ShowItemSpells = v);
         items.TooltipText = "Spells cast by worn items never wear off; turn this off to show only timed buffs, debuffs and vitae.";
+    }
+
+    /// <summary>The options the server keeps with the character: they follow it to any computer.</summary>
+    private void BuildCharacter(Sheet grid)
+    {
+        // "inverted": the server has "ignore requests", the row says "accept requests".
+        void Row(CharacterOption option, string label, string tip, bool inverted = false)
+        {
+            var box = Check(grid, label, false, v => SetOption?.Invoke(option, v != inverted));
+            box.TooltipText = tip + "\nSaved on the server with your character; change it while logged in.";
+            _character.Add((option, inverted, box));
+        }
+
+        grid.Group("Requests From Others");
+        Row(CharacterOption.IgnoreFellowshipRequests, "Accept fellowship invites", "Off: invitations to join a fellowship are turned down without asking you. New characters start with this off.", inverted: true);
+        Row(CharacterOption.AutoAcceptFellowship, "Join fellowships without asking", "You join a fellowship as soon as somebody invites you. \"Accept fellowship invites\" must be on too.");
+        Row(CharacterOption.IgnoreTradeRequests, "Accept trade requests", "Off: nobody can open a trade with you.", inverted: true);
+        Row(CharacterOption.IgnoreAllegianceRequests, "Accept allegiance requests", "Off: nobody can swear allegiance to you.", inverted: true);
+        Row(CharacterOption.LetOthersGiveYouItems, "Let others give you items", "Other players can hand you items without a trade.");
+        Row(CharacterOption.AcceptCorpseLooting, "Accept corpse looting permission", "Lets other players give you permission to loot their corpses, with @permit add and your name.");
+        grid.Group("Fellowship");
+        Row(CharacterOption.ShareFellowshipExperience, "Share experience", "Fellowships you create share their experience.");
+        Row(CharacterOption.ShareFellowshipLoot, "Share loot", "The rest of your fellowship may loot what you kill.");
+        grid.Group("Combat");
+        Row(CharacterOption.AutoRepeatAttacks, "Repeat attacks", "Keep attacking the same target until it dies. Off: one attack each time you press the key.");
+        Row(CharacterOption.AutoTarget, "Auto-target", "Attacking with nothing selected picks the nearest enemy.");
+        Row(CharacterOption.UseChargeAttack, "Charge attacks", "On: a short sprint to a melee target, which gives up if it is too far. Off: you run to it at your normal speed, however far.");
+        Row(CharacterOption.LeadMissileTargets, "Lead missile targets", "Arrows, bolts and thrown weapons are aimed at where a moving target will be. Off: at where it is.");
+        Row(CharacterOption.UseFastMissiles, "Fast missiles", "Arrows, bolts and thrown weapons fly faster, in a flatter line.");
+
+        grid.Group("Your Look", right: true);
+        Row(CharacterOption.ShowHelm, "Show your helm", "Off: everybody sees your head without what you wear on it.");
+        Row(CharacterOption.ShowCloak, "Show your cloak", "Off: nobody sees your cloak.");
+        grid.Group("What Others See", right: true);
+        Row(CharacterOption.AppearOffline, "Appear offline", "Your friends see you as offline.");
+        Row(CharacterOption.ShowDateOfBirth, "Show your date of birth", "Players who examine you see when the character was made.");
+        Row(CharacterOption.ShowAge, "Show your age", "Players who examine you see how long you have played.");
+        Row(CharacterOption.ShowDeaths, "Show your number of deaths", "Players who examine you see how often you died.");
+        Row(CharacterOption.ShowNumberOfTitles, "Show your number of titles", "Players who examine you see how many titles you have.");
+        Row(CharacterOption.ShowChessRank, "Show your chess rank", "Players who examine you see your chess rank.");
+        Row(CharacterOption.ShowFishingSkill, "Show your fishing skill", "Players who examine you see your fishing skill.");
+        Row(CharacterOption.AttemptToDeceive, "Try to deceive other players", "When a player examines you, your Deception skill tries to hide your details.");
+        grid.Group("Other", right: true);
+        Row(CharacterOption.AskBeforeCrafting, "Ask before crafting", "Before tinkering, imbuing or another craft that can fail, the server asks first and the Tinkering window shows your chance. Off: it just goes ahead.");
+        Row(CharacterOption.ConfirmRareGems, "Ask before using a rare gem", "The server asks first when you use a rare gem.");
+        Row(CharacterOption.ShowAllegianceLogons, "Show allegiance logons", "A line in chat when a member of your allegiance logs in or out.");
+        RefreshServerOptions();
     }
 
     private static List<Vector2I> AvailableResolutions(Vector2I current)

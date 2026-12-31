@@ -498,17 +498,23 @@ public sealed class GameClient : IAsyncDisposable
     /// <summary>A character option changed (a PlayerDescription, or one set here).</summary>
     public event Action? CharacterOptionsChanged;
 
-    /// <summary>"Use crafting chance of success dialog": the server asks first, with the chance, before a craft. Null before login.</summary>
-    public bool? CraftChanceDialog => CharacterOptions1 is uint o ? (o & World.Character.CharacterOptions.UseCraftSuccessDialog) != 0 : null;
+    /// <summary>Whether a character option is on; null before the server said.</summary>
+    public bool? Option(World.Character.CharacterOption option) =>
+        World.Character.CharacterOptions.Read(option, CharacterOptions1, CharacterOptions2);
 
-    /// <summary>Turns the crafting chance question on or off (kept on the server with the character).</summary>
-    public void SetCraftChanceDialog(bool on)
+    /// <summary>Turns a character option on or off (kept on the server with the character).</summary>
+    public void SetOption(World.Character.CharacterOption option, bool on)
     {
-        SendAction(seq => World.Character.CharacterOptions.SetSingle(seq, World.Character.CharacterOptions.UseCraftingChanceOfSuccessDialog, on));
-        uint o = CharacterOptions1 ?? 0;
-        CharacterOptions1 = on ? o | World.Character.CharacterOptions.UseCraftSuccessDialog : o & ~World.Character.CharacterOptions.UseCraftSuccessDialog;
+        SendAction(seq => World.Character.CharacterOptions.SetSingle(seq, option, on));
+        (CharacterOptions1, CharacterOptions2) = World.Character.CharacterOptions.With(option, on, CharacterOptions1, CharacterOptions2);
         CharacterOptionsChanged?.Invoke();
     }
+
+    /// <summary>"Use crafting chance of success dialog": the server asks first, with the chance, before a craft. Null before login.</summary>
+    public bool? CraftChanceDialog => Option(World.Character.CharacterOption.AskBeforeCrafting);
+
+    /// <summary>Turns the crafting chance question on or off.</summary>
+    public void SetCraftChanceDialog(bool on) => SetOption(World.Character.CharacterOption.AskBeforeCrafting, on);
 
     /// <summary>The server's open yes/no questions (tinkering chances, fellowship invites...).</summary>
     public World.Interaction.ServerQuestions Questions { get; } = new();
