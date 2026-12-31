@@ -9,7 +9,7 @@ and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. Two macro
 **LifeTank**, rebuilt in C#, and **RynthAi**, one of the [RynthSuite plugins](#plugins) it can load.
 
 **[Download the latest pre-release](https://github.com/nestea2004/Virindi/releases)** (Windows, 64-bit) or
-[build it yourself](#getting-started). See [what's new in 0.5.5](#new-in-055).
+[build it yourself](#getting-started). See [what's new in 0.5.6](#new-in-056).
 
 ![Holtburg, drawn from the retail dat files](docs/images/holtburg.jpg)
 
@@ -23,7 +23,7 @@ and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. Two macro
 ## Contents
 
 - [Screenshots](#screenshots)
-- [New in 0.5.5](#new-in-055)
+- [New in 0.5.6](#new-in-056)
 - [Features](#features)
 - [LifeTank](#lifetank)
 - [VirindiTank files](#virinditank-files)
@@ -85,23 +85,23 @@ files using sample characters and items.
 
 ---
 
-## New in 0.5.5
+## New in 0.5.6
 
-What [Pre-release 0.5.5](https://github.com/nestea2004/Virindi/releases/tag/v0.5.5) adds to 0.5.4.
+What [Pre-release 0.5.6](https://github.com/nestea2004/Virindi/releases/tag/v0.5.6) adds to 0.5.5. Most of it
+is what the original client had and Virindi didn't yet.
 
 | | |
 | --- | --- |
-| **Dungeon shadows** | Players, creatures and items cast shadows below ground, from the light you carry and the nearest torches and lamps. |
-| **Sun shadows** | Sharper near the camera, with no speckles on characters. |
-| **Solid ground** | No black gaps in the ground over cellars and tunnels, and no invisible walls there. |
-| **Dungeons** | They no longer vanish when the camera is against a wall. |
-| **Dungeon plans from the map** | Open any dungeon's floor plan from the world map, and have RynthNav take you there. Click a portal to see where it leads. |
-| **Levels past 275** | Experience to the next level on Infinite Leaftide's level chart too (DreamWeave's was there before). Where a server's chart isn't known, the experience earned past 275. |
-| **Passed-up experience** | Your vassals' and your own totals past 4,294,967,295, on servers that send them. Other servers stop counting there, and Virindi marks such a total with a `+`. |
-| **LifeTank** | Says so in chat when its combat type doesn't match the weapon in your hand. |
-| **Spellbook** | A Fellowship filter, and Tethana's own level IX spells on that server, with no game file to patch. Its Fellowship buffs show what they add to normal ones. |
-| **Keys and clicks** | Ctrl+R replies to the last tell. Shift + right-click equips an item from your packs. |
-| **Bug reports** | `/bug` saves a report and a screenshot on your computer. |
+| **Character options** | A Character page in Options for the settings the server keeps with your character: repeat attacks, auto-target, who may invite you, trade with you or swear to you, how fellowships share, what others see of you, and more. |
+| **Deleting characters** | Delete a character at character select, and restore it while the server still keeps it. |
+| **First-person view** | Scroll all the way in, or press Numpad `.` |
+| **Selection keys** | T examines what you have selected. Home selects whoever attacked you last, Y your previous selection and U yourself. |
+| **Auto-target** | Attacking with nothing selected picks the nearest enemy in sight. When the one you are fighting dies, the next is selected. A character option turns it off. |
+| **Resting** | Sit (`,`), crouch (N) or lie down (`.`), to recover health and stamina faster. The same key, or moving, gets you up. |
+| **Spellbook** | Delete Spell removes a spell from your spellbook, after asking. |
+| **Sky and weather** | Options for daylight at any hour, no rain or snow, and no distance fog. |
+| **Interface** | Lock the windows in place, and choose the chat's text size. |
+| **Chat** | Says when a player near you is killed, and by what. `@age`, `@corpse`, `@consent`, `@allegiance info` and `@allegiance broadcast` (`@ab`) work, and `/lockui`, `/day` and `/framerate` are new. |
 
 ---
 
@@ -113,7 +113,8 @@ What [Pre-release 0.5.5](https://github.com/nestea2004/Virindi/releases/tag/v0.5
   places it.
 - **Buildings and dungeons:** buildings, their interiors and dungeons (EnvCells), and fixed
   objects, with collision against all of them.
-- **Sky:** the sky, sun and clouds follow Dereth's own calendar and time of day.
+- **Sky:** the sky, sun, clouds and weather follow Dereth's own calendar and time of day. Options can keep
+  it daylight and turn off the weather or the distance fog.
 - **Light:** the sun and ambient light from the sky table, as bright as the retail client shows them
   in shade and in sun; no shine on surfaces, and surfaces that glow (lava, portals, crystals) light themselves.
 - **Dungeon light:** below ground there is no sun or sky, only a dim light, the torches and lamps
@@ -135,13 +136,15 @@ What [Pre-release 0.5.5](https://github.com/nestea2004/Virindi/releases/tag/v0.5
 ### Playing
 - **Logging in:** a server browser fed from a public server list, or any address you type. Then
   character select, character creation (heritage, appearance, attributes, skills, starting town)
-  and deletion.
+  and deletion (and restoring, while the server still keeps the character).
 - **Movement:** client-side prediction and collision, kept in step with the server.
 - **Combat:**
   - Melee, missile and magic stances, chosen from what you wield.
-  - A power bar, attack height, targeting, and floating combat text.
-- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards. Filters
-  include recalls and Fellowship spells. Spell bars can be saved by name and loaded on another character. On the Tethana
+  - A power bar, attack height, targeting (with the original's Auto Target), and floating combat text.
+- **Resting:** sit, crouch or lie down to recover faster.
+- **Camera:** third person at any distance, or first person.
+- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards. A
+  spell you don't want can be deleted from the book. Filters include recalls and Fellowship spells. Spell bars can be saved by name and loaded on another character. On the Tethana
   server its own level IX spells are there too, with no game file to patch and nothing changed for other servers.
 - **Inventory:**
   - A paperdoll and all your packs shown as one bag, with Sort and Stack buttons, plus ground containers and giving items.
@@ -185,8 +188,9 @@ What [Pre-release 0.5.5](https://github.com/nestea2004/Virindi/releases/tag/v0.5
 
 ### The interface
 - **Layout:** a modern MMO HUD (unit frames, target frame, buff bar, XP bar, micro menu, bag bar)
-  with windows you can drag where you like and an interface scale setting.
+  with windows you can drag where you like (and lock there), and settings for the interface scale and the chat's text size.
 - **Art:** drawn with ACUI's art, following the AC++ layout guides.
+- **Character options:** the ones the server keeps with your character, on their own page in Options.
 - **Keys:** every key can be rebound in Options, including chords such as Shift+Tab.
 - **Accessibility:** large readable text, colour-coded vitals, hover help on almost everything,
   and alerts for low health.
@@ -382,7 +386,7 @@ These are the defaults; all of them can be changed in **Options → Keybindings*
 | - / = | Previous / next NPC or enemy | F | Pick up the selection |
 | Num Lock | Autorun | Ins / PgUp, Del / PgDn | Spell bar and spell |
 | Both mouse buttons | Run forward | End | Cast the selected spell |
-| Right-drag, wheel | Look around, zoom | Enter | Chat (`/t name, message` for tells) |
+| Right-drag, wheel | Look around, zoom (all the way in: first person) | Enter | Chat (`/t name, message` for tells) |
 | I | Inventory | Ctrl+R | Reply to the last tell |
 | P | Paperdoll | C | Character sheet |
 | B | Spellbook | M | Map |
@@ -390,6 +394,9 @@ These are the defaults; all of them can be changed in **Options → Keybindings*
 | K | LifeTank | J | Mag-Tools |
 | G | Gesture wheel (hold or tap) | H | My House |
 | Esc | Menu | Ctrl+F | Show the frame rate |
+| T | Examine the selection | Home | Select your last attacker |
+| Y | Previous selection | U | Select yourself |
+| `,` / N / `.` | Sit / crouch / lie down | Numpad . / 0 | First person / camera behind you |
 | F12 | Screenshot | F3 | Show collision shapes |
 
 ---

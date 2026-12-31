@@ -251,7 +251,6 @@ public class GameCommandTests
     [InlineData("@speaker on")]
     [InlineData("@deaths")]
     [InlineData("@render fog off")]
-    [InlineData("@framerate")]
     public void Left_out_commands_say_so(string input) => Assert.Equal(ChatCommandKind.Unknown, P(input).Kind);
 
     [Theory]

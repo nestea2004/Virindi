@@ -18,6 +18,8 @@ that feature until it's fixed.
 - [ ] **Tinker.** Use a cheap salvage bag on a junk item. The window shows both and a chance. Press Cancel first: nothing is used up. Then try Apply.
 - [ ] **Trade.** With a friend or a second character: select them, press Trade, and offer one cheap item. Close it once (you keep the item), then do it again and both press Accept.
 
+- [ ] **Delete a spell.** Spellbook (B): pick a spell you can spare, press Delete Spell and then Cancel. It stays. Do it again and press Delete: it leaves the book and the spell bars, and is still gone after logging back in. You would have to learn it again.
+
 ## 2. New panels (about 10 minutes, anywhere)
 
 - [ ] **Item XP.** Hover over your Aetheria and cloak. Level, XP and "Set #35: ..." show, and the XP rises after some kills.
@@ -33,6 +35,12 @@ that feature until it's fixed.
 - [ ] **Books.** Read a book or a sign and turn the pages.
 - [ ] **Barber.** Speak to a barber. The window shows your character as they are now; change one thing and press Accept, and everyone sees it. (A crown, flames or their absence show after your next login.)
 - [ ] **Level IX spells (Tethana).** In LifeTank, set the spell levels on Buffs, Combat and Vitals to Highest. It casts your IX spells, and replaces a VIII buff with the IX. With the game's own `client_portal.dat` (not patched), the spellbook lists them all the same; on another server it lists none.
+- [ ] **Character options.** Options (F10), Character. Turn Repeat attacks off and attack something: one swing for each press. Log out and in: it is still off.
+- [ ] **Auto-target.** In combat mode with nothing selected, attack: the nearest enemy you can see is picked. Kill it with another nearby, and that one is selected.
+- [ ] **Selection keys.** T examines what is selected, Home selects what last attacked you, Y what you had before, U yourself.
+- [ ] **First person.** Scroll all the way in: you don't see your own body or weapon, and you can look up. Scroll out and you are behind your character again.
+- [ ] **Resting.** Sit (,), crouch (N) and lie down (.). Health and stamina rise faster, others see you sitting, and the same key or a step gets you up.
+- [ ] **Sky options.** Options, Video: at night, tick Always daylight. In rain, untick Weather effects. Untick Distance fog and look far away.
 - [ ] **Gestures.** Hold G and pick one. Your character does it.
 
 ## 3. Sound and light (about 5 minutes)
@@ -45,6 +53,7 @@ that feature until it's fixed.
 ## 4. With other people
 
 - [ ] **Reply key.** After someone sends you a tell, press Ctrl+R. The chat line opens with their name in it.
+- [ ] **Killed nearby.** When a player near you dies, chat says who killed them.
 - [ ] **Fellowship.** Create, recruit, change the leader, dismiss, quit.
 - [ ] **Allegiance.** Message of the day and the officer list are right. Don't press Break unless you mean it.
 - [ ] **Housing.** My House (H): look through For Sale and press Map on one. If you own a house: upkeep shown, add and remove a guest. Leave Buy and Abandon until the rest works.

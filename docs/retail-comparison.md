@@ -54,6 +54,15 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Burden readout | Not yet |
 | Floating combat text, low health warning | Yes |
 | Options: video, audio, interface, keybindings | Yes |
+| Character options kept on the server: requests, sharing, repeat attacks, auto-target, what others see | Not yet |
+| Always daylight, weather and distance fog off, locked windows, chat text size | Not yet |
+| First-person view | Not yet |
+| Examine key; select last attacker, previous selection and yourself | Not yet |
+| Sitting, crouching and lying down | Not yet |
+| Deleting a spell from the spellbook | Not yet |
+| Deleting a character | Yes |
+| Restoring a deleted character | Not yet |
+| Chat lines for players killed nearby | Not yet |
 | Sound effects and ambient sound, spell casting sounds | Spell sounds not yet |
 | Item level and XP on Aetheria, cloaks and other things that earn it (inspect window, tooltip, chat line), with a star on the icon at the maximum | Not yet |
 | Mute while in the background | Not yet |
