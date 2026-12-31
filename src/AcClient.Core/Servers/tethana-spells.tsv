@@ -128,39 +128,160 @@ effect-scale	1.75
 9123	6030	6031
 9124	6021	6022
 9125	5988	5989
-9126	3158	4351		fellowship		Increases the Coordination of all fellowship members by 80 points.
-9127	3162	4352		fellowship		Increases the Endurance of all fellowship members by 80 points.
-9128	3166	4353		fellowship		Increases the Focus of all fellowship members by 80 points.
-9129	3170	4354		fellowship		Increases the Quickness of all fellowship members by 80 points.
-9130	3174	4355		fellowship		Increases the Self of all fellowship members by 80 points.
-9131	3178	4356		fellowship		Increases the Strength of all fellowship members by 80 points.
-9132	3323	4357		fellowship		Reduces damage all fellowship members take from acid by 85%.
-9133	3327	4358		fellowship		Reduces damage all fellowship members take from slashing by 85%.
-9134	3331	4359		fellowship		Reduces damage all fellowship members take from bludgeoning by 85%.
-9135	3335	4360		fellowship		Reduces damage all fellowship members take from cold by 85%.
-9136	3339	4361		fellowship		Reduces damage all fellowship members take from fire by 85%.
-9137	3343	4362		fellowship		Reduces damage all fellowship members take from lightning by 85%.
-9138	3347	4363		fellowship		Reduces damage all fellowship members take from piercing by 85%.
-9139	3473	4364		fellowship		Increases the natural mana recovery rate of all fellowship members by 201%.
-9140	3477	4365		fellowship		Increases the natural healing rate of all fellowship members by 201%.
-9141	3481	4366		fellowship		Increases the stamina recovery rate of all fellowship members by 201%.
-9142	3387	4367		fellowship		Increases the Creature Enchantment skill of all fellowship members by 80 points.
-9143	3351	4368		fellowship		Increases the Missile Defense skill of all fellowship members by 80 points.
-9144	3355	4369		fellowship		Increases the Melee Defense skill of all fellowship members by 80 points.
-9145	3391	4370		fellowship		Increases the Item Enchantment skill of all fellowship members by 80 points.
-9146	3395	4371		fellowship		Increases the Life Magic skill of all fellowship members by 80 points.
-9147	3359	4372		fellowship		Increases the Magic Defense skill of all fellowship members by 80 points.
-9148	3399	4373		fellowship		Increases the Mana Conversion skill of all fellowship members by 80 points.
-9149	3403	4374		fellowship		Increases the War Magic skill of all fellowship members by 80 points.
+9126	3158	4351		fellowship		Increases the Coordination of all fellowship members by 40 points, on top of normal buffs.
+9127	3162	4352		fellowship		Increases the Endurance of all fellowship members by 40 points, on top of normal buffs.
+9128	3166	4353		fellowship		Increases the Focus of all fellowship members by 40 points, on top of normal buffs.
+9129	3170	4354		fellowship		Increases the Quickness of all fellowship members by 40 points, on top of normal buffs.
+9130	3174	4355		fellowship		Increases the Self of all fellowship members by 40 points, on top of normal buffs.
+9131	3178	4356		fellowship		Increases the Strength of all fellowship members by 40 points, on top of normal buffs.
+9132	3323	4357		fellowship		Reduces damage all fellowship members take from acid by 20%, on top of normal protection.
+9133	3327	4358		fellowship		Reduces damage all fellowship members take from slashing by 20%, on top of normal protection.
+9134	3331	4359		fellowship		Reduces damage all fellowship members take from bludgeoning by 20%, on top of normal protection.
+9135	3335	4360		fellowship		Reduces damage all fellowship members take from cold by 20%, on top of normal protection.
+9136	3339	4361		fellowship		Reduces damage all fellowship members take from fire by 20%, on top of normal protection.
+9137	3343	4362		fellowship		Reduces damage all fellowship members take from lightning by 20%, on top of normal protection.
+9138	3347	4363		fellowship		Reduces damage all fellowship members take from piercing by 20%, on top of normal protection.
+9139	3473	4364		fellowship		Increases the natural mana recovery rate of all fellowship members by 40%, on top of normal buffs.
+9140	3477	4365		fellowship		Increases the natural healing rate of all fellowship members by 40%, on top of normal buffs.
+9141	3481	4366		fellowship		Increases the stamina recovery rate of all fellowship members by 40%, on top of normal buffs.
+9142	3387	4367		fellowship		Increases the Creature Enchantment skill of all fellowship members by 40 points, on top of normal buffs.
+9143	3351	4368		fellowship		Increases the Missile Defense skill of all fellowship members by 40 points, on top of normal buffs.
+9144	3355	4369		fellowship		Increases the Melee Defense skill of all fellowship members by 40 points, on top of normal buffs.
+9145	3391	4370		fellowship		Increases the Item Enchantment skill of all fellowship members by 40 points, on top of normal buffs.
+9146	3395	4371		fellowship		Increases the Life Magic skill of all fellowship members by 40 points, on top of normal buffs.
+9147	3359	4372		fellowship		Increases the Magic Defense skill of all fellowship members by 40 points, on top of normal buffs.
+9148	3399	4373		fellowship		Increases the Mana Conversion skill of all fellowship members by 40 points, on top of normal buffs.
+9149	3403	4374		fellowship		Increases the War Magic skill of all fellowship members by 40 points, on top of normal buffs.
 9150	2073	4311		fellowship	Fellowship Heal IX	Restores 158-316 points of Health to each fellowship member.
 9151	2083	4321		fellowship	Fellowship Revitalize IX	Restores 219-438 points of Stamina to each fellowship member.
 9152	2077	4315		fellowship	Fellowship Mana Boost IX	Restores 89-175 points of Mana to each fellowship member.
-9153	2053	4291		fellowship	Fellowship Armor IX	Increases the natural armor of all fellowship members by 500 points.
-9154	2309	4624		fellowship	Fellowship Heavy Weapon Mastery IX	Increases the Heavy Weapons skill of all fellowship members by 80 points.
-9155	2203	4518		fellowship	Fellowship Light Weapon Mastery IX	Increases the Light Weapons skill of all fellowship members by 80 points.
-9156	2223	4538		fellowship	Fellowship Finesse Weapon Mastery IX	Increases the Finesse Weapons skill of all fellowship members by 80 points.
-9157	2207	4522		fellowship	Fellowship Missile Weapon Mastery IX	Increases the Missile Weapons skill of all fellowship members by 80 points.
-9158	5105	5032		fellowship	Fellowship Two Handed Combat Mastery IX	Increases the Two Handed Combat skill of all fellowship members by 80 points.
-9159	5417	5418		fellowship	Fellowship Void Magic Mastery IX	Increases the Void Magic skill of all fellowship members by 80 points.
-9160	6122	6123		fellowship	Fellowship Summoning Mastery IX	Increases the Summoning skill of all fellowship members by 80 points.
+9153	2053	4291		fellowship	Fellowship Armor IX	Increases the natural armor of all fellowship members by 200 points, on top of normal buffs.
+9154	2309	4624		fellowship	Fellowship Heavy Weapon Mastery IX	Increases the Heavy Weapons skill of all fellowship members by 40 points, on top of normal buffs.
+9155	2203	4518		fellowship	Fellowship Light Weapon Mastery IX	Increases the Light Weapons skill of all fellowship members by 40 points, on top of normal buffs.
+9156	2223	4538		fellowship	Fellowship Finesse Weapon Mastery IX	Increases the Finesse Weapons skill of all fellowship members by 40 points, on top of normal buffs.
+9157	2207	4522		fellowship	Fellowship Missile Weapon Mastery IX	Increases the Missile Weapons skill of all fellowship members by 40 points, on top of normal buffs.
+9158	5105	5032		fellowship	Fellowship Two Handed Combat Mastery IX	Increases the Two Handed Combat skill of all fellowship members by 40 points, on top of normal buffs.
+9159	5417	5418		fellowship	Fellowship Void Magic Mastery IX	Increases the Void Magic skill of all fellowship members by 40 points, on top of normal buffs.
+9160	6122	6123		fellowship	Fellowship Summoning Mastery IX	Increases the Summoning skill of all fellowship members by 40 points, on top of normal buffs.
 9161	3180	4331		fellowship	Fellowship Cleansing IX	Dispels all negative enchantments from each fellowship member.
+# bonus, one of the game's own Fellowship buffs, what it adds, on top of
+bonus	3155	10	buffs
+bonus	3156	15	buffs
+bonus	3157	20	buffs
+bonus	3158	25	buffs
+bonus	4351	30	buffs
+bonus	3159	10	buffs
+bonus	3160	15	buffs
+bonus	3161	20	buffs
+bonus	3162	25	buffs
+bonus	4352	30	buffs
+bonus	3163	10	buffs
+bonus	3164	15	buffs
+bonus	3165	20	buffs
+bonus	3166	25	buffs
+bonus	4353	30	buffs
+bonus	3167	10	buffs
+bonus	3168	15	buffs
+bonus	3169	20	buffs
+bonus	3170	25	buffs
+bonus	4354	30	buffs
+bonus	3171	10	buffs
+bonus	3172	15	buffs
+bonus	3173	20	buffs
+bonus	3174	25	buffs
+bonus	4355	30	buffs
+bonus	3175	10	buffs
+bonus	3176	15	buffs
+bonus	3177	20	buffs
+bonus	3178	25	buffs
+bonus	4356	30	buffs
+bonus	3320	5	protection
+bonus	3321	7	protection
+bonus	3322	10	protection
+bonus	3323	12	protection
+bonus	4357	15	protection
+bonus	3324	5	protection
+bonus	3325	7	protection
+bonus	3326	10	protection
+bonus	3327	12	protection
+bonus	4358	15	protection
+bonus	3328	5	protection
+bonus	3329	7	protection
+bonus	3330	10	protection
+bonus	3331	12	protection
+bonus	4359	15	protection
+bonus	3332	5	protection
+bonus	3333	7	protection
+bonus	3334	10	protection
+bonus	3335	12	protection
+bonus	4360	15	protection
+bonus	3336	5	protection
+bonus	3337	7	protection
+bonus	3338	10	protection
+bonus	3339	12	protection
+bonus	4361	15	protection
+bonus	3340	5	protection
+bonus	3341	7	protection
+bonus	3342	10	protection
+bonus	3343	12	protection
+bonus	4362	15	protection
+bonus	3344	5	protection
+bonus	3345	7	protection
+bonus	3346	10	protection
+bonus	3347	12	protection
+bonus	4363	15	protection
+bonus	3470	10	buffs
+bonus	3471	15	buffs
+bonus	3472	20	buffs
+bonus	3473	25	buffs
+bonus	4364	30	buffs
+bonus	3474	10	buffs
+bonus	3475	15	buffs
+bonus	3476	20	buffs
+bonus	3477	25	buffs
+bonus	4365	30	buffs
+bonus	3478	10	buffs
+bonus	3479	15	buffs
+bonus	3480	20	buffs
+bonus	3481	25	buffs
+bonus	4366	30	buffs
+bonus	3384	10	buffs
+bonus	3385	15	buffs
+bonus	3386	20	buffs
+bonus	3387	25	buffs
+bonus	4367	30	buffs
+bonus	3348	10	buffs
+bonus	3349	15	buffs
+bonus	3350	20	buffs
+bonus	3351	25	buffs
+bonus	4368	30	buffs
+bonus	3352	10	buffs
+bonus	3353	15	buffs
+bonus	3354	20	buffs
+bonus	3355	25	buffs
+bonus	4369	30	buffs
+bonus	3388	10	buffs
+bonus	3389	15	buffs
+bonus	3390	20	buffs
+bonus	3391	25	buffs
+bonus	4370	30	buffs
+bonus	3392	10	buffs
+bonus	3393	15	buffs
+bonus	3394	20	buffs
+bonus	3395	25	buffs
+bonus	4371	30	buffs
+bonus	3356	10	buffs
+bonus	3357	15	buffs
+bonus	3358	20	buffs
+bonus	3359	25	buffs
+bonus	4372	30	buffs
+bonus	3396	10	buffs
+bonus	3397	15	buffs
+bonus	3398	20	buffs
+bonus	3399	25	buffs
+bonus	4373	30	buffs
+bonus	3400	10	buffs
+bonus	3401	15	buffs
+bonus	3402	20	buffs
+bonus	3403	25	buffs
+bonus	4374	30	buffs

@@ -1,6 +1,7 @@
 using AcClient.Core.Dat;
 using AcClient.Core.Dat.Spells;
 using AcClient.Core.Servers;
+using AcClient.Core.World.Combat;
 
 namespace AcClient.Core.Tests.Servers;
 
@@ -62,9 +63,10 @@ public class TethanaTests
         return SpellTable.Load(dat);
     }
 
-    private static string[] Lines(SpellTable table) => table.Spells.Values.OrderBy(s => s.Id).Select(s => string.Join(" | ",
-        s with { Formula = [] }, s.Description, s.IconId, s.Category, s.Flags, s.BaseMana, s.Power, s.Type, s.TargetMask, s.DisplayOrder, s.Level,
-        string.Join(",", s.Formula), s.BaseRange, s.RangePerSkill, s.Duration, s.Economy, s.FormulaVersion, s.CasterEffect, s.TargetEffect)).ToArray();
+    // Without the words of the spells in "but": they are compared on their own.
+    private static string[] Lines(SpellTable table, IReadOnlySet<uint>? but = null) => table.Spells.Values.OrderBy(s => s.Id).Select(s => string.Join(" | ",
+        s.Id, s.Name, but?.Contains(s.Id) == true ? "" : s.Description, s.School, s.IconId, s.Category, s.Flags, s.BaseMana, s.Power, s.Type, s.TargetMask,
+        s.DisplayOrder, s.Level, string.Join(",", s.Formula), s.BaseRange, s.RangePerSkill, s.Duration, s.Economy, s.FormulaVersion, s.CasterEffect, s.TargetEffect)).ToArray();
 
     /// <summary>With the game's file as it was beside the one NinthCircle's patcher wrote: the same spells, field for field.</summary>
     [Fact]
@@ -72,13 +74,51 @@ public class TethanaTests
     {
         if (Table("client_portal.dat.before-ninthcircle") is not { } original || Table("client_portal.dat") is not { } patched || patched.Get(9161) is null) return;
         Assert.Null(original.Get(9001));
-        string[] game = Lines(original), all = Lines(patched);
-        Assert.Equal(game.Length + 161, all.Length);
+        SpellTable fromOriginal = original.For("Tethana"), fromPatched = patched.For("Tethana");
+        var texts = original.Spells.Values.Where(s => fromOriginal.Get(s.Id)!.Description != s.Description).Select(s => s.Id).ToHashSet();
+        // A file patched by an earlier version has older words on the Fellowship spells; Virindi's are the list's.
+        if (patched.Get(9126)!.Description != fromOriginal.Get(9126)!.Description) texts.UnionWith(Enumerable.Range(9126, 36).Select(i => (uint)i));
 
-        Assert.Equal(all, Lines(original.For("Tethana")));
-        Assert.Equal(all, Lines(patched.For("Tethana")));
-        Assert.Equal(game, Lines(original.For("DreamWeave")));
-        Assert.Equal(game, Lines(patched.For("DreamWeave")));
-        Assert.Equal(game, Lines(patched.For(null)));
+        Assert.Equal(original.Count + 161, patched.Count);
+        Assert.Equal(Lines(patched, texts), Lines(fromOriginal, texts));
+        Assert.Equal(Lines(fromOriginal), Lines(fromPatched));
+        foreach (string? world in new[] { "DreamWeave", null })
+        {
+            Assert.Equal(Lines(original), Lines(original.For(world)));
+            Assert.Equal(Lines(original), Lines(patched.For(world)));
+        }
+    }
+
+    [Fact]
+    public void TheGamesFellowshipBuffsShowWhatTheyAddOnTethana()
+    {
+        if (Table("client_portal.dat") is not { } file) return;
+        SpellTable here = file.For("Tethana"), elsewhere = file.For("DreamWeave");
+        string Text(uint id) => here.Get(id)!.Description;
+        Assert.Equal("Enhances the Strength of all Fellowship members by 10 points for 30 minutes, on top of normal buffs.", Text(3175));
+        Assert.Equal("Enhances the War Magic skill of all Fellowship members by 30 points for 60 minutes, on top of normal buffs.", Text(4374));
+        Assert.Equal("Reduces damage all fellowship members take from acid by 15%, on top of normal protection.", Text(4357));
+        Assert.EndsWith("receive a 20% increase to their natural health recovery rate, on top of normal buffs.", Text(3476));
+        Assert.Equal("Increases the Strength of all fellowship members by 40 points, on top of normal buffs.", Text(9131)); // level IX's comes from the mod
+        // Inferno Ward is of the plain Enchantment type, so the server leaves it as it was.
+        Assert.Equal("Reduces damage all fellowship members take from fire by 50%.", Text(3337));
+
+        var changed = elsewhere.Spells.Values.Where(s => Text(s.Id) != s.Description).ToList();
+        Assert.Equal(119, changed.Count); // 24 kinds, levels IV to VIII, less Inferno Ward
+        Assert.All(changed, s => Assert.True(s.Type == SpellType.FellowEnchantment && s.IsBeneficial && s.Level is >= 4 and <= 8, s.ToString()));
+        Assert.Equal(file.Get(3175)!.Description, elsewhere.Get(3175)!.Description);
+    }
+
+    /// <summary>The server gives Fellowship buffs kinds of their own (1000 and up), and only in what it sends.</summary>
+    [Fact]
+    public void ANormalAndAFellowshipBuffOfOneStatStandSideBySide()
+    {
+        const ushort self = 9001, fellow = 9131, weaker = 4356;
+        ActiveEnchantment Active(ushort spell, ushort category, float value, long order) =>
+            new(new Enchantment(spell, 1, category, 400, 0, 3600, 0x50000001, Enchantment.BeneficialFlag, 1, value, 0), 3600, order);
+        var (buffs, debuffs) = BuffList.Group([Active(self, 1, 80, 1), Active(weaker, 1001, 30, 2), Active(fellow, 1001, 40, 3)]);
+        Assert.Empty(debuffs);
+        Assert.Equal(new[] { self, fellow }, buffs.Select(b => b.Spell.SpellId));
+        Assert.Equal(weaker, Assert.Single(buffs[1].Surpassed).Spell.SpellId); // two Fellowship ones don't add up
     }
 }

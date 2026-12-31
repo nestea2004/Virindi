@@ -5,9 +5,10 @@ using AcClient.Core.Dat.Spells;
 namespace AcClient.Core.Servers;
 
 /// <summary>
-/// What the client has to know about the Tethana server: its own level IX spells (the NinthCircle mod), which
-/// the game's files don't have. They are added to the spell table in memory, on Tethana only. The list is
-/// tethana-spells.tsv, brought in step with the mod by tools/tethana-spells.py.
+/// What the client has to know about the Tethana server (its NinthCircle mod): its own level IX spells, which the
+/// game's files don't have, and what the game's Fellowship buffs do there, as they add to normal ones. The spell
+/// table gets both in memory, on Tethana only. The list is tethana-spells.tsv, brought in step with the mod by
+/// tools/tethana-spells.py.
 /// </summary>
 public static class Tethana
 {
@@ -17,7 +18,10 @@ public static class Tethana
     /// <summary>A spell of the mod: made from the level VII and VIII spells of its family.</summary>
     private sealed record Entry(uint Id, uint Seven, uint Eight, double? Shows, bool Fellowship, string Name, string Description);
 
-    private sealed record Mod(string Suffix, double MinDuration, double EffectScale, IReadOnlyList<Entry> Spells);
+    /// <summary>One of the game's own Fellowship buffs: how much it adds, on top of normal "buffs" or "protection".</summary>
+    private sealed record Bonus(uint Id, string Adds, string To);
+
+    private sealed record Mod(string Suffix, double MinDuration, double EffectScale, IReadOnlyList<Entry> Spells, IReadOnlyList<Bonus> Bonuses);
 
     private static readonly Lazy<Mod> List = new(Read);
 
@@ -28,6 +32,7 @@ public static class Tethana
         string suffix = "";
         double minDuration = 0, effectScale = 0;
         var spells = new List<Entry>();
+        var bonuses = new List<Bonus>();
         while (reader.ReadLine() is { } line)
         {
             if (line.Length == 0 || line[0] == '#') continue;
@@ -39,18 +44,19 @@ public static class Tethana
                 case "suffix": suffix = f[1]; break;
                 case "min-duration": minDuration = Number(1); break;
                 case "effect-scale": effectScale = Number(1); break;
+                case "bonus": bonuses.Add(new Bonus(uint.Parse(f[1]), f[2], f[3])); break;
                 default:
                     spells.Add(new Entry(uint.Parse(f[0]), uint.Parse(f[1]), uint.Parse(f[2]), Field(3).Length > 0 ? Number(3) : null,
                         Field(4) == "fellowship", Field(5), Field(6)));
                     break;
             }
         }
-        return new Mod(suffix, minDuration, effectScale, spells);
+        return new Mod(suffix, minDuration, effectScale, spells, bonuses);
     }
 
     /// <summary>
-    /// The spells for this server. On Tethana the game's own and the mod's, whether or not the file was patched
-    /// with them. Elsewhere the file's, less any the mod's patcher put in it.
+    /// The spells for this server. On Tethana the game's own, its Fellowship buffs with what they do there, and the
+    /// mod's, whether or not the file was patched with them. Elsewhere the file's, less any the mod's patcher put in it.
     /// </summary>
     internal static Dictionary<uint, SpellInfo> SpellsFor(string? world, IReadOnlyDictionary<uint, SpellInfo> file)
     {
@@ -60,6 +66,8 @@ public static class Tethana
             if (spells.TryGetValue(entry.Id, out var there) && file.TryGetValue(entry.Eight, out var eight) && IsPatched(there, entry, eight, mod.Suffix))
                 spells.Remove(entry.Id);
         if (!Is(world)) return spells;
+        foreach (var bonus in mod.Bonuses)
+            if (spells.TryGetValue(bonus.Id, out var buff)) spells[bonus.Id] = buff with { Description = Describe(buff, bonus) };
 
         // Each has its own place in the spellbook's order: the first free one after its level VIII spell.
         var ids = mod.Spells.Select(e => e.Id).ToHashSet();
@@ -72,6 +80,17 @@ public static class Tethana
             spells[entry.Id] = Make(entry, file.GetValueOrDefault(entry.Seven), eight, mod) with { DisplayOrder = order };
         }
         return spells;
+    }
+
+    /// <summary>
+    /// The game's words with the number the server uses. The server changes only what is of the FellowEnchantment
+    /// type (Inferno Ward isn't, and still replaces a normal buff), so any other keeps its text.
+    /// </summary>
+    private static string Describe(SpellInfo buff, Bonus bonus)
+    {
+        var number = new Regex(@"\d+(?=%| points)");
+        if (buff.Type != SpellType.FellowEnchantment || number.Count(buff.Description) != 1) return buff.Description;
+        return $"{number.Replace(buff.Description, bonus.Adds).TrimEnd('.')}, on top of normal {bonus.To}.";
     }
 
     /// <summary>A spell the patcher wrote, by this or an earlier version of it; not another server's own under the same number.</summary>

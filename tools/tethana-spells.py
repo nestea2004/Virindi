@@ -3,15 +3,16 @@
     python tools/tethana-spells.py            writes the list again from NinthCircle on GitHub
     python tools/tethana-spells.py --check    only says whether it is in step (exit code 1 when not)
 
-Options: --branch <name> (NinthCircle's branch, "main" unless given), --file <ClientPatcher/Program.cs on this PC>,
+Options: --branch <name> (NinthCircle's branch, "main" unless given), --folder <a NinthCircle checkout on this PC>,
 --fewer (take a list with fewer spells than Virindi has).
 
-The list and its three settings come from ClientPatcher/Program.cs; the spells' numbers from ACE's SpellId.cs.
+The list and its three settings come from ClientPatcher/Program.cs, what the game's own Fellowship buffs of
+levels 4 to 8 add from FellowshipBonus.cs and FellowshipTrainer.cs, the spells' numbers from ACE's SpellId.cs.
 """
 import argparse, pathlib, re, sys, urllib.request
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "src/AcClient.Core/Servers/tethana-spells.tsv"
-PATCHER = "https://raw.githubusercontent.com/nestea2004/NinthCircle/{}/ClientPatcher/Program.cs"
+MOD = "https://raw.githubusercontent.com/nestea2004/NinthCircle/{}/{}"
 SPELL_IDS = "https://raw.githubusercontent.com/ACEmulator/ACE/master/Source/ACE.Entity/Enum/SpellId.cs"
 
 
@@ -45,7 +46,29 @@ def setting(source, name):
     return m[1].strip().strip('"')
 
 
-def build(source, ids):
+def bonuses(numbers, trainer, ids):
+    """A line for each of the game's own Fellowship buffs: what it adds on top of a normal buff."""
+    levels = re.findall(r"new\((\d+), ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)", numbers)
+    order = re.search(r"record FellowshipBonus\(uint Level, float Points, float Protection, float Armor, float Recovery\)", numbers)
+    families = re.search(r"fellowshipFamilies =\s*\{(.*?)\}", trainer, re.S)
+    if not levels or not order or not families:
+        sys.exit("FellowshipBonus.cs or FellowshipTrainer.cs is not understood: has it changed shape?")
+    lines = ["# bonus, one of the game's own Fellowship buffs, what it adds, on top of"]
+    for family in re.findall(r'"(\w+)"', families[1]):
+        for level, points, protection, _, recovery in levels:
+            if not 4 <= int(level) <= 8:
+                continue
+            if "Protection" in family:
+                adds, to = protection, "protection"
+            elif family.startswith(("ManaRenewal", "Regeneration", "Rejuvenation")):
+                adds, to = recovery, "buffs"
+            else:
+                adds, to = points, "buffs"
+            lines.append("\t".join(["bonus", str(ids[family + level]), adds, to]))
+    return lines
+
+
+def build(source, numbers, trainer, ids):
     lines = [
         "# Tethana's own spells (the NinthCircle mod). Written by tools/tethana-spells.py: don't edit by hand.",
         "\t".join(["suffix", setting(source, "NameSuffix")]),
@@ -76,6 +99,7 @@ def build(source, ids):
         lines.append("\t".join([m[3], str(ids[m[1]]), str(ids[m[2]]), shows, fellowship, text["Name"], text["Text"]]).rstrip("\t"))
     if not found:
         sys.exit("No spells in the patcher: has it changed shape?")
+    lines += bonuses(numbers, trainer, ids)
     return "\n".join(lines) + "\n", len(found)
 
 
@@ -84,10 +108,11 @@ def main():
     p.add_argument("--check", action="store_true")
     p.add_argument("--fewer", action="store_true")
     p.add_argument("--branch", default="main")
-    p.add_argument("--file", type=pathlib.Path)
+    p.add_argument("--folder", type=pathlib.Path)
     a = p.parse_args()
-    source = a.file.read_text("utf-8-sig") if a.file else fetch(PATCHER.format(a.branch))
-    new, count = build(source, spell_ids(fetch(SPELL_IDS)))
+    files = ["ClientPatcher/Program.cs", "FellowshipBonus.cs", "FellowshipTrainer.cs"]
+    files = [(a.folder / f).read_text("utf-8-sig") if a.folder else fetch(MOD.format(a.branch, f)) for f in files]
+    new, count = build(*files, spell_ids(fetch(SPELL_IDS)))
     old = OUT.read_text("utf-8") if OUT.exists() else ""
     had = sum(line[:1].isdigit() for line in old.splitlines())
     if new == old:
