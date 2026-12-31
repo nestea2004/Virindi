@@ -1,55 +1,63 @@
 namespace AcClient.Core.Dat.Sound;
 
+/// <summary>Where an animation is: the segment playing, the frames it runs between, and the frame it is on.</summary>
+/// <param name="Motion">Changes when a new motion cuts the old one short (<see cref="Animation.AnimationSequencer.MotionSerial"/>).</param>
+/// <param name="Segment">Changes with every segment that starts, a loop coming round included (<see cref="Animation.AnimationSequencer.SegmentSerial"/>).</param>
+/// <param name="Held">The segment is one frame held still (a door at rest): it makes no sound.</param>
+public readonly record struct AnimationPlace(int Motion, int Segment, uint Animation, double Frame, bool Forward, int StartFrame, int EndFrame, bool Held)
+{
+    public static AnimationPlace Of(Animation.AnimationSequencer s) =>
+        new(s.MotionSerial, s.SegmentSerial, s.CurrentAnimation, s.CurrentFrame, s.PlayingForward, s.SegmentStartFrame, s.SegmentEndFrame, s.SegmentHeld);
+}
+
 /// <summary>
 /// Watches one object's animation position and reports the sound hooks it passes. Feed it the
-/// playing animation, its frame position and direction after every animation step; it returns the
-/// hooks on every keyframe entered since the last call (wrapping loops included).
+/// place after every animation step; it returns the hooks on every keyframe entered since the last
+/// call. A new segment fires from its first frame even when the last one stood on that very frame:
+/// a closed door rests on frame 0 of the swing that opens it, which is where the creak is.
 /// </summary>
 public sealed class SoundHookTracker
 {
     private readonly Func<uint, IReadOnlyList<SoundHook>> _hooks;
     private readonly List<SoundHook> _fired = new();
-    private uint _anim;
-    private int _frame = -1;
+    private AnimationPlace? _last;
 
     /// <param name="hooks">Sound hooks by animation id, usually <see cref="SoundLibrary.GetHooks"/>.</param>
     public SoundHookTracker(Func<uint, IReadOnlyList<SoundHook>> hooks) => _hooks = hooks;
 
-    /// <summary>
-    /// Reports where the animation is now. Returns the hooks crossed (valid until the next call);
-    /// a new animation fires the hooks of the frame it starts on.
-    /// </summary>
-    public IReadOnlyList<SoundHook> Update(uint animationId, double frame, bool forward)
+    /// <summary>Reports where the animation is now. Returns the hooks crossed (valid until the next call).</summary>
+    public IReadOnlyList<SoundHook> Update(AnimationPlace place)
     {
         _fired.Clear();
-        int now = (int)Math.Floor(frame);
-        if (animationId == 0) { _anim = 0; _frame = -1; return _fired; }
+        if (place.Animation == 0) { _last = null; return _fired; }
 
-        var hooks = _hooks(animationId);
-        if (animationId != _anim)
+        int now = (int)Math.Floor(place.Frame);
+        if (_last is { } last && last.Segment == place.Segment)
         {
-            Collect(hooks, now, now, forward);
+            if (!place.Held) Between((int)Math.Floor(last.Frame), now, place);
         }
-        else if (now != _frame)
+        else
         {
-            if (forward)
-            {
-                if (now > _frame) Collect(hooks, _frame + 1, now, forward);
-                else { Collect(hooks, _frame + 1, int.MaxValue, forward); Collect(hooks, int.MinValue, now, forward); } // wrapped
-            }
-            else
-            {
-                if (now < _frame) Collect(hooks, now, _frame - 1, forward);
-                else { Collect(hooks, int.MinValue, _frame - 1, forward); Collect(hooks, now, int.MaxValue, forward); }
-            }
+            // One that ran out by itself has played its last frames too; one cut short has not.
+            bool ranOut = _last is { } old && old.Motion == place.Motion;
+            if (ranOut && !_last!.Value.Held) Between((int)Math.Floor(_last.Value.Frame), _last.Value.EndFrame, _last.Value);
+            // A loop of a single frame sounds once, not every time round.
+            bool sameFrame = ranOut && place.StartFrame == place.EndFrame && _last!.Value.Animation == place.Animation && _last.Value.StartFrame == place.StartFrame && _last.Value.EndFrame == place.EndFrame;
+            if (!place.Held && !sameFrame) Collect(_hooks(place.Animation), Math.Min(place.StartFrame, now), Math.Max(place.StartFrame, now), place.Forward);
         }
-        _anim = animationId;
-        _frame = now;
+        _last = place;
         return _fired;
     }
 
     /// <summary>Forgets the last position (after a teleport or when the object is rebuilt).</summary>
-    public void Reset() { _anim = 0; _frame = -1; }
+    public void Reset() => _last = null;
+
+    /// <summary>The frames after <paramref name="from"/> up to <paramref name="to"/>, in the direction it plays.</summary>
+    private void Between(int from, int to, AnimationPlace place)
+    {
+        if (place.Forward && to > from) Collect(_hooks(place.Animation), from + 1, to, true);
+        else if (!place.Forward && to < from) Collect(_hooks(place.Animation), to, from - 1, false);
+    }
 
     private void Collect(IReadOnlyList<SoundHook> hooks, int from, int to, bool forward)
     {

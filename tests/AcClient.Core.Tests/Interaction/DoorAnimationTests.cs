@@ -2,6 +2,7 @@ using System.Numerics;
 using AcClient.Core.Dat;
 using AcClient.Core.Dat.Animation;
 using AcClient.Core.Dat.Models;
+using AcClient.Core.Dat.Sound;
 using AcClient.Core.Messages;
 using AcClient.Core.World;
 using AcClient.Core.World.Interaction;
@@ -101,6 +102,60 @@ public class DoorAnimationTests(ITestOutputHelper output)
         // same looping or held animation in both), not by pose.
         Assert.True(distinct >= tables * 8 / 10);
         Assert.True(held >= tables * 9 / 10);
+    }
+
+    [Fact]
+    public void Doors_sound_when_they_open_and_when_they_shut()
+    {
+        if (!File.Exists(PortalPath)) return;
+        using var portal = new DatDatabase(PortalPath);
+        var anims = new AnimationLibrary(portal);
+        var sounds = new SoundLibrary(portal);
+        uint on = MotionTable.Key(MotionCommands.NonCombat, Interactions.DoorOpenMotion);
+        uint off = MotionTable.Key(MotionCommands.NonCombat, Interactions.DoorClosedMotion);
+
+        int creak = 0;
+        foreach (var e in portal.Entries().Where(e => e.Id >> 24 == 0x09))
+        {
+            // Those that stand on a held frame both ways: doors, chests and gates.
+            if (anims.GetMotionTable(e.Id) is not { } table || !table.Cycles.TryGetValue(on, out var open) || !table.Cycles.TryGetValue(off, out var shut)) continue;
+            if (open.Anims.Concat(shut.Anims).Any(a => a.Framerate != 0) || anims.GetAnimation(shut.Anims[0].AnimId) is not { } anim) continue;
+            if (table.GetLink(MotionCommands.NonCombat, Interactions.DoorClosedMotion, Interactions.DoorOpenMotion) is not { } swing) continue;
+            if (!swing.Anims.Any(a => a.Framerate > 0 && a.LowFrame == 0 && sounds.GetHooks(a.AnimId).Any(h => h is { Frame: 0, Direction: HookDirection.Forward }))) continue;
+
+            var back = table.GetLink(MotionCommands.NonCombat, Interactions.DoorOpenMotion, Interactions.DoorClosedMotion);
+            var door = new AnimationSequencer(table, anims.GetAnimation, Enumerable.Repeat(PartFrame.Identity, anim.PartCount).ToArray());
+            var tracker = new SoundHookTracker(sounds.GetHooks);
+            List<SoundHook> Heard(MotionState state, bool immediate = false)
+            {
+                var heard = new List<SoundHook>();
+                door.SetMotion(state, immediate);
+                for (int i = 0; i < 60 * 8; i++)
+                {
+                    door.Advance(1 / 60.0);
+                    heard.AddRange(tracker.Update(AnimationPlace.Of(door)));
+                }
+                Assert.True(door.IsStill, $"0x{e.Id:X8}");
+                return heard;
+            }
+            Assert.Empty(Heard(Closed, immediate: true)); // shut when it comes into view
+            for (int twice = 0; twice < 2; twice++)
+            {
+                var opening = Heard(Open).Where(h => h.Frame == 0).ToList();
+                Assert.NotEmpty(opening);
+                Assert.Distinct(opening); // each of its sounds once
+                // Shut by the same swing played backwards: not again as it comes to rest on frame 0.
+                var closing = Heard(Closed);
+                if (back?.Anims.All(a => a.Framerate < 0) == true) Assert.DoesNotContain(closing, h => h is { Frame: 0, Direction: HookDirection.Forward });
+            }
+            creak++;
+        }
+        output.WriteLine($"{creak} doors and chests sound as they open");
+        Assert.True(creak > 15);
+
+        uint common = new ModelLibrary(portal).GetSetup(DoorSetup)!.DefaultSoundTable;
+        Assert.NotNull(sounds.Resolve(common, SoundType.Open, new Random(1)));
+        Assert.NotNull(sounds.Resolve(common, SoundType.Close, new Random(1)));
     }
 
     private static PartFrame[] Rest(Setup setup) =>

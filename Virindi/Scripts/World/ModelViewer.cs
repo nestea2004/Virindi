@@ -44,6 +44,9 @@ public partial class ModelViewer : Node3D
             int i = Array.IndexOf(args, name);
             return i >= 0 && i + 1 < args.Length ? Convert.ToUInt32(args[i + 1], 16) : fallback;
         }
+        // "--sounds": plays the model's animation sounds and says each ("--model 020000CE --motion 4000000C --then 4000000B" opens a door).
+        if (args.Contains("--sounds") && _main.Dats?.Portal is { } portal)
+            AddChild(new Virindi.Audio.AudioManager(new AcClient.Core.Dat.Sound.SoundLibrary(portal), _main.Models!.Library.GetSetup) { Tell = true });
         uint motion = Hex("--motion", 0), palette = Hex("--palette", 0);
         // Humans get their motion table from the server; default to the human one for them.
         uint table = Hex("--mtable", _id is 0x02000001 or 0x0200004E ? 0x09000001u : 0);

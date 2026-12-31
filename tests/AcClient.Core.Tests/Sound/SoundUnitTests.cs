@@ -75,15 +75,29 @@ public class SoundUnitTests
         ];
         var tracker = new SoundHookTracker(_ => hooks);
 
-        Assert.Empty(tracker.Update(0x03000001, 0.5, forward: true));
-        Assert.Single(tracker.Update(0x03000001, 2.1, forward: true));          // frame 2
-        Assert.Empty(tracker.Update(0x03000001, 2.9, forward: true));           // same frame
-        var step = tracker.Update(0x03000001, 6.0, forward: true);              // 3..6: forward hook only
-        Assert.Equal(SoundType.Footstep2, Assert.Single(step).SoundType);
-        Assert.Single(tracker.Update(0x03000001, 3.0, forward: true));          // wrap: 7.. then ..3 → frame 2
-        var back = tracker.Update(0x03000001, 1.5, forward: false);             // backward 2..1: frame 2 hook
-        Assert.Single(back);
-        Assert.Equal(2, back[0].Frame);
-        Assert.Single(tracker.Update(0x03000002, 2.0, forward: true));          // new animation starts on frame 2
+        // An animation of frames 0 to 7, looping.
+        AnimationPlace At(int segment, double frame, bool forward = true, int motion = 1, uint anim = 0x03000001, bool held = false) =>
+            new(motion, segment, anim, frame, forward, held ? (int)frame : forward ? 0 : 7, held ? (int)frame : forward ? 7 : 0, held);
+
+        Assert.Empty(tracker.Update(At(1, 0.5)));
+        Assert.Single(tracker.Update(At(1, 2.1)));                                // frame 2
+        Assert.Empty(tracker.Update(At(1, 2.9)));                                 // same frame
+        Assert.Empty(tracker.Update(At(1, 5.0)));                                 // 3..5: not the backward hook on 4
+        Assert.Equal([6, 2], tracker.Update(At(2, 3.0)).Select(h => h.Frame));    // round the loop: 6, 7, then 0..3
+        Assert.Equal([4, 2], tracker.Update(At(3, 1.5, forward: false, motion: 2)).Select(h => h.Frame).OrderDescending()); // backwards from the end
+        Assert.Empty(tracker.Update(At(4, 0.5, motion: 3)));                      // cut short: what was left stays silent
+        Assert.Single(tracker.Update(At(5, 2.0, motion: 4, anim: 0x03000002)));   // a new animation, from its start
+    }
+
+    [Fact]
+    public void A_held_frame_is_silent_but_the_swing_from_it_is_not()
+    {
+        IReadOnlyList<SoundHook> hooks = [new(0, HookDirection.Forward, SoundHookKind.Table, (uint)SoundType.Open)];
+        var tracker = new SoundHookTracker(_ => hooks);
+        AnimationPlace Shut(int motion, int segment) => new(motion, segment, 0x03000001, 0, true, 0, 0, Held: true);
+        Assert.Empty(tracker.Update(Shut(1, 1)));                                                  // closed when it comes into view
+        Assert.Single(tracker.Update(new(2, 2, 0x03000001, 0.4, true, 0, 30, Held: false)));       // opens from the same frame
+        Assert.Empty(tracker.Update(new(3, 3, 0x03000001, 3, false, 30, 0, Held: false)));
+        Assert.Empty(tracker.Update(Shut(3, 4)));                                                  // comes to rest
     }
 }

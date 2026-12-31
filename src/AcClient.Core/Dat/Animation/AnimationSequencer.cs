@@ -68,6 +68,12 @@ public sealed class AnimationSequencer
     /// <summary>Changes whenever a new segment starts playing (a link, a cycle, a loop coming round), for hook trackers.</summary>
     public int SegmentSerial => _serial;
 
+    /// <summary>Changes whenever a new motion takes over, cutting short what was playing (not when a segment runs out by itself).</summary>
+    public int MotionSerial { get; private set; }
+
+    /// <summary>Whether the current segment is one held frame (a door at rest), not a moving animation.</summary>
+    public bool SegmentHeld => _queue.Count > 0 && _queue[_index].Framerate == 0;
+
     /// <summary>The frame the current segment started from: its first frame, or its last when it plays backwards.</summary>
     public int SegmentStartFrame => _queue.Count == 0 ? 0 : _queue[_index].Rate >= 0 ? _queue[_index].Low : _queue[_index].High;
 
@@ -319,6 +325,7 @@ public sealed class AnimationSequencer
 
         _index = 0;
         _serial++;
+        MotionSerial++;
         if (_queue.Count > 0)
         {
             var first = _queue[0];

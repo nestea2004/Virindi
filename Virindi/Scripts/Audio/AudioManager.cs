@@ -45,6 +45,9 @@ public partial class AudioManager : Node
 
     public SoundLibrary Library { get; }
 
+    /// <summary>Says each wave as it starts playing, for checks.</summary>
+    public bool Tell { get; init; }
+
     /// <summary>Overall loudness, 0..1.</summary>
     public float MasterVolume { get; set; } = 0.8f;
     /// <summary>Loudness of the landscape ambience relative to everything else, 0..1.</summary>
@@ -205,6 +208,7 @@ public partial class AudioManager : Node
         v.Emitter = emitter;
         v.Started = ++_tick;
         v.Player.Play();
+        if (Tell) GD.Print($"sound: wave {waveId:X8} at {v.Player.VolumeDb:0.0} dB, playing {v.Player.Playing}");
         return true;
     }
 

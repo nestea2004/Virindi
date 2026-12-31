@@ -773,9 +773,9 @@ public partial class ObjectMarker : Node3D
 
         _sequencer.Advance(_pending);
         _pending = 0;
-        if (!Silent && _sounds is not null && _soundTable != 0 && AudioManager.Instance is { } audio)
+        if (!Silent && _sounds is not null && AudioManager.Instance is { } audio)
         {
-            var hooks = _sounds.Update(_sequencer.CurrentAnimation, _sequencer.CurrentFrame, _sequencer.PlayingForward);
+            var hooks = _sounds.Update(AcClient.Core.Dat.Sound.AnimationPlace.Of(_sequencer));
             if (hooks.Count > 0) audio.OnAnimationHooks(this, _soundTable, hooks, flat: Object.Guid == audio.PlayerGuid);
         }
         if (_effectHooks is not null && _effectResources is not null)
