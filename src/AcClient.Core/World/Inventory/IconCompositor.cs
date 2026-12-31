@@ -178,37 +178,88 @@ public static class IconCompositor
     }
 
     /// <summary>
-    /// Recolour the white trim without altering the shared DAT image or its alpha.
+    /// Recolour the pale trim round an icon black, without altering the shared DAT image or its alpha.
+    /// The trim is the outermost line of the shape: white, or one flat grey that runs most of the way
+    /// round. Greys further in are the item's own (steel blades, bone, cloth) and stay as they are.
     /// </summary>
     public static RgbaImage BlackOutline(RgbaImage icon)
     {
         int w = icon.Width, h = icon.Height;
         var src = icon.Pixels;
         var result = (byte[])src.Clone();
-        // Some icons have a one-pixel shadow outside the light rim. Check diagonals
-        // too so a curved or slanting edge doesn't leave a dotted white line.
-        bool NearEdge(int x, int y)
+
+        // How far each pixel is from the outside, diagonals included: 0 clear, 1 the outermost line,
+        // 2 the line inside it, 3 anything deeper.
+        var ring = new byte[w * h];
+        bool Touches(int x, int y, int wanted)
         {
-            const int radius = 2;
-            if (x < radius || y < radius || x + radius >= w || y + radius >= h) return true;
-            for (int row = y - radius; row <= y + radius; row++)
-            for (int col = x - radius; col <= x + radius; col++)
-                if (src[(row * w + col) * 4 + 3] == 0) return true;
+            for (int row = y - 1; row <= y + 1; row++)
+            for (int col = x - 1; col <= x + 1; col++)
+                if (row < 0 || col < 0 || row >= h || col >= w ? wanted == 0 : ring[row * w + col] == wanted) return true;
+            return false;
+        }
+        for (int p = 0; p < ring.Length; p++) ring[p] = (byte)(src[p * 4 + 3] == 0 ? 0 : 3);
+        for (int depth = 1; depth <= 2; depth++)
+            for (int p = 0; p < ring.Length; p++)
+                if (ring[p] == 3 && Touches(p % w, p / w, depth - 1)) ring[p] = (byte)depth;
+
+        int Low(int p) => Math.Min(src[p * 4], Math.Min(src[p * 4 + 1], src[p * 4 + 2]));
+        int High(int p) => Math.Max(src[p * 4], Math.Max(src[p * 4 + 1], src[p * 4 + 2]));
+
+        // A grey trim is one flat shade along at least half of the outermost line; shaded metal varies.
+        int edge = 0, flat = -1;
+        var shades = new int[256];
+        for (int p = 0; p < ring.Length; p++)
+        {
+            if (ring[p] != 1) continue;
+            edge++;
+            if (Low(p) >= 160 && High(p) - Low(p) <= 8) shades[Low(p)]++;
+        }
+        for (int s = 160; s < 230; s++)
+            if (shades[s] * 2 >= edge && edge > 0) flat = s;
+        bool Trim(int p) => Low(p) >= 230 || (flat >= 0 && Math.Abs(Low(p) - flat) <= 4 && High(p) - Low(p) <= 8);
+
+        // White inside the outermost line that joins the item's own pale shades, however long the run.
+        var own = new bool[w * h];
+        var run = new Queue<int>();
+        void Claim(int p) { if (!own[p] && ring[p] >= 2 && Low(p) >= 230) { own[p] = true; run.Enqueue(p); } }
+        for (int p = 0; p < ring.Length; p++)
+            if (ring[p] >= 2 && BesideOwnPale(p % w, p / w)) Claim(p);
+        while (run.TryDequeue(out int p))
+            for (int row = Math.Max(0, p / w - 1); row <= Math.Min(h - 1, p / w + 1); row++)
+            for (int col = Math.Max(0, p % w - 1); col <= Math.Min(w - 1, p % w + 1); col++) Claim(row * w + col);
+
+        for (int p = 0; p < ring.Length; p++)
+        {
+            if (ring[p] is not (1 or 2) || !Trim(p)) continue;
+            // The second line is trim where a dark shadow lies outside the rim, or where the rim is two
+            // thick at a step or corner. White joined to the item's own pale shades is its highlight.
+            if (ring[p] == 2 && (Outer(p, Trim) ? Low(p) < 230 || own[p] : !Outer(p, o => High(o) < 64))) continue;
+            result[p * 4] = result[p * 4 + 1] = result[p * 4 + 2] = 0;
+        }
+        return icon with { Pixels = result };
+
+        // Whether a neighbour on the outermost line is of a kind.
+        bool Outer(int p, Func<int, bool> kind)
+        {
+            for (int row = Math.Max(0, p / w - 1); row <= Math.Min(h - 1, p / w + 1); row++)
+            for (int col = Math.Max(0, p % w - 1); col <= Math.Min(w - 1, p % w + 1); col++)
+                if (ring[row * w + col] == 1 && kind(row * w + col)) return true;
             return false;
         }
 
-        for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++)
+        // A pale shade inside the outermost line that isn't trim, or white deeper in.
+        bool BesideOwnPale(int x, int y)
         {
-            int i = (y * w + x) * 4;
-            if (src[i + 3] == 0) continue;
-            int low = Math.Min(src[i], Math.Min(src[i + 1], src[i + 2]));
-            int high = Math.Max(src[i], Math.Max(src[i + 1], src[i + 2]));
-            // White and neutral grey trim only. Keep coloured highlights and the original alpha.
-            if ((low >= 230 || (low >= 160 && high - low <= 8)) && NearEdge(x, y))
-                result[i] = result[i + 1] = result[i + 2] = 0;
+            for (int row = Math.Max(0, y - 1); row <= Math.Min(h - 1, y + 1); row++)
+            for (int col = Math.Max(0, x - 1); col <= Math.Min(w - 1, x + 1); col++)
+            {
+                int p = row * w + col;
+                if (ring[p] < 2 || Low(p) < 130 || High(p) - Low(p) > 40) continue;
+                if (ring[p] == 3 || Low(p) < 230) return true;
+            }
+            return false;
         }
-        return icon with { Pixels = result };
     }
 
     /// <summary>Tint the white cores of Arc spells and Rushed Recovery while retaining the coloured streaks.</summary>

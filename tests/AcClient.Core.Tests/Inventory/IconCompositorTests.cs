@@ -47,6 +47,40 @@ public class IconCompositorTests : IClassFixture<RetailDatFixture>
     }
 
     [Fact]
+    public void A_steel_blade_keeps_its_greys_and_highlight_inside_the_black_trim()
+    {
+        // A strip five high: white trim, grey steel, a white highlight, grey steel, white trim.
+        byte[] rows = [255, 180, 240, 190, 255];
+        var px = new byte[9 * 7 * 4];
+        for (int y = 1; y <= 5; y++)
+        for (int x = 0; x < 9; x++)
+        {
+            int i = (y * 9 + x) * 4;
+            px[i] = px[i + 1] = px[i + 2] = rows[y - 1];
+            px[i + 3] = 255;
+        }
+        var output = IconCompositor.BlackOutline(RgbaImage.FromPixels(9, 7, px)).Pixels;
+        int[] middle = [.. Enumerable.Range(1, 5).Select(y => (int)output[(y * 9 + 4) * 4])];
+        Assert.Equal([0, 180, 240, 190, 0], middle);
+    }
+
+    [Fact]
+    public void A_flat_grey_trim_turns_black()
+    {
+        var px = new byte[7 * 7 * 4];
+        for (int y = 1; y <= 5; y++)
+        for (int x = 1; x <= 5; x++)
+        {
+            int i = (y * 7 + x) * 4;
+            bool rim = x is 1 or 5 || y is 1 or 5;
+            (px[i], px[i + 1], px[i + 2], px[i + 3]) = rim ? ((byte)184, (byte)184, (byte)184, (byte)255) : ((byte)120, (byte)60, (byte)20, (byte)255);
+        }
+        var output = IconCompositor.BlackOutline(RgbaImage.FromPixels(7, 7, px)).Pixels;
+        Assert.Equal(0, output[(1 * 7 + 3) * 4]);
+        Assert.Equal(120, output[(3 * 7 + 3) * 4]);
+    }
+
+    [Fact]
     public void Bottle_keeps_its_prism_and_draws_a_stopper_and_glass_foot_over_the_green_base()
     {
         if (_dats.Library is not { } library) return;
