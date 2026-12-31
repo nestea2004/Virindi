@@ -129,7 +129,7 @@ public sealed class VTankCharacterProfile
         return new MonsterEntry
         {
             PrimaryGuid = Equipment("WeaponToUse"), SecondaryGuid = Equipment("SecondaryEquip"),
-            Name = name, Priority = Math.Clamp(priority, 0, 100), Enabled = !skip, NeverAttack = skip,
+            Name = name, Priority = Math.Clamp(priority, 0, 100), PriorityByHand = true, Enabled = !skip, NeverAttack = skip,
             UseDefaultDamage = damage is null, Element = damage ?? DamageElement.Piercing,
             Ring = ring, Streak = streak, Vuln = Flag("Vuln") == true, Yield = Flag("Yield") == true,
             Imperil = Flag("Imperil") == true

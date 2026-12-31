@@ -29,6 +29,7 @@ public class CombatModuleTests
         {
             Engine = new BotEngine(Host, [Combat]);
             Engine.Macro.CombatType = type;
+            Combat.Settings.PriorityByLevel = false; // on by itself; it would add an Appraise to what is sent
             setup?.Invoke(Combat.Settings);
             Combat.Targets.MonstersChanged();
             Engine.Start();
@@ -777,6 +778,74 @@ public class CombatModuleTests
         }
         else rig.Run(8); // no answer ever came: not stuck
         Assert.Contains("Cast 21 on 80000002", rig.Take());
+    }
+
+    private static void Assessed(Rig rig, uint guid, int level) =>
+        rig.Host.Appraisals[guid] = new ItemAppraisal { Guid = guid, Success = true, Ints = { [25] = level } };
+
+    [Fact]
+    public void A_much_tougher_newcomer_is_assessed_and_fought_next()
+    {
+        var rig = Caster(s => s.PriorityByLevel = true);
+        rig.Run();
+        Assessed(rig, 0x80000001, 100);
+        rig.Run(1);
+        rig.Take();
+        rig.Monster(0x80000002, "Shou-jen", 14, 5);
+        rig.Monster(0x80000003, "Mite", 6, 5);
+        rig.Run(1.5);
+        Assert.Equal(["Appraise 80000002", "Appraise 80000003"], rig.Take().Where(s => s.StartsWith("Appraise")).Order());
+        Assessed(rig, 0x80000002, 160);
+        Assessed(rig, 0x80000003, 110); // tougher, but not much
+        rig.Run(1);
+        Assert.Equal([1, 2, 1], new[] { "Golem", "Shou-jen", "Mite" }.Select(n => rig.Combat.Targets.ExactEntry(n)!.Priority));
+        Assert.Equal(0x80000001u, rig.Combat.Target!.Guid); // the cast under way ends first
+        rig.Host.RaiseUseDone();
+        rig.Run(0.2);
+        Assert.Equal(0x80000002u, rig.Combat.Target!.Guid);
+    }
+
+    [Fact]
+    public void Priorities_set_by_hand_stay_and_beat_the_ones_by_level()
+    {
+        var rig = new Rig(setup: s => s.Monsters.AddRange([
+            new() { Name = "Cow", Level = 5 }, new() { Name = "Fiun", Level = 100 }, new() { Name = "Olthoi", Level = 200 },
+            new() { Name = "Mine", Level = 50, Priority = 3, PriorityByHand = true }, new() { Name = "Old", Priority = 9 }, new() { Name = "Unmet" }]));
+        int[] Priorities() => rig.Combat.Settings.Monsters.Select(m => m.Priority).ToArray();
+        rig.Combat.Settings.PriorityByLevel = true;
+        rig.Combat.RankByLevel();
+        Assert.Equal([1, 2, 2, 3, 9, 1], Priorities()); // Olthoi would be 3, but by hand wins
+        rig.Combat.Settings.PriorityByLevel = false;
+        rig.Combat.RankByLevel();
+        Assert.Equal([1, 1, 1, 3, 9, 1], Priorities());
+    }
+
+    [Fact]
+    public void A_monster_that_never_shows_its_level_is_not_assessed_forever()
+    {
+        var rig = Caster(s => s.PriorityByLevel = true);
+        rig.Run(60);
+        Assert.Equal(3, rig.Take().Count(s => s.StartsWith("Appraise")));
+        Assert.Equal(1, rig.Combat.Targets.ExactEntry("Golem")!.Priority);
+    }
+
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(1, true)]
+    public void The_danger_zone_does_not_leave_a_higher_priority_monster(int priority, bool switches)
+    {
+        var rig = Caster(s => { s.DangerZone = true; s.DangerZoneRadius = 5; s.SwitchIfBetterTarget = false; });
+        rig.Run();
+        var golem = rig.Combat.Targets.ExactEntry("Golem")!;
+        golem.Priority = priority;
+        rig.Host.Find(0x80000001)!.Position = new Position(0xA9B40011, new Vector3(18, 10, 0), Quaternion.Identity);
+        var me = rig.Host.Player!.Position!.Value;
+        rig.Combat.Settings.Monsters.Add(Listed("Mite"));
+        rig.Combat.Targets.MonstersChanged();
+        rig.Monster(0x80000002, "Mite", me.Global.X % 192 + 1, me.Global.Y % 192);
+        rig.Host.RaiseCombatNotice(new CombatNotice(CombatNoticeKind.YouWereHit, "Mite", DamageType.Pierce, 0.1, 10));
+        rig.Host.RaiseUseDone();
+        Assert.Equal(switches ? 0x80000002u : 0x80000001u, rig.Combat.Target!.Guid);
     }
 
     [Fact]

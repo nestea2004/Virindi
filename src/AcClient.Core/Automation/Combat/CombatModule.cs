@@ -203,6 +203,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
 
     public override void Background(BotContext ctx)
     {
+        LearnLevels(ctx);
         if (_jiggle != 0 && (!Settings.DoJiggle || ctx.Now >= _jiggleUntil || ctx.Host.NavPlayerControlling))
             StopCombatMovement(ctx);
         // Remember the ammunition in use, to reload with the same.
@@ -486,6 +487,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (!Settings.DangerZone || ctx.Now >= _dangerUntil || ctx.Host.Player is not { } player) return false;
         if (Targets.DistanceTo(player, target) <= Settings.DangerZoneRadius) return false;
         if (Targets.FindBestTarget(ctx.Host.Objects, player, ctx.Now, Settings.DangerZoneRadius) is not { } close || close.Guid == target.Guid) return false;
+        if (Targets.Priority(close) < Targets.Priority(target)) return false; // never leave a tougher one for what is nearer
         Engage(ctx, close, "Danger zone");
         return true;
     }

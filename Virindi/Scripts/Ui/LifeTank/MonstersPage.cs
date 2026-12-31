@@ -55,6 +55,7 @@ public partial class MonstersPage : LifeTankPage
         options.AddThemeConstantOverride("separation", 20);
         options.AddChild(MenuKit.Check("Add new monsters automatically", _combat.Settings.AutoAddMonster, on => { _combat.Settings.AutoAddMonster = on; Changed(); }));
         options.AddChild(MenuKit.Check("Attack monsters not on the list", _combat.Settings.AttackAny, on => { _combat.Settings.AttackAny = on; Changed(); }));
+        options.AddChild(MenuKit.Check("Tougher monsters first", _combat.Settings.PriorityByLevel, on => { _combat.Settings.PriorityByLevel = on; _combat.RankByLevel(); Changed(); }));
         options.AddChild(_count = MenuKit.Text("", MenuKit.Muted));
         column.AddChild(options);
 
@@ -92,7 +93,8 @@ public partial class MonstersPage : LifeTankPage
             });
             attack.TooltipText = "Skip allows retaliation and Attack any. Never blocks both.";
             var priority = new SpinBox { MinValue = 0, MaxValue = 100, Step = 1, Value = entry.Priority, CustomMinimumSize = new Vector2(82, 30) };
-            priority.ValueChanged += v => { entry.Priority = (int)v; Edited(); };
+            priority.TooltipText = "Higher goes first." + (entry.Level is int level ? $" Level {level}." : "") + " A number you set is kept, and beats the ones LifeTank sets.";
+            priority.ValueChanged += v => { entry.Priority = (int)v; entry.PriorityByHand = true; Edited(); };
             _table.Add(entry,
                 (attack, null),
                 (entry.Name + (entry.Prefix ? "*" : ""), MenuKit.Ink),

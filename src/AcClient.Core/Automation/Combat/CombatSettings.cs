@@ -64,6 +64,10 @@ public sealed class MonsterEntry
     public bool Imperil { get; set; } = true;
     /// <summary>Higher numbers win. Monsters without a matching rule have priority 0.</summary>
     public int Priority { get; set; } = 1;
+    /// <summary>The priority was chosen by the player: never set by LifeTank.</summary>
+    public bool PriorityByHand { get; set; }
+    /// <summary>Its level, once LifeTank has assessed one.</summary>
+    public int? Level { get; set; }
     /// <summary>Attack it at all.</summary>
     public bool Enabled { get; set; } = true;
 }
@@ -193,5 +197,7 @@ public sealed class CombatSettings
 
     // ---- monster list (Monsters tab)
     public bool AutoAddMonster { get; set; } = true;
+    /// <summary>Learn the monsters' levels and give much tougher ones a higher priority, unless one was set by hand.</summary>
+    public bool PriorityByLevel { get; set; } = true;
     public List<MonsterEntry> Monsters { get; set; } = new();
 }
