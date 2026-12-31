@@ -65,12 +65,15 @@ public static class RadarBlips
     /// <summary>
     /// Whether the radar shows it: what the server marks as never shown is left out, and plain
     /// items (torches, furniture, things on the floor) show only when the server asks for them.
+    /// Doors never show.
     /// </summary>
     public static bool IsShown(WorldObject o)
     {
         var show = (RadarBehavior)o.Details.RadarBehavior;
         if (show == RadarBehavior.ShowNever || (o.DescriptionFlags & ObjectDescriptionFlags.UiHidden) != 0) return false;
-        return Classify(o) != BlipKind.Item || show != RadarBehavior.Undefined;
+        var kind = Classify(o);
+        if (kind == BlipKind.Door) return false;
+        return kind != BlipKind.Item || show != RadarBehavior.Undefined;
     }
 
     /// <summary>What a kind is called, for the radar's tooltips.</summary>

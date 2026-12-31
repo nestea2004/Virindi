@@ -72,7 +72,7 @@ public partial class Minimap
         /// <summary>
         /// One mark, a shape to each kind: monsters round, players round and ringed, NPCs and
         /// vendors square, fellows a green triangle (the leader's pointing up), players of your
-        /// allegiance a hollow square, portals hollow, lifestones a diamond, doors a bar, corpses a cross.
+        /// allegiance a hollow square, portals hollow, lifestones a diamond, corpses a cross.
         /// Indoors, things on another level are faint, with an arrow up or down.
         /// </summary>
         private void DrawBlip(Vector2 at, Blip blip)
@@ -118,10 +118,6 @@ public partial class Minimap
                 case BlipKind.Npc or BlipKind.Vendor:
                     DrawRect(new Rect2(at - new Vector2(r + 1, r + 1), new Vector2(2 * r + 2, 2 * r + 2)), edge);
                     DrawRect(new Rect2(at - new Vector2(r, r), new Vector2(2 * r, 2 * r)), colour);
-                    break;
-                case BlipKind.Door:
-                    DrawRect(new Rect2(at - new Vector2(4, 2.5f), new Vector2(8, 5)), edge);
-                    DrawRect(new Rect2(at - new Vector2(3, 1.5f), new Vector2(6, 3)), colour);
                     break;
                 case BlipKind.Corpse:
                     foreach (var (c, w) in new[] { (edge, 3.4f), (colour, 1.6f) })

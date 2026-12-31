@@ -65,7 +65,8 @@ public class FloorPlanTests(ITestOutputHelper output)
         }
         Assert.False(RadarBlips.IsShown(O(ItemType.Misc)));
         Assert.True(RadarBlips.IsShown(O(ItemType.Misc, show: RadarBehavior.ShowAlways)));
-        Assert.True(RadarBlips.IsShown(O(ItemType.Misc, ObjectDescriptionFlags.Door)));
+        Assert.False(RadarBlips.IsShown(O(ItemType.Misc, ObjectDescriptionFlags.Door)));
+        Assert.False(RadarBlips.IsShown(O(ItemType.Misc, ObjectDescriptionFlags.Door, RadarBehavior.ShowAlways)));
         Assert.True(RadarBlips.IsShown(O(ItemType.Portal)));
         Assert.True(RadarBlips.IsShown(O(ItemType.Creature, ObjectDescriptionFlags.Attackable)));
         Assert.False(RadarBlips.IsShown(O(ItemType.Creature, ObjectDescriptionFlags.Attackable, RadarBehavior.ShowNever)));
