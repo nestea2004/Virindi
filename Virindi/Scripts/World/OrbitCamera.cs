@@ -9,7 +9,7 @@ namespace Virindi.World;
 /// mouse; the camera-reset key (Numpad 0) puts it back behind you and following again.
 /// Scrolling in past the closest zoom, or the first-person key (Numpad .), looks out of the
 /// character's own eyes; scrolling out or either key goes back. The numpad's 4, 6, 8 and 2 swing
-/// the camera while held and + and - zoom, easing in and out of the movement.
+/// the camera while held and + and - zoom out and in, easing in and out of the movement.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
@@ -30,8 +30,9 @@ public partial class OrbitCamera : Camera3D
     private float _lookedHeading;     // and which way it faced
 
     private static readonly string[] CameraKeys =
-        { GameAction.CameraLeft, GameAction.CameraRight, GameAction.CameraUp, GameAction.CameraDown, GameAction.ZoomIn, GameAction.ZoomOut };
+        { GameAction.CameraLeft, GameAction.CameraRight, GameAction.CameraUp, GameAction.CameraDown };
     private readonly HashSet<string> _keys = new(); // camera keys held down, pressed while nothing else had the keyboard
+    private Key _zoomKey;                           // Numpad + or - held down: these two are not on the Keybinds page
     private Vector3 _swing;                         // the keys' current speed: yaw, pitch (rad/s) and zoom (1/s)
     private const float YawSpeed = 1.8f, PitchSpeed = 1.1f, ZoomSpeed = 1.4f;
     private const float SwingEase = 9f;             // how quickly the keys reach full speed and stop again (1/s)
@@ -126,9 +127,17 @@ public partial class OrbitCamera : Camera3D
         {
             if (!Virindi.Keybinds.Matches(e, key)) continue;
             _keys.Add(key);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        // Numpad + and -, unless you bound that key to something else.
+        if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.KpAdd or Key.KpSubtract } zoom
+            && Virindi.Keybinds.Conflicts(KeyChord.Of(zoom.PhysicalKeycode)).Count == 0)
+        {
+            _zoomKey = zoom.PhysicalKeycode;
             // Zooming in stops at the closest; pressing again there goes on into the character's eyes.
-            if (key == GameAction.ZoomIn && !FirstPerson && _distance <= Closest) SetFirstPerson(true);
-            else if (key == GameAction.ZoomOut && FirstPerson) { SetFirstPerson(false); _distance = Closest; }
+            if (ZoomsOut(_zoomKey) && FirstPerson) { SetFirstPerson(false); _distance = Closest; }
+            else if (!ZoomsOut(_zoomKey) && !FirstPerson && _distance <= Closest) SetFirstPerson(true);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -174,17 +183,21 @@ public partial class OrbitCamera : Camera3D
         }
     }
 
+    /// <summary>Numpad + zooms out and - in, unless Options' "Invert zoom keys" is on.</summary>
+    private static bool ZoomsOut(Key key) => key == Key.KpAdd != GameSettings.Current.InvertZoomKeys;
+
     /// <summary>Swings and zooms by the held camera keys.</summary>
     private void StepKeys(float dt)
     {
         _keys.RemoveWhere(key => !Virindi.Keybinds.IsPressed(key));
+        if (_zoomKey != Key.None && !Input.IsPhysicalKeyPressed(_zoomKey)) _zoomKey = Key.None;
         float Axis(string plus, string minus) => (_keys.Contains(plus) ? 1f : 0f) - (_keys.Contains(minus) ? 1f : 0f);
         // The camera itself goes the way of the key; in first person your eyes do.
         float eyes = FirstPerson ? -1f : 1f;
         var wanted = new Vector3(
             eyes * YawSpeed * Axis(GameAction.CameraRight, GameAction.CameraLeft),
             eyes * PitchSpeed * Axis(GameAction.CameraDown, GameAction.CameraUp),
-            ZoomSpeed * Axis(GameAction.ZoomOut, GameAction.ZoomIn));
+            _zoomKey == Key.None ? 0 : ZoomsOut(_zoomKey) ? ZoomSpeed : -ZoomSpeed);
         _swing = _swing.Lerp(wanted, 1f - Mathf.Exp(-SwingEase * dt));
         if (wanted == Vector3.Zero && _swing.LengthSquared() < 1e-5f) { _swing = Vector3.Zero; return; }
 

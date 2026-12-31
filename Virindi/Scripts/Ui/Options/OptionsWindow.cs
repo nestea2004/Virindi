@@ -30,7 +30,6 @@ public partial class OptionsWindow : MenuWindow
     public static Func<CharacterOption, bool?>? ReadOption { get; set; }
     public static Action<CharacterOption, bool>? SetOption { get; set; }
 
-    private CheckBox? _invertZoom;
     private readonly List<Page> _shown = new(); // the pages this window has, in tab order
 
     /// <param name="characterPage">False at character select: the Character page needs a character in the world.</param>
@@ -49,10 +48,6 @@ public partial class OptionsWindow : MenuWindow
         keys.AddChild(_keys);
         _keys.DefaultsPressed += () => AskDefaults(Page.Keybindings);
         VisibilityChanged += () => { if (Visible) RefreshServerOptions(); };
-        // The zoom keys can be changed on the Keybinds page too.
-        void Zoom() => _invertZoom?.SetPressedNoSignal(Keybinds.ZoomInverted);
-        Keybinds.Changed += Zoom;
-        TreeExiting += () => Keybinds.Changed -= Zoom;
     }
 
     /// <summary>Shows the server's current value of the character options (greyed out while not logged in).</summary>
@@ -90,7 +85,6 @@ public partial class OptionsWindow : MenuWindow
             return;
         }
         GameSettings.Current.ResetToDefaults(Groups[(int)page]);
-        if (page == Page.Interface) Keybinds.ZoomInverted = false;
         var holder = Page(_shown.IndexOf(page));
         foreach (var child in holder.GetChildren()) { holder.RemoveChild(child); child.QueueFree(); }
         Fill(page, holder);
@@ -242,7 +236,7 @@ public partial class OptionsWindow : MenuWindow
         Check(grid, "Mute when Virindi isn't the active window", s.MuteInBackground, v => s.MuteInBackground = v);
     }
 
-    private void BuildInterface(Sheet grid, GameSettings s)
+    private static void BuildInterface(Sheet grid, GameSettings s)
     {
         grid.Group("User Interface Options");
         // The UI scale resizes this window too, so it applies when the slider is let go.
@@ -261,8 +255,7 @@ public partial class OptionsWindow : MenuWindow
         grid.Group("Camera and Mouse Options");
         Slider(grid, "Mouse-look sensitivity", 0.1, 3, 0.05, s.MouseSensitivity, v => $"{v:0.00}x", v => s.MouseSensitivity = (float)v);
         Check(grid, "Invert mouse Y", s.InvertY, v => s.InvertY = v);
-        _invertZoom = Check(grid, "Invert zoom keys", Keybinds.ZoomInverted, v => Keybinds.ZoomInverted = v);
-        _invertZoom.TooltipText = "Off: Numpad + zooms out and Numpad - zooms in. On: the other way round.";
+        Check(grid, "Invert zoom keys", s.InvertZoomKeys, v => s.InvertZoomKeys = v).TooltipText = "Off: Numpad + zooms out and Numpad - zooms in. On: the other way round.";
         Slider(grid, "Camera distance", 3, 60, 1, s.CameraDistance, v => $"{v:0} m", v => s.CameraDistance = (float)v);
 
         // Unit frames and the buff bar (top-left and top-right of the HUD).

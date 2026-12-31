@@ -142,6 +142,7 @@ public sealed class GameSettings
     private string _screenshotFolder = ""; // "": the game's own folder (user://screenshots)
     private float _mouseSensitivity = 1f;
     private bool _invertY;
+    private bool _invertZoomKeys;
     private float _cameraDistance = 7f;
     private BarTextSetting _barText = BarTextSetting.Value;
     private bool _lowHealthWarning = true;
@@ -181,6 +182,8 @@ public sealed class GameSettings
     /// <summary>Mouse-look multiplier (0.1-3); see <see cref="MouseLook"/>.</summary>
     public float MouseSensitivity { get => _mouseSensitivity; set => Set(ref _mouseSensitivity, Mathf.Clamp(value, 0.1f, 3f), nameof(MouseSensitivity)); }
     public bool InvertY { get => _invertY; set => Set(ref _invertY, value, nameof(InvertY)); }
+    /// <summary>Numpad + zooms in and - out, instead of + out and - in.</summary>
+    public bool InvertZoomKeys { get => _invertZoomKeys; set => Set(ref _invertZoomKeys, value, nameof(InvertZoomKeys)); }
     /// <summary>Default camera distance in metres (3-60); scrolling still zooms from there.</summary>
     public float CameraDistance { get => _cameraDistance; set => Set(ref _cameraDistance, Mathf.Clamp(value, 3f, 60f), nameof(CameraDistance)); }
 
@@ -253,6 +256,7 @@ public sealed class GameSettings
         {
             _uiScale = d._uiScale; _chatTimestamps = d._chatTimestamps; _chatTextSize = d._chatTextSize; _lockWindows = d._lockWindows; _showQuestStamps = d._showQuestStamps; _showNames = d._showNames; _showNpcNames = d._showNpcNames; _screenshotFolder = d._screenshotFolder;
             _mouseSensitivity = d._mouseSensitivity; _invertY = d._invertY; _cameraDistance = d._cameraDistance;
+            _mouseSensitivity = d._mouseSensitivity; _invertZoomKeys = d._invertZoomKeys; _cameraDistance = d._cameraDistance;
             _barText = d._barText; _lowHealthWarning = d._lowHealthWarning; _buffIconSize = d._buffIconSize; _showItemSpells = d._showItemSpells;
             _debuffIconSize = d._debuffIconSize; _buffsPerRow = d._buffsPerRow; _debuffsPerRow = d._debuffsPerRow;
             _buffCompactTimers = d._buffCompactTimers; _debuffCompactTimers = d._debuffCompactTimers;
@@ -474,6 +478,7 @@ public sealed class GameSettings
         s._screenshotFolder = (string)c.GetValue("interface", "screenshot_folder", s._screenshotFolder);
         s._mouseSensitivity = Mathf.Clamp((float)c.GetValue("interface", "mouse_sensitivity", s._mouseSensitivity), 0.1f, 3f);
         s._invertY = (bool)c.GetValue("interface", "invert_y", s._invertY);
+        s._invertZoomKeys = (bool)c.GetValue("interface", "invert_zoom_keys", s._invertZoomKeys);
         s._cameraDistance = Mathf.Clamp((float)c.GetValue("interface", "camera_distance", s._cameraDistance), 3f, 60f);
         s._barText = Enum<BarTextSetting>(c, "interface", "bar_text", s._barText);
         s._bagSort = Enum<AcClient.Core.World.Inventory.BagSort>(c, "interface", "bag_sort", s._bagSort);
@@ -540,6 +545,7 @@ public sealed class GameSettings
         c.SetValue("interface", "screenshot_folder", ScreenshotFolder);
         c.SetValue("interface", "mouse_sensitivity", MouseSensitivity);
         c.SetValue("interface", "invert_y", InvertY);
+        c.SetValue("interface", "invert_zoom_keys", InvertZoomKeys);
         c.SetValue("interface", "camera_distance", CameraDistance);
         c.SetValue("interface", "bar_text", BarText.ToString());
         c.SetValue("interface", "bag_sort", BagSort.ToString());

@@ -61,13 +61,11 @@ public static class GameAction
     /// <summary>Looks out of the character's own eyes, or back (retail CameraViewFirstPerson).</summary>
     public const string FirstPerson = "first_person";
 
-    /// <summary>Held: the camera swings round, over or in and out smoothly (the original's numpad keys).</summary>
+    /// <summary>Held: the camera swings round and over smoothly (the original's numpad keys).</summary>
     public const string CameraLeft = "camera_left";
     public const string CameraRight = "camera_right";
     public const string CameraUp = "camera_up";
     public const string CameraDown = "camera_down";
-    public const string ZoomIn = "camera_zoom_in";
-    public const string ZoomOut = "camera_zoom_out";
 
     /// <summary>Resting poses, held until you move or press the key again.</summary>
     public const string Sit = "sit";
