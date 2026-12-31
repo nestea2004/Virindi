@@ -293,7 +293,7 @@ public partial class OptionsWindow : MenuWindow
         Row(CharacterOption.ShareFellowshipLoot, "Share loot", "The rest of your fellowship may loot what you kill.");
         grid.Group("Combat");
         Row(CharacterOption.AutoRepeatAttacks, "Repeat attacks", "Keep attacking the same target until it dies. Off: one attack each time you press the key.");
-        Row(CharacterOption.AutoTarget, "Auto-target", "Attacking with nothing selected picks the nearest enemy.");
+        Row(CharacterOption.AutoTarget, "Auto-target", "Attacking with nothing selected picks the nearest enemy in sight. When the one you are fighting dies, the next one is selected.");
         Row(CharacterOption.UseChargeAttack, "Charge attacks", "On: a short sprint to a melee target, which gives up if it is too far. Off: you run to it at your normal speed, however far.");
         Row(CharacterOption.LeadMissileTargets, "Lead missile targets", "Arrows, bolts and thrown weapons are aimed at where a moving target will be. Off: at where it is.");
         Row(CharacterOption.UseFastMissiles, "Fast missiles", "Arrows, bolts and thrown weapons fly faster, in a flatter line.");

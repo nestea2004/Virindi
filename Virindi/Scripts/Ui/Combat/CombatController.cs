@@ -455,10 +455,21 @@ public partial class CombatController : Node
         if (send) Attack(_powerBar.Height, _powerBar.Power);
     }
 
+    /// <summary>
+    /// The "Auto Target" character option: picks (and selects) the closest enemy, or null when the
+    /// option is off or none is in sight. Asked when attacking with nothing to attack selected.
+    /// </summary>
+    public Func<uint?>? AutoTarget { get; set; }
+
+    /// <summary>Whether what is selected can be attacked: a creature or player, still there.</summary>
+    private bool CanAttack() =>
+        _currentTarget() is { } target && target != _client.PlayerGuid && _client.Objects.TryGetValue(target, out var o)
+        && o.IsCreature && o.IsInWorld && (o.DescriptionFlags & AcClient.Core.World.Interaction.ObjectDescriptionFlags.Attackable) != 0;
+
     /// <summary>Attacks the current target at a height with power (or accuracy) 0..1.</summary>
     public void Attack(AttackHeight height, float power)
     {
-        if (_currentTarget() is not { } target)
+        if ((CanAttack() ? _currentTarget() : AutoTarget?.Invoke() ?? _currentTarget()) is not { } target)
         {
             Say("You must select a target to attack.");
             return;

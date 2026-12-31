@@ -139,6 +139,7 @@ public partial class WorldScreen : Node3D
         _plugins.View = marks;
         yield return "- plugin view";
         _combat = new CombatController(_client, () => _targetGuid, _hud, _main.Dats);
+        _combat.AutoTarget = AutoTarget;
         AddChild(_combat);
         yield return "- combat";
         // What meta expressions read and do beyond the network model: the selection, quests, skills.
@@ -538,6 +539,7 @@ public partial class WorldScreen : Node3D
 
     private void OnMotionChanged(uint guid, MotionState state) => _main.Post(this, () =>
     {
+        if (state.ForwardCommand == AcClient.Core.Dat.Animation.AnimationSequencer.Dead) Died(guid);
         if (!_markers.TryGetValue(guid, out var marker)) return;
         // Our own character animates from local input (the server's echo would lag behind it),
         // but the server's one-shot actions, like spell gestures, still play on it.
@@ -796,6 +798,8 @@ public partial class WorldScreen : Node3D
     {
         _waiting.Remove(guid);
         Unhold(guid);
+        if (_knownHealth.TryGetValue(guid, out float health) && health <= 0) Died(guid); // its death animation never came
+        _dead.Remove(guid);
         if (_markers.Remove(guid, out var marker))
         {
             foreach (var item in marker.HeldItems) _heldBy.Remove(item); // freed with their holder
@@ -1068,6 +1072,28 @@ public partial class WorldScreen : Node3D
     /// <summary>Where your character is, as predicted (or as the server last said).</summary>
     private AcClient.Core.World.Position? Here() => _player.PredictedPosition
         ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
+
+    private readonly HashSet<uint> _dead = new(); // creatures seen dying, until they are gone
+
+    /// <summary>
+    /// Selects the closest enemy in sight, if the character's "Auto Target" option is on (it is
+    /// until turned off); null when there is none.
+    /// </summary>
+    private uint? AutoTarget()
+    {
+        if (_client.Option(AcClient.Core.World.Character.CharacterOption.AutoTarget) == false || Here() is not { } p) return null;
+        var pick = AcClient.Core.World.Combat.TabTargeting.Closest(_client.Objects.Values, _client.PlayerGuid, p.Global, _dead.Contains, InSight);
+        if (pick is not { } guid || !_client.Objects.TryGetValue(guid, out var enemy)) return null;
+        SetTarget(enemy);
+        return guid;
+    }
+
+    /// <summary>A creature died: in combat, "Auto Target" moves on from it to the next one. LifeTank chooses its own.</summary>
+    private void Died(uint guid)
+    {
+        if (!_dead.Add(guid) || guid != _targetGuid || guid == _client.PlayerGuid) return;
+        if (_combat.InCombat && !_lifeTank.Engine.Running && !_portal.IsActive) AutoTarget();
+    }
 
     /// <summary>The original client's examine and selection keys. True if <paramref name="e"/> was one.</summary>
     private bool SelectionKeys(InputEvent e)

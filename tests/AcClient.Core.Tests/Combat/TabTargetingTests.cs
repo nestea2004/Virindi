@@ -26,6 +26,18 @@ public class TabTargetingTests
     }
 
     [Fact]
+    public void Auto_target_takes_the_closest_living_enemy_in_sight()
+    {
+        var pet = Mob(1, 100, 101);
+        pet.Details.PetOwner = Self;
+        var objects = new[] { pet, Mob(2, 100, 103), Mob(3, 100, 96), Mob(4, 100, 110), Mob(5, 100, 102, attackable: false) };
+        Assert.Equal(2u, TabTargeting.Closest(objects, Self, Here, _ => false, _ => true));
+        Assert.Equal(3u, TabTargeting.Closest(objects, Self, Here, g => g == 2, _ => true)); // 2 just died
+        Assert.Equal(4u, TabTargeting.Closest(objects, Self, Here, g => g == 2, o => o.Guid != 3)); // 3 is behind a wall
+        Assert.Null(TabTargeting.Closest(objects, Self, Here, _ => false, _ => false));
+    }
+
+    [Fact]
     public void Nothing_in_range_targets_nothing()
     {
         var objects = new[] { Mob(0x80000001, 100, 100 + TabTargeting.Range + 1) };

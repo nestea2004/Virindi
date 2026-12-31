@@ -35,6 +35,14 @@ public sealed class TabTargeting : ITargetCycler
         o.Guid != self && o.IsCreature && !o.IsPlayer && o.IsInWorld
         && (o.DescriptionFlags & ObjectDescriptionFlags.Attackable) != 0;
 
+    /// <summary>
+    /// The enemy the "Auto Target" option turns to: the closest one still alive that you can see.
+    /// Someone's pet never counts. <paramref name="inSight"/> is asked nearest first, only as far as needed.
+    /// </summary>
+    public static uint? Closest(IEnumerable<WorldObject> objects, uint? self, Vector3 from, Func<uint, bool> isDead, Func<WorldObject, bool> inSight) =>
+        Candidates(objects, self, from, 0, (o, me) => IsEnemy(o, me) && o.Details.PetOwner == 0 && !isDead(o.Guid))
+            .Select(c => c.Enemy).FirstOrDefault(inSight)?.Guid;
+
     /// <summary>The enemies in range, nearest first, with whether each is in front.</summary>
     public static List<(WorldObject Enemy, float Distance, bool InFront)> Candidates(
         IEnumerable<WorldObject> objects, uint? self, Vector3 from, float heading, Func<WorldObject, uint?, bool>? counts = null)
