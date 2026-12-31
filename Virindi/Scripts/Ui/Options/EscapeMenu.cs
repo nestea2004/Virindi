@@ -3,7 +3,7 @@ using Godot;
 namespace Virindi.Ui.Options;
 
 /// <summary>
-/// The in-game menu: Resume, Options, Log out, Quit, over a dimmed screen. Opening it is the
+/// The in-game menu: Resume, Options, Key Bindings, Chess, Log out, Quit, over a dimmed screen. Opening it is the
 /// owner's job (Escape when nothing else wants it); once open it handles Escape itself:
 /// Escape in Options goes back to the menu, Escape in the menu resumes.
 /// </summary>
@@ -18,6 +18,9 @@ public partial class EscapeMenu : Control
 
     /// <summary>"Character select": log the character out but stay connected (the world screen sets it).</summary>
     public Action? CharacterSelect { get; set; }
+
+    /// <summary>"Chess": show the chess window (the world screen sets it).</summary>
+    public Action? Chess { get; set; }
 
     /// <summary>Raised when the menu closes (resume), so the owner can give focus back to the game.</summary>
     public event Action? Resumed;
@@ -125,6 +128,11 @@ public partial class EscapeMenu : Control
         stack.AddChild(MenuButton("Resume", Close));
         stack.AddChild(MenuButton("Options", () => OpenOptions()));
         stack.AddChild(MenuButton("Key Bindings", () => OpenOptions(OptionsWindow.Page.Keybindings)));
+        stack.AddChild(MenuButton("Chess", () =>
+        {
+            Close();
+            Chess?.Invoke();
+        }));
         stack.AddChild(MenuButton("Character Select", () =>
         {
             Visible = false;

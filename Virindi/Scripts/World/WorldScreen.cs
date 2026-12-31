@@ -38,6 +38,7 @@ public partial class WorldScreen : Node3D
     private Virindi.Ui.Character.CharacterWindow? _characterWindow;
     private PortalSpace _portal = null!;
     private EscapeMenu _menu = null!;
+    private Virindi.Ui.Chess.ChessUi? _chess;
     private CombatController _combat = null!;
     private Virindi.Ui.Inventory.InventoryUi _inventory = null!;
     private TargetIndicator _targetRing = null!;
@@ -204,6 +205,10 @@ public partial class WorldScreen : Node3D
         var barber = Virindi.Ui.Barber.BarberUi.ForClient(_client, _main);
         barber.Say = text => _hud.OnChat(new AcClient.Core.Messages.ChatLine(AcClient.Core.Messages.ChatMessageType.System, "", text));
         AddChild(barber);
+        var chess = _chess = Virindi.Ui.Chess.ChessUi.ForClient(_client, _main);
+        chess.Say = barber.Say;
+        AddChild(chess);
+        _menu.Chess = chess.Open;
         // The corner window buttons call the windows directly (they listen for real key presses).
         _hud.Menu.Handlers[GameAction.OpenInventory] = inventory.ToggleBackpack;
         _hud.Menu.Handlers[GameAction.OpenSpellbook] = _combat.ToggleSpellbook;
@@ -1302,7 +1307,7 @@ public partial class WorldScreen : Node3D
     {
         if (_interaction is null)
         {
-            _interaction = new InteractionController(_client, _main, _hud, _markers);
+            _interaction = new InteractionController(_client, _main, _hud, _markers) { JoinChess = board => _chess?.Join(board) };
             AddChild(_interaction);
         }
         return _interaction;

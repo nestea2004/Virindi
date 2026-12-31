@@ -10,7 +10,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 
 | Retail feature | Notes |
 |---|---|
-| Chess | Playing chess against a player or an NPC (the board window). Chess rank shows on the Info tab. |
+| (nothing at the moment) | |
 
 ## Partial
 
@@ -41,6 +41,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Item and creature appraisal (inspect windows) | Yes |
 | Chat with channels, tabs and squelch; friends and ignore lists | Yes |
 | Books, parchments and signs: read, write, add and tear out pages | Not yet |
+| Chess: use a game board in a town to play another player there; the window (also in the Escape menu) has the board, Stalemate and Resign. The original's icon at the top right is left out on purpose | Not yet |
 | Barber: skin, hair, eyes, nose, mouth, and crown, flames or floating, with a live picture | Not yet |
 | Inscribing items, from the inspect window | Not yet |
 | Salvaging by hand with the Ust, with results in chat | Not yet |

@@ -231,6 +231,12 @@ public partial class Main : Node
             Swap(new Virindi.Ui.Hud.FramesPreview(this));
             return;
         }
+        if (Array.IndexOf(args, "--chess-preview") is >= 0 and var chess) // "idle", "white", "black", "mate" or "resign"
+        {
+            OpenDats();
+            Swap(new Virindi.Ui.Chess.ChessPreview(chess + 1 < args.Length ? args[chess + 1] : "idle"));
+            return;
+        }
         if (args.Contains("--barber-preview"))
         {
             OpenDats();

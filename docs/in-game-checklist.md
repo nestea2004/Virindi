@@ -67,6 +67,7 @@ that feature until it's fixed.
 - [ ] **Roleplay and Society chat.** `@join roleplay`: the server says you have entered it, and it is still on after logging in again. `@leave trade` turns Trade off the same way.
 - [ ] **Radar marks.** Fellows are green triangles, the leader's pointing up, and players of your allegiance hollow squares.
 - [ ] **Private house.** Walk at a house that isn't open to you: you stop at the edge of its yard and glow blue, without being pulled back. Your own house and an open one let you in.
+- [ ] **Chess.** Both of you double-click the same game board in a town. The chess window opens, and the first to join is White and moves first. Click a piece, then a marked square: the piece in the world walks there and the other window shows the move. Try Stalemate, then Resign. Close the window mid-game and open it again from Escape, Chess.
 - [ ] **Fellowship.** Create, recruit, change the leader, dismiss, quit.
 - [ ] **Allegiance.** Message of the day and the officer list are right. Don't press Break unless you mean it.
 - [ ] **Housing.** My House (H): look through For Sale and press Map on one. If you own a house: upkeep shown, add and remove a guest. Leave Buy and Abandon until the rest works.

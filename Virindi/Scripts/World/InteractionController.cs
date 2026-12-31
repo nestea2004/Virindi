@@ -21,6 +21,9 @@ public partial class InteractionController : Node
     private readonly IReadOnlyDictionary<uint, ObjectMarker> _markers;
     private WorldObject? _target;
 
+    /// <summary>Joins the chess game at a game board.</summary>
+    public Action<uint>? JoinChess { get; set; }
+
     public InteractionController(GameClient client, Main main, Hud hud, IReadOnlyDictionary<uint, ObjectMarker> markers)
     {
         _client = client;
@@ -58,6 +61,11 @@ public partial class InteractionController : Node
     public bool Use(WorldObject obj)
     {
         if (Interactions.UsePicksUp(obj)) return PickUp(obj);
+        if ((obj.Type & ItemType.Gameboard) != 0 && JoinChess is { } join)
+        {
+            join(obj.Guid);
+            return true;
+        }
         if (!Interactions.CanUse(obj))
         {
             Say(obj.IsPlayer ? "" : $"You can't use the {obj.Name}.");
