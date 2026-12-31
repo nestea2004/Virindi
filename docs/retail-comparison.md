@@ -60,7 +60,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Camera keys on the numpad: swing, raise, lower, zoom | Not yet |
 | Examine key; select last attacker, previous selection and yourself | Not yet |
 | Sitting, crouching and lying down | Not yet |
-| Deleting a spell from the spellbook | Not yet |
+| Deleting a spell from the spellbook | Yes |
 | Deleting a character | Yes |
 | Restoring a deleted character | Not yet |
 | Chat lines for players killed nearby | Not yet |

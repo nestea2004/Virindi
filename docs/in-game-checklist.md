@@ -18,7 +18,7 @@ that feature until it's fixed.
 - [ ] **Tinker.** Use a cheap salvage bag on a junk item. The window shows both and a chance. Press Cancel first: nothing is used up. Then try Apply.
 - [ ] **Trade.** With a friend or a second character: select them, press Trade, and offer one cheap item. Close it once (you keep the item), then do it again and both press Accept.
 
-- [ ] **Delete a spell.** Spellbook (B): pick a spell you can spare, press Delete Spell and then Cancel. It stays. Do it again and press Delete: it leaves the book and the spell bars, and is still gone after logging back in. You would have to learn it again.
+- [x] **Delete a spell.** Spellbook (B): pick a spell you can spare, press Delete Spell and then Cancel. It stays. Do it again and press Delete: it leaves the book and the spell bars, and is still gone after logging back in. You would have to learn it again.
 
 ## 2. New panels (about 10 minutes, anywhere)
 
@@ -40,7 +40,7 @@ that feature until it's fixed.
 - [ ] **Selection keys.** T examines what is selected, Home selects what last attacked you, Y what you had before, U yourself.
 - [ ] **First person.** Scroll all the way in: you don't see your own body or weapon, and you can look up. Scroll out and you are behind your character again.
 - [ ] **Options at character select.** Press Options (or F10), change a setting and close it with Escape. The setting is kept in game, and Enter still starts the character.
-- [ ] **Camera keys.** Hold Numpad 4, 6, 8 and 2: the camera swings smoothly and stays where you leave it. Numpad + and - zoom, and 0 puts it back behind you. In chat, the numpad types numbers instead.
+- [ ] **Camera keys.** Hold Numpad 4, 6, 8 and 2: the camera swings smoothly and stays where you leave it. Numpad + zooms out and - zooms in (Options, Interface: Invert zoom keys swaps them), and 0 puts it back behind you. In chat, the numpad types numbers instead.
 - [ ] **Taking back skills.** Create a character, Skills: train and specialize a skill, then press its - twice. It is untrained again and the credits are back. You don't need to finish the character.
 - [ ] **Resting.** Sit (,), crouch (N) and lie down (.). Health and stamina rise faster, others see you sitting, and the same key or a step gets you up.
 - [ ] **Sky options.** Options, Video: at night, tick Always daylight. In rain, untick Weather effects. Untick Distance fog and look far away.

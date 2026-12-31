@@ -400,7 +400,7 @@ These are the defaults; all of them can be changed in **Options → Keybindings*
 | T | Examine the selection | Home | Select your last attacker |
 | Y | Previous selection | U | Select yourself |
 | `,` / N / `.` | Sit / crouch / lie down | Numpad . / 0 | First person / camera behind you |
-| Numpad 4 / 6 / 8 / 2 (hold) | Swing the camera left / right / up / down | Numpad + / - (hold) | Zoom in / out |
+| Numpad 4 / 6 / 8 / 2 (hold) | Swing the camera left / right / up / down | Numpad + / - (hold) | Zoom out / in (Options can swap them) |
 | F12 | Screenshot | F3 | Show collision shapes |
 
 ---

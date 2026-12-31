@@ -62,8 +62,8 @@ public static class Keybinds
         Add(GameAction.CameraRight, "Swing camera right (hold)", "Camera", ActionKind.Held, Key.Kp6);
         Add(GameAction.CameraUp, "Raise camera (hold)", "Camera", ActionKind.Held, Key.Kp8);
         Add(GameAction.CameraDown, "Lower camera (hold)", "Camera", ActionKind.Held, Key.Kp2);
-        Add(GameAction.ZoomIn, "Zoom in (hold)", "Camera", ActionKind.Held, Key.KpAdd);
-        Add(GameAction.ZoomOut, "Zoom out (hold)", "Camera", ActionKind.Held, Key.KpSubtract);
+        Add(GameAction.ZoomIn, "Zoom in (hold)", "Camera", ActionKind.Held, Key.KpSubtract);
+        Add(GameAction.ZoomOut, "Zoom out (hold)", "Camera", ActionKind.Held, Key.KpAdd);
         Add(GameAction.CameraReset, "Reset camera behind you", "Camera", ActionKind.Pressed, Key.Kp0);
         Add(GameAction.FirstPerson, "First-person view", "Camera", ActionKind.Pressed, Key.KpPeriod);
 
@@ -222,6 +222,18 @@ public static class Keybinds
 
     public static void Clear(string action, int slot) => Rebind(action, slot, KeyChord.None);
 
+    /// <summary>Options' "Invert zoom keys": Numpad + zooms in and - out, instead of + out and - in.</summary>
+    public static bool ZoomInverted
+    {
+        get => Get(GameAction.ZoomIn) == KeyChord.Of(Key.KpAdd);
+        set
+        {
+            if (value == ZoomInverted) return;
+            Rebind(GameAction.ZoomIn, 0, KeyChord.Of(value ? Key.KpAdd : Key.KpSubtract));
+            Rebind(GameAction.ZoomOut, 0, KeyChord.Of(value ? Key.KpSubtract : Key.KpAdd));
+        }
+    }
+
     public static void ResetToDefaults()
     {
         foreach (var info in _actions) _bindings[info.Id] = new[] { info.DefaultPrimary, info.DefaultSecondary };
@@ -274,6 +286,10 @@ public static class Keybinds
                 for (int i = 0; i < Slots; i++)
                     if (chords[i] == KeyChord.Of(key)) { chords[i] = taken ? KeyChord.None : moved; taken = true; }
             }
+        // Version 2 files from 0.5.6 may hold the zoom keys the other way round, as it had them.
+        if (config.GetValue("meta", "version", 1).AsInt32() < 3
+            && _bindings[GameAction.ZoomIn][0] == KeyChord.Of(Key.KpAdd) && _bindings[GameAction.ZoomOut][0] == KeyChord.Of(Key.KpSubtract))
+            (_bindings[GameAction.ZoomIn][0], _bindings[GameAction.ZoomOut][0]) = (KeyChord.Of(Key.KpSubtract), KeyChord.Of(Key.KpAdd));
         // Actions added since the file was saved start with their defaults, but your own
         // bindings come first: a default key you already use elsewhere is left off.
         var yours = _actions.Where(a => !a.Fixed && config.HasSectionKey("bindings", a.Id))
@@ -290,7 +306,7 @@ public static class Keybinds
     private static void Save()
     {
         var config = new ConfigFile();
-        config.SetValue("meta", "version", 2);
+        config.SetValue("meta", "version", 3);
         foreach (var info in _actions)
         {
             if (info.Fixed) continue;

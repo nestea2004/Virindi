@@ -36,7 +36,7 @@ public partial class CollisionViewer : Node3D
         async Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
         void Send(Key key, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down });
         await Wait(2);
-        foreach (var key in new[] { Key.Kp4, Key.Kp6, Key.Kp8, Key.Kp2, Key.KpAdd, Key.KpSubtract, Key.Kp0, Key.KpPeriod, Key.Kp8, Key.Kp4, Key.KpSubtract })
+        foreach (var key in new[] { Key.Kp4, Key.Kp6, Key.Kp8, Key.Kp2, Key.KpAdd, Key.KpSubtract, Key.Kp0, Key.KpPeriod, Key.Kp8, Key.Kp4, Key.KpAdd })
         {
             var a = camera.View;
             Send(key, true);
