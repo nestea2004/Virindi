@@ -38,17 +38,20 @@ public sealed class CellBuilder
     /// <summary>Collision shapes for cells and everything else (one cache per builder, shared with <see cref="Terrain"/>).</summary>
     public CollisionCache Collision => _collision ??= new CollisionCache(_dats);
 
-    /// <summary>Adds every indoor cell of the landblock, and the objects in them, to a static body. Returns the cells added.</summary>
-    public int AddCollision(StaticBody3D body, int lbX, int lbY)
+    /// <summary>
+    /// Adds every indoor cell of the landblock to a static body (<see cref="CollisionCache.NewRoomBody"/>), and the
+    /// objects in them to another. Returns the cells added.
+    /// </summary>
+    public int AddCollision(StaticBody3D rooms, StaticBody3D objects, int lbX, int lbY)
     {
         int added = 0;
         foreach (var (cell, _) in _cells.GetCells(lbX, lbY))
         {
             if (_cells.GetStructure(cell) is { } structure
-                && Collision.AddCell(body, structure, PlacementOf(cell.Frame), $"Cell {cell.Id & 0xFFFF:X4}"))
+                && Collision.AddCell(rooms, structure, PlacementOf(cell.Frame), $"Cell {cell.Id & 0xFFFF:X4}"))
                 added++;
             foreach (var placed in cell.StaticObjects)
-                Collision.AddObject(body, placed.ModelId, PlacementOf(placed.Frame));
+                Collision.AddObject(objects, placed.ModelId, PlacementOf(placed.Frame));
         }
         return added;
     }

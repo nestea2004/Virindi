@@ -62,6 +62,23 @@ public sealed class CollisionMover
     /// <summary>True where the ground's collision isn't there yet, so a missing floor means nothing.</summary>
     public Func<Vector3, bool>? FloorUnknown { get; set; }
 
+    /// <summary>
+    /// Walking outdoors over rooms that reach out from under their building: the ground there is solid and the
+    /// rooms aren't there (<see cref="CollisionCache.GroundOverRoomsLayer"/>). False: the world as it is indoors.
+    /// </summary>
+    public bool OverRooms
+    {
+        get => _overRooms;
+        set
+        {
+            if (_overRooms == value) return;
+            _overRooms = value;
+            const uint over = CollisionCache.OutdoorLayer | CollisionCache.GroundOverRoomsLayer;
+            _body.CollisionMask = value ? _body.CollisionMask & ~CollisionCache.WorldLayer | over : _body.CollisionMask & ~over | CollisionCache.WorldLayer;
+        }
+    }
+    private bool _overRooms;
+
     /// <summary>The physics body, e.g. to exclude it from ray casts.</summary>
     public CharacterBody3D Body => _body;
 
@@ -169,7 +186,8 @@ public sealed class CollisionMover
     /// <summary>Whether straight below the middle of the feet there is a walkable floor within <see cref="StepDown"/>.</summary>
     private bool FloorUnder(Vector3 feet)
     {
-        _ray ??= new PhysicsRayQueryParameters3D { CollisionMask = _body.CollisionMask };
+        _ray ??= new PhysicsRayQueryParameters3D();
+        _ray.CollisionMask = _body.CollisionMask;
         _ray.From = feet + Vector3.Up * 0.3f;
         _ray.To = feet + Vector3.Down * StepDown;
         var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(_ray);

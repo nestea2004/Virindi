@@ -141,8 +141,8 @@ public partial class Terrain : Node3D
                 var at = Placement(placed.Origin, placed.Orientation);
                 var turn = placed.Orientation.LengthSquared() > 1e-8f ? System.Numerics.Quaternion.Normalize(placed.Orientation) : System.Numerics.Quaternion.Identity;
                 var place = System.Numerics.Matrix4x4.CreateFromQuaternion(turn) * System.Numerics.Matrix4x4.CreateTranslation(placed.Origin);
-                if (cache.Library.Get(placed.ModelId).Mesh is { } mesh && holes?.OpenUnderside(mesh, place) is { } open)
-                    body.AddChild(new CollisionShape3D { Shape = CollisionCache.Concave(open), Transform = at });
+                if (cache.Library.Get(placed.ModelId).Mesh is { } mesh && holes?.OpenUnderside(mesh, place) is { } opened)
+                    body.AddChild(new CollisionShape3D { Shape = CollisionCache.Concave(opened), Transform = at });
                 else cache.AddObject(body, placed.ModelId, at);
             }
             foreach (var placed in info.Objects)
@@ -152,8 +152,19 @@ public partial class Terrain : Node3D
         foreach (var item in _sceneryPlaced.GetValueOrDefault((bx, by)) ?? [])
             cache.AddObject(body, item.ModelId, Placement(item.Origin, item.Orientation), item.Scale);
 
-        _cells?.AddCollision(body, bx, by);
+        if (_cells is { } interiors)
+        {
+            var rooms = CollisionCache.NewRoomBody("Room collision");
+            if (interiors.AddCollision(rooms, body, bx, by) > 0) node.AddChild(rooms);
+            else rooms.Free();
+        }
         node.AddChild(body);
+        if (OpenGroundIn(bx, by) is { } open)
+        {
+            var over = CollisionCache.NewBody("Collision over rooms", CollisionCache.GroundOverRoomsLayer);
+            over.AddChild(new CollisionShape3D { Shape = GroundShape(block!, holes, onlyCut: true), Name = "Ground over rooms" });
+            node.AddChild(over);
+        }
         return true;
     }
 
@@ -209,10 +220,26 @@ public partial class Terrain : Node3D
         return found;
     });
 
+    private readonly Dictionary<(int X, int Y), OpenGround?> _openGround = new();
+
+    /// <summary>The ground of a landblock that rooms take away in the open, which is solid to a player outdoors; null in nearly all.</summary>
+    public OpenGround? OpenGroundIn(int bx, int by)
+    {
+        if (_openGround.TryGetValue((bx, by), out var known)) return known;
+        OpenGround? open = null;
+        if (_cells is not null && _dats.GetLandblock(bx, by) is { } block && !IsFlatAtSeaLevel(block) && BareGround(block) is { Count: > 0 } bare)
+        {
+            System.Numerics.Vector3 V((int X, int Y) p) => new(p.X * Landblock.CellSize, p.Y * Landblock.CellSize, _dats.Region.HeightOf(block.HeightIndexAt(p.X, p.Y)));
+            open = new OpenGround(bare.SelectMany(t => t.Value.Select(w => V(t.Key.A) * w.X + V(t.Key.B) * w.Y + V(t.Key.C) * w.Z)), HolesIn(block)!.WaysIn);
+        }
+        return _openGround[(bx, by)] = open;
+    }
+
     private static System.Numerics.Vector3 ToAc(Vector3 v) => new(v.X, -v.Z, v.Y);
 
     /// <summary>The ground as triangles, split per cell exactly as AC (and <see cref="BuildMesh"/>) does.</summary>
-    private ConcavePolygonShape3D GroundShape(Landblock block, GroundHoles? holes)
+    /// <param name="onlyCut">Instead, whole, those triangles that rooms cut into.</param>
+    private ConcavePolygonShape3D GroundShape(Landblock block, GroundHoles? holes, bool onlyCut = false)
     {
         const int n = Landblock.VerticesPerSide;
         var region = _dats.Region;
@@ -221,7 +248,9 @@ public partial class Terrain : Node3D
         void Tri((int X, int Y) a, (int X, int Y) b, (int X, int Y) c)
         {
             Vector3 va = V(a.X, a.Y), vb = V(b.X, b.Y), vc = V(c.X, c.Y);
-            if (holes?.Cut(ToAc(va), ToAc(vb), ToAc(vc)) is { } left)
+            var left = holes?.Cut(ToAc(va), ToAc(vb), ToAc(vc));
+            if (onlyCut && left is null) return;
+            if (left is not null && !onlyCut)
                 foreach (var w in left) faces.Add(va * w.X + vb * w.Y + vc * w.Z);
             else { faces.Add(va); faces.Add(vb); faces.Add(vc); }
         }

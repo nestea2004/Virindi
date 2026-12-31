@@ -76,12 +76,12 @@ public partial class CollisionViewer : Node3D
         for (int dx = -2; dx <= 2; dx++)
         for (int dy = -2; dy <= 2; dy++)
             _terrain.EnsureCollisionAround(_x + dx, _y + dy, neighbourBudget: 0);
-        if (_terrain.CollisionBlockCount == 0 && _main.Cells is { } interiors)
+        if (_terrain.IsDungeon(_x, _y) && _terrain.CollisionBlockCount == 0 && _main.Cells is { } interiors)
         {
             // A dungeon-only landblock (no terrain): its cells, drawn and solid, on their own.
             if (interiors.Build(_x, _y) is { } drawn) AddChild(drawn);
             var body = CollisionCache.NewBody("Cells");
-            interiors.AddCollision(body, _x, _y);
+            interiors.AddCollision(body, body, _x, _y);
             AddChild(body);
         }
         var built = DateTime.UtcNow;
@@ -237,6 +237,187 @@ public partial class CollisionViewer : Node3D
         GetTree().Quit();
     }
 
+    /// <summary>
+    /// "--hole-check": goes across each place where a room takes the ground away in the open
+    /// (<see cref="Terrain.OpenGroundIn"/>), from eight sides, starting 4 m off: walking, jumping on the way, and
+    /// walking without the ledge rule, with the rooms counting there ("before") and not ("now"). Prints how many ended up
+    /// in the rooms below, how many were held up short of the middle and by what, and how far feet sank outdoors.
+    /// </summary>
+    private void CheckHoles()
+    {
+        if (_terrain.OpenGroundIn(_x, _y) is not { } open) { GD.Print($"holes {_x:X2}{_y:X2}: none"); return; }
+        var t = open.Triangles;
+        var spots = Enumerable.Range(0, t.Count / 3).Select(i => (At: (t[3 * i] + t[3 * i + 1] + t[3 * i + 2]) / 3,
+            Area: SysVector3.Cross(t[3 * i + 1] - t[3 * i], t[3 * i + 2] - t[3 * i]).Length() / 2)).Where(s => s.Area > 0.05f).OrderByDescending(s => s.Area).ToList();
+        var locator = new AcClient.Core.Dat.Physics.CellLocator(_main.Cells!.Library);
+        foreach (bool now in new[] { false, true })
+        foreach (string how in new[] { "walk", "jump", "no ledge rule" })
+        {
+            _collision.GroundOverRooms = now;
+            _collision.Mover.EdgeSlide = how != "no ledge rule";
+            int walks = 0, fellIn = 0, held = 0, sank = 0, shown = 0;
+            var blockers = new Dictionary<string, int>();
+            float deepest = 0;
+            foreach (var (at, _) in spots.Take(12))
+                for (int d = 0; d < 8; d++)
+                {
+                    float heading = d * MathF.Tau / 8, sx = at.X - 4 * MathF.Sin(heading), sy = at.Y - 4 * MathF.Cos(heading);
+                    if (sx < 1 || sy < 1 || sx > 191 || sy > 191 || _terrain.HeightAt(_x * 192f + sx, _y * 192f + sy) is not { } z) continue;
+                    var start = new SysVector3(sx, sy, z + 0.02f);
+                    if (locator.Find(_x, _y, start) != 0) continue; // begins in a room
+                    _motion.Reset(new Position(OutdoorCells.CellId(_x, _y, sx, sy), start, OutdoorCells.RotationFor(heading)));
+                    walks++;
+                    float low = 0, nearest = 4;
+                    string? into = null, lowAt = null;
+                    for (int i = 0; i < 100; i++)
+                    {
+                        Step(new MovementInput { Forward = 1, Jump = how == "jump" && i is > 10 and < 25 });
+                        var p = _motion.Position!.Value;
+                        nearest = MathF.Min(nearest, new System.Numerics.Vector2(p.Global.X - _x * 192f - at.X, p.Global.Y - _y * 192f - at.Y).Length());
+                        float under = (_terrain.HeightAt(p.Global.X, p.Global.Y) ?? p.Global.Z) - p.Global.Z;
+                        if (!p.IsIndoors && low <= 0.1f && under > 0.1f) lowAt = $"{under:0.00} m at {p.Local} after {i} steps, rooms {(_collision.Mover.OverRooms ? "off" : "on")}, {(_motion.OnGround ? "standing" : "in the air")}";
+                        if (!p.IsIndoors) low = MathF.Max(low, under);
+                        else if (under > 1f) { into = $"{under:0.0} m under the ground at {p.Local}, cell {p.Cell:X8}"; break; }
+                    }
+                    deepest = MathF.Max(deepest, low);
+                    if (low > 0.1f && sank++ < 12) GD.Print($"  sank: from {start} heading {d * 45}, {lowAt}");
+                    if (into is null && nearest > 1)
+                    {
+                        held++;
+                        string by = InTheWay(start, heading);
+                        blockers[by] = blockers.GetValueOrDefault(by) + 1;
+                        if (by == "a room" && shown++ < 3) GD.Print($"  held: from {start} heading {d * 45}, {nearest:0.0} m short, by {by}, at {_motion.Position!.Value.Local} cell {_motion.Position!.Value.Cell:X8}, rooms {(_collision.Mover.OverRooms ? "off" : "on")}, missing ground {(open.Near(_motion.Position!.Value.Local, 1.5f) ? "near" : "not near")}{(open.AtWayIn(_motion.Position!.Value.Local, 0.48f, 1.83f) ? ", at a way in" : "")}");
+                    }
+                    if (into is null) continue;
+                    if (fellIn++ < 4) GD.Print($"  in a room: from {start} heading {d * 45}: {into}");
+                }
+            GD.Print($"holes {_x:X2}{_y:X2} {(now ? "now" : "before")} {how}: {spots.Sum(s => s.Area):0.0} m2, {walks} tries, {fellIn} fell in, {held} held up ({string.Join(", ", blockers.Select(b => $"{b.Key} {b.Value}"))}), {sank} sank (deepest {deepest:0.00})");
+        }
+        _collision.GroundOverRooms = true;
+        _collision.Mover.EdgeSlide = true;
+    }
+
+    private void Step(MovementInput input)
+    {
+        _collision.Begin(_motion);
+        _motion.Update(input, 1 / 30f);
+        _collision.End(_motion, 1 / 30f);
+        if (!_collision.Active) GD.PrintErr("no collision");
+    }
+
+    /// <summary>
+    /// Walks into each of the landblock's rooms by every way in, straight and from 40° to either side, and out
+    /// again, with the ground over rooms solid and not. Prints the ways where that makes a difference.
+    /// </summary>
+    private void CheckWaysIn()
+    {
+        if (_terrain.OpenGroundIn(_x, _y) is null) return;
+        var locator = new AcClient.Core.Dat.Physics.CellLocator(_main.Cells!.Library);
+        var ways = new AcClient.Core.Dat.Scenery.GroundHoles(_main.Cells.Library, _x, _y).WaysIn;
+        int tries = 0, lost = 0, won = 0, stuck = 0;
+        var went = new int[2];
+        var back = new int[2];
+        foreach (var way in ways)
+        {
+            var middle = way.Aggregate((a, b) => a + b) / way.Length;
+            float foot = way.Min(v => v.Z);
+            // Level headings toward it from both sides: which is the outside shows in where a start is in no room.
+            var n = SysVector3.Cross(way[1] - way[0], way[2] - way[0]);
+            float level = new System.Numerics.Vector2(n.X, n.Y).Length() < 0.2f * n.Length() ? 0 : MathF.Atan2(n.X, n.Y);
+            foreach (float side in new[] { 0, MathF.PI })
+                foreach (float slant in new[] { -0.7f, 0, 0.7f })
+                {
+                    float heading = level + side + slant, sx = middle.X - 3 * MathF.Sin(heading), sy = middle.Y - 3 * MathF.Cos(heading);
+                    if (sx < 0 || sy < 0 || sx > 192 || sy > 192 || _terrain.HeightAt(_x * 192f + sx, _y * 192f + sy) is not { } z || MathF.Abs(z - foot) > 2.5f) continue;
+                    var start = new SysVector3(sx, sy, z + 0.02f);
+                    if (locator.Find(_x, _y, start) != 0) continue;
+                    var inside = new bool[2];
+                    var outside = new bool[2];
+                    var ends = new Position[2];
+                    for (int now = 0; now < 2; now++)
+                    {
+                        _collision.GroundOverRooms = now == 1;
+                        _motion.Reset(new Position(OutdoorCells.CellId(_x, _y, sx, sy), start, OutdoorCells.RotationFor(heading)));
+                        for (int i = 0; i < 60; i++) { Step(new MovementInput { Forward = 1 }); inside[now] |= _motion.Position!.Value.IsIndoors; }
+                        ends[now] = _motion.Position!.Value;
+                        if (!inside[now]) continue;
+                        went[now]++;
+                        _motion.Reset(ends[now] with { Rotation = OutdoorCells.RotationFor(heading + MathF.PI) });
+                        for (int i = 0; i < 110; i++) Step(new MovementInput { Forward = 1 });
+                        outside[now] = !_motion.Position!.Value.IsIndoors;
+                        if (outside[now]) back[now]++;
+                    }
+                    tries++;
+                    if (inside[0] && !inside[1]) { lost++; GD.Print($"  no longer gets in: from {start} heading {Mathf.RadToDeg(heading):0} by {middle}, foot {foot:0.00}; now ends at {ends[1].Local}, before {ends[0].Local} cell {ends[0].Cell:X8}"); }
+                    if (!inside[0] && inside[1]) { won++; GD.Print($"  gets in only now: from {start} heading {Mathf.RadToDeg(heading):0} by {middle}"); }
+                    if (inside[0] && inside[1] && outside[0] && !outside[1]) { stuck++; GD.Print($"  no longer gets out: from {ends[1].Local} heading {Mathf.RadToDeg(heading) + 180:0}, ends {_motion.Position!.Value.Local} cell {_motion.Position!.Value.Cell:X8}"); }
+                }
+        }
+        _collision.GroundOverRooms = true;
+        GD.Print($"ways in {_x:X2}{_y:X2}: {ways.Count} ways, {tries} tries, in {went[0]} before {went[1]} now, out again {back[0]} before {back[1]} now; {lost} lost, {won} won, {stuck} no longer out");
+    }
+
+    private List<(SysVector3 A, SysVector3 B, SysVector3 C)>? _seen;
+
+    /// <summary>Whether a drawn face of the landblock's buildings and objects stands that near along a level heading.</summary>
+    private bool SeenWithin(SysVector3 from, float heading, float far)
+    {
+        if (_seen is null)
+        {
+            _seen = new();
+            void Add(AcClient.Core.Dat.Models.ModelMesh mesh, System.Numerics.Matrix4x4 at)
+            {
+                foreach (var part in mesh.Submeshes)
+                    for (int i = 0; i + 2 < part.Indices.Count; i += 3)
+                        _seen!.Add((SysVector3.Transform(part.Positions[part.Indices[i]], at), SysVector3.Transform(part.Positions[part.Indices[i + 1]], at), SysVector3.Transform(part.Positions[part.Indices[i + 2]], at)));
+            }
+            var models = _main.Models!.Library;
+            if (_main.Dats!.GetLandblockInfo(_x, _y) is { } info)
+                foreach (var placed in info.Buildings.Concat(info.Objects))
+                {
+                    var at = AcClient.Core.Dat.Scenery.GroundHoles.Placed(placed.Origin, placed.Orientation);
+                    if (placed.ModelId >> 24 == 0x02) foreach (var (part, own) in models.GetSetupParts(placed.ModelId)) Add(part, own * at);
+                    else if (models.GetGfxObj(placed.ModelId) is { } model) Add(model, at);
+                }
+        }
+        var along = new SysVector3(MathF.Sin(heading), MathF.Cos(heading), 0);
+        foreach (var (a, b, c) in _seen)
+        {
+            var (ab, ac) = (b - a, c - a);
+            var p = SysVector3.Cross(along, ac);
+            float det = SysVector3.Dot(ab, p);
+            if (MathF.Abs(det) < 1e-7f) continue;
+            var t = from - a;
+            float u = SysVector3.Dot(t, p) / det;
+            var q = SysVector3.Cross(t, ab);
+            float v = SysVector3.Dot(along, q) / det, d = SysVector3.Dot(ac, q) / det;
+            if (u >= 0 && v >= 0 && u + v <= 1 && d >= 0 && d <= far) return true;
+        }
+        return false;
+    }
+
+    /// <summary>What stands within 5 m along a heading, knee to chest high: a room's unseen shell, or something else.</summary>
+    private string InTheWay(SysVector3 start, float heading)
+    {
+        var space = GetWorld3D().DirectSpaceState;
+        (float Far, string Name) first = (9, "nothing seen");
+        foreach (float up in new[] { 0.3f, 0.7f, 1.1f, 1.5f })
+        {
+            var from = AcSpace.ToGodot(new SysVector3(_x * 192f + start.X, _y * 192f + start.Y, start.Z + up));
+            var to = from + new Vector3(MathF.Sin(heading), 0, -MathF.Cos(heading)) * 5;
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, _collision.Mover.Body.CollisionMask));
+            if (hit.Count == 0 || hit["collider"].AsGodotObject() is not CollisionObject3D body) continue;
+            float far = from.DistanceTo(hit["position"].AsVector3());
+            string name = (body.ShapeOwnerGetOwner(body.ShapeFindOwner(hit["shape"].AsInt32())) as Node)?.Name.ToString() ?? "?";
+            name = name.StartsWith("Cell ") ? "a room" : name.StartsWith("Ground") ? "ground" : "an object";
+            // From 3 m further back: a start may lie inside a building's own walls, where nobody walks outdoors.
+            var back = new SysVector3(-MathF.Sin(heading), -MathF.Cos(heading), 0) * 3;
+            if (name == "a room" && SeenWithin(start + back + new SysVector3(0, 0, up), heading, 3 + far + 0.4f)) name = "a wall you see";
+            if (far < first.Far) first = (far, name);
+        }
+        return first.Name;
+    }
+
     private string _leftAt = "";
 
     private (float Far, bool Fell, SysVector3 End) Walk(SysVector3 start, float heading)
@@ -267,6 +448,20 @@ public partial class CollisionViewer : Node3D
         if (_time > 1.0 && _dropped.Count == 0) CollisionDebugView.Show(_terrain); // once the bodies exist
 
         if (_time > 1.0 && OS.GetCmdlineUserArgs().Contains("--edge-check")) { CheckEdges(); GetTree().Quit(); return; }
+        if (OS.GetCmdlineUserArgs().Contains("--hole-check"))
+        {
+            // Only once the ground and rooms are solid here and in the blocks around.
+            if (_terrain.PendingNearby > 0) return;
+            _terrain.EnsureCollisionAround(_x, _y, neighbourBudget: 8);
+            if (!_terrain.HasCollision(_x, _y, 10)) return;
+            CheckHoles();
+            CheckWaysIn();
+            // Thousands of physics results: let go of now, not while the engine shuts down (it crashes then).
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GetTree().Quit();
+            return;
+        }
         if (_motion.Position is { } before) MoveCrowd(AcSpace.ToGodot(before.Global), dt);
         var input = Autopilot();
         _collision.Begin(_motion);

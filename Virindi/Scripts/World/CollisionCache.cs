@@ -24,6 +24,15 @@ public sealed class CollisionCache
     /// </summary>
     public const uint ObstacleLayer = 2;
 
+    /// <summary>
+    /// The ground over rooms that reach out from under their building (<see cref="AcClient.Core.Dat.Scenery.OpenGround"/>).
+    /// Off <see cref="WorldLayer"/>: solid only to a player outdoors, or it would lie over the way down like a lid.
+    /// </summary>
+    public const uint GroundOverRoomsLayer = 4;
+
+    /// <summary>Everything on <see cref="WorldLayer"/> but the rooms' own walls and floors: what is there for a player walking over them.</summary>
+    public const uint OutdoorLayer = 8;
+
     private readonly CollisionLibrary _library;
     private readonly Dictionary<uint, (Shape3D Shape, Transform3D Offset)[]> _objects = new();
     private readonly Dictionary<CellStruct, Shape3D?> _cells = new(ReferenceEqualityComparer.Instance);
@@ -35,8 +44,11 @@ public sealed class CollisionCache
     /// <summary>Shapes created so far (each shared by every placement of its model).</summary>
     public int ShapeCount => _objects.Values.Sum(s => s.Length) + _cells.Count;
 
-    /// <summary>A new static body on the world layer, for <see cref="AddObject"/> and <see cref="AddCell"/> to fill.</summary>
-    public static StaticBody3D NewBody(string name) => new() { Name = name, CollisionLayer = WorldLayer, CollisionMask = 0 };
+    /// <summary>A new static body on the world layer, for <see cref="AddObject"/> to fill.</summary>
+    public static StaticBody3D NewBody(string name, uint layer = WorldLayer | OutdoorLayer) => new() { Name = name, CollisionLayer = layer, CollisionMask = 0 };
+
+    /// <summary>The same for rooms (<see cref="AddCell"/>).</summary>
+    public static StaticBody3D NewRoomBody(string name) => NewBody(name, WorldLayer);
 
     /// <summary>
     /// A body cylinder on <see cref="ObstacleLayer"/>: <paramref name="height"/> tall, standing on the

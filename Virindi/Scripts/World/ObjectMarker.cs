@@ -1154,7 +1154,7 @@ public partial class ObjectMarker : Node3D
     {
         if (_collision is null)
         {
-            _collision = new StaticBody3D { Name = "Collision", CollisionLayer = 1, CollisionMask = 0 };
+            _collision = new StaticBody3D { Name = "Collision", CollisionLayer = CollisionCache.WorldLayer | CollisionCache.OutdoorLayer, CollisionMask = 0 };
             _body.AddChild(_collision);
         }
         foreach (var old in _shapes) old?.QueueFree();
@@ -1188,7 +1188,7 @@ public partial class ObjectMarker : Node3D
         // the player but never push them (CollisionCache.ObstacleLayer). A lifestone never moves and
         // stays part of the world.
         _collision = CollisionCache.NewObstacleBody(Math.Min(radius, 0.45f * height), height, out var shape);
-        if (_alwaysSolid) _collision.CollisionLayer = CollisionCache.WorldLayer;
+        if (_alwaysSolid) _collision.CollisionLayer = CollisionCache.WorldLayer | CollisionCache.OutdoorLayer;
         _body.AddChild(_collision);
         _shapes = [shape];
         UpdateCollisionEnabled();

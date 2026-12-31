@@ -20,6 +20,10 @@ public sealed class GroundHoles
 
     private readonly List<Room> _rooms = new();
     private readonly List<Vector2[]> _covers = new(); // seen from above, each wound anticlockwise
+    private readonly List<Vector3[]> _waysIn = new();
+
+    /// <summary>Outlines of the openings between these rooms and the outdoors, landblock-local.</summary>
+    public IReadOnlyList<Vector3[]> WaysIn => _waysIn;
 
     /// <summary>The rooms of a landblock that can be reached from outdoors (a dungeon sharing the landblock stays under its ground).</summary>
     public GroundHoles(CellLibrary cells, int lbX, int lbY)
@@ -41,7 +45,12 @@ public sealed class GroundHoles
                         var outline = opening.VertexIds.Select(i => structure.Vertices[(ushort)i].Position).ToArray();
                         if (!p.LeadsOutside) AddOpening(outline, frame.Origin, frame.Orientation);
                         // A way in from outdoors stays open, a pit in the ground too.
-                        else AddCover(outline, Placed(frame.Origin, frame.Orientation));
+                        else
+                        {
+                            var place = Placed(frame.Origin, frame.Orientation);
+                            AddCover(outline, place);
+                            _waysIn.Add(outline.Select(v => Vector3.Transform(v, place)).ToArray());
+                        }
                     }
             }
     }

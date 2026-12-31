@@ -43,6 +43,9 @@ public sealed class CollisionResolver
     /// <summary>When false the motion keeps its own terrain following.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Whether ground over rooms is solid outdoors (false only to compare in checks).</summary>
+    public bool GroundOverRooms { get; set; } = true;
+
     /// <summary>True while the last step was resolved against collision.</summary>
     public bool Active => _active;
 
@@ -75,11 +78,13 @@ public sealed class CollisionResolver
 
         bool walking = motion.OnGround;
         bool dungeon = _inDungeon = IsDungeon(predicted.LandblockX, predicted.LandblockY);
+        bool over = _mover.OverRooms = !dungeon && !predicted.IsIndoors && OverRooms(predicted);
         var result = _mover.Resolve(AcSpace.ToGodot(_from), AcSpace.ToGodot(predicted.Global), walking);
         var resolved = FromGodot(result.Position);
         bool onGround = result.OnGround;
 
-        uint cell = _locator is null
+        // Over rooms no volume of theirs counts: they are entered by their openings only.
+        uint cell = over ? 0 : _locator is null
             ? motion.IndoorCell
             : _locator.Locate(predicted.Cell, resolved - new SysVector3(predicted.LandblockX * 192f, predicted.LandblockY * 192f, 0));
 
@@ -109,6 +114,28 @@ public sealed class CollisionResolver
         }
 
         return motion.ApplyResolved(resolved, onGround, cell, result.BlockedAbove);
+    }
+
+    /// <summary>Whether the step, made outdoors, goes over rooms' missing ground; lifts its start out of that ground if it is a little in it.</summary>
+    private bool OverRooms(AcClient.Core.World.Position predicted)
+    {
+        if (!GroundOverRooms) return false;
+        var to = predicted.Global;
+        // The ground may be the next landblock's, whose border is near.
+        const float reach = AcClient.Core.Dat.Scenery.OpenGround.Around;
+        bool over = false;
+        for (int x = (int)((to.X - reach) / 192f); x <= (int)((to.X + reach) / 192f); x++)
+            for (int y = (int)((to.Y - reach) / 192f); y <= (int)((to.Y + reach) / 192f); y++)
+            {
+                if (!_terrain.HasCollision(x, y, SettleFrames) || _terrain.OpenGroundIn(x, y) is not { } open) continue;
+                var corner = new SysVector3(x * 192f, y * 192f, 0);
+                if (open.AtWayIn(to - corner, _mover.Radius, _mover.Height)) return false;
+                if (!open.Holds(_from - corner, to - corner, _mover.Radius, _mover.Height)) continue;
+                over = true;
+                if (_terrain.HeightAt(_from.X, _from.Y) is { } ground && _from.Z < ground - 0.02f && _from.Z > ground - 0.35f)
+                    _from.Z = ground + 0.01f;
+            }
+        return over;
     }
 
     private readonly Dictionary<(int, int), bool> _dungeons = new();
