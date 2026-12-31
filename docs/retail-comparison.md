@@ -35,7 +35,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Inventory: packs, paperdoll, quick bar, ground containers, corpses | Yes |
 | Splitting stacks by an amount | Not yet |
 | Combining part stacks: the Stack button on the backpack | Not yet |
-| Emote menu: the gesture wheel (hold or tap G), all 41 standard emotes | Not yet |
+| Emote menu: the gesture wheel (hold or tap G), every emote the server knows, by all the original's names | Not yet |
 | Vendors: buy, sell, quantity slider and box | Not yet |
 | Player trade window, and marks on items offered | Not yet |
 | Item and creature appraisal (inspect windows) | Yes |
@@ -65,6 +65,13 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Restoring a deleted character | Not yet |
 | Chat lines for players killed nearby | Not yet |
 | Sound effects and ambient sound, spell casting sounds | Spell sounds not yet |
+| Interface sounds: buttons, sliders, drags, targets, warnings, questions, portals | Not yet |
+| General, Trade, LFG, Roleplay, Society and Allegiance chat turned on and off on the server | Not yet |
+| Window places per character, `@saveui` and `@loadui`; four more chat windows with their own filters | Not yet |
+| Private houses: the barrier, and its glow (Options, Character) | Not yet |
+| Radar: fellows as green triangles (the leader's points up), allegiance as hollow squares | Not yet |
+| Server pop-ups in a window | Not yet |
+| Selected item: mana, stack count and a slider for how many to take | Not yet |
 | Item level and XP on Aetheria, cloaks and other things that earn it (inspect window, tooltip, chat line), with a star on the icon at the maximum | Not yet |
 | Mute while in the background | Not yet |
 | Music: retail had none (no music in its dats). Virindi plays your own files by place: login, town, wilderness, dungeon, combat | Not yet |

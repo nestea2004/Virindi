@@ -206,7 +206,8 @@ public partial class UnitFrame : PanelContainer
     public void ShowObject(WorldObject target, bool fellow = false)
     {
         var reaction = FrameReactions.Of(target, fellow);
-        SetUnitName(target.Name);
+        // A stack on the ground says how many.
+        SetUnitName(target.Details.StackSize is > 1 and var many ? $"{target.Name} ({many:N0})" : target.Name);
         SetReaction(reaction);
         SetBadge(FrameReactions.BadgeOf(reaction));
         SetLevel(0);

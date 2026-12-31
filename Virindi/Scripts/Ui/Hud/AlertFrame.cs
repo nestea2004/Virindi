@@ -43,6 +43,7 @@ public partial class AlertFrame : VBoxContainer
     public void Push(string text, AlertSeverity severity)
     {
         _log.Push(text, severity, _clock);
+        if (severity == AlertSeverity.Error) Virindi.Audio.UiSounds.Play(AcClient.Core.Dat.Sound.SoundType.UiTransientMessage);
         Refresh();
     }
 

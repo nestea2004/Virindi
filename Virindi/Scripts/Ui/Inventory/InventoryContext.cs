@@ -209,6 +209,12 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     private void WithAmount(WorldObject item, bool split, Action<int> then)
     {
         int stack = item.Details.StackSize ?? 1;
+        if (!split && item.Guid == Picked && SplitAmount is { } chosen && chosen < stack)
+        {
+            SplitAmount = null; // for one drag; the slider goes back to the whole stack
+            then(chosen);
+            return;
+        }
         if (!split || stack < 2) { then(stack); return; }
         uint guid = item.Guid;
         void Chosen(int n)
@@ -422,11 +428,15 @@ public sealed class InventoryContext(PlayerInventory model, IInventoryActions ac
     /// <summary>The item last clicked in a pack or on the paperdoll: what plugins are told is selected. 0: none.</summary>
     public uint Picked { get; private set; }
 
+    /// <summary>How many of the selected stack the next drag takes (the selected item frame's slider); null: all of it.</summary>
+    public int? SplitAmount { get; set; }
+
     /// <summary>Marks an item as the selected one (0: none). Your combat target is left alone.</summary>
     public void Pick(uint item)
     {
         if (Picked == item) return;
         Picked = item;
+        SplitAmount = null;
         RaiseOfferedChanged(); // redraws the slots
     }
 

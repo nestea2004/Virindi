@@ -73,13 +73,14 @@ public partial class AudioManager : Node
                 MaxDistance = MaxHearing,
                 AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance,
                 PanningStrength = 0.8f,
+                Bus = GameSettings.Buses.Effects,
             };
             AddChild(player);
             _voices3D[i] = new Voice3D(player);
         }
         for (int i = 0; i < _voices2D.Length; i++)
         {
-            var player = new AudioStreamPlayer { Name = $"Voice2D{i}" };
+            var player = new AudioStreamPlayer { Name = $"Voice2D{i}", Bus = GameSettings.Buses.Effects };
             AddChild(player);
             _voices2D[i] = new Voice2D(player);
         }

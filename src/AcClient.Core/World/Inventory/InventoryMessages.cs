@@ -73,7 +73,7 @@ public static class InventoryMessages
     }
 
     /// <summary>PropertyInstanceId keys that move items.</summary>
-    public const uint PropertyContainer = 2, PropertyWielder = 3;
+    public const uint PropertyContainer = 2, PropertyWielder = 3, PropertyMonarch = 26, PropertyHouseOwner = 32;
 
     /// <summary>PropertyInt keys the inventory follows.</summary>
     public const uint PropertyEncumbrance = 5, PropertyCurrentWieldedLocation = 10, PropertyStackSize = 12,

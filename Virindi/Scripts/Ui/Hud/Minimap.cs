@@ -185,7 +185,10 @@ public partial class Minimap : VBoxContainer
     }
 
     /// <summary>Replaces the blips with the given objects, skipping the player, hidden objects and anything not in the world.</summary>
-    public void SetObjects(IReadOnlyCollection<WorldObject> objects, uint? playerGuid)
+    /// <param name="fellowship">Yours: its members are green triangles, the leader's pointing up.</param>
+    /// <param name="monarch">Yours, 0 for none: players under it are hollow squares.</param>
+    public void SetObjects(IReadOnlyCollection<WorldObject> objects, uint? playerGuid,
+        AcClient.Core.World.Social.Fellowship? fellowship = null, uint monarch = 0)
     {
         _radar.Blips.Clear();
         foreach (var o in objects)
@@ -195,7 +198,9 @@ public partial class Minimap : VBoxContainer
             var global = o.Position!.Value.Global;
             var kind = RadarBlips.Classify(o);
             uint colour = RadarBlips.ColourOf((RadarColor)o.Details.RadarBlipColor) ?? RadarBlips.ColourOf(kind);
-            _radar.Blips.Add(new Blip(global.X, global.Y, global.Z, ToColor(colour), RadarBlips.SizeOf(kind), kind, o.Guid, o.Name));
+            var bond = RadarBlips.BondOf(o, fellowship, monarch);
+            if (bond is BlipBond.Fellow or BlipBond.FellowshipLeader) colour = RadarBlips.ColourOf(RadarColor.BrightGreen)!.Value;
+            _radar.Blips.Add(new Blip(global.X, global.Y, global.Z, ToColor(colour), RadarBlips.SizeOf(kind), kind, o.Guid, o.Name, bond));
         }
         // Draw the important dots last, on top.
         _radar.Blips.Sort((a, b) => Priority(a.Kind).CompareTo(Priority(b.Kind)));
@@ -223,7 +228,7 @@ public partial class Minimap : VBoxContainer
     }
 
     /// <summary>One mark: a global position, a colour, a size in pixels, and what and who it is.</summary>
-    private readonly record struct Blip(float East, float North, float Up, Color Colour, float Radius, BlipKind Kind, uint Guid, string Name);
+    private readonly record struct Blip(float East, float North, float Up, Color Colour, float Radius, BlipKind Kind, uint Guid, string Name, BlipBond Bond);
 
     /// <summary>The round radar face: the map (drawn by a shader so it can turn and clip to the circle), then dots and arrow.</summary>
     private partial class Radar : Control

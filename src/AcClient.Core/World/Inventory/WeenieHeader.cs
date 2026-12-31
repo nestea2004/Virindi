@@ -92,7 +92,7 @@ public static class WeenieHeader
         if (Has(flags, Flags.Burden)) d.Burden = r.ReadUInt16();
         if (Has(flags, Flags.Spell)) d.SpellId = r.ReadUInt16();
         if (Has(flags, Flags.HouseOwner)) d.HouseOwner = r.ReadUInt32();
-        if (Has(flags, Flags.HouseRestrictions)) SkipRestrictions(ref r);
+        if (Has(flags, Flags.HouseRestrictions)) d.HouseRestrictions = Housing.HouseRestrictions.Read(ref r);
         if (Has(flags, Flags.HookItemTypes)) d.HookItemTypes = r.ReadInt32();
         if (Has(flags, Flags.Monarch)) d.MonarchId = r.ReadUInt32();
         if (Has(flags, Flags.HookType)) d.HookType = r.ReadUInt16();
@@ -105,13 +105,4 @@ public static class WeenieHeader
     }
 
     private static bool Has(Flags flags, Flags bit) => (flags & bit) != 0;
-
-    /// <summary>A house's access list: version, open status, monarch, then a guid → access table.</summary>
-    private static void SkipRestrictions(ref PacketReader r)
-    {
-        r.Skip(12);
-        int count = r.ReadUInt16();
-        r.ReadUInt16(); // bucket count
-        r.Skip(count * 8);
-    }
 }

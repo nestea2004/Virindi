@@ -178,4 +178,16 @@ public class SoundDatTests : IClassFixture<SoundDatFixture>
             _out.WriteLine($"0x{w.Id:X8} {w.Format} {w.BitsPerSample}-bit {w.Channels}ch {w.SampleRate}Hz {w.Data.Length} bytes {w.Duration:F2}s");
         }
     }
+
+    [Fact]
+    public void The_interface_sounds_are_in_the_dat()
+    {
+        if (_dats.Library is not { } library) return;
+        foreach (uint id in _dats.Ids(0x20))
+        {
+            var sounds = library.GetSoundTable(id)!.Sounds.Where(s => s.Key is >= SoundType.UiEnterPortal and <= SoundType.UiNewTargetSelected or >= SoundType.RaiseTrait and <= SoundType.DropItem);
+            string line = string.Join(" ", sounds.Select(s => $"{s.Key}={string.Join("/", s.Value.Select(e => $"{e.WaveId:X8}@{e.Volume:0.##}p{e.Probability:0.##}"))}"));
+            if (line != "") _out.WriteLine($"{id:X8}: {line}");
+        }
+    }
 }

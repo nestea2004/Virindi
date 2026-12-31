@@ -46,8 +46,15 @@ that feature until it's fixed.
 - [ ] **Sky options.** Options, Video: at night, tick Always daylight. In rain, untick Weather effects. Untick Distance fog and look far away.
 - [ ] **Gestures.** Hold G and pick one. Your character does it.
 
+- [ ] **Window layouts.** Move a few windows, log out and back in: they are where you left them. `@saveui one`, move them, `@loadui one`: they go back. Another character has its own places.
+- [ ] **More chat windows.** Chat's Windows button opens up to four. Choose what one shows with Show, talk in it, and log in again: it is still there.
+- [ ] **Selected item.** Click an item with mana in your pack: its mana shows under your target. Click a stack, move the slider to 5 and drag it to an empty slot: 5 are split off.
+- [ ] **Server pop-ups.** A quest or a new character's welcome that pops up shows in a window with OK. Enter closes it.
+- [ ] **New emotes.** Hold G and scroll through the pages: Resting, Pointing and Showing off are new. `*wave*` style emotes work by the original's names.
+
 ## 3. Sound and light (about 5 minutes)
 
+- [ ] **Interface sounds.** Click a button, drag an item and let go over nothing, select a target. Each has its sound; Options, Audio: Interface sounds sets how loud. Effects and Ambient now change their sounds too.
 - [ ] **Spell sounds.** Cast an item, a creature and a war spell. Each has its sound when it lands.
 - [ ] **Mute in the background.** Turn it on in Options (F10), Audio, then switch to another window. Sound stops, and comes back when you return.
 - [ ] **Music.** Options, Audio, "Open music folder": put in a song and check it plays in the right place.
@@ -57,6 +64,9 @@ that feature until it's fixed.
 
 - [ ] **Reply key.** After someone sends you a tell, press Ctrl+R. The chat line opens with their name in it.
 - [ ] **Killed nearby.** When a player near you dies, chat says who killed them.
+- [ ] **Roleplay and Society chat.** `@join roleplay`: the server says you have entered it, and it is still on after logging in again. `@leave trade` turns Trade off the same way.
+- [ ] **Radar marks.** Fellows are green triangles, the leader's pointing up, and players of your allegiance hollow squares.
+- [ ] **Private house.** Walk at a house that isn't open to you: you stop at the edge of its yard and glow blue, without being pulled back. Your own house and an open one let you in.
 - [ ] **Fellowship.** Create, recruit, change the leader, dismiss, quit.
 - [ ] **Allegiance.** Message of the day and the officer list are right. Don't press Break unless you mean it.
 - [ ] **Housing.** My House (H): look through For Sale and press Map on one. If you own a house: upkeep shown, add and remove a guest. Leave Buy and Abandon until the rest works.

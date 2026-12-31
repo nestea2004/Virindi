@@ -25,7 +25,7 @@ internal sealed partial class AmbientPlayer : Node
 
     public override void _Ready()
     {
-        for (int i = 0; i < _oneShots.Length; i++) AddChild(_oneShots[i] = new AudioStreamPlayer { Name = $"Call{i}" });
+        for (int i = 0; i < _oneShots.Length; i++) AddChild(_oneShots[i] = new AudioStreamPlayer { Name = $"Call{i}", Bus = GameSettings.Buses.Ambient });
     }
 
     /// <summary>Switches to another ambient set (null for silence), fading the old loops out.</summary>
@@ -44,7 +44,7 @@ internal sealed partial class AmbientPlayer : Node
             {
                 // A loop keeps one wave from the table for as long as the set plays.
                 if (_audio.Resolve(set.SoundTableId, sound.Type) is not { } r || _audio.GetLoopingStream(r.Wave.Id) is not { } stream) continue;
-                var player = new AudioStreamPlayer { Stream = stream, VolumeDb = -80f };
+                var player = new AudioStreamPlayer { Stream = stream, VolumeDb = -80f, Bus = GameSettings.Buses.Ambient };
                 AddChild(player);
                 player.Play();
                 _loops.Add(new Loop(player, sound.Volume * r.Volume));

@@ -97,6 +97,22 @@ public partial class Terrain : Node3D
     public CellBuilder? Cells => _cells;
 
     /// <summary>Collision shapes, created on first use and shared with the cell builder.</summary>
+    private readonly Dictionary<(int, int), IReadOnlyDictionary<uint, uint>> _restricted = new();
+
+    /// <summary>The landblock's cells that belong to a house, indoors and out, each with the house's guid; remembered per block.</summary>
+    public IReadOnlyDictionary<uint, uint> RestrictedCells(int x, int y)
+    {
+        if (_restricted.TryGetValue((x, y), out var known)) return known;
+        var cells = new Dictionary<uint, uint>();
+        if (x is >= 0 and < 255 && y is >= 0 and < 255 && _dats.GetLandblockInfo(x, y) is { } info)
+        {
+            foreach (var (cell, house) in info.Restrictions) if (cell != 0) cells[cell] = house;
+            if (info.NumCells > 0 && _cells?.Library is { } library)
+                foreach (var cell in library.ReadCells(x, y)) if (cell.RestrictionObj != 0) cells[cell.Id] = cell.RestrictionObj;
+        }
+        return _restricted[(x, y)] = cells;
+    }
+
     public CollisionCache Collision => _collision ??= _cells?.Collision ?? new CollisionCache(_dats);
 
     /// <summary>Landblocks whose collision exists so far.</summary>

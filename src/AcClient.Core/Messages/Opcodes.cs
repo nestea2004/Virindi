@@ -61,6 +61,8 @@ public enum Opcode : uint
 public enum GameEventType : uint
 {
     PopupString                  = 0x0004,
+    HouseUpdateRestrictions      = 0x0248,
+    QueryItemManaResponse        = 0x0264,
     PlayerDescription            = 0x0013,
     ChannelBroadcast             = 0x0147,
     IdentifyObjectResponse       = 0x00C9,
@@ -107,6 +109,7 @@ public enum GameActionType : uint
     ChangeCombatMode = 0x0053,
     LoginComplete = 0x00A1,
     QueryHealth   = 0x01BF,
+    QueryItemMana = 0x0263,
     IdentifyObject = 0x00C8,
     TitleSet      = 0x002C,
     AddShortCut   = 0x019C,

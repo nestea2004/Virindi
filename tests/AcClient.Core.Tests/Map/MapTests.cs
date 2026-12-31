@@ -23,6 +23,20 @@ public class MapCoordinateTests
     }
 
     [Fact]
+    public void Fellows_and_allegiance_have_their_own_marks()
+    {
+        var us = new AcClient.Core.World.Social.Fellowship("Us", 0x50000002, true, true, true, false,
+            [.. new uint[] { 0x50000002, 0x50000003 }.Select(g => new AcClient.Core.World.Social.Fellow(g, "", 1, default, default, default, false))]);
+        WorldObject P(uint guid, uint monarch = 0) { var o = new WorldObject(guid) { Type = ItemType.Creature }; o.Details.MonarchId = monarch; return o; }
+        Assert.Equal(BlipBond.FellowshipLeader, RadarBlips.BondOf(P(0x50000002, 0x50000009), us, 0x50000009));
+        Assert.Equal(BlipBond.Fellow, RadarBlips.BondOf(P(0x50000003), us, 0));
+        Assert.Equal(BlipBond.Allegiance, RadarBlips.BondOf(P(0x50000004, 0x50000009), us, 0x50000009));
+        Assert.Equal(BlipBond.Allegiance, RadarBlips.BondOf(P(0x50000009), null, 0x50000009));
+        Assert.Equal(BlipBond.None, RadarBlips.BondOf(P(0x50000005, 0x50000008), us, 0x50000009));
+        Assert.Equal(BlipBond.None, RadarBlips.BondOf(P(0x50000005), null, 0));
+    }
+
+    [Fact]
     public void Round_trips_through_global_metres()
     {
         var c = MapCoordinates.Parse("42.1N, 33.6E");

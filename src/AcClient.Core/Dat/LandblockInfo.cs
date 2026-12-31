@@ -24,6 +24,12 @@ public sealed class LandblockInfo
     /// </summary>
     public IReadOnlySet<ushort> SeenFromOutside { get; private init; } = new HashSet<ushort>();
 
+    /// <summary>
+    /// Outdoor cells only some may enter (a mansion's grounds): the cell's id, and the guid of the
+    /// house that says who.
+    /// </summary>
+    public IReadOnlyDictionary<uint, uint> Restrictions { get; private init; } = new Dictionary<uint, uint>();
+
     /// <summary>Parses what it can; a damaged building list still leaves the static objects.</summary>
     public static LandblockInfo Parse(byte[] data)
     {
@@ -37,10 +43,11 @@ public sealed class LandblockInfo
 
         var buildings = new List<PlacedModel>();
         var seen = new HashSet<ushort>();
+        var restrictions = new Dictionary<uint, uint>();
         try
         {
             int numBuildings = r.ReadUInt16();
-            r.ReadUInt16(); // pack mask
+            int packMask = r.ReadUInt16();
             for (int i = 0; i < numBuildings; i++)
             {
                 buildings.Add(ReadPlaced(ref r));
@@ -56,13 +63,23 @@ public sealed class LandblockInfo
                     r.Align();
                 }
             }
+            if ((packMask & 1) != 0)
+            {
+                int restricted = r.ReadUInt16();
+                r.ReadUInt16(); // bucket count
+                for (int i = 0; i < restricted; i++)
+                {
+                    uint cell = r.ReadUInt32();
+                    restrictions[cell] = r.ReadUInt32();
+                }
+            }
         }
         catch (EndOfStreamException)
         {
             // Keep the buildings read so far.
         }
 
-        return new LandblockInfo { NumCells = numCells, Objects = objects, Buildings = buildings, SeenFromOutside = seen };
+        return new LandblockInfo { NumCells = numCells, Objects = objects, Buildings = buildings, SeenFromOutside = seen, Restrictions = restrictions };
     }
 
     private static PlacedModel ReadPlaced(ref PacketReader r)

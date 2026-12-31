@@ -106,6 +106,10 @@ public static class ClientMessages
     public static GameMessage QueryHealth(uint sequence, uint target) =>
         GameAction(sequence, GameActionType.QueryHealth, w => w.Write(target));
 
+    /// <summary>Asks how full an item's mana is (answered by QueryItemManaResponse).</summary>
+    public static GameMessage QueryItemMana(uint sequence, uint item) =>
+        GameAction(sequence, GameActionType.QueryItemMana, w => w.Write(item));
+
     /// <summary>Uses an object (opens a door, talks to an NPC, enters a portal): the object's guid.</summary>
     public static GameMessage Use(uint sequence, uint target) =>
         GameAction(sequence, GameActionType.Use, w => w.Write(target));

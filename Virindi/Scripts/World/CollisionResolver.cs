@@ -46,6 +46,12 @@ public sealed class CollisionResolver
     /// <summary>Whether ground over rooms is solid outdoors (false only to compare in checks).</summary>
     public bool GroundOverRooms { get; set; } = true;
 
+    /// <summary>Whether a house (its guid) keeps the player out; null checks none.</summary>
+    public Func<uint, bool>? HouseRefuses { get; set; }
+
+    /// <summary>The house whose barrier stopped the last step, 0 for none.</summary>
+    public uint StoppedByHouse { get; private set; }
+
     /// <summary>True while the last step was resolved against collision.</summary>
     public bool Active => _active;
 
@@ -74,6 +80,7 @@ public sealed class CollisionResolver
     public bool End(PlayerMotion motion, float dt)
     {
         _visualOffset *= MathF.Exp(-14f * dt);
+        StoppedByHouse = 0;
         if (!_active || motion.Position is not { } predicted) return false;
 
         bool walking = motion.OnGround;
@@ -82,6 +89,14 @@ public sealed class CollisionResolver
         var result = _mover.Resolve(AcSpace.ToGodot(_from), AcSpace.ToGodot(predicted.Global), walking);
         var resolved = FromGodot(result.Position);
         bool onGround = result.OnGround;
+        if (HouseRefuses is not null && Barrier(predicted, resolved, over) is { } stopped)
+        {
+            // Swept again, as the way along the barrier may have a wall of its own.
+            result = _mover.Resolve(AcSpace.ToGodot(_from), AcSpace.ToGodot(stopped), walking);
+            resolved = FromGodot(result.Position);
+            onGround = result.OnGround;
+            if (Barrier(predicted, resolved, over) is not null) resolved = _from;
+        }
 
         // Over rooms no volume of theirs counts: they are entered by their openings only.
         uint cell = over ? 0 : _locator is null
@@ -114,6 +129,35 @@ public sealed class CollisionResolver
         }
 
         return motion.ApplyResolved(resolved, onGround, cell, result.BlockedAbove);
+    }
+
+    /// <summary>Where the barrier of a house that refuses the player stops the step, null when none is in the way.</summary>
+    private SysVector3? Barrier(AcClient.Core.World.Position predicted, SysVector3 to, bool over)
+    {
+        var corner = new SysVector3(predicted.LandblockX * 192f, predicted.LandblockY * 192f, 0);
+        uint stopped = 0;
+        bool any = false;
+        for (int x = predicted.LandblockX - 1; x <= predicted.LandblockX + 1 && !any; x++)
+            for (int y = predicted.LandblockY - 1; y <= predicted.LandblockY + 1 && !any; y++)
+                any = (x == predicted.LandblockX && y == predicted.LandblockY || !_inDungeon) && _terrain.RestrictedCells(x, y).Count > 0;
+        if (!any) return null;
+
+        bool Barred(SysVector3 at)
+        {
+            uint cell = over || _locator is null ? 0 : _locator.Locate(predicted.Cell, at - corner);
+            if (cell == 0)
+            {
+                if (_inDungeon) return false;
+                cell = AcClient.Core.World.Movement.OutdoorCells.CellId((int)(at.X / 192f), (int)(at.Y / 192f), at.X % 192f, at.Y % 192f);
+            }
+            if (!_terrain.RestrictedCells((int)(cell >> 24), (int)(cell >> 16 & 0xFF)).TryGetValue(cell, out uint house) || !HouseRefuses!(house)) return false;
+            stopped = house;
+            return true;
+        }
+
+        var stop = AcClient.Core.World.Housing.HouseBarrier.Stop(_from, to, Barred);
+        if (stop is not null) StoppedByHouse = stopped;
+        return stop;
     }
 
     /// <summary>Whether the step, made outdoors, goes over rooms' missing ground; lifts its start out of that ground if it is a little in it.</summary>

@@ -362,6 +362,10 @@ public partial class Hud : CanvasLayer
         else OnChat(new ChatLine(ChatMessageType.System, "", "Select another player to trade with."));
     }
 
+    /// <summary>Puts the selected item's frame under the target's.</summary>
+    public void AddSelectedItem(Control frame) =>
+        Pin(_target.GetParent<Control>(), frame, 0, 0, Control.GrowDirection.End, Control.GrowDirection.End, new Vector2(Margin + 270 + 12, Margin + 70));
+
     /// <summary>Shows the target's level once an assess has revealed it.</summary>
     public void SetTargetLevel(int level) => _target.SetLevel(level);
 
@@ -400,7 +404,8 @@ public partial class Hud : CanvasLayer
     /// <summary>Lets the map ask RynthNav for an arrow or a walk.</summary>
     public Func<string, bool>? MapNavigate { set => _worldMap.Navigate = value; }
 
-    public void SetNearbyObjects(IReadOnlyCollection<WorldObject> objects) => _minimap.SetObjects(objects, _client.PlayerGuid);
+    public void SetNearbyObjects(IReadOnlyCollection<WorldObject> objects) => 
+        _minimap.SetObjects(objects, _client.PlayerGuid, _client.Social.Fellowship, _client.MonarchGuid);
 
     /// <summary>The action bar is only needed while fighting, so it shows in combat mode only.</summary>
     public void SetCombatMode(bool inCombat)

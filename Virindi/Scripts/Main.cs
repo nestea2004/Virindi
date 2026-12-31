@@ -37,6 +37,7 @@ public partial class Main : Node
         Keybinds.Initialize();
         GameSettings.Current.ApplyAll();
         AddChild(new GlobalHotkeys());
+        AddChild(new Virindi.Audio.UiSounds(() => Dats?.Portal));
         // While the player signs in: what the first second in the world runs.
         AcClient.Core.WarmUp.Enabled = true;
         Virindi.Automation.BotDriver.PrepareProfiles();

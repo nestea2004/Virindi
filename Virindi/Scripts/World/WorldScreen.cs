@@ -182,6 +182,13 @@ public partial class WorldScreen : Node3D
         };
         _plugins.Panel = PluginPanel;
         _inventory = inventory;
+        var selected = new Virindi.Ui.Inventory.SelectedItemFrame(inventory.Context) {
+            AskMana = item => { try { _client.QueryItemMana(item); } catch (InvalidOperationException) { /* not connected */ } },
+        };
+        _hud.AddSelectedItem(selected);
+        void ManaKnown(uint item, float? full) => _main.Post(this, () => selected.SetMana(item, full));
+        _client.ItemManaUpdated += ManaKnown;
+        TreeExiting += () => _client.ItemManaUpdated -= ManaKnown;
         // Kits, mana stones and salvage picked up to use on a target: say so, and show a crosshair cursor
         // Dropping an item on someone hands it to them.
         inventory.Context.WorldTarget = () => Pick(GetViewport().GetMousePosition());
@@ -301,12 +308,14 @@ public partial class WorldScreen : Node3D
         _player = new PlayerController(_client, _terrain, () => _hud.IsTypingChat || _menu.IsOpen || _portal.IsActive || _client.LoggingOut);
         _hud.JumpBar.Source = () => (_player.JumpCharging, _player.JumpCharge, _player.JumpPrecision, _player.LastJump);
         _player.Moved += OnPredictedMove;
+        _player.StoppedByHouse += OnStoppedByHouse;
         AcClient.Core.World.Character.SkillInfo? jumping = null;
         try { if (_main.Dats?.Portal is { } dat) jumping = AcClient.Core.World.Character.SkillTable.Load(dat)?.Get(JumpSkillId); }
         catch (Exception e) { GD.PushWarning($"Skill table not loaded for jumping: {e.Message}"); }
         _player.JumpAbility = () => JumpAbility(jumping);
         _player.AutorunEnds = () => _portal.IsActive || _client.LoggingOut;
         AddChild(_player);
+        AddChild(new ServerPopups(() => _client.Popups.TryDequeue(out var text) ? text : null, () => !_portal.IsActive));
         _hud.Chat.Commands.GestureRequested = _player.Gesture;
         _gestures = new Virindi.Ui.Emotes.GestureWheelUi
         {
@@ -453,6 +462,19 @@ public partial class WorldScreen : Node3D
         bool played = m.EnsureEffects(_effects).Play(script);
         EffectLog.Write($"script 0x{script:X8} on {m.Object.Name} (0x{guid:X8}): " + (played ? "playing" : "could not be read"));
     });
+
+    private double _barrierGlowAt;
+
+    /// <summary>The glow on you as you walk into a private house's barrier, once a second while you push (Options > Character).</summary>
+    private void OnStoppedByHouse(uint house)
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (now < _barrierGlowAt || _client.PlayerGuid is not { } me || _client.Option(AcClient.Core.World.Character.CharacterOption.HideHouseBarriers) == true) return;
+        _barrierGlowAt = now + 1;
+        uint type = _client.Objects.TryGetValue(house, out var o) && AcClient.Core.Dat.Effects.PlayScriptType.IsBarrier(o.DefaultScriptType)
+            ? o.DefaultScriptType : AcClient.Core.Dat.Effects.PlayScriptType.RestrictionBlue;
+        OnEffectPlayed(me, type, 1f);
+    }
 
     private void OnEffectPlayed(uint guid, uint type, float intensity) => _main.Post(this, () =>
     {
@@ -1142,6 +1164,7 @@ public partial class WorldScreen : Node3D
     /// <summary>Makes <paramref name="target"/> the target (null clears it): ring, HUD frame, health.</summary>
     private void SetTarget(WorldObject? target)
     {
+        if (target is not null && target.Guid != _targetGuid) UiSounds.Play(AcClient.Core.Dat.Sound.SoundType.UiNewTargetSelected);
         if (_targetGuid is { } was && _markers.TryGetValue(was, out var before)) before.Targeted = false;
         _targetGuid = target?.Guid;
         _selections.Selected(_targetGuid);

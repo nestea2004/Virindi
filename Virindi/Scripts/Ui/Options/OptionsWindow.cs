@@ -336,7 +336,7 @@ public partial class OptionsWindow : MenuWindow
         Row(CharacterOption.AskBeforeCrafting, "Ask before crafting", "Before tinkering, imbuing or another craft that can fail, the server asks first and the Tinkering window shows your chance. Off: it just goes ahead.");
         Row(CharacterOption.ConfirmRareGems, "Ask before using a rare gem", "The server asks first when you use a rare gem.");
         Row(CharacterOption.ShowAllegianceLogons, "Show allegiance logons", "A line in chat when a member of your allegiance logs in or out.");
-        Row(CharacterOption.HideHouseBarriers, "Show barriers at private houses", "The glow at the door of a house you may not enter. The barrier is there either way.", inverted: true);
+        Row(CharacterOption.HideHouseBarriers, "Glow at private houses", "The glow on you when the barrier of a house you may not enter stops you. The barrier is there either way.", inverted: true);
         RefreshServerOptions();
     }
 

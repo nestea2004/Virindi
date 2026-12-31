@@ -62,6 +62,9 @@ public partial class PlayerController : Node
     /// <summary>Raised on the main thread whenever the predicted position or heading changes.</summary>
     public event Action<AcPosition>? Moved;
 
+    /// <summary>Raised each frame a private house's barrier (its guid) stops the player.</summary>
+    public event Action<uint>? StoppedByHouse;
+
     /// <summary>The engine-free prediction, for tuning (run rate, jump skill).</summary>
     public PlayerMotion Motion => _motion;
 
@@ -76,7 +79,7 @@ public partial class PlayerController : Node
 
     public override void _Ready()
     {
-        _collision = new CollisionResolver(this, _terrain);
+        _collision = new CollisionResolver(this, _terrain) { HouseRefuses = _client.HouseRefuses };
         _client.ObjectAdded += OnObjectAdded;
         _client.ObjectMoved += OnObjectMoved;
         _client.ObjectMotionChanged += OnMotionChanged;
@@ -276,6 +279,7 @@ public partial class PlayerController : Node
         var step = _motion.Update(input, (float)delta);
         bool landed = _collision?.End(_motion, (float)delta) ?? false;
         if (_motion.Position is not { } position) return;
+        if (_collision?.StoppedByHouse is { } house and not 0) StoppedByHouse?.Invoke(house);
 
         if (step.Jumped) { _client.SendJump(_motion.JumpExtent, _motion.JumpVelocity); InJump = true; Jumps++; }
         AirTime = _motion.OnGround ? 0 : AirTime + delta;

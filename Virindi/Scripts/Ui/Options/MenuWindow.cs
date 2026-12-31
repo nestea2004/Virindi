@@ -181,7 +181,11 @@ public partial class MenuWindow : Control
                 if (button.Pressed)
                 {
                     int tab = ChromeShown ? TabAt(button.Position) : -2;
-                    if (tab >= 0) ShowPage(tab);
+                    if (tab >= 0)
+                    {
+                        Virindi.Audio.UiSounds.Play(AcClient.Core.Dat.Sound.SoundType.UiButtonPress);
+                        ShowPage(tab);
+                    }
                     else if (tab == -2 && !_pinned && button.Position.Y < Frame + SectionRow) _dragging = true;
                 }
                 else _dragging = false;

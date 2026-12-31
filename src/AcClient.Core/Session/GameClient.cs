@@ -118,6 +118,32 @@ public sealed class GameClient : IAsyncDisposable
 
     public event Action<ClientStage>? StageChanged;
     public event Action<ChatLine>? Chat;
+    /// <summary>Your allegiance's monarch, yourself perhaps; 0 when you are in none.</summary>
+    public uint MonarchGuid
+    {
+        get
+        {
+            if (Social.Allegiance is { IsMember: true, Monarch: { } monarch }) return monarch.Guid;
+            return PlayerGuid is { } me && Objects.TryGetValue(me, out var player) ? player.Details.MonarchId : 0;
+        }
+    }
+
+    /// <summary>
+    /// Whether a house (by the guid the dats give its cells) keeps you out. False for one the server
+    /// hasn't told of: it says no itself then.
+    /// </summary>
+    public bool HouseRefuses(uint house)
+    {
+        if (PlayerGuid is not { } me || !Objects.TryGetValue(house, out var o) || o.Details.HouseRestrictions is not { } who) return false;
+        if (Objects.TryGetValue(me, out var player) && (player.DescriptionFlags & World.Interaction.ObjectDescriptionFlags.ImmuneCellRestrictions) != 0) return false;
+        return !who.Allows(o.Details.HouseOwner, me, MonarchGuid);
+    }
+
+    /// <summary>The answer to <see cref="QueryItemMana"/>: the item, and how full its mana is (0 to 1), null when it has none.</summary>
+    public event Action<uint, float?>? ItemManaUpdated;
+
+    /// <summary>The server's pop-up messages waiting to be shown; they are in chat already.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Popups { get; } = new();
 
     /// <summary>An object was created or re-described.</summary>
     public event Action<WorldObject>? ObjectAdded;
@@ -309,6 +335,7 @@ public sealed class GameClient : IAsyncDisposable
         CharacterOptions2 = null;
         LastOutsideDeath = null;
         PlayerGuid = null;
+        Popups.Clear();
         _pendingCharacterId = null;
         _teleporting = false;
         Vendor = null;
@@ -436,6 +463,9 @@ public sealed class GameClient : IAsyncDisposable
         if (!Shortcuts.Clear(index)) return;
         Net.Send(ClientMessages.RemoveShortcut(NextAction(), index));
     }
+
+    /// <summary>Asks how full a carried item's mana is; <see cref="ItemManaUpdated"/> brings the answer.</summary>
+    public void QueryItemMana(uint guid) => Net.Send(ClientMessages.QueryItemMana(NextAction(), guid));
 
     public void QueryHealth(uint guid) => Net.Send(ClientMessages.QueryHealth(NextAction(), guid));
 
@@ -697,6 +727,13 @@ public sealed class GameClient : IAsyncDisposable
             {
                 var (guid, property, value) = World.Inventory.InventoryMessages.ReadPublicUpdateInstanceId(m);
                 bool wasInWorld = _objects.TryGetValue(guid, out var obj) && obj.IsInWorld;
+                if (property is World.Inventory.InventoryMessages.PropertyHouseOwner or World.Inventory.InventoryMessages.PropertyMonarch)
+                {
+                    if (obj is null) return true;
+                    if (property == World.Inventory.InventoryMessages.PropertyMonarch) obj.Details.MonarchId = value;
+                    else obj.Details.HouseOwner = value;
+                    return true;
+                }
                 if (obj is not null && value != 0) Inventory.Track(obj);
                 Inventory.UpdateInstanceId(guid, property, value);
                 if (obj is not null) LeaveWorldIfHeld(obj, wasInWorld);
@@ -1120,11 +1157,23 @@ public sealed class GameClient : IAsyncDisposable
                 Chat?.Invoke(new ChatLine(ChatMessageType.Tell, sender, text, "Tell", SenderGuid: from));
                 break;
             }
+            case GameEventType.HouseUpdateRestrictions:
+                if (World.Housing.HouseRestrictions.ReadUpdate(ref r) is { } update && _objects.TryGetValue(update.House, out var house))
+                    house.Details.HouseRestrictions = update.Restrictions;
+                break;
+            case GameEventType.QueryItemManaResponse:
+            {
+                uint item = r.ReadUInt32();
+                float mana = r.ReadSingle();
+                ItemManaUpdated?.Invoke(item, r.ReadUInt32() != 0 ? Math.Clamp(mana, 0, 1) : null);
+                break;
+            }
             case GameEventType.PopupString:
             case GameEventType.CommunicationTransientString:
             {
                 string text = r.ReadString16L();
                 NoteUseFeedback(text);
+                if (header.Type == GameEventType.PopupString && text.Trim() != "") Popups.Enqueue(text);
                 Chat?.Invoke(new ChatLine(ChatMessageType.System, "", text));
                 break;
             }

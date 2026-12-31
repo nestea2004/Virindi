@@ -50,6 +50,7 @@ public partial class PortalSpace : Control
     public void Enter(Func<bool>? ready = null)
     {
         _ready = ready ?? (() => true);
+        Virindi.Audio.UiSounds.Play(AcClient.Core.Dat.Sound.SoundType.UiEnterPortal);
         _shown = 0;
         _leaving = -1;
         _arrived = false;
@@ -74,6 +75,7 @@ public partial class PortalSpace : Control
             if (timeUp || (_arrived && _shown >= MinimumSeconds && _ready()))
             {
                 _leaving = 0;
+                Virindi.Audio.UiSounds.Play(AcClient.Core.Dat.Sound.SoundType.UiExitPortal);
                 GD.Print($"Portal space: {_shown:F1} s{(timeUp ? _arrived ? " (destination not ready, gave up waiting)" : " (no arrival, gave up waiting)" : "")}");
             }
             // Speed up as the destination comes in, like being pulled out of the tunnel.

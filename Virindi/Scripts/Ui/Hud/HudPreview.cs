@@ -109,6 +109,15 @@ public partial class HudPreview : Node
             _hud.OnChat(new ChatLine(ChatMessageType.Social, "Lilitha", "Which way to Holtburg?") { Channel = "General" });
             _hud.OnChat(new ChatLine(ChatMessageType.Social, "Borelean", "Well met, travellers.") { Channel = "Roleplay" });
         }
+        // "--popup": two pop-up messages from the server, one after the other.
+        if (OS.GetCmdlineUserArgs().Contains("--popup"))
+        {
+            _client.Popups.Enqueue("Welcome to Asheron's Call!\n\nTo begin your training, speak to the Society Greeter by double-clicking on them.\n\nGood luck, and enjoy your stay in Dereth.");
+            _client.Popups.Enqueue(string.Join("\n", Enumerable.Range(1, 60).Select(i => $"Line {i} of a very long message.")));
+            AddChild(new ServerPopups(() => _client.Popups.TryDequeue(out var text) ? text : null, () => true));
+        }
+        // "--ui-check": presses, drags and drops with a made-up mouse, for the sounds ("--ui-sounds" names them).
+        if (OS.GetCmdlineUserArgs().Contains("--ui-check")) CheckClicks();
         // "--layout-check": moves windows as the player would, saves and loads a layout, and says where they are.
         if (OS.GetCmdlineUserArgs().Contains("--layout-check")) CheckLayout();
         // "--shot file.png": save one frame after a moment and quit.
@@ -122,6 +131,35 @@ public partial class HudPreview : Node
         _hud.OnSheetChanged(_client.Sheet);
 
         Script();
+    }
+
+    private async void CheckClicks()
+    {
+        async System.Threading.Tasks.Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        async System.Threading.Tasks.Task Send(InputEvent e) { Godot.Input.ParseInputEvent(e); await Wait(0.1); }
+        var toWindow = GetViewport().GetFinalTransform();
+        async System.Threading.Tasks.Task Click(Vector2 at)
+        {
+            at = toWindow * at;
+            await Send(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            await Send(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = at, GlobalPosition = at });
+            await Send(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = at, GlobalPosition = at });
+        }
+        await Wait(8); // after the fight
+        if (FindButton(_hud.Menu, "Quest log") is { } log)
+        {
+            GD.Print("CLICK the quest log button");
+            await Click(log.GetGlobalRect().GetCenter());
+            GD.Print($"CLICK quests open {_hud.Quests.Visible}");
+        }
+        GD.Print("CLICK the open world");
+        await Click(new Vector2(1200, 300));
+        GD.Print("CLICK a drag let go over nothing");
+        _hud.Menu.ForceDrag("something", new Label { Text = "x" });
+        await Wait(0.2);
+        await Click(new Vector2(1200, 300));
+        await Wait(0.3);
+        GetTree().Quit();
     }
 
     private async void CheckLayout()

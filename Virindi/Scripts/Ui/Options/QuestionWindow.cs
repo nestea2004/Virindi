@@ -14,11 +14,16 @@ public partial class QuestionWindow : Control
     private const int Inside = 400, TextWidth = 364;
     private readonly PanelContainer _window;
 
-    private QuestionWindow(string title, string text, (string Label, Action? Do)[] answers)
+    private readonly bool _modal;
+    private readonly ScrollContainer? _scroll;
+    private readonly Label _body;
+
+    private QuestionWindow(string title, string text, (string Label, Action? Do)[] answers, bool modal = true)
     {
+        _modal = modal;
         Name = "Question";
         Theme = MenuKit.Theme;
-        MouseFilter = MouseFilterEnum.Stop; // modal: the screen under it takes no clicks
+        MouseFilter = modal ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; // modal: the screen under it takes no clicks
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         bool titled = title != "";
@@ -44,7 +49,7 @@ public partial class QuestionWindow : Control
             stack.AddChild(bar);
         }
         stack.AddChild(new Control { CustomMinimumSize = new Vector2(0, 16) });
-        var body = new Label
+        var body = _body = new Label
         {
             Text = text,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -52,7 +57,16 @@ public partial class QuestionWindow : Control
             CustomMinimumSize = new Vector2(TextWidth, 0),
         };
         body.AddThemeConstantOverride("line_spacing", 21 - (int)Math.Ceiling(Palette.Serif.GetHeight(MenuKit.BodySize)));
-        stack.AddChild(body);
+        if (modal) stack.AddChild(body);
+        else
+        {
+            // A message can be long: it scrolls once it would fill the screen.
+            _scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+            _scroll.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+            AcuiArt.ChainScrollBar(_scroll.GetVScrollBar());
+            _scroll.AddChild(body);
+            stack.AddChild(_scroll);
+        }
         stack.AddChild(new Control { CustomMinimumSize = new Vector2(0, 16) });
 
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -73,12 +87,25 @@ public partial class QuestionWindow : Control
         return q;
     }
 
-    public override void _Ready() => Callable.From(Centre).CallDeferred();
+    /// <summary>Shows a message with OK. The rest of the screen stays in use; Enter closes it as well.</summary>
+    public static QuestionWindow Tell(Node parent, string text)
+    {
+        var q = new QuestionWindow("", text.ReplaceLineEndings("\n").Trim(), [("OK", null)], modal: false);
+        parent.AddChild(q);
+        return q;
+    }
+
+    public override void _Ready()
+    {
+        Virindi.Audio.UiSounds.Play(AcClient.Core.Dat.Sound.SoundType.UiGeneralQuery);
+        Callable.From(Centre).CallDeferred();
+    }
 
     private void Centre()
     {
-        _window.ResetSize();
         var view = GetViewportRect().Size;
+        if (_scroll is not null) _scroll.CustomMinimumSize = new Vector2(TextWidth + 14, MathF.Min(_body.GetCombinedMinimumSize().Y, view.Y * 0.55f));
+        _window.ResetSize();
         _window.Position = ((view - _window.Size) / 2).Round();
     }
 
@@ -98,7 +125,9 @@ public partial class QuestionWindow : Control
 
     public override void _Input(InputEvent e)
     {
-        if (e is InputEventKey { Keycode: Key.Escape, Pressed: true, Echo: false })
+        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (!_modal && Hud.Hud.IsTextField(GetViewport().GuiGetFocusOwner())) return; // typing goes on beside a message
+        if (key.Keycode == Key.Escape || (!_modal && key.Keycode is (Key.Enter or Key.KpEnter)))
         {
             Cancel();
             GetViewport().SetInputAsHandled();

@@ -180,7 +180,7 @@ public partial class EffectPlayer : Node3D
         var setup = obj.SetupId >> 24 == 0x02 ? models.Library.GetSetup(obj.SetupId) : null;
         uint script = setup?.DefaultScript ?? 0;
         uint table = obj.PhysicsScriptTableId != 0 ? obj.PhysicsScriptTableId : setup?.DefaultScriptTable ?? 0;
-        uint typed = obj.DefaultScriptType != 0 && table != 0
+        uint typed = obj.DefaultScriptType != 0 && table != 0 && !PlayScriptType.IsBarrier(obj.DefaultScriptType) // that one is for who walks into it
             ? resources.Library.ResolveScript(table, obj.DefaultScriptType, obj.DefaultScriptIntensity) : 0;
         if (script == 0 && typed == 0) return null;
 

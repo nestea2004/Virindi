@@ -65,11 +65,14 @@ public partial class MapPreview : Control
         var player = Holtburg();
         foreach (var m in _minimaps) m.SetPlayerPosition(player);
         _window.SetPlayerPosition(player);
-        foreach (var m in _minimaps) m.SetObjects(Blips(player), 0x50000001);
+        foreach (var m in _minimaps) m.SetObjects(Blips(player), 0x50000001,
+            new AcClient.Core.World.Social.Fellowship("Us", 0x50000004, true, true, true, false,
+                [.. new uint[] { 0x50000004, 0x50000005 }.Select(g => new AcClient.Core.World.Social.Fellow(g, "Fellow", 50, default, default, default, false))]), 0x50000006);
 
         var args = OS.GetCmdlineUserArgs();
         string? Arg(string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;
         float Number(string text) => float.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        if (args.Contains("--radars")) _window.Visible = false; // the round maps alone
         _window.WaitForWorld();
         // "--map-at "42.1N, 33.6E"" and "--map-span 900": where to look, and the metres of ground up the picture.
         var at = Arg("--map-at") is { } where && AcClient.Core.World.Map.MapPlaces.TryFindCoordinates(where, out var c) ? c.Global : new(player.Global.X, player.Global.Y);
@@ -353,6 +356,9 @@ public partial class MapPreview : Control
         }
         Add(20, 30, ItemType.Creature, ObjectDescriptionFlags.Player, 0x50000002);
         Add(-35, 10, ItemType.Creature, ObjectDescriptionFlags.Player | ObjectDescriptionFlags.PlayerKiller, 0x50000003);
+        Add(45, 5, ItemType.Creature, ObjectDescriptionFlags.Player, 0x50000004); // the fellowship's leader
+        Add(-20, 35, ItemType.Creature, ObjectDescriptionFlags.Player, 0x50000005); // a fellow
+        Add(-50, -15, ItemType.Creature, ObjectDescriptionFlags.Player, 0x50000006); // the monarch
         Add(10, -25, ItemType.Creature, ObjectDescriptionFlags.Stuck);
         Add(-15, -40, ItemType.Creature, ObjectDescriptionFlags.Vendor);
         for (int i = 0; i < 5; i++) Add(60 + i * 8, -50 + i * 6, ItemType.Creature, ObjectDescriptionFlags.Attackable);

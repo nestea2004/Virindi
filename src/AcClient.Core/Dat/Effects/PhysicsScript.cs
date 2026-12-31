@@ -86,5 +86,8 @@ public static class PlayScriptType
 {
     public const uint Launch = 0x04, Explode = 0x05, Fizzle = 0x51, PortalEntry = 0x52, PortalExit = 0x53,
         Create = 0x58, Destroy = 0x59, ProjectileCollision = 0x5A, PortalStorm = 0x73, Hide = 0x74, UnHide = 0x75,
-        LevelUp = 0x8A;
+        LevelUp = 0x8A, RestrictionBlue = 0x98, RestrictionGold = 0x9A;
+
+    /// <summary>The glow on whoever walks into a private house's barrier (blue, green or gold).</summary>
+    public static bool IsBarrier(uint type) => type is >= RestrictionBlue and <= RestrictionGold;
 }

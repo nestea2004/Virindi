@@ -45,6 +45,8 @@ public sealed class ItemDetails
     public int? Burden { get; set; }
     public ushort SpellId { get; set; }
     public uint HouseOwner { get; set; }
+    /// <summary>A house's: who may go in.</summary>
+    public Housing.HouseRestrictions? HouseRestrictions { get; set; }
     public int HookItemTypes { get; set; }
     public uint MonarchId { get; set; }
     public ushort HookType { get; set; }

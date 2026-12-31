@@ -121,7 +121,20 @@ public partial class InventoryPreview : Node
                 ui.Backpack.SortBag();
             }
             // "--pick N": backpack slot N clicked once, to see it marked as the selected item.
-            if (Arg("--pick") is { } pk && int.TryParse(pk, out int picked) && ui.Backpack.GridSlot(picked) is { } chosen) ui.Context.Clicked(chosen);
+            if (Arg("--pick") is { } pk && int.TryParse(pk, out int picked) && ui.Backpack.GridSlot(picked) is { } chosen)
+            {
+                ui.Context.Clicked(chosen);
+                // The selected item's frame, its mana 62% full; "--take N" sets its slider.
+                var frame = new SelectedItemFrame(ui.Context) { Position = new Vector2(298, 86) };
+                frame.AskMana = guid => { GD.Print($"MANA asked {guid:X8}"); if (model.Get(guid)?.Details.IsStackable != true) frame.SetMana(guid, 0.62f); };
+                hudRoot.AddChild(frame);
+                if (Arg("--take") is { } take)
+                {
+                    ui.Context.SplitAmount = int.Parse(take);
+                    if (Arg("--take-to") is { } to && ui.Backpack.GridSlot(int.Parse(to)) is { } into && chosen.Item is { } from)
+                        GetTree().CreateTimer(0.5).Timeout += () => into._DropData(default, InventoryContext.DragData(from.Guid, false));
+                }
+            }
             // "--equip N": backpack slot N right-clicked, which inspects it, then Shift + right-clicked, to see it put on.
             if (Arg("--equip") is { } eq && int.TryParse(eq, out int equipAt) && ui.Backpack.GridSlot(equipAt) is { Item: { } toWear } wearFrom)
             {

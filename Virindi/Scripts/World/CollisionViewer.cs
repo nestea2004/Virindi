@@ -324,6 +324,91 @@ public partial class CollisionViewer : Node3D
         _collision.Mover.EdgeSlide = true;
     }
 
+    /// <summary>
+    /// "--barrier-check": walks, runs and jumps at every house of the landblock from sixteen sides, with the
+    /// house open and refusing. Prints how many got in each time (refused must be 0), and how many of those
+    /// that got in could walk out again once refused (must be all that can when it is open).
+    /// </summary>
+    private void CheckBarriers()
+    {
+        var cells = _terrain.RestrictedCells(_x, _y);
+        bool Inside() => cells.ContainsKey(_motion.Position!.Value.Cell);
+        var goals = _main.Cells!.Library.ReadCells(_x, _y).Where(c => cells.ContainsKey(c.Id) && c.Portals.Any(p => p.LeadsOutside)).Select(c => c.Frame.Origin)
+            .Concat(cells.Keys.Where(c => (c & 0xFFFF) <= 64).Select(c => new SysVector3(((c & 0xFFFF) - 1) / 8 * 24 + 12, ((c & 0xFFFF) - 1) % 8 * 24 + 12, 0))).ToList();
+        GD.Print($"barrier {_x:X2}{_y:X2}: {cells.Values.Distinct().Count()} houses, {cells.Keys.Count(c => (c & 0xFFFF) <= 64)} outdoor and {cells.Keys.Count(c => (c & 0xFFFF) > 64)} indoor cells, {goals.Count} goals");
+        var starts = new List<Position>();
+        if (!_terrain.IsDungeon(_x, _y))
+            foreach (var goal in goals.Take(14))
+                for (int d = 0; d < 16; d++)
+                {
+                    float heading = d * MathF.Tau / 16, sx = goal.X - 20 * MathF.Sin(heading), sy = goal.Y - 20 * MathF.Cos(heading);
+                    if (sx < 1 || sy < 1 || sx > 191 || sy > 191 || _terrain.HeightAt(_x * 192f + sx, _y * 192f + sy) is not { } z) continue;
+                    var start = new Position(OutdoorCells.CellId(_x, _y, sx, sy), new SysVector3(sx, sy, z + 0.02f), OutdoorCells.RotationFor(heading));
+                    if (!cells.ContainsKey(start.Cell)) starts.Add(start);
+                }
+        // An apartment's guarded room, from the rooms around it.
+        else
+        {
+            var locator = new AcClient.Core.Dat.Physics.CellLocator(_main.Cells!.Library);
+            foreach (var room in _main.Cells.Library.ReadCells(_x, _y).Where(c => cells.ContainsKey(c.Id)).Take(12))
+            {
+                var held = new List<SysVector3>();
+                for (float dx = -8; dx <= 8; dx += 0.5f)
+                    for (float dy = -8; dy <= 8; dy += 0.5f)
+                        if (room.Frame.Origin + new SysVector3(dx, dy, 0.05f) is var at && locator.Contains(room.Id, at + SysVector3.UnitZ * 0.25f)) held.Add(at);
+                if (held.Count == 0) continue;
+                var middle = held.Aggregate((p, q) => p + q) / held.Count;
+                for (int d = 0; d < 16; d++)
+                    for (float away = 1; away < 9; away += 0.5f)
+                    {
+                        float heading = d * MathF.Tau / 16;
+                        var at = middle - new SysVector3(MathF.Sin(heading), MathF.Cos(heading), 0) * away;
+                        uint cell = locator.Find(_x, _y, at);
+                        if (cell == 0) break;
+                        if (cells.ContainsKey(cell) || held.Any(h => (h - at).Length() < 1)) continue;
+                        starts.Add(new Position(cell, at, OutdoorCells.RotationFor(heading)));
+                        break;
+                    }
+            }
+        }
+        bool refuse = false;
+        _collision.HouseRefuses = _ => refuse;
+        foreach (string how in new[] { "walk", "run", "jump" })
+        {
+            int tries = 0, open = 0, closed = 0, stopped = 0, outOpen = 0, outClosed = 0, jolted = 0;
+            _motion.RunRate = how == "walk" ? 1.5f : 4f;
+            foreach (var start in starts)
+                {
+                    bool Go(Position from, bool refused, int back)
+                    {
+                        refuse = refused;
+                        _motion.Reset(from);
+                        bool hit = false;
+                        for (int i = 0; i < 160; i++)
+                        {
+                            var before = _motion.Position!.Value.Global;
+                            Step(new MovementInput { Forward = back, Walk = how == "walk", Jump = how == "jump" && i % 40 is > 10 and < 25 });
+                            hit |= _collision.StoppedByHouse != 0;
+                            if ((_motion.Position!.Value.Global - before).Length() > 1.5f) jolted++;
+                            if (back > 0 && Inside()) return true;
+                            if (back < 0 && !Inside()) return true;
+                        }
+                        if (hit && back > 0) stopped++;
+                        return false;
+                    }
+                    tries++;
+                    bool gotIn = Go(start, false, 1);
+                    var at = _motion.Position!.Value;
+                    if (Go(start, true, 1)) { if (closed++ < 4) GD.Print($"  got into a closed house: from {start} at {_motion.Position!.Value}"); }
+                    if (!gotIn) continue;
+                    open++;
+                    if (Go(at, false, -1)) outOpen++;
+                    if (Go(at, true, -1)) outClosed++;
+                }
+            GD.Print($"barrier {_x:X2}{_y:X2} {how}: {tries} tries; {open} got in open, {closed} closed ({stopped} stopped at the barrier); {outOpen} out open, {outClosed} out closed; {jolted} jolts");
+        }
+    }
+
     private void Step(MovementInput input)
     {
         _collision.Begin(_motion);
@@ -475,14 +560,15 @@ public partial class CollisionViewer : Node3D
         if (_time > 1.0 && _dropped.Count == 0) CollisionDebugView.Show(_terrain); // once the bodies exist
 
         if (_time > 1.0 && OS.GetCmdlineUserArgs().Contains("--edge-check")) { CheckEdges(); GetTree().Quit(); return; }
-        if (OS.GetCmdlineUserArgs().Contains("--hole-check"))
+        bool holes = OS.GetCmdlineUserArgs().Contains("--hole-check");
+        if (holes || OS.GetCmdlineUserArgs().Contains("--barrier-check"))
         {
             // Only once the ground and rooms are solid here and in the blocks around.
             if (_terrain.PendingNearby > 0) return;
             _terrain.EnsureCollisionAround(_x, _y, neighbourBudget: 8);
             if (!_terrain.HasCollision(_x, _y, 10)) return;
-            CheckHoles();
-            CheckWaysIn();
+            if (holes) { CheckHoles(); CheckWaysIn(); }
+            else CheckBarriers();
             // Thousands of physics results: let go of now, not while the engine shuts down (it crashes then).
             GC.Collect();
             GC.WaitForPendingFinalizers();

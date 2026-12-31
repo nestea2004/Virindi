@@ -8,6 +8,9 @@ public enum BlipKind
     Item, Player, PlayerKiller, PlayerKillerLite, Admin, Npc, Vendor, Creature, Portal, LifeStone, Door, Corpse,
 }
 
+/// <summary>How another player stands to you; decides their mark's shape on the radar.</summary>
+public enum BlipBond { None, Allegiance, Fellow, FellowshipLeader }
+
 /// <summary>
 /// The server's RadarBlipColor values (weenie header). 0 means "use the default for the object".
 /// </summary>
@@ -46,6 +49,17 @@ public static class RadarBlips
             // A creature you cannot attack is an NPC; when the server sent no flags at all, assume a monster.
             return f != ObjectDescriptionFlags.None && (f & ObjectDescriptionFlags.Attackable) == 0 ? BlipKind.Npc : BlipKind.Creature;
         return BlipKind.Item;
+    }
+
+    /// <summary>
+    /// How a player stands to you: in your fellowship (which counts first), its leader, or under
+    /// the same monarch.
+    /// </summary>
+    public static BlipBond BondOf(WorldObject o, Social.Fellowship? fellowship, uint yourMonarch)
+    {
+        if (!o.IsPlayer) return BlipBond.None;
+        if (fellowship?.Find(o.Guid) is not null) return fellowship.Leader == o.Guid ? BlipBond.FellowshipLeader : BlipBond.Fellow;
+        return yourMonarch != 0 && (o.Details.MonarchId == yourMonarch || o.Guid == yourMonarch) ? BlipBond.Allegiance : BlipBond.None;
     }
 
     /// <summary>

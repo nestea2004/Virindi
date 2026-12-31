@@ -54,7 +54,13 @@ public partial class Minimap
             var under = Under(at);
             var lines = under.Take(6).Select(b =>
             {
-                string kind = RadarBlips.NameOf(b.Kind);
+                string kind = b.Bond switch
+                {
+                    BlipBond.FellowshipLeader => "Fellowship leader",
+                    BlipBond.Fellow => "Fellow",
+                    BlipBond.Allegiance => "Allegiance",
+                    _ => RadarBlips.NameOf(b.Kind),
+                };
                 string name = b.Name.Length == 0 || b.Name == kind ? kind : $"{b.Name} ({kind})";
                 float metres = new Vector2(b.East - Centre.X, b.North - Centre.Y).Length(), up = b.Up - Centre.Z;
                 return $"{name}, {metres:0} m" + (up > LevelGap ? ", above you" : up < -LevelGap ? ", below you" : "");
@@ -65,7 +71,8 @@ public partial class Minimap
 
         /// <summary>
         /// One mark, a shape to each kind: monsters round, players round and ringed, NPCs and
-        /// vendors square, portals hollow, lifestones a diamond, doors a bar, corpses a cross.
+        /// vendors square, fellows a green triangle (the leader's pointing up), players of your
+        /// allegiance a hollow square, portals hollow, lifestones a diamond, doors a bar, corpses a cross.
         /// Indoors, things on another level are faint, with an arrow up or down.
         /// </summary>
         private void DrawBlip(Vector2 at, Blip blip)
@@ -82,6 +89,20 @@ public partial class Minimap
                 DrawColoredPolygon([tip, tip + new Vector2(-2.6f, -way * 4.5f), tip + new Vector2(2.6f, -way * 4.5f)], colour);
             }
             if (blip.Guid == Target) DrawArc(at, r + 4f, 0, Mathf.Tau, 24, Colors.White, 1.5f, antialiased: true);
+            if (blip.Bond is BlipBond.Fellow or BlipBond.FellowshipLeader)
+            {
+                float way = blip.Bond == BlipBond.FellowshipLeader ? -1 : 1, s = r + 1.5f;
+                Vector2[] Triangle(float size) => [at + new Vector2(0, way * size), at + new Vector2(-size, -way * size * 0.75f), at + new Vector2(size, -way * size * 0.75f)];
+                DrawColoredPolygon(Triangle(s + 2f), edge);
+                DrawColoredPolygon(Triangle(s), colour);
+                return;
+            }
+            if (blip.Bond == BlipBond.Allegiance)
+            {
+                DrawRect(new Rect2(at - new Vector2(r, r), new Vector2(2 * r, 2 * r)), edge, filled: false, width: 4f);
+                DrawRect(new Rect2(at - new Vector2(r, r), new Vector2(2 * r, 2 * r)), colour, filled: false, width: 2f);
+                return;
+            }
             switch (blip.Kind)
             {
                 case BlipKind.Portal:
