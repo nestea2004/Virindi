@@ -9,8 +9,8 @@ namespace Virindi.Ui.Combat;
 /// 700; the learned spells in a list at the left (32 high rows on the row pieces, the spell's icon
 /// 28, the name 15); at the right the Schools and Levels check boxes that filter it (Self and
 /// Other, Harmful and Beneficial narrow it when one of a pair is ticked; Recalls shows only the
-/// spells that take you somewhere) and the selected spell's
-/// description. Virindi's own: the count beside the Spells heading, Sort by Name, the spell's card
+/// spells that take you somewhere, Fellowship only those that reach your whole fellowship) and the
+/// selected spell's description. Virindi's own: the count beside the Spells heading, By Name (the order), the spell's card
 /// on hover, double-click casts (<see cref="CastRequested"/>), and dragging a row carries
 /// <c>{"spell": id}</c>, which the action bar accepts. Drag it by its upper row; embedded in the
 /// character window (<see cref="Embed"/>) it shows only its page, in the same place.
@@ -21,13 +21,16 @@ public partial class SpellbookWindow : Control
 
     private static readonly MagicSchool[] Schools = { MagicSchool.Creature, MagicSchool.Item, MagicSchool.Life, MagicSchool.War, MagicSchool.Void };
 
+    /// <summary>Where the check boxes' columns start, and the last one's end: the third is wide enough for "Fellowship".</summary>
+    private static readonly int[] ColumnX = { 0, 96, 188, 300, 400 };
+
     private readonly SpellData? _data;
     private readonly AcppFrame _frame = new();
     private readonly Control _chrome = new() { MouseFilter = MouseFilterEnum.Ignore };
     private readonly AcppRowList _list = new(icons: true);
     private readonly Dictionary<MagicSchool, CheckBox> _schoolChecks = new();
     private readonly Dictionary<int, CheckBox> _levelChecks = new();
-    private CheckBox _self = null!, _other = null!, _harmful = null!, _beneficial = null!, _recalls = null!, _byName = null!;
+    private CheckBox _self = null!, _other = null!, _harmful = null!, _beneficial = null!, _recalls = null!, _fellowship = null!, _byName = null!;
     private readonly Details _details;
     private IReadOnlyList<uint> _known = Array.Empty<uint>();
     private bool _embedded, _dragging, _quiet;
@@ -65,7 +68,7 @@ public partial class SpellbookWindow : Control
         saved.Pressed += () => SavedBarsRequested?.Invoke();
         AddChild(saved);
 
-        // Schools: three rows 29 apart, columns 100 apart.
+        // Schools: three rows 29 apart, in four columns (ColumnX).
         (string Name, int Col, int Row)[] schoolPlaces = { ("Creature", 0, 0), ("Item", 1, 0), ("Life", 0, 1), ("War", 1, 1), ("Void", 0, 2) };
         for (int i = 0; i < Schools.Length; i++)
         {
@@ -79,7 +82,8 @@ public partial class SpellbookWindow : Control
         _harmful = Check("Harmful", 3, 130, false, "Only harmful spells (tick one of Harmful and Beneficial)");
         _beneficial = Check("Beneficial", 3, 159, false, "Only beneficial spells");
         _recalls = Check("Recalls", 1, 188, false, "Only recall spells: Lifestone Recall and Sending, portal recalls, town and quest sendings");
-        _byName = Check("Sort by Name", 2, 188, false, "Sort by name, else by level, highest first");
+        _fellowship = Check("Fellowship", 2, 188, false, "Only spells that reach your whole fellowship");
+        _byName = Check("By Name", 3, 188, false, "Sort by name, else by level, highest first");
         int top = Math.Max(8, data?.Table?.Spells.Values.Max(s => s.Level) ?? 8), across = (top + 1) / 2; // level IX on some servers
         for (int level = 1; level <= top; level++)
         {
@@ -96,7 +100,7 @@ public partial class SpellbookWindow : Control
 
     private CheckBox Check(string text, int col, int y, bool on, string tooltip = "")
     {
-        var check = Acpp.Check(text).At(464 + 100 * col, y - 5, col == 2 && text.Length > 6 ? 190 : 96, 24);
+        var check = Acpp.Check(text).At(464 + ColumnX[col], y - 5, ColumnX[col + 1] - ColumnX[col] - 2, 24);
         check.SetPressedNoSignal(on);
         check.TooltipText = tooltip;
         check.Toggled += _ => { if (!_quiet) Rebuild(); };
@@ -143,6 +147,9 @@ public partial class SpellbookWindow : Control
     /// <summary>Shows only the recall spells (Lifestone Recall and Sending, portal recalls, sendings), or all.</summary>
     public void SetRecallsOnly(bool on) => _recalls.ButtonPressed = on;
 
+    /// <summary>Shows only the spells that reach the whole fellowship, or all.</summary>
+    public void SetFellowshipOnly(bool on) => _fellowship.ButtonPressed = on;
+
     /// <summary>
     /// For a page of another window (the character window): no frame, tabs or close button, no
     /// dragging; the page keeps its place in window coordinates.
@@ -169,6 +176,7 @@ public partial class SpellbookWindow : Control
             .Where(s => !onlyHarmful || !s.IsBeneficial)
             .Where(s => !onlyGood || s.IsBeneficial)
             .Where(s => !_recalls.ButtonPressed || s.IsRecall)
+            .Where(s => !_fellowship.ButtonPressed || s.IsFellowship)
             .ToList();
         var sorted = _byName.ButtonPressed
             ? spells.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)

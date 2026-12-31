@@ -78,8 +78,11 @@ public partial class CharacterPreview : Node
         var shown = spells.Table?.Spells.Keys.Take(600).ToList() ?? new List<uint>();
         if (OS.GetCmdlineUserArgs().Contains("--book-recalls") && spells.Table is { } table)
             shown.AddRange(table.Spells.Values.Where(s => s.IsRecall && !shown.Contains(s.Id)).OrderBy(s => s.Type != AcClient.Core.Dat.Spells.SpellType.PortalRecall).Take(40).Select(s => s.Id));
+        if (OS.GetCmdlineUserArgs().Contains("--book-fellowship") && spells.Table is { } all)
+            shown.AddRange(all.Spells.Values.Where(s => s.IsFellowship && !shown.Contains(s.Id)).Select(s => s.Id));
         book.SetSpells(shown);
         if (OS.GetCmdlineUserArgs().Contains("--book-recalls")) { book.SetRecallsOnly(true); book.SetSortByName(true); }
+        if (OS.GetCmdlineUserArgs().Contains("--book-fellowship")) book.SetFellowshipOnly(true);
         if (OS.GetCmdlineUserArgs().Contains("--book-filter")) { book.SetSchool(AcClient.Core.Dat.Spells.MagicSchool.Creature); book.SetLevel(1); }
         _layer.Window.AttachSpellbook(book);
         var args = OS.GetCmdlineUserArgs();

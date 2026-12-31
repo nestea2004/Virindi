@@ -319,6 +319,26 @@ public class SpellTableTests
     }
 
     [Fact]
+    public void Fellowship_spells_are_known_by_their_flag_or_type()
+    {
+        if (!File.Exists(Portal)) return;
+        using var dat = new DatDatabase(Portal);
+        var table = SpellTable.Load(dat)!;
+        SpellInfo Named(string name) => table.Spells.Values.First(s => s.Name == name);
+        // Lesser Corrosive Ward has only the type, Inferno Ward only the flag.
+        foreach (string name in new[] { "Fellowship Heal I", "Lesser Corrosive Ward", "Inferno Ward", "Call of Leadership V" })
+        {
+            Assert.True(Named(name).IsFellowship, name);
+            Assert.Equal("Fellowship", SpellText.Targets(Named(name)));
+        }
+        foreach (string name in new[] { "Strength Self I", "Strength Other I", "Portal Recall", "Flame Bolt I" })
+            Assert.False(Named(name).IsFellowship, name);
+        Assert.Equal("Self", SpellText.Targets(Named("Strength Self I")));
+        // The level IX ones a server adds (Tethana's), where this dat has them.
+        Assert.All(table.Spells.Values.Where(s => s.Level == 9 && s.Name.StartsWith("Fellowship ")), s => Assert.True(s.IsFellowship, s.Name));
+    }
+
+    [Fact]
     public void ParsesEverySpell()
     {
         if (!File.Exists(Portal)) return;

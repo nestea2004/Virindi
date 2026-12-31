@@ -126,6 +126,13 @@ public sealed record SpellInfo(
     /// </summary>
     public bool IsRecall => Type is SpellType.PortalRecall or SpellType.PortalSending or SpellType.FellowPortalSending;
 
+    /// <summary>
+    /// True for spells that reach the caster's whole fellowship. Most have both the flag and a Fellow
+    /// type; a few of the game's own have only one (Lesser Corrosive Ward the type, Inferno Ward the flag).
+    /// </summary>
+    public bool IsFellowship => (Flags & SpellFlags.FellowshipSpell) != 0
+        || Type is SpellType.FellowBoost or SpellType.FellowEnchantment or SpellType.FellowDispel or SpellType.FellowPortalSending;
+
     public override string ToString() => $"{Name} ({School} {Level}, {Id})";
 }
 

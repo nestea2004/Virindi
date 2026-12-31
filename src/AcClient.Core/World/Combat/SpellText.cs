@@ -22,10 +22,9 @@ public static class SpellText
     public static string Targets(SpellInfo spell)
     {
         if (spell.IsUntargeted) return spell.Type is SpellType.PortalRecall or SpellType.PortalSummon or SpellType.PortalLink ? "None (portal magic)" : "None";
+        if (spell.IsFellowship) return "Fellowship"; // before Self: they are cast on yourself and reach the others
         if (spell.IsSelf) return "Self";
         var mask = (ItemType)spell.TargetMask;
-        bool fellow = (spell.Flags & SpellFlags.FellowshipSpell) != 0 || spell.Type is SpellType.FellowBoost or SpellType.FellowEnchantment or SpellType.FellowDispel or SpellType.FellowPortalSending;
-        if (fellow) return "Fellowship";
         if ((mask & ItemType.Creature) != 0)
             return spell.IsBeneficial ? "Creature (yourself or another)" : "Hostile creature";
         var parts = new List<string>();
