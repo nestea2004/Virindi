@@ -32,7 +32,7 @@ that feature until it's fixed.
 - [ ] **Inscribe.** Inspect an item of your own, inscribe it, and look again after logging back in.
 - [ ] **Books.** Read a book or a sign and turn the pages.
 - [ ] **Barber.** Speak to a barber. The window shows your character as they are now; change one thing and press Accept, and everyone sees it. (A crown, flames or their absence show after your next login.)
-- [ ] **Level IX spells (Tethana).** In LifeTank, set the spell levels on Buffs, Combat and Vitals to Highest. It casts your IX spells, and replaces a VIII buff with the IX.
+- [ ] **Level IX spells (Tethana).** In LifeTank, set the spell levels on Buffs, Combat and Vitals to Highest. It casts your IX spells, and replaces a VIII buff with the IX. With the game's own `client_portal.dat` (not patched), the spellbook lists them all the same; on another server it lists none.
 - [ ] **Gestures.** Hold G and pick one. Your character does it.
 
 ## 3. Sound and light (about 5 minutes)

@@ -323,6 +323,7 @@ public partial class Main : Node
     /// <summary>Build the world under the portal animation before asking the server for objects.</summary>
     public async Task<bool> ShowWorldAsync()
     {
+        if (Dats is not null && Client is { } client) Virindi.Ui.Combat.SpellData.For(Dats).UseServer(client.Server?.Name);
         // Inherit Disabled down the tree while it is incomplete. The tunnel shader animates
         // from TIME, but gameplay, input and the portal timeout wait until the last stage.
         var world = new WorldScreen(this) { ProcessMode = ProcessModeEnum.Disabled };

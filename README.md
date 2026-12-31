@@ -87,7 +87,8 @@ files using sample characters and items.
 - **Combat:**
   - Melee, missile and magic stances, chosen from what you wield.
   - A power bar, attack height, targeting, and floating combat text.
-- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards.
+- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards. On the Tethana
+  server its own level IX spells are there too, with no game file to patch and nothing changed for other servers.
 - **Inventory:** paperdoll, packs, dragging and stacking, vendors, ground containers, giving
   items, and using kits and stones on targets. Double-click or Shift + right-click equips an item
   from your packs; right-click examines it.
@@ -335,6 +336,13 @@ Tests that read the dat files look for them in the folder named by the `VIRINDI_
 environment variable, or else in a usual install folder. When no dats are found, those tests
 pass without checking anything, so the suite still runs without the game installed.
 
+### Tethana's spells
+
+`src/AcClient.Core/Servers/tethana-spells.tsv` is the list of Tethana's own spells, taken from its
+[NinthCircle](https://github.com/nestea2004/NinthCircle) mod. After spells are added there, run
+`python tools/tethana-spells.py` (`--check` only says whether the list is in step, `--branch` names a
+branch that isn't merged yet), then build. Virindi adds them in memory where the server calls itself Tethana.
+
 ### Offline previews
 
 Most windows have a preview that runs without a server, which is handy for working on the
@@ -347,7 +355,7 @@ interface. Pass the flag after `--`:
 | Flag | Shows |
 | --- | --- |
 | `--hud-preview`, `--frames-preview` | The HUD and unit frames |
-| `--character-preview [--page Skills]` | The character sheet |
+| `--character-preview [--page Skills] [--on-server Tethana]` | The character sheet, with that server's own spells |
 | `--inventory-preview` | Paperdoll, packs and quick bar |
 | `--inspect-preview` | Item, creature and player examine windows |
 | `--combat-preview` | Spell bars, cast bar and power bar |

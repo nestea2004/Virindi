@@ -1,0 +1,166 @@
+# Tethana's own spells (the NinthCircle mod). Written by tools/tethana-spells.py: don't edit by hand.
+suffix	 IX
+min-duration	10800
+effect-scale	1.75
+# id, level VII spell, level VIII spell, value shown, fellowship, name, description
+9001	2087	4325	80
+9002	2061	4299	80
+9003	2059	4297	80
+9004	2081	4319	80
+9005	2067	4305	80
+9006	2091	4329	80
+9007	2323	4638	80
+9008	2267	4582	80
+9009	2215	4530	80
+9010	2249	4564	80
+9011	5417	5418	80
+9012	2245	4560	80
+9013	2243	4558	80
+9014	2281	4596	80
+9015	2309	4624	80
+9016	2203	4518	80
+9017	2223	4538	80
+9018	2207	4522	80
+9019	5105	5032	80
+9020	2241	4556	80
+9021	2287	4602	80
+9022	2195	4510	80
+9023	2053	4291	500
+9024	2157	4468	85
+9025	2155	4466	85
+9026	2149	4460	85
+9027	2159	4470	85
+9028	2151	4462	85
+9029	2161	4472	85
+9030	2153	4464	85
+9031	2073	4311
+9032	2083	4321
+9033	2077	4315
+9034	2185	4496
+9035	2187	4498
+9036	2183	4494
+9072	2332	4647
+9073	2334	4649
+9074	2339	4654
+9075	2341	4656
+9076	2343	4658
+9077	2345	4981
+9037	2096	4395
+9038	2101	4400
+9039	2106	4405
+9040	2116	4417
+9041	3259	4414
+9042	2117	4418
+9043	2108	4407	500
+9044	2094	4393
+9045	2113	4412
+9046	2098	4397
+9047	2102	4401
+9048	2104	4403
+9049	2092	4391
+9050	2110	4409
+9051	2128	4439
+9052	2136	4447
+9053	2122	4433
+9054	2140	4451
+9055	2132	4443
+9056	2146	4457
+9057	2144	4455
+9058	2129	4440
+9059	2137	4448
+9060	2121	4432
+9061	2141	4452
+9062	2133	4444
+9063	2147	4458
+9064	2145	4456
+9065	2745	4423
+9066	2731	4425
+9067	2717	4421
+9068	2738	4426
+9069	2724	4424
+9070	2759	4422
+9071	2752	4427
+9078	2086	4324	80
+9079	2060	4298	80
+9080	2058	4296	80
+9081	2080	4318	80
+9082	2066	4304	80
+9083	2090	4328	80
+9084	2322	4637	80
+9085	2266	4581	80
+9086	2214	4529	80
+9087	2248	4563	80
+9088	5409	5410	80
+9089	2244	4559	80
+9090	2242	4557	80
+9091	2280	4595	80
+9092	2308	4623	80
+9093	2202	4517	80
+9094	2222	4537	80
+9095	2206	4521	80
+9096	5097	5098	80
+9097	2240	4555	80
+9098	2286	4601	80
+9099	2194	4509	80
+9100	2052	4290	500
+9101	2156	4467	85
+9102	2154	4465	85
+9103	2148	4459	85
+9104	2158	4469	85
+9105	2150	4461	85
+9106	2160	4471	85
+9107	2152	4463	85
+9108	2072	4310
+9109	2082	4320
+9110	2076	4314
+9111	2184	4495
+9112	2186	4497
+9113	2182	4493
+9114	2331	4646
+9115	2333	4648
+9116	2338	4653
+9117	2340	4655
+9118	2342	4657
+9119	2344	4659
+9120	5996	5997
+9121	6005	6006
+9122	6013	6014
+9123	6030	6031
+9124	6021	6022
+9125	5988	5989
+9126	3158	4351		fellowship		Increases the Coordination of all fellowship members by 80 points.
+9127	3162	4352		fellowship		Increases the Endurance of all fellowship members by 80 points.
+9128	3166	4353		fellowship		Increases the Focus of all fellowship members by 80 points.
+9129	3170	4354		fellowship		Increases the Quickness of all fellowship members by 80 points.
+9130	3174	4355		fellowship		Increases the Self of all fellowship members by 80 points.
+9131	3178	4356		fellowship		Increases the Strength of all fellowship members by 80 points.
+9132	3323	4357		fellowship		Reduces damage all fellowship members take from acid by 85%.
+9133	3327	4358		fellowship		Reduces damage all fellowship members take from slashing by 85%.
+9134	3331	4359		fellowship		Reduces damage all fellowship members take from bludgeoning by 85%.
+9135	3335	4360		fellowship		Reduces damage all fellowship members take from cold by 85%.
+9136	3339	4361		fellowship		Reduces damage all fellowship members take from fire by 85%.
+9137	3343	4362		fellowship		Reduces damage all fellowship members take from lightning by 85%.
+9138	3347	4363		fellowship		Reduces damage all fellowship members take from piercing by 85%.
+9139	3473	4364		fellowship		Increases the natural mana recovery rate of all fellowship members by 201%.
+9140	3477	4365		fellowship		Increases the natural healing rate of all fellowship members by 201%.
+9141	3481	4366		fellowship		Increases the stamina recovery rate of all fellowship members by 201%.
+9142	3387	4367		fellowship		Increases the Creature Enchantment skill of all fellowship members by 80 points.
+9143	3351	4368		fellowship		Increases the Missile Defense skill of all fellowship members by 80 points.
+9144	3355	4369		fellowship		Increases the Melee Defense skill of all fellowship members by 80 points.
+9145	3391	4370		fellowship		Increases the Item Enchantment skill of all fellowship members by 80 points.
+9146	3395	4371		fellowship		Increases the Life Magic skill of all fellowship members by 80 points.
+9147	3359	4372		fellowship		Increases the Magic Defense skill of all fellowship members by 80 points.
+9148	3399	4373		fellowship		Increases the Mana Conversion skill of all fellowship members by 80 points.
+9149	3403	4374		fellowship		Increases the War Magic skill of all fellowship members by 80 points.
+9150	2073	4311		fellowship	Fellowship Heal IX	Restores 158-316 points of Health to each fellowship member.
+9151	2083	4321		fellowship	Fellowship Revitalize IX	Restores 219-438 points of Stamina to each fellowship member.
+9152	2077	4315		fellowship	Fellowship Mana Boost IX	Restores 89-175 points of Mana to each fellowship member.
+9153	2053	4291		fellowship	Fellowship Armor IX	Increases the natural armor of all fellowship members by 500 points.
+9154	2309	4624		fellowship	Fellowship Heavy Weapon Mastery IX	Increases the Heavy Weapons skill of all fellowship members by 80 points.
+9155	2203	4518		fellowship	Fellowship Light Weapon Mastery IX	Increases the Light Weapons skill of all fellowship members by 80 points.
+9156	2223	4538		fellowship	Fellowship Finesse Weapon Mastery IX	Increases the Finesse Weapons skill of all fellowship members by 80 points.
+9157	2207	4522		fellowship	Fellowship Missile Weapon Mastery IX	Increases the Missile Weapons skill of all fellowship members by 80 points.
+9158	5105	5032		fellowship	Fellowship Two Handed Combat Mastery IX	Increases the Two Handed Combat skill of all fellowship members by 80 points.
+9159	5417	5418		fellowship	Fellowship Void Magic Mastery IX	Increases the Void Magic skill of all fellowship members by 80 points.
+9160	6122	6123		fellowship	Fellowship Summoning Mastery IX	Increases the Summoning skill of all fellowship members by 80 points.
+9161	3180	4331		fellowship	Fellowship Cleansing IX	Dispels all negative enchantments from each fellowship member.

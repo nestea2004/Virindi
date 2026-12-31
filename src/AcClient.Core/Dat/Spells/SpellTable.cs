@@ -156,6 +156,12 @@ public sealed class SpellTable
     /// <summary>Reads the table from the portal dat; null if it is missing.</summary>
     public static SpellTable? Load(DatDatabase portal) => portal.Read(FileId) is { } data ? Parse(data) : null;
 
+    /// <summary>
+    /// The spells of the server with this name: this table with Tethana's own on Tethana, and without them
+    /// anywhere else (a file its patcher changed has them). A new table; this one stays as the file has it.
+    /// </summary>
+    public SpellTable For(string? world) => new(Servers.Tethana.SpellsFor(world, _spells));
+
     public static SpellTable Parse(byte[] data)
     {
         var r = new PacketReader(data);
@@ -261,7 +267,7 @@ public sealed class SpellTable
     /// <summary>
     /// Spell level as the client shows it: from the first component when it is a scarab
     /// (lead 1 .. mana 8), otherwise from the spell's power. A spell named "... IX" with a level VIII's
-    /// formula is a level IX one added by the server (Tethana's 9001 to 9125).
+    /// formula is a level IX one added by the server (Tethana's, 9001 and up).
     /// </summary>
     internal static int LevelOf(string name, IReadOnlyList<uint> formula, uint power)
     {

@@ -5,6 +5,8 @@
     
   </PropertyGroup>
   <ItemGroup>
+    <!-- Tethana's own spells, kept in step with its mod by tools/tethana-spells.py. -->
+    <EmbeddedResource Include="Servers/tethana-spells.tsv" LogicalName="tethana-spells.tsv" />
     <InternalsVisibleTo Include="AcClient.Core.Tests" />
   </ItemGroup>
   <ItemGroup>

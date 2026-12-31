@@ -15,20 +15,37 @@ public sealed class SpellData
     private static SpellData? _shared;
 
     private readonly TextureLibrary _library;
+    private readonly SpellTable? _file; // as the dat has it
     private readonly Dictionary<uint, Texture2D?> _icons = new();
 
     private SpellData(DatCollection dats)
     {
         Dats = dats;
         _library = new TextureLibrary(dats.Portal, dats.HighRes);
-        try { Table = SpellTable.Load(dats.Portal); }
+        try { _file = SpellTable.Load(dats.Portal); }
         catch (Exception ex) { GD.PushWarning($"Spell table unreadable: {ex.Message}"); }
+        Table = _file?.For(PreviewServer);
     }
 
     public DatCollection Dats { get; }
 
+    /// <summary>The previews have no server: "--on-server Tethana" shows them its spells.</summary>
+    private static string? PreviewServer => OS.GetCmdlineUserArgs() is var a && Array.IndexOf(a, "--on-server") is >= 0 and var i && i + 1 < a.Length ? a[i + 1] : null;
+
     /// <summary>Null when the dat has no readable spell table.</summary>
-    public SpellTable? Table { get; }
+    public SpellTable? Table { get; private set; }
+
+    /// <summary>
+    /// Takes the spells of the server with this name (Tethana has its own). Before the world screen is built,
+    /// as its windows and LifeTank keep the table they find.
+    /// </summary>
+    public void UseServer(string? world)
+    {
+        world ??= PreviewServer;
+        Table = _file?.For(world);
+        _tiles.Clear(); // kept by spell number, which may be another spell now
+        GD.Print($"Spells for {world ?? "an unnamed server"}: {Table?.Count ?? 0}, {_file?.Count ?? 0} in the game's file");
+    }
 
     /// <summary>The shared instance for these dats.</summary>
     public static SpellData For(DatCollection dats)
