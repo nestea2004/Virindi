@@ -47,6 +47,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     private string? _lostCritter;
     private string _lastAmmoName = "";
     private readonly HashSet<string> _warned = new();
+    private readonly HashSet<(CombatType, uint)> _wrongTypeWarned = new();
     private IReadOnlyDictionary<uint, SpellInfo>? _catalogTable;
     private SpellCatalog? _catalog;
 
@@ -108,6 +109,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
     {
         _ctx = ctx;
         var host = ctx.Host;
+        ctx.Engine.StateChanged += () => { if (!ctx.Engine.Running) _wrongTypeWarned.Clear(); };
         host.HealthUpdated += (guid, health) => OnHealth(guid, health);
         host.ObjectRemoved += OnRemoved;
         host.ObjectAdded += OnAdded;

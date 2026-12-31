@@ -80,6 +80,52 @@ public class CombatModuleTests
     private static MonsterEntry Listed(string name, int priority = 1, DamageElement element = DamageElement.Slashing, bool enabled = true) =>
         new() { Name = name, Priority = priority, Element = element, Enabled = enabled };
 
+    [Theory]
+    [InlineData(CombatType.Melee, EquipMask.Held, ItemType.Caster, "caster")]
+    [InlineData(CombatType.Melee, EquipMask.MissileWeapon, ItemType.MissileWeapon, "archer")]
+    [InlineData(CombatType.Archer, EquipMask.Held, ItemType.Caster, "caster")]
+    [InlineData(CombatType.Caster, EquipMask.MeleeWeapon, ItemType.MeleeWeapon, "melee")]
+    public void A_weapon_for_another_combat_type_is_warned_about_once(CombatType type, EquipMask slot, ItemType item, string fix)
+    {
+        var rig = new Rig(type, s => s.AttackAny = true);
+        rig.Item(0x80000040, "Odd Weapon", slot, item, wielded: true);
+        rig.Monster(0x80000100, "Drudge", 2, 0);
+        rig.Run(20);
+        var notice = Assert.Single(rig.Host.Notices, n => n.Contains("Odd Weapon"));
+        Assert.Contains("/lt type " + fix, notice);
+        Assert.Equal(type, rig.Engine.Macro.CombatType);
+
+        // Started again without a change: said once more.
+        rig.Engine.Stop();
+        rig.Engine.Start();
+        rig.Run(20);
+        Assert.Equal(2, rig.Host.Notices.Count(n => n.Contains("Odd Weapon")));
+    }
+
+    [Theory]
+    [InlineData(CombatType.Caster, EquipMask.Held, ItemType.Caster)]
+    [InlineData(CombatType.Archer, EquipMask.MissileWeapon, ItemType.MissileWeapon)]
+    [InlineData(CombatType.Melee, EquipMask.TwoHanded, ItemType.MeleeWeapon)]
+    public void The_right_weapon_is_not_warned_about(CombatType type, EquipMask slot, ItemType item)
+    {
+        var rig = new Rig(type, s => s.AttackAny = true);
+        rig.Item(0x80000040, "Good Weapon", slot, item, wielded: true);
+        rig.Monster(0x80000100, "Drudge", 2, 0);
+        rig.Run(10);
+        Assert.DoesNotContain(rig.Host.Notices, n => n.Contains("/lt type"));
+    }
+
+    [Fact]
+    public void A_wand_in_hand_with_a_sword_set_is_swapped_without_a_warning()
+    {
+        var rig = new Rig(CombatType.Melee, s => { s.AttackAny = true; s.WeaponGuid = Sword; });
+        rig.Item(0x80000040, "Wand", EquipMask.Held, ItemType.Caster, wielded: true);
+        rig.Item(Sword, "Sword", EquipMask.MeleeWeapon, ItemType.MeleeWeapon);
+        rig.Monster(0x80000100, "Drudge", 2, 0);
+        rig.Run(5);
+        Assert.DoesNotContain(rig.Host.Notices, n => n.Contains("/lt type"));
+    }
+
     [Fact]
     public void Vtank_target_method_uses_angle_up_close_and_range_at_distance()
     {

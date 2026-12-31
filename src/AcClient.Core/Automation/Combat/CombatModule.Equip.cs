@@ -110,6 +110,7 @@ public sealed partial class CombatModule
                 uint weapon = Default(ctx, s.WeaponGuid, EquipMask.MeleeWeapon | EquipMask.TwoHanded, "weapon", g => s.WeaponGuid = g);
                 var want = WantedWeapon(ctx, weapon);
                 if (want is not null && !IsWielded(ctx, want) && CanTry(ctx, want)) { RequestEquip(ctx, want); return false; }
+                WarnWrongType(ctx, want);
                 bool twoHanded = want is not null && SlotFor(want) == EquipMask.TwoHanded;
                 var offhand = Target is { } t ? Owned(ctx, Targets.Entry(t.Name)?.SecondaryGuid ?? 0) : null;
                 var secondary = offhand is not null && SlotFor(offhand) == EquipMask.Shield ? offhand : Owned(ctx, s.ShieldGuid);
@@ -121,6 +122,7 @@ public sealed partial class CombatModule
                 uint bow = Default(ctx, s.BowGuid, EquipMask.MissileWeapon, "bow", g => s.BowGuid = g);
                 var want = WantedWeapon(ctx, bow);
                 if (want is not null && !IsWielded(ctx, want) && CanTry(ctx, want)) { RequestEquip(ctx, want); return false; }
+                WarnWrongType(ctx, want);
                 if (s.Arrows.Length == 0 && WieldedAmmo(ctx) is { } nocked && !IsSpecialAmmo(ctx, nocked)) s.Arrows = nocked.Name;
                 if (!ThrownWeapon(ctx))
                 {
@@ -150,9 +152,31 @@ public sealed partial class CombatModule
                     return StanceOk(ctx, CombatMode.Magic);
                 var want = WantedWeapon(ctx, wand);
                 if (want is not null && !IsWielded(ctx, want) && CanTry(ctx, want)) { RequestEquip(ctx, want); return false; }
+                WarnWrongType(ctx, want);
                 return StanceOk(ctx, CombatMode.Magic);
             }
         }
+    }
+
+    /// <summary>
+    /// Says so in chat when the weapon in hand is for another combat type and there is none to swap to
+    /// (<paramref name="want"/> null): once for each weapon and type until the macro is started again.
+    /// </summary>
+    private void WarnWrongType(BotContext ctx, WorldObject? want)
+    {
+        if (want is not null) return;
+        var held = WieldedAt(ctx, EquipMask.MeleeWeapon) ?? WieldedAt(ctx, EquipMask.TwoHanded) ?? WieldedAt(ctx, EquipMask.MissileWeapon) ?? WieldedAt(ctx, EquipMask.Held);
+        if (held is null || IsGrenade(ctx, held)) return;
+        CombatType fights;
+        if ((held.Type & ItemType.Caster) != 0) fights = CombatType.Caster;
+        else if ((held.Type & ItemType.MissileWeapon) != 0) fights = CombatType.Archer;
+        else if ((held.Type & ItemType.MeleeWeapon) != 0) fights = CombatType.Melee;
+        else return;
+        var type = ctx.Macro.CombatType;
+        if (fights == type || !_wrongTypeWarned.Add((type, held.Guid))) return;
+        string text = $"The combat type is {type}, but you're holding {held.Name}. To fight with it, type /lt type {fights.ToString().ToLowerInvariant()}. Otherwise set a weapon on the Combat page.";
+        ctx.Log(this, text, BotLogLevel.Warning);
+        ctx.Host.Notify("LifeTank: " + text);
     }
 
     /// <summary>What is in the hands and the other combat slots, by slot, from the server's equipped list.</summary>
