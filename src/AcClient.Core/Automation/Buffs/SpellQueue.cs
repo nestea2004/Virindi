@@ -58,13 +58,15 @@ public sealed class SpellQueue
     public static readonly TimeSpan NoAnswerSettle = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// A cast that nobody waits for any more (its module was interrupted) is still going on the server,
-    /// which refuses everything else until it ends. Hold the next action until its answer, or
-    /// <paramref name="until"/> at the latest.
+    /// A cast that nobody waits for any more (its module was interrupted, or its bolt killed the target)
+    /// is still going on the server, which refuses everything else until it ends: the next spell, but
+    /// opening a corpse too. So hold the action lock until its answer, or <paramref name="until"/> at the latest.
     /// </summary>
     public void WaitForCast(DateTime until)
     {
+        if (until <= _ctx.Now) return;
         if (until > _otherCastUntil) _otherCastUntil = until;
+        _ctx.Wait(until - _ctx.Now);
     }
 
     /// <summary>True while waiting for the server to settle after a refusal or an unanswered cast.</summary>
@@ -191,18 +193,18 @@ public sealed class SpellQueue
     }
 
     /// <summary>
-    /// The module that sent the action under way lost control: stop waiting for its answer and
-    /// release the action lock (as the combat module does when interrupted).
+    /// The module that sent the action under way lost control: its answer no longer matters to it,
+    /// but the next action still waits for it (<see cref="WaitForCast"/>).
     /// </summary>
     public void Abandon(string source)
     {
         _pending.RemoveAll(r => r.Source == source);
         bool mine = (Current is { } c && c.Source == source) || (CurrentItem is not null && _itemSource == source);
         if (!mine) return;
-        WaitForCast(_deadline);
         Current = null;
         CurrentItem = null;
         _ctx.Release();
+        WaitForCast(_deadline);
     }
 
     /// <summary>Forgets what is under way (the macro stopped); the lock runs out by itself.</summary>
@@ -216,7 +218,9 @@ public sealed class SpellQueue
 
     private void OnUseDone(uint error)
     {
+        bool other = _ctx.Now < _otherCastUntil;
         _otherCastUntil = default;
+        if (other && !Awaiting) _ctx.Release();
         if (Current is not null)
         {
             var codeFailure = CastTracker.FailureOf(error);

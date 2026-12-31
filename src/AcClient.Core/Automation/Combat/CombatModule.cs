@@ -196,13 +196,7 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (interrupted && _attackPushed && Targets.IsMelee) ctx.Host.CancelAttack();
         _attackPushed = false;
         _phase = Phase.NextThink;
-        if (_cast is { } going)
-        {
-            // The server goes on casting it: a heal that breaks in has to wait for that, or it is refused.
-            Buffs.SpellQueue.For(ctx).WaitForCast(going.SentAt + CastTimeout);
-            _cast = null;
-            ctx.Release();
-        }
+        DropCast(ctx);
         Equipping = null;
         _modeWanted = null;
     }
@@ -258,8 +252,21 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         Target = null;
         _phase = Phase.NextThink;
         _attackPushed = false;
-        if (_cast is not null) { _cast = null; ctx.Release(); }
+        DropCast(ctx);
         _nextScan = default;
+    }
+
+    /// <summary>
+    /// Lets go of a cast still under way. The bolt that killed the target left before the cast's
+    /// recovery was over, and the server refuses everything until then: the next attack, a heal
+    /// or a corpse has to wait for its answer.
+    /// </summary>
+    private void DropCast(BotContext ctx)
+    {
+        if (_cast is not { } going) return;
+        _cast = null;
+        ctx.Release();
+        Buffs.SpellQueue.For(ctx).WaitForCast(going.SentAt + CastTimeout);
     }
 
     /// <summary>GoCombat: find the best target (or a lost critter) and engage it.</summary>

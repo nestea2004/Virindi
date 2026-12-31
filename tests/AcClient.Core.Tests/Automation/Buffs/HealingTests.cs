@@ -150,7 +150,7 @@ public class HealingTests
         kit.SetVitals(40, 100, 100);
         kit.Tick();
         Assert.Equal(MacroState.Healing, kit.Engine.State);
-        Assert.False(kit.Engine.Context.Busy && !SpellQueue.For(kit.Engine.Context).Awaiting);
+        Assert.True(kit.Engine.Context.Busy && !SpellQueue.For(kit.Engine.Context).Awaiting); // held for the buff still being cast
         kit.Host.RaiseUseDone(0); // until then the server would refuse the heal as busy
         kit.Tick();
         Assert.Equal(new[] { Str8, HealSelf7 }, kit.Casts());

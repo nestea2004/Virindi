@@ -756,6 +756,29 @@ public class CombatModuleTests
         Assert.Null(rig.Combat.Target);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void After_a_kill_nothing_is_sent_until_the_server_ends_the_cast(bool answered)
+    {
+        var rig = Caster();
+        rig.Run();
+        Assert.Contains("Cast 21 on 80000001", rig.Take());
+        rig.Monster(0x80000002, "Golem", 6, 5);
+        rig.Host.RaiseHealth(0x80000001, 0); // the bolt lands while the cast's recovery is still going
+        rig.Host.Find(0x80000001)!.Position = null;
+        rig.Run(1);
+        Assert.DoesNotContain(rig.Take(), s => s.StartsWith("Cast"));
+        Assert.True(rig.Engine.Context.Busy); // holds looting and healing off too
+        if (answered)
+        {
+            rig.Host.RaiseUseDone();
+            rig.Run(0.2);
+        }
+        else rig.Run(8); // no answer ever came: not stuck
+        Assert.Contains("Cast 21 on 80000002", rig.Take());
+    }
+
     [Fact]
     public void No_war_only_debuffs_and_extra_debuffs_are_cast_once()
     {
