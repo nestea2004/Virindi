@@ -1,6 +1,7 @@
 using AcClient.Core.Dat.Spells;
 using AcClient.Core.Messages;
 using AcClient.Core.Session;
+using AcClient.Core.World;
 using AcClient.Core.World.Combat;
 using Godot;
 
@@ -13,6 +14,7 @@ namespace Virindi.Ui.Combat;
 /// User args: <c>--long-bar</c> (more spells than slots), <c>--casting</c> (magic stance, a cast
 /// under way: casting bar and slot swipe, some slots short of mana, one spell not known),
 /// <c>--cast-fail</c> (the same cast fizzles after a second), <c>--cast-ok</c> (it succeeds),
+/// <c>--wand</c> (a wielded wand with a spell of its own, selected at the left end of the bar),
 /// <c>--tooltip</c> (a spell card shown on screen, as hovering a slot shows it).
 /// </summary>
 public partial class CombatPreview : Node
@@ -65,6 +67,13 @@ public partial class CombatPreview : Node
         var combat = new CombatController(client, () => 0x80001234, hud, _main.Dats);
         AddChild(combat);
 
+        if (args.Contains("--wand")) // dev: a wielded wand with a spell of its own, selected
+        {
+            const uint me = 0x50000001;
+            var wand = new WorldObject(0x80000030) { Name = "Wand of Flame", Type = ItemType.Caster, WielderId = me };
+            wand.Details.SpellId = 85; // Flame Bolt VI
+            client.Pretend(new WorldObject(me) { Name = "Tester", Type = ItemType.Creature }, wand);
+        }
         combat.SetCombat(true, casting ? CombatMode.Magic : CombatMode.Melee);
         if (casting)
         {
@@ -82,7 +91,8 @@ public partial class CombatPreview : Node
             card.Position = new Vector2(620, 520);
             layer.AddChild(card);
         }
-        if (longBar) hud.ActionBar.SelectedIndex = 20; // scrolls the slots to spells 10-21
+        if (args.Contains("--wand")) hud.ActionBar.SelectedIndex = CasterSpell.Index;
+        else if (longBar) hud.ActionBar.SelectedIndex = 20; // scrolls the slots to spells 10-21
         if (args.Contains("--press-1")) // dev: key 1 on the scrolled bar takes it back to the start
             GetTree().CreateTimer(1.5).Timeout += () => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Key1, Keycode = Key.Key1, Pressed = true });
         if (args.Contains("--saved-bars")) // dev: saves these bars, then loads them on a character knowing only low levels

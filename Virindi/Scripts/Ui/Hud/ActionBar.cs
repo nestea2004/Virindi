@@ -1,3 +1,4 @@
+using AcClient.Core.World.Combat;
 using Godot;
 
 namespace Virindi.Ui.Hud;
@@ -11,7 +12,8 @@ namespace Virindi.Ui.Hud;
 /// slots (<see cref="NameOf"/>); the wheel over the
 /// slots moves the selection, over the picker it changes bar. While an action is under way the
 /// slots show a clockwise swipe (<see cref="SetSwipe"/>); slots can be tinted when their action
-/// can't be used (<see cref="SetSlotState"/>). The key hints follow the player's keybindings.
+/// can't be used (<see cref="SetSlotState"/>). A wielded caster's own spell has a slot of its own at the
+/// left end (<see cref="SetCasterSlot"/>), there on every bar and never scrolled. The key hints follow the player's keybindings.
 /// </summary>
 public partial class ActionBar : PanelContainer
 {
@@ -62,6 +64,16 @@ public partial class ActionBar : PanelContainer
         picker.AddChild(Arrow("down", 1));
         Page = 0;
 
+        // The wielded caster's own spell, set apart from the bar's spells by a small gap.
+        _casterSlot = new Slot(46);
+        _casterSlot.Pressed += () => SelectedIndex = CasterSpell.Index;
+        _casterSlot.Scrolled += StepSelection;
+        _casterGroup = new HBoxContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+        _casterGroup.AddThemeConstantOverride("separation", 6);
+        _casterGroup.AddChild(_casterSlot);
+        _casterGroup.AddChild(new ColorRect { Color = HudArt.ThinLine, CustomMinimumSize = new Vector2(1, 0), MouseFilter = MouseFilterEnum.Ignore });
+        row.AddChild(_casterGroup);
+
         for (int i = 0; i < SlotCount; i++)
         {
             int index = i;
@@ -69,7 +81,7 @@ public partial class ActionBar : PanelContainer
             slot.Pressed += () => SlotPressed?.Invoke(index);
             slot.Cleared += () => SlotCleared?.Invoke(index);
             slot.Dropped += data => SlotDropped?.Invoke(index, data);
-            slot.Scrolled += step => SelectedIndex = Total == 0 ? -1 : SelectedIndex < 0 ? Offset : ((SelectedIndex + step) % Total + Total) % Total;
+            slot.Scrolled += StepSelection;
             _slots[i] = slot;
             row.AddChild(slot);
         }
@@ -130,6 +142,44 @@ public partial class ActionBar : PanelContainer
         .Replace("Ctrl+", "c").Replace("Shift+", "s").Replace("Alt+", "a")
         .Replace("Keypad ", "N").Replace("Kp ", "N").Replace("Mouse ", "M")
         .Replace("Middle M", "MM").Replace("Wheel Up", "WU").Replace("Wheel Down", "WD");
+
+    private readonly Slot _casterSlot;
+    private readonly HBoxContainer _casterGroup;
+
+    /// <summary>Whether the wielded caster has a spell of its own on show.</summary>
+    public bool HasCasterSpell => _casterGroup.Visible;
+
+    /// <summary>Shows the wielded caster's own spell at the left end of the bar.</summary>
+    public void SetCasterSlot(Texture2D? icon, string caption, string tooltip, Func<Control?>? card)
+    {
+        _casterSlot.Icon = icon;
+        _casterSlot.Caption = icon is null ? caption : "";
+        _casterSlot.TooltipText = tooltip;
+        _casterSlot.TooltipFactory = card;
+        ShowCasterGroup(true);
+        UpdateSelection();
+    }
+
+    /// <summary>Shows or hides the caster's slot. The bar is centred, so it shifts by half the slot's width: it grows to the right, clear of the chat.</summary>
+    private void ShowCasterGroup(bool show)
+    {
+        if (show == _casterGroup.Visible) return;
+        _casterGroup.Visible = show;
+        float shift = (show ? 1 : -1) * Mathf.Round((_casterGroup.GetCombinedMinimumSize().X + 4) / 2);
+        OffsetLeft += shift;
+        OffsetRight += shift;
+    }
+
+    /// <summary>Takes the caster's slot away (no caster in hand, or one with no spell).</summary>
+    public void ClearCasterSlot()
+    {
+        ShowCasterGroup(false);
+        if (_selectedIndex == CasterSpell.Index) _selectedIndex = -1;
+        UpdateSelection();
+    }
+
+    /// <summary>Moves the selection along the caster's spell and every spell on the bar, coming round at the ends.</summary>
+    public void StepSelection(int step) => SelectedIndex = CasterSpell.Step(SelectedIndex, step, Total, HasCasterSpell, Offset);
 
     private readonly VBoxContainer _scroll;
     private readonly BaseButton _back, _forward;
@@ -217,8 +267,8 @@ public partial class ActionBar : PanelContainer
         }
     }
 
-    /// <summary>The slot showing bar position <paramref name="index"/>, or -1 when it is scrolled out of view.</summary>
-    public int SlotOf(int index) => index >= _offset && index < _offset + SlotCount ? index - _offset : -1;
+    /// <summary>The slot showing bar position <paramref name="index"/>, or -1 when it is scrolled out of view. The caster's spell is its own slot.</summary>
+    public int SlotOf(int index) => index == CasterSpell.Index ? index : index >= _offset && index < _offset + SlotCount ? index - _offset : -1;
 
     public const int PageCount = 8;
     private readonly Label _pageLabel;
@@ -235,8 +285,8 @@ public partial class ActionBar : PanelContainer
             _page = page;
             _pageLabel.Text = (page + 1).ToString();
             if (!changed) return;
-            // A new bar starts at its beginning, nothing selected.
-            _selectedIndex = -1;
+            // A new bar starts at its beginning, nothing selected (the caster's spell is on every bar, so it stays).
+            if (_selectedIndex != CasterSpell.Index) _selectedIndex = -1;
             _offset = 0;
             PageChanged?.Invoke(page);
         }
@@ -289,7 +339,8 @@ public partial class ActionBar : PanelContainer
     private int _selectedIndex = -1;
 
     /// <summary>
-    /// The selected spell's position on the bar (teal edge), or -1. Selecting one scrolled out of
+    /// The selected spell's position on the bar (teal edge), <see cref="CasterSpell.Index"/> for the
+    /// wielded caster's own spell, or -1. Selecting one scrolled out of
     /// view scrolls the slots to it.
     /// </summary>
     public int SelectedIndex
@@ -297,7 +348,7 @@ public partial class ActionBar : PanelContainer
         get => _selectedIndex;
         set
         {
-            _selectedIndex = Math.Clamp(value, -1, _total - 1);
+            _selectedIndex = value == CasterSpell.Index && HasCasterSpell ? value : Math.Clamp(value, -1, _total - 1);
             if (_selectedIndex >= 0 && SlotOf(_selectedIndex) < 0)
                 Offset = _selectedIndex < _offset ? _selectedIndex : _selectedIndex - SlotCount + 1;
             UpdateSelection();
@@ -311,16 +362,18 @@ public partial class ActionBar : PanelContainer
 
     private void UpdateSelection()
     {
-        string name = _selectedIndex >= 0 ? NameOf?.Invoke(_selectedIndex) ?? "" : "";
+        string name = _selectedIndex != -1 ? NameOf?.Invoke(_selectedIndex) ?? "" : "";
         _nameLabel.Text = name.Length > 0 ? name : "No spell selected";
         _nameLabel.AddThemeColorOverride("font_color", name.Length > 0 ? HudArt.Gold : HudArt.Gold with { A = 0.45f });
         int slot = _selectedIndex >= 0 ? SlotOf(_selectedIndex) : -1;
         for (int i = 0; i < SlotCount; i++) _slots[i].Selected = i == slot;
+        _casterSlot.Selected = _selectedIndex == CasterSpell.Index;
     }
 
-    /// <summary>Gold-edges one slot (-1 for none), e.g. the spell being cast.</summary>
+    /// <summary>Gold-edges one slot (-1 for none, <see cref="CasterSpell.Index"/> for the caster's), e.g. the spell being cast.</summary>
     public void SetActive(int index)
     {
+        _casterSlot.Highlighted = index == CasterSpell.Index;
         for (int i = 0; i < SlotCount; i++) _slots[i].Highlighted = i == index;
     }
 
@@ -334,6 +387,7 @@ public partial class ActionBar : PanelContainer
     public void SetSwipe(float remaining)
     {
         foreach (var slot in _slots) slot.Swipe = remaining;
+        _casterSlot.Swipe = remaining;
     }
 
     /// <summary>Tints slot <paramref name="index"/> (0-based) for whether its action can be used.</summary>

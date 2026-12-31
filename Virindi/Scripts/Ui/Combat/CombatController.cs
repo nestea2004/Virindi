@@ -59,6 +59,7 @@ public partial class CombatController : Node
     private double _attackBusy;
     private double _usabilityPoll;
     private int _castingIndex = -1; // bar position of the spell being cast
+    private (uint Item, uint Spell)? _casterSpell; // the wielded caster and the spell built into it
     private readonly uint?[] _slotSpells = new uint?[ActionBar.SlotCount]; // what each slot shows
 
     public CombatController(GameClient client, Func<uint?> currentTarget, Hud.Hud hud, DatCollection? dats = null)
@@ -138,7 +139,7 @@ public partial class CombatController : Node
         bar.AcceptsDrop = data => SpellFromDrag(data) is not null;
         bar.SlotDropped += (index, data) => { if (SpellFromDrag(data) is { } id) Bind(index, id); };
         bar.SlotPressed += slot => bar.SelectedIndex = bar.Offset + slot; // a click selects; keys cast
-        bar.NameOf = index => _client.Spellbook.Bar(bar.Page) is var spells && index < spells.Count ? SpellName(spells[index]) : "";
+        bar.NameOf = index => index == CasterSpell.Index ? (_casterSpell is { } own ? SpellName(own.Spell) : "") : _client.Spellbook.Bar(bar.Page) is var spells && index < spells.Count ? SpellName(spells[index]) : "";
         bar.ViewChanged += RefreshSpells;
         bar.SlotCleared += Unbind;
         bar.SavedBarsRequested += ToggleSavedBars;
@@ -242,17 +243,32 @@ public partial class CombatController : Node
     /// </summary>
     private void ShowSpellBars()
     {
-        bool caster = HasCaster();
+        bool caster = HasCaster(out var item);
+        if (_client.PlayerGuid is not null) ShowCasterSpell(item);
         _hud.ActionBar.Visible = InCombat && caster;
         _castBar.Visible = caster;
     }
 
     /// <summary>True when the player wields a caster (or, before login, always: previews have no equipment).</summary>
-    private bool HasCaster()
+    private bool HasCaster(out WorldObject? item)
     {
+        item = null;
         if (_client.PlayerGuid is not { } me) return true;
-        try { return _client.Objects.Values.Any(o => o.WielderId == me && (o.Type & ItemType.Caster) != 0); }
+        try { return (item = CasterSpell.Wielded(_client.Objects.Values, me)) is not null; }
         catch (InvalidOperationException) { return _hud.ActionBar.Visible; } // the network thread changed the objects mid-copy
+    }
+
+    /// <summary>Puts the spell built into the wielded caster, if it has one, at the left end of the bar.</summary>
+    private void ShowCasterSpell(WorldObject? item)
+    {
+        (uint, uint)? now = item is { Details.SpellId: not 0 } ? (item.Guid, item.Details.SpellId) : null;
+        if (now == _casterSpell) return;
+        _casterSpell = now;
+        if (item is null || _casterSpell is not { } own) { _hud.ActionBar.ClearCasterSlot(); return; }
+        var spell = _data?.Spell(own.Spell);
+        string name = SpellName(own.Spell), note = $"Built into {item.Name}, cast with the item's own mana. Click to select";
+        _hud.ActionBar.SetCasterSlot(_data?.Tile(own.Spell), name, $"{name}\n{note}",
+            spell is null ? null : () => SpellTooltip.Build(spell, _data?.Icon(own.Spell), footer: note));
     }
 
     private CombatMode ChooseStance()
@@ -311,7 +327,7 @@ public partial class CombatController : Node
         if (SpellNavigation(e)) { GetViewport().SetInputAsHandled(); return; }
         if (Keybinds.Matches(e, GameAction.CastSelected))
         {
-            if (_hud.ActionBar.SelectedIndex < 0) Say("Select a spell on the bar first (click it, or use Delete / Page Down).");
+            if (_hud.ActionBar.SelectedIndex == -1) Say("Select a spell on the bar first (click it, or use Delete / Page Down).");
             else if (!InCombat) Say("Enter combat mode (`) to cast.");
             else CastIndex(_hud.ActionBar.SelectedIndex);
             GetViewport().SetInputAsHandled();
@@ -515,15 +531,19 @@ public partial class CombatController : Node
         // Step through every spell on this bar (the slots scroll along). Past the last spell it comes
         // round to the first, and back from the first to the last; it never leaves the bar, since
         // changing bar is its own key (Insert / Page Up).
-        if (count == 0) { ui.SelectedIndex = -1; return true; }
-        int current = ui.SelectedIndex;
-        ui.SelectedIndex = current < 0 ? (step > 0 ? ui.Offset : count - 1) : ((current + step) % count + count) % count;
+        // The wielded caster's own spell comes before the first.
+        ui.StepSelection(step);
         return true;
     }
 
     /// <summary>Casts the spell at bar position <paramref name="index"/> (not a slot: the bar may be scrolled).</summary>
     private void CastIndex(int index)
     {
+        if (index == CasterSpell.Index)
+        {
+            if (CastCasterSpell()) { _castingIndex = index; _hud.ActionBar.SetActive(index); }
+            return;
+        }
         var bar = _client.Spellbook.Bar(_hud.ActionBar.Page);
         if (index < 0 || index >= bar.Count) return;
         if (Cast(bar[index])) { _castingIndex = index; _hud.ActionBar.SetActive(_hud.ActionBar.SlotOf(index)); }
@@ -556,6 +576,25 @@ public partial class CombatController : Node
         }
         if (!Send(() => _client.Cast(spellId, target))) return false;
         BeginCast(spellId);
+        return true;
+    }
+
+    /// <summary>Casts the wielded caster's own spell, by using the item on the target. False if nothing was sent.</summary>
+    private bool CastCasterSpell()
+    {
+        if (_casterSpell is not { } own || _client.PlayerGuid is not { } me) return false;
+        if (IsCasting)
+        {
+            Say("You are already casting a spell.");
+            return false;
+        }
+        if (CasterSpell.Target(_data?.Spell(own.Spell), me, _currentTarget()) is not { } target)
+        {
+            Say($"Select a target for {SpellName(own.Spell)} first.");
+            return false;
+        }
+        if (!Send(() => _client.UseWithTarget(own.Item, target))) return false;
+        BeginCast(own.Spell);
         return true;
     }
 
@@ -618,7 +657,7 @@ public partial class CombatController : Node
             ui.SetSlotTooltip(i, spell is null ? null : () => SpellTooltip.Build(spell, _data?.Icon(id), ActionBar.KeyHintOf(key), Usability(id),
                 "Click to select · right-click to take off the bar"));
         }
-        ui.SetActive(_castingIndex >= 0 ? ui.SlotOf(_castingIndex) : -1);
+        ui.SetActive(ui.SlotOf(_castingIndex));
         RefreshUsability();
         _spellbook.SetSpells(_client.Spellbook.Known);
     }
