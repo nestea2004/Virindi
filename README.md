@@ -5,24 +5,30 @@
 It plays the game you know: the same world, drawn from your own `.dat` files, on any
 [ACEmulator](https://github.com/ACEmulator/ACE) server. The interface is new. It is laid out
 like a modern MMO, with unit frames, action bars, a minimap, rebindable keys and hover cards,
-and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. It also has a full macro,
-**LifeTank**, rebuilt in C# and running inside the client.
+and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. Two macros run inside it:
+**LifeTank**, rebuilt in C#, and **RynthAi**, one of the [RynthSuite plugins](#plugins) it can load.
+
+**[Download the latest pre-release](https://github.com/nestea2004/Virindi/releases)** (Windows, 64-bit), or
+[build it yourself](#getting-started) for the features marked 🆕, which are [newer than 0.5.4](#newer-than-the-download).
 
 ![Holtburg, drawn from the retail dat files](docs/images/holtburg.jpg)
 
 > Virindi is a work in progress made by players, for players. It is not affiliated with or
 > endorsed by Turbine, Warner Bros. or the ACEmulator project. You need your own copy of the
-> game's dat files.
+> game's dat files. Some features have only been tried offline so far: the
+> [in-game checklist](docs/in-game-checklist.md) lists them.
 
 ---
 
 ## Contents
 
 - [Screenshots](#screenshots)
+- [Newer than the download](#newer-than-the-download)
 - [Features](#features)
 - [LifeTank](#lifetank)
 - [VirindiTank files](#virinditank-files)
 - [Mag-Tools](#mag-tools)
+- [Plugins](#plugins)
 - [Getting started](#getting-started)
 - [Controls](#controls)
 - [Project layout](#project-layout)
@@ -34,28 +40,69 @@ and it is drawn in the [ACUI](https://github.com/gvbz/ACUI) art style. It also h
 
 ## Screenshots
 
-These are taken from the client's offline previews, which draw the real windows from the dat
+These are taken from the client's offline previews, which draw the real world and windows from the dat
 files using sample characters and items.
 
-| Character sheet | Skills |
+| Holtburg at night, lit by its own lamps | Creatures casting shadows in a cellar 🆕 |
 | --- | --- |
-| ![Character sheet](docs/images/character-sheet.jpg) | ![Skills](docs/images/skills.jpg) |
+| ![Holtburg at night](docs/images/holtburg-night.jpg) | ![Drudges casting shadows in a red brick cellar](docs/images/dungeon-shadows.jpg) |
 
-**Examining items:** armour levels, ratings, spells, mana and requirements, each laid out in its own place.
+**The world map** is Dereth itself in 3D, drawn live from your game files.
 
-![Item examine windows](docs/images/examine.jpg)
+![The world map around Holtburg, seen at a slant](docs/images/world-map.jpg)
 
-**Inventory:** the paperdoll, backpack, side packs, ground containers and a quick bar.
+**The route plotter:** click a route on a dungeon's floor plan and LifeTank walks it.
+
+![A route drawn through a dungeon's floor plan](docs/images/route-plotter.jpg)
+
+| Character sheet, here past level 275 🆕 | Spellbook, showing Tethana's own Fellowship spells 🆕 |
+| --- | --- |
+| ![Character sheet](docs/images/character-sheet.jpg) | ![Spellbook](docs/images/spellbook.jpg) |
+| **Skills** | **Quest log** |
+| ![Skills](docs/images/skills.jpg) | ![Quest log](docs/images/quest-log.jpg) |
+
+**Items:** everything about a piece laid out in its own place, and next to what you're wearing.
+
+| Examining | Comparing |
+| --- | --- |
+| ![Item examine window](docs/images/examine.jpg) | ![Two weapons compared](docs/images/item-compare.jpg) |
+
+**Inventory:** the paperdoll, all your packs shown as one bag, ground containers and a quick bar.
 
 ![Inventory](docs/images/inventory.jpg)
 
 **LifeTank**, the built-in macro:
 
-| Buffs | Navigation |
+| Main | Navigation |
 | --- | --- |
-| ![LifeTank buffs](docs/images/lifetank-buffs.jpg) | ![LifeTank navigation](docs/images/lifetank-nav.jpg) |
+| ![LifeTank main page](docs/images/lifetank-main.jpg) | ![LifeTank navigation](docs/images/lifetank-nav.jpg) |
 | **Combat** | **Loot** |
 | ![LifeTank combat](docs/images/lifetank-combat.jpg) | ![LifeTank loot](docs/images/lifetank-loot.jpg) |
+
+| Mag-Tools | RynthAi and RynthCore's bar |
+| --- | --- |
+| ![Mag-Tools combat tracker](docs/images/mag-tools.jpg) | ![RynthAi's window](docs/images/rynthai.jpg) |
+
+---
+
+## Newer than the download
+
+The latest download is **Pre-release 0.5.4**. These came after it, so for now they need a build from source.
+They are marked 🆕 in the list of features too.
+
+| | |
+| --- | --- |
+| **Dungeon shadows** | Players, creatures and items cast shadows below ground, from the light you carry and the nearest torches and lamps. |
+| **Sun shadows** | Sharper near the camera, with no speckles on characters. |
+| **Solid ground** | No black gaps in the ground over cellars and tunnels, and no invisible walls there. |
+| **Dungeons** | They no longer vanish when the camera is against a wall. |
+| **Dungeon plans from the map** | Open any dungeon's floor plan from the world map, and have RynthNav take you there. Click a portal to see where it leads. |
+| **Levels past 275** | Experience to the next level on Infinite Leaftide's level chart too (DreamWeave's is in 0.5.4). Where a server's chart isn't known, the experience earned past 275. |
+| **Passed-up experience** | Your vassals' and your own totals past 4,294,967,295, on servers that send them. Other servers stop counting there, and Virindi marks such a total with a `+`. |
+| **LifeTank** | Says so in chat when its combat type doesn't match the weapon in your hand. |
+| **Spellbook** | A Fellowship filter, and Tethana's own level IX spells on that server, with no game file to patch. |
+| **Keys and clicks** | Ctrl+R replies to the last tell. Shift + right-click equips an item from your packs. |
+| **Bug reports** | `/bug` saves a report and a screenshot on your computer. |
 
 ---
 
@@ -72,12 +119,19 @@ files using sample characters and items.
   in shade and in sun; no shine on surfaces, and surfaces that glow (lava, portals, crystals) light themselves.
 - **Dungeon light:** below ground there is no sun or sky, only a dim light, the torches and lamps
   with their own colours and reach, and a faint light around you (Options: Dungeon brightness).
+- **Shadows:** the sun's outdoors and, below ground, those of players, creatures and items by the light you
+  carry and the nearest torches and lamps 🆕.
+- **Lighting levels:** Classic, Enhanced (soft contact shadows, glow, light shafts) and Ultra, which adds bounce light.
+- **Rooms out of sight:** the game follows your view through doorways and doesn't draw the rooms no opening
+  shows. Doors always count as open, so nothing pops in when one opens.
 - **Characters and creatures:** their real models, clothing and palette swaps, and animation
   from their motion tables: idle, walk, run, turn, jump, combat stances, attacks, casting and
   emotes.
 - **Held items:** weapons, bows, wands and shields are drawn in the hand, both in the world and
   in the character window.
+- **Armor and clothing** lying around or on display have an inside, so they aren't see-through from their open side.
 - **Effects and sound:** particle effects, sounds and ambient audio from the dats, plus portal space.
+- **Your own music:** folders for the login screen, towns, wilderness, dungeons and combat (`/music`).
 
 ### Playing
 - **Logging in:** a server browser fed from a public server list, or any address you type. Then
@@ -87,17 +141,25 @@ files using sample characters and items.
 - **Combat:**
   - Melee, missile and magic stances, chosen from what you wield.
   - A power bar, attack height, targeting, and floating combat text.
-- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards. On the Tethana
-  server its own level IX spells are there too, with no game file to patch and nothing changed for other servers.
-- **Inventory:** paperdoll, packs, dragging and stacking, vendors, ground containers, giving
-  items, and using kits and stones on targets. Double-click or Shift + right-click equips an item
-  from your packs; right-click examines it.
+- **Magic:** a spellbook with filters, several spell bars, a cast bar, and spell hover cards. Filters
+  include recalls and Fellowship spells 🆕. Spell bars can be saved by name and loaded on another character. On the Tethana
+  server its own level IX spells are there too, with no game file to patch and nothing changed for other servers 🆕.
+- **Inventory:**
+  - A paperdoll and all your packs shown as one bag, with Sort and Stack buttons, plus ground containers and giving items.
+  - Double-click or Shift + right-click 🆕 equips an item from your packs; right-click examines it, and
+    hovering compares it with what you're wearing.
+  - Vendors and trading with other players. A components drawer keeps the amounts you want and refills them at a vendor.
+  - Salvaging, and tinkering with the chance shown before you apply.
+- **Character:** attributes, skills and raises, titles, vassals, society rank and ratings. The experience bar goes
+  on past level 275 on DreamWeave and on Infinite Leaftide's chart 🆕.
+- **Housing and barber:** your house, its guests and upkeep, houses for sale, and a barber window with a live picture.
 - **Social:**
   - Chat tabs and channels, tells and emotes.
   - A gesture wheel (hold G, point, let go; or tap G and click): the standard emotes, each acted
     out by a small copy of your own character.
   - Friends and squelch lists, and fellowships with a party frame.
-  - Allegiance, with online indicators for your monarch, patron and vassals.
+  - Allegiance, with online indicators for your monarch, patron and vassals, the message of the day and officers.
+    Passed-up experience shows in full on servers that send it 🆕.
   - The retail client's chat commands, typed with `@` or `/`: travel (`@lifestone`,
     `@marketplace`, `@house recall`, `@allegiance hometown`), `@age`, `@birth`, `@loc`, `@afk`,
     corpse consent and `@permit`, house and allegiance management, `@chat`, `@notell`,
@@ -105,17 +167,20 @@ files using sample characters and items.
     `@help` lists the topics; any other `@command` goes to the server. Render, speaker and
     `@deaths` commands are left out.
 - **Information:**
-  - Item, creature and player examine windows, and a world map with towns.
-  - A rotating minimap with the LifeTank route drawn on it, and a quest log and tracker.
-  - Click a portal on the world map and the map moves to where it leads, or opens the dungeon it leads
+  - Item, creature and player examine windows.
+  - A world map of the real land in 3D: at a slant, from above or turned freely, with a search. RynthNav's place
+    list, when you have it, adds dungeons, portals, lifestones, vendors and people.
+  - A rotating minimap with the LifeTank route drawn on it, and floor plans in dungeons.
+  - A quest log and tracker, with contracts, timers and quests you haven't picked up yet.
+  - 🆕 Click a portal on the world map and the map moves to where it leads, or opens the dungeon it leads
     into. In the list, double-click or shift-click it; on a dungeon's plan, shift-click it.
   - A route plotter on the world map: draw a LifeTank or VirindiTank `.nav` route on a dungeon's floor
     plan without going there. It fills in the way round corners, pits and furniture and marks legs
-    that can't be walked. Double-click or shift-click a dungeon on the map (M) or in its list, or use
+    that can't be walked. 🆕 Double-click or shift-click a dungeon on the map (M) or in its list, or use
     **Plot on map** on LifeTank's Nav page. **Go There** has RynthNav take you to the dungeon, and
     **Go, Then Walk It** has LifeTank walk the route once there. It draws dungeons only, and doesn't know of locked doors or monsters.
 
-- **Bug reports:** `/bug what went wrong` saves a text file and a picture of the screen in
+- **Bug reports** 🆕: `/bug what went wrong` saves a text file and a picture of the screen in
   `Documents\Virindi\Bug Reports` and opens that folder. Nothing is sent anywhere. The text leaves out
   your login, your Windows user name and what people said; the picture shows whatever is on the screen.
 
@@ -139,10 +204,10 @@ at a time:
 
 | Module | What it does |
 | --- | --- |
-| **Combat** | Picks targets by your monster list. Switches to the right weapon, bow or wand. Fights in melee, with a bow (reloading from your pack) or with war or void magic: debuffs first, then bolts, arcs or rings. |
+| **Combat** | Picks targets by your monster list. Switches to the right weapon, bow or wand, and says so when its combat type doesn't match what you hold 🆕. Fights in melee, with a bow (reloading from your pack) or with war or void magic: debuffs first, then bolts, arcs or rings. |
 | **Buffs and vitals** | Keeps your buffs up at the best level you know. Buffs your buddies and heals your fellows. Heals, restores stamina and mana by spell, kit or potion, and uses mana stones. |
 | **Loot and salvage** | Opens your kills' corpses and keeps what your filters, name lists and spell rules allow. Salvages what it looted and fletches arrows. Tracks rares and counts supplies. |
-| **Navigation** | Records routes as you walk and plays them once, in a loop or back and forth. Handles portal and recall waypoints, gets unstuck, stays near a spot, and follows a player. |
+| **Navigation** | Records routes as you walk and plays them once, in a loop or back and forth. Handles portal and recall waypoints, opens doors, walks round walls, stays near a spot, and follows a player. With RynthNav it can travel to a place, then hunt there. |
 | **Fellowship and options** | Chat commands (`/lt`), auto-fellowship with a waiting list, fellows' heal and buff requests, auto-replies to tells, stop conditions, and a draggable HUD with XP per hour. |
 
 - **Profiles:** settings are saved per character, and named profiles can be copied between
@@ -201,7 +266,7 @@ Quest status returns 1 when ready. Use **Legacy quest status** for older LifeTan
 that expected the reverse. Kill task progress uses the server quest counters.
 Review unfamiliar metas before running them. Commands such as `/ub give` can transfer items
 and `/ub prepclick yes 5` can accept the next yes/no prompt within five seconds.
-Equipment profiles, custom recharge logic and vendor selling remain incomplete.
+`/ub autovendor` buys and sells by a UtilityBelt vendor profile.
 
 ---
 
@@ -225,17 +290,44 @@ cast, face, jump, fellow, vendor, opt and more).
 
 ---
 
+## Plugins
+
+Virindi can load plugins written for [RynthCore](https://aelrynth.com/git/rynth/RynthCore), rebuilt for 64-bit.
+Nothing is injected into anything: Virindi offers them the same interface, and RynthCore's own bar and panels.
+The download includes them.
+
+| Plugin | What it does |
+| --- | --- |
+| **RynthAi** | A second macro, with its own monster, item, route, meta and loot editors. It and LifeTank never control the character at the same time. |
+| **RynthNav** | Travels to a place, dungeon, town or coordinates by walking, portals and recalls. Its map data comes from a RynthCore install. |
+| **RynthChat**, **RynthTracker**, **RynthInventory** | Chat windows and filters, session tracking, and a search through all your characters' items. |
+| **RynthOracle**, **RynthVision**, **RynthLua** | Quest flags and timers, marks drawn in the world, and Lua scripts. |
+| **RynthNet**, **RynthSort**, **RynthDefective** | Links the clients on your computer, sorts your packs, and adds an item bar. |
+| **Server plugins** | Made for particular servers, such as Coldeve, DreamWeave and Infinite Leaftide. Each loads only on its own server. |
+
+Type `/plugins` in chat to see what is running. [RynthSuite plugins](docs/plugins.md) has the details and how to
+build and add one. Plugins are programs, so only add ones you trust.
+
+---
+
 ## Getting started
 
 ### What you need
-- **Windows 10 or 11.** Other platforms Godot supports may work, but are untested.
-- **[Godot 4.7 .NET](https://godotengine.org/download)**, the edition with C# support.
-- **[.NET 10 SDK](https://dotnet.microsoft.com/download).**
+- **Windows 10 or 11, 64-bit.** Other platforms Godot supports may work, but are untested.
 - **The Asheron's Call dat files** (`client_portal.dat`, `client_cell_1.dat`,
   `client_highres.dat`, `client_local_English.dat`) from an end-of-retail install.
 - **An ACE server** to play on, either your own or one from the server list.
 
-### Run it
+### Download it
+
+Get the zip from [Releases](https://github.com/nestea2004/Virindi/releases), unzip it anywhere and run
+`Virindi.exe`. Then [log in](#log-in).
+
+### Or build it from source
+
+This gives you everything on this page, including what is [newer than the download](#newer-than-the-download).
+You also need **[Godot 4.7 .NET](https://godotengine.org/download)**, the edition with C# support, and the
+**[.NET 10 SDK](https://dotnet.microsoft.com/download)**.
 
 ```powershell
 git clone https://github.com/nestea2004/Virindi.git
@@ -243,7 +335,12 @@ cd Virindi
 & '<path to>\Godot_v4.7.2-stable_mono_win64.exe' --path .\Virindi
 ```
 
-Godot builds the C# on first launch. On the login screen:
+Godot builds the C# on first launch. The plugins aren't part of the source: see
+[RynthSuite plugins](docs/plugins.md).
+
+### Log in
+
+On the login screen:
 
 1. Pick a server with **Browse servers…**, or type your server's address and port (9000 is
    ACE's default).
@@ -283,16 +380,18 @@ These are the defaults; all of them can be changed in **Options → Keybindings*
 | A / D, ← / → | Turn | Tab / Shift+Tab | Next / previous enemy |
 | Q / E | Sidestep | Backspace | Nearest enemy |
 | Shift (hold) | Walk | R | Use the selection |
-| Space | Jump (hold to charge) | 1 – 0, -, = | Action bar |
+| Space | Jump (hold to charge) | 1 – 0, Ctrl+-, Ctrl+= | Action bar |
+| - / = | Previous / next NPC or enemy | F | Pick up the selection |
 | Num Lock | Autorun | Ins / PgUp, Del / PgDn | Spell bar and spell |
 | Both mouse buttons | Run forward | End | Cast the selected spell |
 | Right-drag, wheel | Look around, zoom | Enter | Chat (`/t name, message` for tells) |
-| I | Inventory | Ctrl+R | Reply to the last tell |
+| I | Inventory | Ctrl+R | Reply to the last tell 🆕 |
 | P | Paperdoll | C | Character sheet |
 | B | Spellbook | M | Map |
 | O | Friends and social | L | Quest log |
 | K | LifeTank | J | Mag-Tools |
-| Esc | Menu | | |
+| G | Gesture wheel (hold or tap) | H | My House |
+| Esc | Menu | Ctrl+F | Show the frame rate |
 | F12 | Screenshot | F3 | Show collision shapes |
 
 ---
@@ -360,6 +459,7 @@ interface. Pass the flag after `--`:
 | `--inspect-preview` | Item, creature and player examine windows |
 | `--combat-preview` | Spell bars, cast bar and power bar |
 | `--social-preview`, `--quests-preview` | Community windows and the quest log |
+| `--housing-preview`, `--barber-preview` | The housing and barber windows |
 | `--options-preview` | Options and keybindings |
 | `--lifetank-preview [Page] [--reload]` | The LifeTank window |
 | `--map-preview --map-only --map-plot 0002` | The route plotter on a dungeon, with a route clicked in |
@@ -372,7 +472,7 @@ interface. Pass the flag after `--`:
 | `--effects`, `--portal-preview`, `--collision` | Particle effects, portal space and collision |
 
 They also render to images for checking a change, using Godot's movie writer:
-`--write-movie out.png --fixed-fps 10 --quit-after 15`.
+`--write-movie out.png --fixed-fps 10 --quit-after 15`. Most also take `--shot out.png`, which saves one picture and quits.
 
 ---
 
