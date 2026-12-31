@@ -50,6 +50,31 @@ public class HeldPoseTests(ITestOutputHelper output)
         }
     }
 
+    [Theory]
+    [InlineData(GameCommands.Crouch)]
+    [InlineData(GameCommands.Sit)]
+    [InlineData(GameCommands.LieDown)]
+    public void Resting_poses_reach_the_server_and_play(uint pose)
+    {
+        Assert.Equal(pose, GameCommands.HeldPoses[pose]);
+        Assert.Equal(pose, MotionCommands.FromWire((ushort)pose)); // others resting
+        var motion = new PlayerMotion();
+        motion.Reset(new Position(0xA9B40011, new System.Numerics.Vector3(20, 20, 0), System.Numerics.Quaternion.Identity));
+        motion.Update(MovementInput.None, 0.1f);
+        motion.HeldPose = pose;
+        Assert.True(motion.Update(MovementInput.None, 0.1f).SendMoveToState);
+        Assert.Equal(pose, motion.State.ForwardCommand);
+        Assert.Equal(pose, MotionSpeeds.AnimationState(motion.State, 1).ForwardCommand);
+        motion.HeldPose = 0; // up again
+        Assert.True(motion.Update(MovementInput.None, 0.1f).SendMoveToState);
+        Assert.Equal(0u, motion.State.ForwardCommand);
+
+        string path = TestDats.File("client_portal.dat");
+        if (!File.Exists(path)) return;
+        using var portal = new DatDatabase(path);
+        Assert.NotNull(new AnimationLibrary(portal).GetMotionTable(0x09000001)!.GetCycle(MotionCommands.NonCombat, pose));
+    }
+
     [Fact]
     public void A_pose_is_reported_once_and_held_until_you_move()
     {

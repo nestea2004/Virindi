@@ -61,6 +61,11 @@ public static class GameAction
     /// <summary>Looks out of the character's own eyes, or back (retail CameraViewFirstPerson).</summary>
     public const string FirstPerson = "first_person";
 
+    /// <summary>Resting poses, held until you move or press the key again.</summary>
+    public const string Sit = "sit";
+    public const string Crouch = "crouch";
+    public const string LieDown = "lie_down";
+
     // Windows.
     public const string Menu = "menu";
     public const string OpenInventory = "open_inventory";

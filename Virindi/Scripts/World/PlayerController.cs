@@ -227,11 +227,17 @@ public partial class PlayerController : Node
     /// <summary>
     /// A standard emote (*wave*): sent to the server with the movement keys as they are, the way
     /// the retail client sends it. The server plays it for everyone around. Those that are poses
-    /// (<see cref="AcClient.Core.World.Social.GameCommands.HeldPoses"/>) are held until you move.
+    /// (<see cref="AcClient.Core.World.Social.GameCommands.HeldPoses"/>) are held until you move;
+    /// sitting, crouching or lying down also ends when asked for again.
     /// </summary>
     public void Gesture(uint motion)
     {
         if (_motion.Position is not { } position) return;
+        if (AcClient.Core.World.Social.GameCommands.IsResting(motion) && _motion.HeldPose == motion)
+        {
+            _motion.HeldPose = 0; // the same key again: stand up
+            return;
+        }
         var state = _motion.State;
         if (AcClient.Core.World.Social.GameCommands.HeldPoses.TryGetValue(motion, out uint pose))
         {

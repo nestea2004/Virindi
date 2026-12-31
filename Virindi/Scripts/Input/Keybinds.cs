@@ -55,6 +55,9 @@ public static class Keybinds
         Add(GameAction.Jump, "Jump", Movement, ActionKind.Held, Key.Space);
         Add(GameAction.Autorun, "Autorun", Movement, ActionKind.Pressed, Key.Numlock);
 
+        Add(GameAction.Sit, "Sit down (or stand up)", Movement, ActionKind.Pressed, Key.Comma);
+        Add(GameAction.Crouch, "Crouch (or stand up)", Movement, ActionKind.Pressed, Key.N);
+        Add(GameAction.LieDown, "Lie down (or stand up)", Movement, ActionKind.Pressed, Key.Period);
         Add(GameAction.CameraReset, "Reset camera behind you", "Camera", ActionKind.Pressed, Key.Kp0);
         Add(GameAction.FirstPerson, "First-person view", "Camera", ActionKind.Pressed, Key.KpPeriod);
 

@@ -317,7 +317,18 @@ public static class GameCommands
         [0x13000098] = 0x430000FB, // surrender
         [0x13000099] = 0x430000FC, // woah
         [0x1300009A] = 0x430000FD, // winded
+        [Crouch] = Crouch,
+        [Sit] = Sit,
+        [LieDown] = LieDown,
     };
+
+    /// <summary>
+    /// The resting poses, on keys rather than among the emotes. The server restores health and
+    /// stamina faster in them (crouching a little, lying down the most) and enemies hit harder.
+    /// </summary>
+    public const uint Crouch = 0x41000012, Sit = 0x41000013, LieDown = 0x41000014;
+
+    public static bool IsResting(uint motion) => motion is Crouch or Sit or LieDown;
 
     /// <summary>The names the help shows, in its order.</summary>
     public const string GestureList =

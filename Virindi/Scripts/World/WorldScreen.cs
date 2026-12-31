@@ -1032,6 +1032,11 @@ public partial class WorldScreen : Node3D
             GetViewport().SetInputAsHandled();
         }
         else if (SelectionKeys(e)) GetViewport().SetInputAsHandled();
+        else if (RestKey(e) is { } pose)
+        {
+            _player.Gesture(pose);
+            GetViewport().SetInputAsHandled();
+        }
         else if (Keybinds.Matches(e, GameAction.PickUp))
         {
             interaction.PickUpSelected(_inventory.Context.Picked);
@@ -1072,6 +1077,11 @@ public partial class WorldScreen : Node3D
     /// <summary>Where your character is, as predicted (or as the server last said).</summary>
     private AcClient.Core.World.Position? Here() => _player.PredictedPosition
         ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
+
+    private static uint? RestKey(InputEvent e) =>
+        Keybinds.Matches(e, GameAction.Sit) ? AcClient.Core.World.Social.GameCommands.Sit
+        : Keybinds.Matches(e, GameAction.Crouch) ? AcClient.Core.World.Social.GameCommands.Crouch
+        : Keybinds.Matches(e, GameAction.LieDown) ? AcClient.Core.World.Social.GameCommands.LieDown : null;
 
     private readonly HashSet<uint> _dead = new(); // creatures seen dying, until they are gone
 
