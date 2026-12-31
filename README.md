@@ -93,6 +93,7 @@ is what the original client had and Virindi didn't yet.
 | | |
 | --- | --- |
 | **Character options** | A Character page in Options for the settings the server keeps with your character: repeat attacks, auto-target, who may invite you, trade with you or swear to you, how fellowships share, what others see of you, and more. |
+| **Options at character select** | The Options button (or F10) opens the settings before you enter the world. |
 | **Deleting characters** | Delete a character at character select, and restore it while the server still keeps it. |
 | **First-person view** | Scroll all the way in, or press Numpad `.` |
 | **Camera keys** | Hold Numpad 4, 6, 8 or 2 to swing the camera smoothly, and Numpad `+` or `-` to zoom. Numpad 0 puts it back behind you. |

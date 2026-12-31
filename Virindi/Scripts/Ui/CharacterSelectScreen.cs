@@ -13,7 +13,8 @@ namespace Virindi.Ui;
 /// home town with their name and turn arrows beneath, and a large Enter World at the bottom. The
 /// edges of the scene are shaded so the frames read over it. Double-click a card, or press
 /// Enter, to play; Up and Down pick a card. The button at the foot of the roster deletes the
-/// selected character, or restores one that is still waiting to be deleted.
+/// selected character, or restores one that is still waiting to be deleted. Options (or its key)
+/// opens the game's Settings window.
 /// </summary>
 public partial class CharacterSelectScreen : Node
 {
@@ -28,6 +29,7 @@ public partial class CharacterSelectScreen : Node
     private Button _enter = null!, _delete = null!;
     private CanvasLayer _layer = null!;
     private DeleteCharacterWindow? _asking;
+    private readonly Virindi.Ui.Options.EscapeMenu _options = new(null) { OptionsOnly = true };
     private bool _busy;
     private Label _status = null!, _name = null!, _subtitle = null!, _whereabouts = null!;
     private TownBackdrop _backdrop = null!;
@@ -73,7 +75,12 @@ public partial class CharacterSelectScreen : Node
     public override void _UnhandledInput(InputEvent e)
     {
         // (Dragging on the scene turns the character: see TownBackdrop.)
-        if (_asking is null && !_busy && e is InputEventKey { Pressed: true, Echo: false } k)
+        if (_asking is null && !_busy && !_options.IsOpen && Keybinds.Matches(e, GameAction.OpenOptions))
+        {
+            OpenOptions();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (_asking is null && !_busy && !_options.IsOpen && e is InputEventKey { Pressed: true, Echo: false } k)
         {
             if (k.Keycode is Key.Enter or Key.KpEnter) EnterWorld();
             else if (k.Keycode == Key.Up && _selected > 0) Select(_selected - 1);
@@ -104,9 +111,18 @@ public partial class CharacterSelectScreen : Node
 
     // ------------------------------------------------------------------ interface
 
+    /// <summary>The Settings window, optionally on one page.</summary>
+    public void OpenOptions(Virindi.Ui.Options.OptionsWindow.Page? page = null)
+    {
+        if (!_busy) _options.OpenOptions(page);
+    }
+
     private void BuildUi()
     {
         BuildFrames();
+        var optionsLayer = new CanvasLayer { Layer = 5 }; // over the frames, which are built again when the roster changes
+        AddChild(optionsLayer);
+        optionsLayer.AddChild(_options);
 
         // A black veil over everything, for fading in on open and out on Enter World.
         var veilLayer = new CanvasLayer { Layer = 10 };
@@ -143,6 +159,14 @@ public partial class CharacterSelectScreen : Node
         logout.OffsetTop = logout.OffsetBottom = -24;
         logout.Pressed += async () => { if (_previewList is not null) return; await _main.DisconnectAsync(); _main.ShowLogin(); };
         root.AddChild(logout);
+
+        var options = AcuiArt.LowButton(new Button { Text = "Options", CustomMinimumSize = new Vector2(130, 46), TooltipText = $"Video, sound, interface and keys ({Keybinds.Label(GameAction.OpenOptions)})", FocusMode = Control.FocusModeEnum.None }, 16);
+        options.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
+        options.GrowVertical = Control.GrowDirection.Begin;
+        options.OffsetLeft = options.OffsetRight = 24 + 130 + 10;
+        options.OffsetTop = options.OffsetBottom = -24;
+        options.Pressed += () => OpenOptions();
+        root.AddChild(options);
 
         var account = Screen.Caption($"Account: {Account}");
         account.AddThemeColorOverride("font_color", Palette.TextDim);

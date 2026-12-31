@@ -19,6 +19,9 @@ public partial class EscapeMenu : Control
     /// <summary>"Character select": log the character out but stay connected (the world screen sets it).</summary>
     public Action? CharacterSelect { get; set; }
 
+    /// <summary>Only the Settings window, without the menu: closing it closes everything (character select).</summary>
+    public bool OptionsOnly { get; init; }
+
     /// <summary>Raised when the menu closes (resume), so the owner can give focus back to the game.</summary>
     public event Action? Resumed;
 
@@ -40,7 +43,12 @@ public partial class EscapeMenu : Control
 
         // The Settings window opens centred on the screen, then keeps the place it is dragged to.
         AddChild(_options);
-        _options.Closed += () => _menu.Visible = true;
+        _options.Closed += () =>
+        {
+            if (!OptionsOnly) { _menu.Visible = true; return; }
+            Visible = false;
+            Resumed?.Invoke();
+        };
     }
 
     private bool _placed;

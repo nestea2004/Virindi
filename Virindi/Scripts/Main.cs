@@ -184,6 +184,8 @@ public partial class Main : Node
             // "--deleting ask", "delete" or "restore": that far through deleting the first character.
             if (Array.IndexOf(args, "--deleting") is >= 0 and var deleting && deleting + 1 < args.Length)
                 GetTree().CreateTimer(4).Timeout += () => select.Demonstrate(args[deleting + 1]);
+            // "--options": the Settings window over it.
+            if (args.Contains("--options")) GetTree().CreateTimer(4).Timeout += () => select.OpenOptions();
             // "--shot file.png": save a frame once the town stands, and quit.
             if (Array.IndexOf(args, "--shot") is >= 0 and var selectShot && selectShot + 1 < args.Length)
                 GetTree().CreateTimer(8).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(args[selectShot + 1]); GetTree().Quit(); };
