@@ -33,6 +33,7 @@ public partial class MagToolsHud : PanelContainer
         column.AddChild(_dps = MenuKit.Text("", MenuKit.Muted));
         _mana.MouseFilter = _dps.MouseFilter = MouseFilterEnum.Ignore;
         TooltipText = "Mag-Tools: mana left on worn items, and damage per second given / taken. Drag to move.";
+        WindowPlaces.Keep(this);
     }
 
     /// <summary>Puts the panel on <paramref name="root"/> and hooks up the lifetime combat totals. Called once by the HUD.</summary>
@@ -60,6 +61,7 @@ public partial class MagToolsHud : PanelContainer
                 break;
             case InputEventMouseMotion m when _grab is { } grab && !GameSettings.Current.LockWindows:
                 Position += m.Position - grab;
+                WindowPlaces.Dragged(this);
                 AcceptEvent();
                 break;
         }

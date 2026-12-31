@@ -39,6 +39,7 @@ public partial class CharacterWindow : PanelContainer
         _stats = stats;
         _data = data;
         _commands = commands;
+        WindowPlaces.Keep(this);
         Theme = CreateTheme();
         CustomMinimumSize = new Vector2(960, 640);
         MouseFilter = MouseFilterEnum.Stop;
@@ -733,6 +734,7 @@ public partial class CharacterWindow : PanelContainer
         {
             var parent = GetParentAreaSize();
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (parent - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
         }
     }
 

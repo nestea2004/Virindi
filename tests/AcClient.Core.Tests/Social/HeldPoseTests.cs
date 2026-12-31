@@ -17,10 +17,13 @@ public class HeldPoseTests(ITestOutputHelper output)
         0x1300004C, 0x13000079, 0x1300007A, 0x1300007B, 0x1300007C, 0x1300007E, 0x1300007F, 0x13000080, 0x13000081, 0x13000082,
         0x13000083, 0x13000085, 0x13000086, 0x13000087, 0x13000089, 0x1300008B, 0x1300008C, 0x1300008E, 0x1300008F, 0x13000090,
         0x13000091, 0x13000094, 0x13000095, 0x13000097, 0x1200009B, 0x130000CB, 0x130000CC, 0x13000119, 0x13000135,
+        0x1300014A, 0x1300014B, 0x1300014C, 0x1300014D, 0x1300014E, 0x1300014F, 0x13000150, 0x13000151, 0x13000152,
     ];
     private static readonly uint[] Poses =
     [
         0x430000EB, 0x430000EC, 0x430000F0, 0x430000F2, 0x430000F3, 0x430000F5, 0x430000F7, 0x430000F8, 0x430000FA, 0x430000FB, 0x430000FC, 0x430000FD,
+        0x430000EA, 0x430000ED, 0x430000EE, 0x430000F1, 0x430000F4, 0x430000F6, 0x420000F9, 0x43000118, 0x4300011A, 0x4300011B, 0x4300011C, 0x4300013D,
+        0x4300013E, 0x4300013F, 0x43000140, 0x43000141, 0x43000142, 0x43000143, 0x43000144, 0x43000145, 0x43000146, 0x43000147, 0x43000148, 0x43000149,
     ];
 
     [Fact]
@@ -30,6 +33,24 @@ public class HeldPoseTests(ITestOutputHelper output)
             Assert.True(GameCommands.HeldPoses.TryGetValue(motion, out uint pose) ? Poses.Contains(pose) : OneOff.Contains(motion), name);
         Assert.All(Poses, p => Assert.Equal(p, MotionCommands.FromWire((ushort)p)));
         Assert.All(OneOff, p => Assert.Equal(p, MotionCommands.FromWire((ushort)p)));
+    }
+
+    [Theory]
+    [InlineData("*bow*", 0x1300007Du)]
+    [InlineData("*Sit Down*", 0x4300013Du)]
+    [InlineData("*play dead*", 0x43000145u)]
+    [InlineData("*point left*", 0x1300014Cu)]
+    [InlineData("*pointing left*", 0x43000140u)]
+    [InlineData("*hmmm*", 0x430000F4u)]
+    [InlineData("*lol*", 0x13000089u)]
+    [InlineData("*doh!*", 0x1300008Cu)]
+    [InlineData("*away from keyboard*", 0x4300011Bu)]
+    public void The_original_clients_names_work(string typed, uint motion) => Assert.Equal(motion, GameCommands.Gesture(typed));
+
+    [Fact]
+    public void Everything_the_help_lists_is_an_emote()
+    {
+        foreach (var name in GameCommands.GestureList.Split(", ")) Assert.True(GameCommands.Gesture($"*{name}*") is not null, name);
     }
 
     [Fact]

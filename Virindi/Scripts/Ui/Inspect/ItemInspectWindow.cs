@@ -37,6 +37,7 @@ public partial class ItemInspectWindow : PanelContainer
 
     public ItemInspectWindow()
     {
+        WindowPlaces.Keep(this);
         Theme = Palette.CreateTheme();
         MouseFilter = MouseFilterEnum.Stop;
         // ACUI's framed window; its title bar is as tall as this window's header (icon, name, what it is).
@@ -504,6 +505,7 @@ public partial class ItemInspectWindow : PanelContainer
         {
             var parent = GetParentAreaSize();
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (parent - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
         }
     }
 }

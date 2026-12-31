@@ -306,7 +306,7 @@ public partial class InventoryUi : Node
     /// <summary>Puts the backpack just above the bag bar, right edges lined up (when there is a bag bar).</summary>
     public void PlaceBackpack()
     {
-        if (_bags is null || !_bags.IsInsideTree() || !_bags.Visible) return;
+        if (WindowPlaces.Has(Backpack) || _bags is null || !_bags.IsInsideTree() || !_bags.Visible) return;
         var bags = _bags.GetGlobalRect();
         if (bags.Size.Y <= 0) return;
         Backpack.Position = new Vector2(Math.Max(0, bags.End.X - Backpack.Size.X), Math.Max(0, bags.Position.Y - Backpack.Size.Y - 6));

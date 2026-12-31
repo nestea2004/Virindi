@@ -328,6 +328,7 @@ public partial class FramelessWindow : Control
         CloseButton = AcuiArt.CloseButton();
         CloseButton.Pressed += OnClosePressed;
         AddChild(CloseButton);
+        WindowPlaces.Keep(this);
     }
 
     protected AcuiButton CloseButton { get; }
@@ -375,6 +376,7 @@ public partial class FramelessWindow : Control
         {
             var viewport = GetViewportRect().Size;
             Position = (Position + motion.Relative).Clamp(Vector2.Zero, (viewport - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
             AcceptEvent();
         }
     }

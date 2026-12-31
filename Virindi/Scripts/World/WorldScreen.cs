@@ -59,6 +59,8 @@ public partial class WorldScreen : Node3D
     // Yield at safe boundaries on the main thread. The caller groups cheap stages into one frame.
     internal IEnumerable<string> Open()
     {
+        string character = _client.Characters?.Characters.FirstOrDefault(c => c.Id == _client.PlayerGuid)?.Name ?? _client.Sheet.Name;
+        if (character != "") WindowPlaces.Begin(_client.Server?.Name ?? "", character);
         var overlay = CreateOverlay();
         AddChild(overlay);
         yield return "- portal and menu";
@@ -384,6 +386,7 @@ public partial class WorldScreen : Node3D
     public override void _ExitTree()
     {
         RememberDetails();
+        WindowPlaces.End();
         GameSettings.Changed -= OnSettingChanged;
         // These process-wide hooks otherwise keep this character's HUD and inventory alive.
         RynthCore.Engine.RynthUi.WorldMapShown = null;

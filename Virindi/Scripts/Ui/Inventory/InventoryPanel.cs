@@ -40,6 +40,7 @@ public partial class InventoryPanel : PanelContainer
         Body = new VBoxContainer();
         Body.AddThemeConstantOverride("separation", 6);
         column.AddChild(Body);
+        WindowPlaces.Keep(this);
     }
 
     /// <summary>Where subclasses put their contents.</summary>
@@ -78,6 +79,7 @@ public partial class InventoryPanel : PanelContainer
         {
             var viewport = GetViewportRect().Size;
             Position = (Position + motion.Relative).Clamp(Vector2.Zero, (viewport - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
         }
     }
 }

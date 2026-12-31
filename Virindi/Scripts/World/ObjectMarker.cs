@@ -361,6 +361,13 @@ public partial class ObjectMarker : Node3D
         if (_sequencer is null) return 0;
         _pending = 0;
         _sequencer.SetMotion(MotionState.Idle, immediate: true);
+        if (AcClient.Core.World.Social.GameCommands.HeldPoses.TryGetValue(motion, out uint pose) && pose == motion)
+        {
+            // Only a pose (*sit*): shown as it is held.
+            _sequencer.SetMotion(MotionState.Idle with { ForwardCommand = pose }, immediate: true);
+            SetProcess(true);
+            return 3;
+        }
         if (!_sequencer.PlayOnce(_sequencer.Style, motion)) return 0;
         SetProcess(true);
         return _sequencer.OnceSeconds;

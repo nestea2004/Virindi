@@ -312,6 +312,14 @@ public partial class OptionsWindow : MenuWindow
         Row(CharacterOption.LeadMissileTargets, "Lead missile targets", "Arrows, bolts and thrown weapons are aimed at where a moving target will be. Off: at where it is.");
         Row(CharacterOption.UseFastMissiles, "Fast missiles", "Arrows, bolts and thrown weapons fly faster, in a flatter line.");
 
+        grid.Group("Chat Channels");
+        Row(CharacterOption.ListenToGeneralChat, "General chat", "Hear and speak on the General channel (@general). @join general and @leave general do the same.");
+        Row(CharacterOption.ListenToTradeChat, "Trade chat", "Hear and speak on the Trade channel (@trade).");
+        Row(CharacterOption.ListenToLfgChat, "Looking for group chat", "Hear and speak on the LFG channel (@lfg).");
+        Row(CharacterOption.ListenToRoleplayChat, "Roleplay chat", "Hear and speak on the Roleplay channel (@roleplay). New characters start with this off.");
+        Row(CharacterOption.ListenToSocietyChat, "Society chat", "Hear and speak with your society (@society). New characters start with this off.");
+        Row(CharacterOption.ListenToAllegianceChat, "Allegiance chat", "Hear and speak with your allegiance (@a).");
+
         grid.Group("Your Look", right: true);
         Row(CharacterOption.ShowHelm, "Show your helm", "Off: everybody sees your head without what you wear on it.");
         Row(CharacterOption.ShowCloak, "Show your cloak", "Off: nobody sees your cloak.");
@@ -328,6 +336,7 @@ public partial class OptionsWindow : MenuWindow
         Row(CharacterOption.AskBeforeCrafting, "Ask before crafting", "Before tinkering, imbuing or another craft that can fail, the server asks first and the Tinkering window shows your chance. Off: it just goes ahead.");
         Row(CharacterOption.ConfirmRareGems, "Ask before using a rare gem", "The server asks first when you use a rare gem.");
         Row(CharacterOption.ShowAllegianceLogons, "Show allegiance logons", "A line in chat when a member of your allegiance logs in or out.");
+        Row(CharacterOption.HideHouseBarriers, "Show barriers at private houses", "The glow at the door of a house you may not enter. The barrier is there either way.", inverted: true);
         RefreshServerOptions();
     }
 

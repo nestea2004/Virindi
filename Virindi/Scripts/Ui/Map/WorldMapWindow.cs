@@ -218,6 +218,7 @@ public partial class WorldMapWindow : Control
         Resized += Arrange;
         FillList();
         Arrange();
+        WindowPlaces.Keep(this, when: () => !_compact); // compact: it opens beside another window
     }
 
     private void Arrange() { foreach (var place in _layout) place(); QueueRedraw(); }
@@ -627,6 +628,7 @@ public partial class WorldMapWindow : Control
                 var view = GetViewportRect().Size;
                 var at = Position + motion.Relative;
                 Position = new Vector2(Mathf.Clamp(at.X, 80 - Size.X, view.X - 80), Mathf.Clamp(at.Y, 0, view.Y - 40));
+                WindowPlaces.Dragged(this);
                 break;
         }
     }

@@ -100,6 +100,17 @@ public partial class HudPreview : Node
             if (OS.GetCmdlineUserArgs().Contains("--wheel-check")) CheckWheel(wheel);
             else GetTree().CreateTimer(0.8).Timeout += () => wheel.Demo(Number(wheelAt + 1), Number(wheelAt + 2));
         }
+        // "--chat-windows": the four extra chat windows, with some lines in them.
+        if (OS.GetCmdlineUserArgs().Contains("--chat-windows"))
+        {
+            foreach (var window in _hud.Chat.Windows) window.IsOpen = true;
+            _hud.OnChat(new ChatLine(ChatMessageType.Tell, "Asheron", "Seek me at the Lost Mages' cave.") { Channel = "Tell" });
+            _hud.OnChat(new ChatLine(ChatMessageType.Fellowship, "Elysa", "Ready when you are.") { Channel = "Fellowship" });
+            _hud.OnChat(new ChatLine(ChatMessageType.Social, "Lilitha", "Which way to Holtburg?") { Channel = "General" });
+            _hud.OnChat(new ChatLine(ChatMessageType.Social, "Borelean", "Well met, travellers.") { Channel = "Roleplay" });
+        }
+        // "--layout-check": moves windows as the player would, saves and loads a layout, and says where they are.
+        if (OS.GetCmdlineUserArgs().Contains("--layout-check")) CheckLayout();
         // "--shot file.png": save one frame after a moment and quit.
         var shotArgs = OS.GetCmdlineUserArgs();
         int shotAt = System.Array.IndexOf(shotArgs, "--shot");
@@ -111,6 +122,43 @@ public partial class HudPreview : Node
         _hud.OnSheetChanged(_client.Sheet);
 
         Script();
+    }
+
+    private async void CheckLayout()
+    {
+        async System.Threading.Tasks.Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        var windows = new Control[] { _hud.Quests, _hud.Social, _hud.Chat, _hud.Chat.Windows[0] };
+        void Say(string what) => GD.Print($"LAYOUT {what}: " + string.Join("; ", windows.Select(w => $"{w.GetType().Name} {w.GlobalPosition} {w.Size}")));
+        void Move(Control window, Vector2 to) { window.GlobalPosition = to; WindowPlaces.Dragged(window); }
+        await Wait(0.5);
+        WindowPlaces.Begin("Preview", "Tester");
+        _hud.Quests.Visible = _hud.Social.Visible = _hud.Chat.Windows[0].IsOpen = true;
+        await Wait(0.2);
+        Say("opened");
+        Move(_hud.Quests, new Vector2(700, 60));
+        Move(_hud.Social, new Vector2(300, 90));
+        Move(_hud.Chat, new Vector2(60, 200));
+        _hud.Chat.Windows[0].ChosenSize = new Vector2(500, 100);
+        Move(_hud.Chat.Windows[0], new Vector2(620, 640));
+        Say("moved");
+        _hud.Chat.Commands.TryHandle("@saveui One");
+        foreach (var window in windows) Move(window, new Vector2(10, 10));
+        _hud.Quests.Visible = false;
+        _hud.Chat.Commands.TryHandle("@loadui one");
+        _hud.Quests.Visible = true;
+        await Wait(0.2);
+        Say("loaded");
+        WindowPlaces.Begin("Preview", "Another");
+        await Wait(0.1);
+        Move(_hud.Quests, new Vector2(100, 100));
+        WindowPlaces.Begin("Preview", "Tester");
+        _hud.Quests.Visible = false;
+        await Wait(0.1);
+        _hud.Quests.Visible = true;
+        await Wait(0.2);
+        Say("back as the first character");
+        WindowPlaces.End();
+        GetTree().Quit();
     }
 
     /// <summary>

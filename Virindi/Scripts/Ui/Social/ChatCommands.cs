@@ -57,6 +57,7 @@ public sealed class ChatCommands
     // @chat off, @notell on, @filter, @leave: what the player chose not to see.
     private bool _speechOff, _tellsOff;
     private readonly HashSet<ChatMessageType> _filtered = new();
+    /// <summary>Rooms left here only: those with a "listen" option are left on the server, which keeps it with the character.</summary>
     private readonly HashSet<string> _left = new(StringComparer.OrdinalIgnoreCase);
     private StreamWriter? _log;
     private string? _logName;
@@ -93,6 +94,8 @@ public sealed class ChatCommands
         if (_tellsOff && (line.Channel == "Tell" || line.Type == ChatMessageType.Tell)) return true;
         return line.Channel != "" && _left.Contains(line.Channel);
     }
+
+    private bool HasLeft(string channel) => CharacterOptions.ListenOption(channel) is { } listen ? _client.Option(listen) == false : _left.Contains(channel);
 
     /// <summary>True for lines whose sender the player has squelched (here or on the server).</summary>
     public bool IsSquelched(string sender) =>
@@ -143,7 +146,7 @@ public sealed class ChatCommands
                 else Say("No one has sent you a tell to reply to.");
                 break;
 
-            case ChatCommandKind.Group when c.Channel == GroupChannel.Allegiance && _left.Contains("Allegiance"):
+            case ChatCommandKind.Group when c.Channel == GroupChannel.Allegiance && HasLeft("Allegiance"):
                 Say("You have left the allegiance channel: @allegiance chat on (or @join allegiance) to use it again.");
                 break;
             case ChatCommandKind.Group when c.Channel == GroupChannel.Allegiance && social.Channels.Allegiance != 0:
@@ -154,7 +157,7 @@ public sealed class ChatCommands
                 if (c.Channel == GroupChannel.Fellowship && social.Fellowship is null) { Say("You are not in a fellowship."); break; }
                 _client.SendAction(s => ChatMessages.ChannelSend(s, c.Channel, c.Text));
                 break;
-            case ChatCommandKind.Room when _left.Contains(RoomName(c.Room)):
+            case ChatCommandKind.Room when HasLeft(RoomName(c.Room)):
                 Say($"You have left the {RoomName(c.Room)} channel: @join {RoomName(c.Room).ToLowerInvariant()} to use it again.");
                 break;
             case ChatCommandKind.Room:
@@ -305,7 +308,16 @@ public sealed class ChatCommands
             case "join" or "leave":
             {
                 if (ChannelOf(rest) is not { } channel) { Say($"Usage: @{what} general|trade|lfg|roleplay|society|olthoi|allegiance"); break; }
-                if (what == "join") _left.Remove(channel); else _left.Add(channel);
+                bool join = what == "join";
+                if (CharacterOptions.ListenOption(channel) is { } listen)
+                {
+                    if (_client.Option(listen) is null) { Say("You are not in the world."); break; }
+                    _client.SetOption(listen, join); // the server says "You have entered the ... channel."
+                    if (channel == "Allegiance" ? !social.Allegiance.IsMember : channel == "Society" && social.Channels.Society == 0)
+                        Say(join ? $"{channel} chat is on for when you join {(channel == "Society" ? "a society" : "an allegiance")}." : $"{channel} chat is off.");
+                    break;
+                }
+                if (join) _left.Remove(channel); else _left.Add(channel);
                 Say(what == "join" ? $"You can hear and speak on {channel} again." : $"You will no longer hear or speak on {channel}.");
                 break;
             }
@@ -346,6 +358,9 @@ public sealed class ChatCommands
                 GameSettings.Current.Save();
                 Say(GameSettings.Current.ShowFps ? "The frame rate is shown." : "The frame rate is hidden.");
                 break;
+            case "saveui": Say(WindowPlaces.Save(rest)); break;
+            case "loadui": Say(WindowPlaces.Load(rest)); break;
+            case "saveautoui" or "loadautoui": Say("Each character's window places are remembered by themselves. @saveui name and @loadui name keep others."); break;
             case "title":
                 if (rest == "") Say("Usage: @title name");
                 else TitleRequested?.Invoke(rest);
@@ -487,12 +502,12 @@ public sealed class ChatCommands
         "allegiance" or "allegiances" or "motd" => "Allegiance: @allegiance boot [-account] name, ban add|remove name, ban list, info name, chat on|off|kick|gag|ungag name, "
             + "broadcast text (@ab), officer add level name|remove name|clear|list, title set level title|clear|list, name [set name|clear], "
             + "lock on|off|toggle|check|bypass [name|clear], hometown, motd [set text|clear].",
-        "display" => "Display: @lockui locks the windows in place, @day keeps it daylight outdoors, @framerate shows the frame rate. Each again to undo; the Options window has them too.",
+        "display" => "Display: @lockui locks the windows in place, @day keeps it daylight outdoors, @framerate shows the frame rate. Each again to undo; the Options window has them too. @saveui name keeps where your windows are, @loadui name puts them back.",
         "friends" => "Friends: @friends, @friends online, @friends add name, @friends remove name, @friends remove -all.",
         "travel" => "Travel: @lifestone, @marketplace, @house recall, @house mansion_recall, @allegiance hometown, @pkarena, @pklarena.",
         "commands" => "Commands: say s tell t send whisper w reply r rp retell rt emote e em emotes afk chat notell f a p v m c mr pr general trade lfg roleplay "
             + "society olthoi join leave friends squelch unsquelch messagetypes filter unfilter clear title log loadfile timestamps age birth loc "
-            + "version endurance lifestone marketplace pkarena pklarena die corpse consent permit pklite house hslist allegiance ab fs lockui day framerate logout lt. "
+            + "version endurance lifestone marketplace pkarena pklarena die corpse consent permit pklite house hslist allegiance ab fs lockui saveui loadui day framerate logout lt. "
             + "@help topic: chatting, channels, emote, squelch, text, status, death, display, house, allegiance, friends, travel.",
         _ => $"No help on \"{topic}\". Topics: chatting, channels, emote, squelch, text, status, death, display, house, allegiance, friends, travel, commands.",
     };

@@ -52,6 +52,7 @@ public abstract partial class ExamineWindow : Control
         _margin.AddChild(Body);
         AddChild(new AcppFrameOverlay(_frame));
         Resized += Fit;
+        WindowPlaces.Keep(this);
     }
 
     /// <summary>The name in the title bar.</summary>
@@ -154,6 +155,7 @@ public abstract partial class ExamineWindow : Control
         else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
             AcceptEvent();
         }
     }

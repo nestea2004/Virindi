@@ -70,6 +70,7 @@ public partial class MenuWindow : Control
         _close = new AcuiButton("winbtn_close") { Position = new Vector2(843, 11), TooltipText = closeTip };
         _close.Pressed += Close;
         AddChild(_close);
+        WindowPlaces.Keep(this);
     }
 
     private static Color C(string hex) => Color.FromHtml(hex);
@@ -192,6 +193,7 @@ public partial class MenuWindow : Control
                     var view = GetViewportRect().Size;
                     var at = Position + motion.Relative;
                     Position = new Vector2(Mathf.Clamp(at.X, -Width + 80, view.X - 80), Mathf.Clamp(at.Y, 0, view.Y - 40));
+                    WindowPlaces.Dragged(this);
                 }
                 int hover = ChromeShown ? TabAt(motion.Position) : -2;
                 if (hover != _hoverTab) { _hoverTab = hover; QueueRedraw(); }

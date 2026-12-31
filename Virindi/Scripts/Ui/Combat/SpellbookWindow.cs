@@ -40,6 +40,7 @@ public partial class SpellbookWindow : Control
     public SpellbookWindow(SpellData? data)
     {
         _data = data;
+        WindowPlaces.Keep(this, when: () => !_embedded);
         Theme = Palette.CreateTheme();
         CustomMinimumSize = new Vector2(880, 700);
         Size = CustomMinimumSize;
@@ -232,6 +233,7 @@ public partial class SpellbookWindow : Control
         else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
             AcceptEvent();
         }
     }

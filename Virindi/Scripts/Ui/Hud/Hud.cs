@@ -283,6 +283,7 @@ public partial class Hud : CanvasLayer
         // Experience earned floats up mid-screen (the sheet changes on the network thread, so poll it).
         if ((_xpPoll -= delta) > 0) return;
         _xpPoll = 0.25;
+        WindowPlaces.FlushWhenStill();
         long xp;
         lock (_client.Character.SyncRoot) xp = _client.Character.TotalXp;
         if (CombatText.Experience(_lastXp, xp) is { } gained) _combatText.Add(gained);

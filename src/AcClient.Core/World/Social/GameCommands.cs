@@ -280,30 +280,106 @@ public static class GameCommands
     }
 
     /// <summary>
-    /// The standard emotes (*wave*), as the help lists them, with their motions. YMCA's id has
-    /// another class byte, but only the low 16 bits go over the wire.
+    /// The standard emotes (*wave*) with every name the original client took for them, spaces left
+    /// out. YMCA's id has another class byte, but only the low 16 bits go over the wire.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, uint> Gestures = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["shakefist"] = 0x13000079, ["beckon"] = 0x1300007A, ["beseeingyou"] = 0x1300007B, ["blowkiss"] = 0x1300007C,
-        ["bowdeep"] = 0x1300007D, ["clap"] = 0x1300007E, ["claphands"] = 0x1300007E, ["cry"] = 0x1300007F,
-        ["laugh"] = 0x13000080, ["eat"] = 0x13000081, ["drink"] = 0x13000082, ["nod"] = 0x13000083,
-        ["point"] = 0x13000084, ["shakehead"] = 0x13000085, ["shrug"] = 0x13000086, ["wave"] = 0x13000087,
-        ["akimbo"] = 0x13000088, ["heartylaugh"] = 0x13000089, ["salute"] = 0x1300008A, ["scratchhead"] = 0x1300008B,
-        ["smackhead"] = 0x1300008C, ["tapfoot"] = 0x1300008D, ["wavehigh"] = 0x1300008E, ["wavelow"] = 0x1300008F,
-        ["yawn"] = 0x13000090, ["stretch"] = 0x13000090, ["cringe"] = 0x13000091, ["kneel"] = 0x13000092,
-        ["plead"] = 0x13000093, ["shiver"] = 0x13000094, ["shoo"] = 0x13000095, ["slouch"] = 0x13000096,
-        ["spit"] = 0x13000097, ["surrender"] = 0x13000098, ["woah"] = 0x13000099, ["winded"] = 0x1300009A,
-        ["ymca"] = 0x1200009B, ["cheer"] = 0x1300004C, ["pray"] = 0x130000CA, ["mock"] = 0x130000CB,
-        ["teapot"] = 0x130000CC, ["warmhands"] = 0x13000119, ["helper"] = 0x13000135,
-    };
+    private static readonly (uint Motion, string Names)[] GestureNames =
+    [
+        (0x4300011B, "afk awayfromkeyboard away"),
+        (0x13000088, "akimbo heroic super"),
+        (0x43000149, "atease"),
+        (0x420000F9, "atoyot"),
+        (0x1300007A, "beckon beckons comehere come"),
+        (0x1300007B, "bcingu bcinu beseeingyou"),
+        (0x1300007C, "blowkiss kiss kisses"),
+        (0x1300007D, "bowdeep bow bows"),
+        (0x1300004C, "cheer happy joy whoohoo woohoo woo-hoo yay yeppie"),
+        (0x1300007E, "applause claphands clap claps"),
+        (0x430000ED, "clappinghands clapping"),
+        (0x13000091, "cower cringe cringes flinch"),
+        (0x430000EE, "crossarms"),
+        (0x1300007F, "cries cry sad"),
+        (0x4300011A, "curtsey curtsy"),
+        (0x13000151, "dancestep"),
+        (0x43000144, "crazydance dancecrazy dancelikeadrudge dance drudgedance"),
+        (0x13000152, "musicalchair"),
+        (0x43000148, "haveaseat offerseat"),
+        (0x13000089, "biglaugh heartylaugh lol"),
+        (0x13000135, "available helper"),
+        (0x13000092, "kneel kneels"),
+        (0x1300014F, "knock"),
+        (0x13000080, "haha ha hahhah hah ha-ha hah-hah hehe hehheh heh he-he hehehe heh-heh laugh laughs roflmao"),
+        (0x430000F6, "lean"),
+        (0x4300011C, "meditate praykneel"),
+        (0x13000082, "drink drinks mimedrink mimedrinking"),
+        (0x13000081, "eat eats mimeeat mimeeating"),
+        (0x130000CB, "mock pointandlaugh rofl"),
+        (0x13000083, "k nod nods ok okay yes"),
+        (0x1300014A, "nudgeleft"),
+        (0x1300014B, "nudgeright"),
+        (0x13000093, "grovel grovels plead pleads please"),
+        (0x1300014E, "pointdown"),
+        (0x43000143, "pointdownstate pointingdown pointsdown"),
+        (0x1300014C, "pointleft"),
+        (0x43000140, "gauche pointleftstate pointingleft pointsleft"),
+        (0x1300014D, "pointright"),
+        (0x43000141, "droit pointrightstate pointingright pointsright"),
+        (0x13000084, "point points there"),
+        (0x43000145, "opossum playdead playpossum possum"),
+        (0x130000CA, "pray"),
+        (0x43000146, "readabook readsomething read"),
+        (0x1300008A, "salute salutes yessir"),
+        (0x13000150, "lookout peer scanhorizon scan"),
+        (0x1300008B, "huh? scratchhead scratcheshead"),
+        (0x430000F4, "hmm hmmm hmmmm itchy scratchinghead scratching"),
+        (0x13000079, "angry shakefist shakesfist"),
+        (0x430000EA, "gettingangry shakingfist"),
+        (0x13000085, "no nope shakehead shakeshead"),
+        (0x13000094, "brrr cold shiver shivers shudder shudders"),
+        (0x13000095, "goaway shoo shoos"),
+        (0x13000086, "beatsme dunno gotme idon'tknow idunno idontknow shrug shrugs"),
+        (0x4300013F, "getreallycomfortable sitback sitsback sittingback"),
+        (0x4300013E, "crossleg crosslegs getcomfortable sitcrosslegged sitscrosslegged sittingcrosslegged"),
+        (0x4300013D, "asseoir sitdown sit sitsdown sits sitting"),
+        (0x13000096, "slouch slouches"),
+        (0x1300008C, "doh! doh oops slaphead smackhead smackshead v8"),
+        (0x43000118, "snowangel"),
+        (0x13000097, "spit spits"),
+        (0x13000098, "giveup surrender surrenders"),
+        (0x43000142, "talktohand talktothehand"),
+        (0x1300008D, "tapfoot tappingfoot tapsfoot wait"),
+        (0x130000CC, "i'malittleteapot teapot"),
+        (0x43000147, "think thinker"),
+        (0x13000119, "blowhands blowinhands blowonhands warmhands warmuphands"),
+        (0x13000087, "hello hi howdy wave wave1 waves"),
+        (0x1300008E, "wavehigh wave2 waveshigh"),
+        (0x1300008F, "wavelow wave3 waveslow"),
+        (0x430000F1, "wavinghand waving"),
+        (0x1300009A, "winded"),
+        (0x13000099, "stop stops whoa woah"),
+        (0x13000090, "stretch stretches tired yawn yawns"),
+        (0x1200009B, "ymca"),
+    ];
+
+    /// <summary>Name → motion for every standard emote.</summary>
+    public static readonly IReadOnlyDictionary<string, uint> Gestures = GestureNames
+        .SelectMany(g => g.Names.Split(' ').Select(name => (name, g.Motion)))
+        .ToDictionary(g => g.name, g => g.Motion, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Emotes that are only ever a pose (*sit*, *cross arms*): there is no other form of them.</summary>
+    private static readonly uint[] PoseOnly =
+    [
+        0x430000EA, 0x430000ED, 0x430000EE, 0x430000F1, 0x430000F4, 0x430000F6, 0x420000F9, 0x43000118,
+        0x4300011A, 0x4300011B, 0x4300011C, 0x4300013D, 0x4300013E, 0x4300013F, 0x43000140, 0x43000141,
+        0x43000142, 0x43000143, 0x43000144, 0x43000145, 0x43000146, 0x43000147, 0x43000148, 0x43000149,
+    ];
 
     /// <summary>
     /// The emotes that are poses kept until you move, with the pose's motion. These go to the server
     /// as what the character is doing (the forward command), not as a one-off action: ACE takes
     /// only the pose for them and throws the one-off form away.
     /// </summary>
-    public static readonly IReadOnlyDictionary<uint, uint> HeldPoses = new Dictionary<uint, uint>
+    public static readonly IReadOnlyDictionary<uint, uint> HeldPoses = new Dictionary<uint, uint>(PoseOnly.Select(p => KeyValuePair.Create(p, p)))
     {
         [0x130000CA] = 0x430000EB, // pray
         [0x1300007D] = 0x430000EC, // bow
@@ -334,7 +410,10 @@ public static class GameCommands
     public const string GestureList =
         "ShakeFist, Beckon, BeSeeingYou, BlowKiss, BowDeep, ClapHands, Cry, Laugh, Nod, Point, Shrug, Wave, Akimbo, HeartyLaugh, "
         + "Salute, TapFoot, WaveHigh, WaveLow, Yawn, Stretch, Cringe, Kneel, Plead, Shiver, Shoo, Slouch, Spit, Surrender, Woah, "
-        + "Winded, YMCA, Eat, Drink, Teapot, Pray, Mock, Cheer, Helper, Warm Hands, Scratch Head, Shake Head";
+        + "Winded, YMCA, Eat, Drink, Teapot, Pray, Mock, Cheer, Helper, Warm Hands, Scratch Head, Shake Head, Smack Head, "
+        + "AFK, At Ease, ATOYOT, Cross Arms, Cross Legs, Curtsey, Dance, Dance Step, Have A Seat, Hmmm, Knock, Lean, Meditate, Musical Chair, "
+        + "Nudge Left, Nudge Right, Play Dead, Point Down, Point Left, Point Right, Pointing Down, Pointing Left, Pointing Right, "
+        + "Read, Scan Horizon, Sit, Sit Back, Snow Angel, Talk To The Hand, Think, Waving, Clapping, Shaking Fist";
 
     /// <summary>"*wave*" (spaces and case aside) → the wave motion; null for anything else.</summary>
     public static uint? Gesture(string text)

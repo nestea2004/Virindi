@@ -61,10 +61,13 @@ public partial class QuestLogWindow : PanelContainer
         stack.AddThemeConstantOverride("separation", 6);
         AddChild(stack);
 
+        WindowPlaces.Keep(this);
         var title = Palette.TitleRow("Quest Log", out _);
         title.GuiInput += e =>
         {
-            if (e is InputEventMouseMotion { ButtonMask: MouseButtonMask.Left } m && !GameSettings.Current.LockWindows) Position += m.Relative;
+            if (e is not InputEventMouseMotion { ButtonMask: MouseButtonMask.Left } m || GameSettings.Current.LockWindows) return;
+            Position += m.Relative;
+            WindowPlaces.Dragged(this);
         };
         _count = new Label { SizeFlagsVertical = SizeFlags.ShrinkCenter };
         _count.AddThemeColorOverride("font_color", Palette.TextDim);

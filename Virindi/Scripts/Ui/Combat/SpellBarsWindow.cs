@@ -31,6 +31,7 @@ public partial class SpellBarsWindow : Control
     {
         _book = book;
         _load = load;
+        WindowPlaces.Keep(this);
         Theme = Virindi.Ui.Options.MenuKit.Theme;
         CustomMinimumSize = new Vector2(W, H);
         Size = CustomMinimumSize;
@@ -187,6 +188,7 @@ public partial class SpellBarsWindow : Control
         else if (e is InputEventMouseMotion m && _dragging && !GameSettings.Current.LockWindows)
         {
             Position = (Position + m.Relative).Clamp(Vector2.Zero, (GetParentAreaSize() - Size).Max(Vector2.Zero));
+            WindowPlaces.Dragged(this);
             AcceptEvent();
         }
     }
