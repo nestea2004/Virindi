@@ -53,6 +53,13 @@ public partial class XpBar : Control
                 text = $"Level {level}   {into:N0} / {span:N0} XP   ({fraction * 100:0.0}%)";
                 tip = $"{span - into:N0} experience to level {level + 1}.\nUnassigned: {_stats.UnassignedXp:N0}";
             }
+            else if (Rules?.XpPastTable(_stats) is long past and > 0)
+            {
+                // Past 275 on a server whose level costs aren't known.
+                fraction = 1;
+                text = $"Level {level}   {past:N0} XP past level {Rules.Xp.MaxLevel}";
+                tip = $"This server's level costs aren't known.\nUnassigned: {_stats.UnassignedXp:N0}";
+            }
             else
             {
                 // No table, no character yet, or the maximum level: no bar at all.

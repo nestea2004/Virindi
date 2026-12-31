@@ -171,6 +171,9 @@ public partial class PluginDriver : Node
             p.SkillCredits = c.SkillCredits;
             p.TotalXp = c.TotalXp;
             p.UnassignedXp = c.UnassignedXp;
+            var (into, span) = c.Level >= rules?.Xp.MaxLevel ? rules.LevelProgress(c) : (0, 0);
+            p.PastChartToNext = span - into;
+            p.PastChartXp = rules?.XpPastTable(c) ?? 0;
             p.SkillTableRead = true;
             foreach (var s in c.Skills.Values)
             {

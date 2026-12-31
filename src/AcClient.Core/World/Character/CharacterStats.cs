@@ -88,7 +88,7 @@ public sealed class CharacterStats
 
     public string Name { get; set; } = "";
     public int Level { get; set; }
-    /// <summary>The server's levels go on past the client's table (DreamWeave).</summary>
+    /// <summary>The server is DreamWeave, whose own level chart goes on past the client's table.</summary>
     public bool LevelsGoOn { get; set; }
     /// <summary>Heritage group: 1 Aluvian, 2 Gharu'ndim, 3 Sho, 4 Viamontian, ...; 0 unknown.</summary>
     public int Heritage { get; set; }

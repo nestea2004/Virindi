@@ -42,6 +42,9 @@ public partial class CharacterPreview : Node
             _stats.SetPropertyInt64(CharacterStats.PropAvailableLuminance, 842_500);
             _stats.SetPropertyInt64(CharacterStats.PropMaximumLuminance, 1_500_000);
         }
+        // "--endless": level 674 on Infinite Leaftide; "--endless-unknown": one whose total fits no known chart.
+        if (OS.GetCmdlineUserArgs().Contains("--endless")) (_stats.Level, _stats.TotalXp) = (674, 68_201_048_151_680);
+        if (OS.GetCmdlineUserArgs().Contains("--endless-unknown")) (_stats.Level, _stats.TotalXp) = (674, 5_000_000_000_000);
 
         var back = new CanvasLayer { Layer = 0 };
         var fill = new ColorRect { Color = new Color(0.13f, 0.16f, 0.20f) };

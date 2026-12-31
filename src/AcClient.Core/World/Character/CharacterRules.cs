@@ -35,4 +35,7 @@ public sealed class CharacterRules(SkillTable skills, XpTable xp)
 
     /// <summary>Shorthand for a level's XP bar.</summary>
     public (long Into, long Span) LevelProgress(CharacterStats stats) => Xp.LevelProgress(stats.Level, stats.TotalXp, stats.LevelsGoOn);
+
+    /// <summary>Experience earned past the table's last level (275) when the next level's cost isn't known; else 0.</summary>
+    public long XpPastTable(CharacterStats stats) => Xp.PastTable(stats.Level, stats.TotalXp, stats.LevelsGoOn);
 }

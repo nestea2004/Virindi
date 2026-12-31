@@ -161,12 +161,52 @@ public class CharacterDatTests(CharacterDatFixture dats, ITestOutputHelper outpu
         var rules = CharacterRules.Load(dats.Portal)!;
         // A level 344 there: the server asks 2,512,986,244 more, as its own plugin reads it.
         var stats = new CharacterStats { Level = 344, TotalXp = 600_303_541_190 };
-        Assert.Equal((0, 0), rules.LevelProgress(stats));
+        Assert.Equal(0, rules.LevelProgress(stats).Span); // DreamWeave's total doesn't fit the other chart
         stats.LevelsGoOn = true;
         var (into, span) = rules.LevelProgress(stats);
         Assert.Equal(2_512_986_244, span - into);
         // Up to 275 nothing changes.
         Assert.Equal(rules.Xp.LevelProgress(100, 50_000_000), rules.Xp.LevelProgress(100, 50_000_000, goOn: true));
+    }
+
+    [Fact]
+    public void Levels_past_275_show_when_level_and_total_fit_the_endless_chart()
+    {
+        if (dats.Portal is null) return;
+        var rules = CharacterRules.Load(dats.Portal)!;
+        // Infinite Leaftide's published chart.
+        var chart = AcClient.Core.Servers.EndlessLevels.Levels(rules.Xp.Level)!;
+        Assert.Equal(1510, chart.Length - 1);
+        Assert.Equal(194_665_023_376ul, chart[276]);
+        Assert.Equal(67_914_060_543_182ul, chart[674]);
+        Assert.Equal(68_881_506_915_652ul, chart[675]);
+
+        var stats = new CharacterStats { Level = 674, TotalXp = 68_201_048_151_680 };
+        var (into, span) = rules.LevelProgress(stats);
+        Assert.Equal(680_458_763_972, span - into);
+        Assert.Equal(0.297, into / (double)span, 3);
+        Assert.Equal(0, rules.XpPastTable(stats));
+
+        // A total that doesn't fit the level: only what was earned past 275.
+        stats.TotalXp = 5_000_000_000_000;
+        Assert.Equal((0, 0), rules.LevelProgress(stats));
+        Assert.Equal(5_000_000_000_000 - 191_226_310_247, rules.XpPastTable(stats));
+        // So do levels whose totals a long can't hold.
+        stats.Level = 1600;
+        stats.TotalXp = long.MaxValue;
+        Assert.Equal((0, 0), rules.LevelProgress(stats));
+        Assert.Equal(long.MaxValue - 191_226_310_247, rules.XpPastTable(stats));
+        stats.TotalXp = long.MinValue; // wrapped round
+        Assert.Equal(0, rules.XpPastTable(stats));
+
+        // The cap on an ordinary server is still the maximum level.
+        stats.Level = 275;
+        stats.TotalXp = 191_226_310_247;
+        Assert.Equal((0, 0), rules.LevelProgress(stats));
+        Assert.Equal(0, rules.XpPastTable(stats));
+        // Still 275, but earning toward 276.
+        stats.TotalXp += 1_000;
+        Assert.Equal((1_000, 3_438_713_129), rules.LevelProgress(stats));
     }
 
     [Theory]

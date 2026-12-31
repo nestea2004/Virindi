@@ -67,6 +67,10 @@ public sealed class PlayerProgress
     public int SkillCredits;
     public long TotalXp;
     public long UnassignedXp;
+    /// <summary>Virindi: XP to the next level past the retail chart, where its cost is known; else 0.</summary>
+    public long PastChartToNext;
+    /// <summary>Virindi: XP earned past the retail chart, where the next level's cost isn't known; else 0.</summary>
+    public long PastChartXp;
     public long Luminance;
     public long MaxLuminance;
     public float Vitae = 1f;
@@ -104,7 +108,7 @@ public sealed class PlayerProgress
         Array.Clear(VitalBuffed);
         Array.Clear(VitalBase);
         Level = SkillCredits = 0;
-        TotalXp = UnassignedXp = Luminance = MaxLuminance = 0;
+        TotalXp = UnassignedXp = PastChartToNext = PastChartXp = Luminance = MaxLuminance = 0;
         Vitae = 1f;
         BuffCount = 0;
     }
@@ -136,6 +140,8 @@ public sealed class PlayerProgress
         SkillCredits = o.SkillCredits;
         TotalXp = o.TotalXp;
         UnassignedXp = o.UnassignedXp;
+        PastChartToNext = o.PastChartToNext;
+        PastChartXp = o.PastChartXp;
         Luminance = o.Luminance;
         MaxLuminance = o.MaxLuminance;
         Vitae = o.Vitae;

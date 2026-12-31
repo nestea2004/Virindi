@@ -675,6 +675,8 @@ internal sealed partial class SkillsFace : IImGuiPanel
                 long toNext = (long)Math.Min(dat.LevelXp[s.Level + 1], (ulong)long.MaxValue) - s.TotalXp;
                 if (toNext > 0) Part($"Next level in {toNext:N0}", Mute);
             }
+            else if (s.PastChartToNext > 0) Part($"Next level in {s.PastChartToNext:N0}", Mute);
+            else if (s.PastChartXp > 0) Part($"{s.PastChartXp:N0} XP past level 275", Mute);
             Part(s.SkillCredits == 1 ? "1 skill credit" : $"{s.SkillCredits} skill credits", s.SkillCredits > 0 ? Teal : Mute);
             if (s.MaxLuminance > 0) Part($"Luminance {s.Luminance:N0} / {s.MaxLuminance:N0}", Mute);
             if (s.Vitae > 0f && s.Vitae < 0.999f) Part($"Vitae {s.Vitae * 100f:0}%", Red);

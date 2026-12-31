@@ -91,17 +91,36 @@ public sealed class XpTable
         return (best, bestCost);
     }
 
-    private ulong[]? _longLevels;
+    private ulong[]? _longLevels, _endlessLevels;
 
     /// <summary>
-    /// Where a character is between its level and the next: (xp into level, xp the level spans); span 0 at max level.
-    /// <paramref name="goOn"/>: on a server whose levels go on past the table (DreamWeave).
+    /// Where a character is between its level and the next: (xp into level, xp the level spans); span 0 when unknown
+    /// or at max level. <paramref name="goOn"/>: on DreamWeave, whose own chart goes on past the table. Elsewhere a
+    /// character past the table is placed on the <see cref="Servers.EndlessLevels"/> chart, but only if its level and
+    /// total agree with it.
     /// </summary>
     public (long Into, long Span) LevelProgress(int level, long totalXp, bool goOn = false)
     {
+        if (!goOn && level >= MaxLevel) return EndlessProgress(level, totalXp);
         var levels = goOn ? _longLevels ??= Servers.DreamWeave.Levels(Level) : Level;
         if (level < 1 || level >= levels.Count - 1) return (0, 0);
         long start = (long)levels[level], next = (long)levels[level + 1];
         return (Math.Clamp(totalXp - start, 0, next - start), next - start);
     }
+
+    private (long Into, long Span) EndlessProgress(int level, long totalXp)
+    {
+        // Exactly the table's last total is a character at the cap of an ordinary server.
+        if (totalXp <= (long)Level[^1]) return (0, 0);
+        var levels = _endlessLevels ??= Servers.EndlessLevels.Levels(Level) ?? [];
+        if (level >= levels.Length - 1) return (0, 0);
+        long start = (long)levels[level], next = (long)levels[level + 1];
+        return totalXp >= start && totalXp < next ? (totalXp - start, next - start) : (0, 0);
+    }
+
+    /// <summary>
+    /// Experience earned past the table's last level, for a character above it whose next level can't be told; else 0.
+    /// </summary>
+    public long PastTable(int level, long totalXp, bool goOn = false) =>
+        level > MaxLevel && totalXp > (long)Level[^1] && LevelProgress(level, totalXp, goOn).Span == 0 ? totalXp - (long)Level[^1] : 0;
 }

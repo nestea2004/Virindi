@@ -537,18 +537,26 @@ public partial class CharacterWindow : PanelContainer
         _totalXp.TooltipText = s.Deaths > 0 ? $"Deaths: {s.Deaths:N0}" : "";
 
         var (into, span) = Rules?.LevelProgress(s) ?? (0, 0);
+        long past = Rules?.XpPastTable(s) ?? 0;
         if (span > 0)
         {
             _xpBar.SetValue(into / (float)span, $"{into:N0} / {span:N0} to level {s.Level + 1}");
             _xpBar.TooltipText = $"{span - into:N0} experience to level {s.Level + 1}.";
             _nextLevel.Text = $"XP to next level  {span - into:N0}";
         }
+        else if (past > 0)
+        {
+            // Past 275 on a server whose level costs aren't known.
+            _xpBar.SetValue(1, $"{past:N0} XP past level {Rules!.Xp.MaxLevel}");
+            _xpBar.TooltipText = "This server's level costs aren't known.";
+            _nextLevel.Text = $"XP past level {Rules.Xp.MaxLevel}  {past:N0}";
+        }
         else
         {
             _xpBar.SetValue(Rules is null ? 0 : 1, Rules is null ? "" : s.Level > 0 ? "Maximum level" : "");
             _xpBar.TooltipText = "";
         }
-        _nextLevel.Visible = span > 0;
+        _nextLevel.Visible = span > 0 || past > 0;
         long mostLuminance = s.Int64(CharacterStats.PropMaximumLuminance) ?? 0;
         _luminance.Visible = mostLuminance > 0;
         _luminance.Text = $"Luminance  {s.Int64(CharacterStats.PropAvailableLuminance) ?? 0:N0} / {mostLuminance:N0}";
