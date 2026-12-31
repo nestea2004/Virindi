@@ -59,6 +59,37 @@ public class GameCommandTests
     }
 
     [Theory]
+    [InlineData("@ab To arms")]
+    [InlineData("@allegiance broadcast To arms")]
+    public void A_broadcast_goes_to_the_allegiance_channel(string input)
+    {
+        var (sent, bytes) = Sent(input);
+        var body = new PacketReader(bytes);
+        Assert.Equal((0x0147u, 0x02000000u, "To arms"), (sent, body.ReadUInt32(), body.ReadString16L()));
+    }
+
+    [Theory] // what the client does itself: never said aloud to the server
+    [InlineData("@consent on", "consent", "on")]
+    [InlineData("@consent off", "consent", "off")]
+    [InlineData("@corpse", "corpse", "")]
+    public void Consent_and_corpse_are_the_clients(string input, string what, string rest)
+    {
+        var c = ChatCommand.Parse(input)!;
+        Assert.Equal((ChatCommandKind.Local, what, rest), (c.Kind, c.Target, c.Text));
+    }
+
+    [Theory]
+    [InlineData("", "3d 2h", "You have played for 3d 2h.")]
+    [InlineData("Bob", "1y", "Bob has played for 1y.")]
+    public void The_answer_to_age_is_a_chat_line(string name, string age, string text)
+    {
+        var w = new PacketWriter();
+        w.Write(1u).Write(1u).Write(GameCommands.QueryAgeResponseEvent).WriteString16L(name).WriteString16L(age);
+        Assert.True(new SocialState().TryHandle(new GameMessage(Opcode.GameEvent, w.ToArray(), MessageQueue.Event), out var line));
+        Assert.Equal(text, line!.Text);
+    }
+
+    [Theory]
     [InlineData("@consent remove Bob", 0x0218u)]
     [InlineData("@permit add Bob", 0x0219u)]
     [InlineData("@permit remove Bob", 0x021Au)]
@@ -177,7 +208,6 @@ public class GameCommandTests
     [InlineData("@friends online", "friends-online")]
     [InlineData("@friends remove -all", "friends-clear")]
     [InlineData("@allegiance chat off", "allegchat")]
-    [InlineData("@consent on", "server")]
     [InlineData("@help house", "help")]
     [InlineData("@emotes", "emotes")]
     public void Client_commands_are_local(string input, string what)
@@ -197,7 +227,6 @@ public class GameCommandTests
     [InlineData(":smiles", ChatCommandKind.Emote, "smiles")]
     [InlineData(":)", ChatCommandKind.Say, ":)")]
     [InlineData("@send Bob, hi", ChatCommandKind.Tell, "hi")]
-    [InlineData("@corpse", ChatCommandKind.Say, "@corpse")]
     public void Retail_aliases(string input, ChatCommandKind kind, string text)
     {
         var c = P(input);

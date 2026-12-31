@@ -267,6 +267,7 @@ public class PlayerDescriptionSpellTests
         Assert.Equal(new[] { new Shortcuts.Entry(0, 0x80000010u, 0, 0) }, snapshot.Shortcuts);
         Assert.Equal(0x1234u, snapshot.CharacterOptions1);
         Assert.Equal(0x10000u, snapshot.CharacterOptions2);
+        Assert.Equal((0xA9B4001Bu, new System.Numerics.Vector3(1, 2, 3)), (snapshot.LastOutsideDeath!.Value.Cell, snapshot.LastOutsideDeath.Value.Local));
     }
 
     [Fact]

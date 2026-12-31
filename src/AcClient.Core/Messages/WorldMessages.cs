@@ -176,6 +176,12 @@ public static class WorldMessages
         return new Position(cell, origin, new Quaternion(x, y, z, w));
     }
 
+    /// <summary>Which of a character's kept positions is the corpse of the last death outdoors (PositionType).</summary>
+    public const uint LastOutsideDeath = 14;
+
+    /// <summary>One of the positions the server keeps for the character: which, then where.</summary>
+    public static (uint Which, Position At) ReadKeptPosition(ref PacketReader r) => (r.ReadUInt32(), ReadFullPosition(ref r));
+
     /// <summary>UpdatePosition (0xF748): guid, then a position whose zero quaternion parts are omitted.</summary>
     public static (uint Guid, Position Position) ReadUpdatePosition(GameMessage m) => ReadUpdatePositionAndVelocity(m) is var (g, p, _) ? (g, p) : default;
 

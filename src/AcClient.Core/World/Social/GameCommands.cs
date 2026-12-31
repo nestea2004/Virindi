@@ -30,6 +30,9 @@ public static class GameCommands
         ClearAllegianceOfficers = 0x02A7, RecallAllegianceHometown = 0x02AB,
         TeleToPklArena = 0x0026, TeleToPkArena = 0x0027;
 
+    /// <summary>The server's answer to @age: a name ("" for the player), then the age in words.</summary>
+    public const uint QueryAgeResponseEvent = 0x01C3;
+
     /// <summary>AllegianceLockAction: the lock's sub-commands.</summary>
     public const uint LockOff = 1, LockOn = 2, LockToggle = 3, LockCheck = 4, LockShowApproved = 5, LockClearApproved = 6;
 
@@ -57,6 +60,9 @@ public static class GameCommands
         return space < 0 ? (text.ToLowerInvariant(), "") : (text[..space].ToLowerInvariant(), text[(space + 1)..].Trim());
     }
 
+    /// <summary>A line to the whole allegiance (officers only, the server checks), whoever left its chat room.</summary>
+    private static ChatCommand Broadcast(string text) => Send(s => ChatMessages.ChannelSend(s, GroupChannel.Allegiance, text));
+
     private static bool? OnOff(string word) => word switch { "on" => true, "off" => false, _ => null };
 
     /// <summary>The command for <paramref name="verb"/>, or null when it is not one of these.</summary>
@@ -76,10 +82,11 @@ public static class GameCommands
             case "afk": return Afk(rest);
             case "consent": return Consent(rest);
             case "permit": return Permit(rest);
+            case "corpse": return Local("corpse");
             case "house": return House(rest);
             case "hslist": return HsList(rest);
             case "allegiance": return Allegiance(rest);
-            case "ab": return rest == "" ? Usage("Usage: @ab message") : Local("server", "allegiance broadcast " + rest);
+            case "ab": return rest == "" ? Usage("Usage: @ab message") : Broadcast(rest);
             default: return null;
         }
     }
@@ -105,8 +112,7 @@ public static class GameCommands
             "who" or "" => Send(Action(DisplayConsentList)),
             "clear" => Send(Action(ClearConsentList)),
             "remove" when name != "" => Send(Named(RemoveFromConsentList, name)),
-            // Accepting permissions is a character option the server keeps: let it handle these.
-            "on" or "off" => Local("server", "consent " + word),
+            "on" or "off" => Local("consent", word), // a character option
             _ => Usage("Usage: @consent [on|off|who|clear|remove name]"),
         };
     }
@@ -206,7 +212,7 @@ public static class GameCommands
                     }
                     default: return Usage("Usage: @allegiance chat on|off, kick name[, reason], gag name, ungag name");
                 }
-            case "broadcast": return more == "" ? Usage("Usage: @allegiance broadcast message") : Local("server", "allegiance broadcast " + more);
+            case "broadcast": return more == "" ? Usage("Usage: @allegiance broadcast message") : Broadcast(more);
             case "officer":
             {
                 if (sub is "add" or "set")

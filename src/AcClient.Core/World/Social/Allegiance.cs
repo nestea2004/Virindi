@@ -36,6 +36,9 @@ public sealed record Allegiance(
     /// <summary>AllegianceLoginNotification (0x027A): uint player guid, uint 1 logged in / 0 logged out.</summary>
     public const uint LoginNotificationEvent = 0x027A;
 
+    /// <summary>AllegianceInfoResponse: the answer to "@allegiance info name" (<see cref="ReadInfo"/>).</summary>
+    public const uint InfoResponseEvent = 0x027C;
+
     public static Allegiance None { get; } = new("", 0, 0, 0, null, null, null, Array.Empty<AllegianceMember>());
 
     /// <summary>The message of the day, and who set it ("" when none).</summary>
@@ -134,6 +137,17 @@ public sealed record Allegiance(
     public static Allegiance Read(ref PacketReader r, uint player)
     {
         uint rank = r.ReadUInt32();
+        return ReadProfile(ref r, player) with { Rank = rank };
+    }
+
+    /// <summary>
+    /// Reads the answer to "@allegiance info name" (AllegianceInfoResponse): the member asked about, then
+    /// the allegiance round them, laid out as in the update but for the rank.
+    /// </summary>
+    public static Allegiance ReadInfo(ref PacketReader r) => ReadProfile(ref r, r.ReadUInt32());
+
+    private static Allegiance ReadProfile(ref PacketReader r, uint player)
+    {
         uint totalMembers = r.ReadUInt32(), followers = r.ReadUInt32();
         int records = r.ReadUInt16();
         r.ReadUInt16(); // version
@@ -155,7 +169,7 @@ public sealed record Allegiance(
         bool locked = r.ReadUInt32() != 0;
         r.ReadInt32(); // approved vassal
         var extra = (Motd: motd, SetBy: motdSetBy, Officers: officers, Titles: titles, Locked: locked, Hometown: hometown);
-        if (records == 0) return None with { Rank = rank, Motd = motd, MotdSetBy = motdSetBy, Officers = officers, OfficerTitles = titles, Locked = locked, HometownCell = hometown };
+        if (records == 0) return None with { Motd = motd, MotdSetBy = motdSetBy, Officers = officers, OfficerTitles = titles, Locked = locked, HometownCell = hometown };
 
         var monarch = ReadMember(ref r);
         var list = new List<(uint Parent, AllegianceMember Member)>();
@@ -172,11 +186,28 @@ public sealed record Allegiance(
             patron = parentOfSelf == monarch.Guid ? monarch : list.FirstOrDefault(m => m.Member.Guid == parentOfSelf).Member;
         }
         var vassals = self is null ? new List<AllegianceMember>() : list.Where(m => m.Parent == self.Guid && m.Member.Guid != self.Guid).Select(m => m.Member).ToList();
-        return new Allegiance(name, rank, totalMembers, followers, monarch, patron, self, vassals)
+        return new Allegiance(name, 0, totalMembers, followers, monarch, patron, self, vassals)
         {
             Motd = extra.Motd, MotdSetBy = extra.SetBy, Officers = extra.Officers, OfficerTitles = extra.Titles,
             Locked = extra.Locked, HometownCell = extra.Hometown,
         };
+    }
+
+    /// <summary>What "@allegiance info name" shows of the member asked about.</summary>
+    public string Describe()
+    {
+        if (Self is not { } who) return "The server knows nothing about that member.";
+        static string Name(AllegianceMember m) => m.Name + (m.Online ? " (online)" : "");
+        var lines = new List<string>
+        {
+            $"Allegiance information for {Name(who)}:",
+            $"  Level {who.Level}, rank {who.Rank}, loyalty {who.Loyalty}, leadership {who.Leadership}",
+        };
+        if (IsMonarch) lines.Add("  Monarch of the allegiance");
+        else if (Monarch is { } monarch) lines.Add($"  Monarch: {Name(monarch)}");
+        if (Patron is { } patron) lines.Add($"  Patron: {Name(patron)}");
+        lines.Add(Vassals.Count == 0 ? "  No vassals" : $"  Vassals ({Vassals.Count}): " + string.Join(", ", Vassals.Select(Name)));
+        return string.Join("\n", lines);
     }
 
     /// <summary>AllegianceData: guid, cached and tithed xp, flags, gender, heritage, rank, [level], loyalty, leadership, [times], name.</summary>

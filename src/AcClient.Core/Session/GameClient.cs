@@ -307,6 +307,7 @@ public sealed class GameClient : IAsyncDisposable
         Questions.Clear();
         CharacterOptions1 = null;
         CharacterOptions2 = null;
+        LastOutsideDeath = null;
         PlayerGuid = null;
         _pendingCharacterId = null;
         _teleporting = false;
@@ -494,6 +495,9 @@ public sealed class GameClient : IAsyncDisposable
     public uint? CharacterOptions1 { get; private set; }
     /// <summary>The second options word, or null when none came.</summary>
     public uint? CharacterOptions2 { get; private set; }
+
+    /// <summary>Where the character's corpse fell the last time they died outdoors; null when never.</summary>
+    public Position? LastOutsideDeath { get; private set; }
 
     /// <summary>A character option changed (a PlayerDescription, or one set here).</summary>
     public event Action? CharacterOptionsChanged;
@@ -871,6 +875,14 @@ public sealed class GameClient : IAsyncDisposable
                     Net.Send(ClientMessages.LoginComplete(NextAction()));
                     PlayerTeleportEnded?.Invoke(position);
                 }
+                break;
+            }
+
+            case Opcode.PrivateUpdatePosition:
+            {
+                var r = m.Reader();
+                r.ReadByte(); // sequence
+                if (WorldMessages.ReadKeptPosition(ref r) is (WorldMessages.LastOutsideDeath, var at)) LastOutsideDeath = at;
                 break;
             }
 
@@ -1256,6 +1268,7 @@ public sealed class GameClient : IAsyncDisposable
             CharacterOptions1 = snapshot.CharacterOptions1;
             CharacterOptions2 = snapshot.CharacterOptions2;
             CharacterOptionsChanged?.Invoke();
+            LastOutsideDeath = snapshot.LastOutsideDeath;
             Shortcuts.Reset(snapshot.Shortcuts);
             Components.Reset(snapshot.DesiredComponents);
             Enchantments.Reset(snapshot.Enchantments);

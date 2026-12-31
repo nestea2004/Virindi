@@ -119,6 +119,17 @@ public sealed class SocialState
                 return true;
             }
 
+            case Allegiance.InfoResponseEvent:
+                line = new ChatLine(ChatMessageType.Allegiance, "", Allegiance.ReadInfo(ref r).Describe());
+                return true;
+
+            case GameCommands.QueryAgeResponseEvent:
+            {
+                string who = r.ReadString16L(), age = r.ReadString16L(); // no name: the player's own
+                line = new ChatLine(ChatMessageType.System, "", $"{(who == "" ? "You have" : who + " has")} played for {(age == "" ? "less than a second" : age)}.");
+                return true;
+            }
+
             case TitleList.ListEvent:
                 Titles = TitleList.Read(ref r);
                 TitlesChanged?.Invoke(Titles);

@@ -242,7 +242,17 @@ public sealed class ChatCommands
         string word = rest.Split(' ', 2)[0].ToLowerInvariant();
         switch (what)
         {
-            case "server": _client.Say("@" + rest); break;
+            case "consent":
+                if (_client.Option(CharacterOption.AcceptCorpseLooting) is null) { Say("You are not in the world."); break; }
+                _client.SetOption(CharacterOption.AcceptCorpseLooting, word == "on");
+                Say(word == "on" ? "You can now accept corpse looting permissions from other players."
+                    : "You are no longer accepting corpse looting permissions from other players.");
+                break;
+            case "corpse":
+                Say(_client.LastOutsideDeath is { } corpse
+                    ? $"The last time you died outside, your corpse was located at ({AcClient.Core.World.Map.MapCoordinates.FromGlobal(corpse.Global)})."
+                    : "We're sorry, but we have no record of your last outside corpse location.");
+                break;
             case "retell":
                 if (RetellTarget is { } again) _client.Tell(again, rest);
                 else Say("You haven't sent anyone a tell yet.");

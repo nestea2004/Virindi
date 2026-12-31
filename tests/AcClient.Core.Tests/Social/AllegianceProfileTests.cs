@@ -18,8 +18,14 @@ public class AllegianceProfileTests
 
     private static Allegiance Read(string motd, string setBy, uint hometown, bool locked, params string[] titles)
     {
+        var r = new PacketReader(Bytes(4u, motd, setBy, hometown, locked, titles)); // the rank first
+        return Allegiance.Read(ref r, Me);
+    }
+
+    private static byte[] Bytes(uint first, string motd, string setBy, uint hometown, bool locked, params string[] titles)
+    {
         var w = new PacketWriter();
-        w.Write(4u).Write(12u).Write(3u);                                  // rank, members, followers
+        w.Write(first).Write(12u).Write(3u);                               // members, followers
         w.Write((ushort)2).Write((ushort)0x0B).Write((ushort)2).Write((ushort)16); // records, version, officers, buckets
         w.Write(Officer).Write(3u).Write(Me).Write(1u);
         w.Write(titles.Length);
@@ -32,8 +38,7 @@ public class AllegianceProfileTests
         Member(w, Monarch, "King", true);
         w.Write(Monarch);
         Member(w, Me, "Me", true);
-        var r = new PacketReader(w.ToArray());
-        return Allegiance.Read(ref r, Me);
+        return w.ToArray();
     }
 
     [Fact]
@@ -49,6 +54,18 @@ public class AllegianceProfileTests
         Assert.Equal(0u, a.OfficerLevel(Monarch));
         Assert.Equal("Me", a.Self!.Name);
         Assert.Equal("The Order", a.Name);
+    }
+
+    [Fact]
+    public void The_answer_to_allegiance_info_describes_the_member_asked_about()
+    {
+        var r = new PacketReader(Bytes(Me, "", "", 0, false)); // the member first, no rank
+        var a = Allegiance.ReadInfo(ref r);
+        Assert.Equal(0, r.Remaining);
+        Assert.Equal("Allegiance information for Me (online):\n  Level 200, rank 3, loyalty 10, leadership 20\n"
+            + "  Monarch: King (online)\n  Patron: King (online)\n  No vassals", a.Describe());
+        r = new PacketReader(Bytes(Monarch, "", "", 0, false));
+        Assert.EndsWith("  Monarch of the allegiance\n  Vassals (1): Me (online)", Allegiance.ReadInfo(ref r).Describe());
     }
 
     [Fact]

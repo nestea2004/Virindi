@@ -1,3 +1,4 @@
+using AcClient.Core.Messages;
 using AcClient.Core.Net;
 
 namespace AcClient.Core.World.Combat;
@@ -12,6 +13,9 @@ public sealed record SpellbookSnapshot(IReadOnlyList<uint> Known, IReadOnlyList<
     public uint CharacterOptions1 { get; init; }
     /// <summary>The second options word (Use Fast Missiles and others); null when the server left it out.</summary>
     public uint? CharacterOptions2 { get; init; }
+
+    /// <summary>Where the character's corpse fell the last time they died outdoors; null when never.</summary>
+    public Position? LastOutsideDeath { get; init; }
 
     /// <summary>How many of each spell component to keep, by item class (empty when none are set).</summary>
     public IReadOnlyDictionary<uint, int> DesiredComponents { get; init; } = new Dictionary<uint, int>();
@@ -52,7 +56,13 @@ public static class PlayerDescriptionSpells
         }
         if ((tables & 0x08) != 0) SkipTable(ref r, 8);       // data id
         if ((tables & 0x40) != 0) SkipTable(ref r, 8);       // instance id
-        if ((tables & 0x20) != 0) SkipTable(ref r, 4 + 32);  // position
+        Position? lastDeath = null;
+        if ((tables & 0x20) != 0)                            // position
+        {
+            int count = TableCount(ref r);
+            for (int i = 0; i < count; i++)
+                if (WorldMessages.ReadKeptPosition(ref r) is (WorldMessages.LastOutsideDeath, var at)) lastDeath = at;
+        }
 
         var vectors = (Vectors)r.ReadUInt32();
         r.ReadUInt32(); // has health
@@ -109,7 +119,7 @@ public static class PlayerDescriptionSpells
             rest.ReadUInt32();
             options2 = rest.ReadUInt32();
         }
-        return new SpellbookSnapshot(known, bars) { DesiredComponents = desired, Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1, CharacterOptions2 = options2 };
+        return new SpellbookSnapshot(known, bars) { DesiredComponents = desired, Enchantments = enchantments, Shortcuts = shortcuts, CharacterOptions1 = options1, CharacterOptions2 = options2, LastOutsideDeath = lastDeath };
     }
 
     private static int TableCount(ref PacketReader r)

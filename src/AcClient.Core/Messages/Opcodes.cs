@@ -3,6 +3,8 @@ namespace AcClient.Core.Messages;
 /// <summary>Top-level message opcodes (the first dword of every game message).</summary>
 public enum Opcode : uint
 {
+    /// <summary>One of the player's kept positions changed: sequence, which one, the position.</summary>
+    PrivateUpdatePosition           = 0x02DB,
     PrivateUpdateVital              = 0x02E7,
     PrivateUpdateVitalCurrent       = 0x02E9,
     HearSpeech                      = 0x02BB,
