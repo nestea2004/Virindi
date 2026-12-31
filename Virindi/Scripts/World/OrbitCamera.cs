@@ -7,6 +7,8 @@ namespace Virindi.World;
 /// scroll to zoom. It eases toward the target so movement updates don't jerk the view, and
 /// swings round behind the character as it turns, until you set an angle of your own with the
 /// mouse; the camera-reset key (Numpad 0) puts it back behind you and following again.
+/// Scrolling in past the closest zoom, or the first-person key (Numpad .), looks out of the
+/// character's own eyes; scrolling out or either key goes back.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
@@ -20,6 +22,11 @@ public partial class OrbitCamera : Camera3D
     private bool _follow = true;      // swinging round behind the character as it turns
     private const float DefaultPitch = -0.3f;
     private const float FollowRate = 4f;   // how quickly it catches up with a turn (1/s)
+    private const float FirstPersonFollowRate = 20f; // your own eyes turn with your head
+    private const float Closest = 3f, Farthest = 120f;
+    private const float EyeHeight = 1.6f;
+    private Vector3 _lookedFrom;      // first person: where the character stood when the mouse last turned the view
+    private float _lookedHeading;     // and which way it faced
 
     public Vector3 Target { get; set; }
 
@@ -39,6 +46,20 @@ public partial class OrbitCamera : Camera3D
     /// <summary>False once the player has turned the camera by hand, until the camera-reset key.</summary>
     public bool Following => _follow;
 
+    /// <summary>Looking out of the character's own eyes (its body is hidden).</summary>
+    public bool FirstPerson { get; private set; }
+
+    /// <summary>Into the character's eyes, looking the way it faces, or back out behind it.</summary>
+    public void SetFirstPerson(bool on)
+    {
+        if (on == FirstPerson) return;
+        FirstPerson = on;
+        _follow = true;
+        _pitch = on ? 0 : DefaultPitch;
+        if (on) _yaw = -TargetHeading;
+        _reach = 0.1f; // out again: from the head, eased back as after an obstruction
+    }
+
     /// <summary>Points the camera the way the character faces (AC heading, radians clockwise from north).</summary>
     public void FaceHeading(float heading)
     {
@@ -49,6 +70,7 @@ public partial class OrbitCamera : Camera3D
     /// <summary>Back behind the character at the usual height, following again; the zoom is kept.</summary>
     public void ResetView()
     {
+        SetFirstPerson(false);
         _follow = true;
         _pitch = DefaultPitch;
     }
@@ -85,6 +107,12 @@ public partial class OrbitCamera : Camera3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (Virindi.Keybinds.Matches(e, Virindi.GameAction.FirstPerson))
+        {
+            SetFirstPerson(!FirstPerson);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         switch (e)
         {
             // The mouse is only captured once the button is dragged, so a plain right-click leaves
@@ -111,15 +139,18 @@ public partial class OrbitCamera : Camera3D
                 Input.MouseMode = Input.MouseModeEnum.Captured;
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelUp, Pressed: true }:
-                _distance = Mathf.Max(3f, _distance * 0.9f);
+                if (_distance <= Closest) SetFirstPerson(true);
+                else if (!FirstPerson) _distance = Mathf.Max(Closest, _distance * 0.9f);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.WheelDown, Pressed: true }:
-                _distance = Mathf.Min(120f, _distance * 1.1f);
+                if (FirstPerson) { SetFirstPerson(false); _distance = Closest; }
+                else _distance = Mathf.Min(Farthest, _distance * 1.1f);
                 break;
             case InputEventMouseMotion m when _dragging:
                 if (m.Relative.LengthSquared() > 0) _follow = false; // an angle of the player's own: hold it
                 _yaw -= m.Relative.X * Turn;
-                _pitch = Mathf.Clamp(_pitch - m.Relative.Y * Tilt, -1.4f, 0.3f);
+                _pitch = Mathf.Clamp(_pitch - m.Relative.Y * Tilt, -1.4f, FirstPerson ? 1.4f : 0.3f);
+                (_lookedFrom, _lookedHeading) = (Target, TargetHeading);
                 break;
         }
     }
@@ -245,14 +276,25 @@ public partial class OrbitCamera : Camera3D
     public override void _Process(double delta)
     {
         _focus = _focus.Lerp(Target, 1f - Mathf.Exp(-15f * (float)delta));
+        // In first person you can look about while you stand; moving or turning looks ahead again,
+        // or you would walk off somewhere other than where you look.
+        if (FirstPerson && !_follow && !_dragging && (Target.DistanceTo(_lookedFrom) > 0.5f || Mathf.Abs(Mathf.AngleDifference(TargetHeading, _lookedHeading)) > 0.05f))
+            _follow = true;
         if (_follow && !_dragging)
         {
             // Ease round the shorter way to behind the character.
             float error = Mathf.Wrap(-TargetHeading - _yaw, -Mathf.Pi, Mathf.Pi);
-            _yaw += error * (1f - Mathf.Exp(-FollowRate * (float)delta));
+            _yaw += error * (1f - Mathf.Exp(-(FirstPerson ? FirstPersonFollowRate : FollowRate) * (float)delta));
         }
-        var lookAt = _focus + new Vector3(0, 1.6f, 0);
-        var offset = new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Right, _pitch) * new Vector3(0, 0, _distance);
+        var lookAt = _focus + new Vector3(0, EyeHeight, 0);
+        var turned = new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Right, _pitch);
+        if (FirstPerson)
+        {
+            Transform = new Transform3D(turned, lookAt);
+            FadeSubject(0);
+            return;
+        }
+        var offset = turned * new Vector3(0, 0, _distance);
         float reach = Clearance(lookAt, offset);
         Position = lookAt + offset * reach;
         LookAt(lookAt, Vector3.Up);

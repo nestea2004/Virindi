@@ -110,6 +110,7 @@ public partial class CollisionViewer : Node3D
         if (_crowd) MakeCrowd(AcSpace.ToGodot(_motion.Position!.Value.Global));
         // "--orbit": the game's third-person camera (with its collision) instead of the fixed close one.
         _camera = _orbit ? new OrbitCamera() : new Camera3D { Far = 2000, Fov = 70 };
+        if (_camera is OrbitCamera eyes && OS.GetCmdlineUserArgs().Contains("--first-person")) { eyes.SetFirstPerson(true); _avatar.Visible = false; } // with --orbit
         AddChild(_camera);
         var layer = new CanvasLayer();
         _label = new Label { Position = new Vector2(16, 16), Modulate = Colors.Black };
@@ -117,6 +118,8 @@ public partial class CollisionViewer : Node3D
         layer.AddChild(_label);
         AddChild(layer);
         var args = OS.GetCmdlineUserArgs();
+        if (!args.Contains("--drop-check") && Array.IndexOf(args, "--shot") is >= 0 and var shot && shot + 1 < args.Length)
+            GetTree().CreateTimer(8).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(args[shot + 1]); GetTree().Quit(); };
         if (Array.IndexOf(args, "--drop-check") is >= 0 and var drop) CheckDrops(args[(drop + 1)..]);
         if (Array.IndexOf(args, "--chase") is >= 0 and var chase && ParsePath([args[chase + 1]]).FirstOrDefault() is var pack)
         {

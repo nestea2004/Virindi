@@ -53,6 +53,9 @@ public static class GameAction
     /// <summary>Puts the camera back behind the character and lets it follow again (retail CameraViewDefault).</summary>
     public const string CameraReset = "camera_reset";
 
+    /// <summary>Looks out of the character's own eyes, or back (retail CameraViewFirstPerson).</summary>
+    public const string FirstPerson = "first_person";
+
     // Windows.
     public const string Menu = "menu";
     public const string OpenInventory = "open_inventory";

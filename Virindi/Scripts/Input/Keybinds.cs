@@ -56,6 +56,7 @@ public static class Keybinds
         Add(GameAction.Autorun, "Autorun", Movement, ActionKind.Pressed, Key.Numlock);
 
         Add(GameAction.CameraReset, "Reset camera behind you", "Camera", ActionKind.Pressed, Key.Kp0);
+        Add(GameAction.FirstPerson, "First-person view", "Camera", ActionKind.Pressed, Key.KpPeriod);
 
         Add(GameAction.CombatToggle, "Toggle combat mode", Combat, ActionKind.Pressed, Key.Quoteleft);
         Add(GameAction.Use, "Use selected", Combat, ActionKind.Pressed, Key.R);
