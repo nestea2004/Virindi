@@ -282,6 +282,31 @@ public sealed class CharGenDraft
         return true;
     }
 
+    /// <summary>One step up: untrained to trained to specialized. False when it is at the top or the credits don't reach.</summary>
+    public bool RaiseSkill(uint id) => Skill(id) switch
+    {
+        SkillAdvancement.Untrained => SetSkill(id, SkillAdvancement.Trained),
+        SkillAdvancement.Trained => SetSkill(id, SkillAdvancement.Specialized),
+        _ => false,
+    };
+
+    /// <summary>One step back down, which returns the credits. False when it is untrained, or free and trained.</summary>
+    public bool LowerSkill(uint id) => Skill(id) switch
+    {
+        SkillAdvancement.Specialized => SetSkill(id, SkillAdvancement.Trained),
+        SkillAdvancement.Trained => SetSkill(id, SkillAdvancement.Untrained),
+        _ => false,
+    };
+
+    public bool CanRaiseSkill(uint id) => Skill(id) switch
+    {
+        SkillAdvancement.Untrained => TrainCost(id) <= SkillCreditsLeft,
+        SkillAdvancement.Trained => CanSpecialize(id) && SpecializeCost(id) - TrainCost(id) <= SkillCreditsLeft,
+        _ => false,
+    };
+
+    public bool CanLowerSkill(uint id) => Skill(id) == SkillAdvancement.Specialized || (Skill(id) == SkillAdvancement.Trained && !IsFree(id));
+
     // ------------------------------------------------------------------ name, checks, request
 
     /// <summary>Why the character can't be made yet, or null when it can.</summary>

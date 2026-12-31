@@ -39,6 +39,8 @@ that feature until it's fixed.
 - [ ] **Auto-target.** In combat mode with nothing selected, attack: the nearest enemy you can see is picked. Kill it with another nearby, and that one is selected.
 - [ ] **Selection keys.** T examines what is selected, Home selects what last attacked you, Y what you had before, U yourself.
 - [ ] **First person.** Scroll all the way in: you don't see your own body or weapon, and you can look up. Scroll out and you are behind your character again.
+- [ ] **Camera keys.** Hold Numpad 4, 6, 8 and 2: the camera swings smoothly and stays where you leave it. Numpad + and - zoom, and 0 puts it back behind you. In chat, the numpad types numbers instead.
+- [ ] **Taking back skills.** Create a character, Skills: train and specialize a skill, then press its - twice. It is untrained again and the credits are back. You don't need to finish the character.
 - [ ] **Resting.** Sit (,), crouch (N) and lie down (.). Health and stamina rise faster, others see you sitting, and the same key or a step gets you up.
 - [ ] **Sky options.** Options, Video: at night, tick Always daylight. In rain, untick Weather effects. Untick Distance fog and look far away.
 - [ ] **Gestures.** Hold G and pick one. Your character does it.

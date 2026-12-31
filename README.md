@@ -95,6 +95,8 @@ is what the original client had and Virindi didn't yet.
 | **Character options** | A Character page in Options for the settings the server keeps with your character: repeat attacks, auto-target, who may invite you, trade with you or swear to you, how fellowships share, what others see of you, and more. |
 | **Deleting characters** | Delete a character at character select, and restore it while the server still keeps it. |
 | **First-person view** | Scroll all the way in, or press Numpad `.` |
+| **Camera keys** | Hold Numpad 4, 6, 8 or 2 to swing the camera smoothly, and Numpad `+` or `-` to zoom. Numpad 0 puts it back behind you. |
+| **Character creation** | Every skill has a `+` and a `-`, so one you trained or specialized can be taken back a step for its credits. |
 | **Selection keys** | T examines what you have selected. Home selects whoever attacked you last, Y your previous selection and U yourself. |
 | **Auto-target** | Attacking with nothing selected picks the nearest enemy in sight. When the one you are fighting dies, the next is selected. A character option turns it off. |
 | **Resting** | Sit (`,`), crouch (N) or lie down (`.`), to recover health and stamina faster. The same key, or moving, gets you up. |
@@ -397,6 +399,7 @@ These are the defaults; all of them can be changed in **Options → Keybindings*
 | T | Examine the selection | Home | Select your last attacker |
 | Y | Previous selection | U | Select yourself |
 | `,` / N / `.` | Sit / crouch / lie down | Numpad . / 0 | First person / camera behind you |
+| Numpad 4 / 6 / 8 / 2 (hold) | Swing the camera left / right / up / down | Numpad + / - (hold) | Zoom in / out |
 | F12 | Screenshot | F3 | Show collision shapes |
 
 ---

@@ -462,7 +462,7 @@ public partial class CharGenScreen : Node
     private void BuildSkills()
     {
         _pageBox.AddChild(AcuiArt.Heading("Skills", out _, 15));
-        var note = Screen.Caption("Click a skill to train it, again to specialize, again to untrain. Free skills are always trained.");
+        var note = Screen.Caption("Click a skill or its + to train it, and again to specialize it. Its - (or a right-click) takes it back a step and returns the credits. Free skills are always trained.");
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _pageBox.AddChild(note);
         foreach (var group in _draft.Skills.GroupBy(s => _draft.Skill(s.Id)).OrderByDescending(g => g.Key))
@@ -488,29 +488,47 @@ public partial class CharGenScreen : Node
                 button.AddThemeConstantOverride("icon_max_width", 20);
                 StyleRow(button, 13);
                 if (group.Key == SkillAdvancement.Specialized) button.AddThemeColorOverride("font_color", Palette.TitleGold);
-                button.Pressed += () => CycleSkill(id);
-                _pageBox.AddChild(button);
+                button.Pressed += () => RaiseSkill(id);
+                button.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) LowerSkill(id); };
+                var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                row.AddThemeConstantOverride("separation", 4);
+                row.AddChild(button);
+                row.AddChild(StepButton("-", _draft.CanLowerSkill(id), group.Key == SkillAdvancement.Specialized ? "Back to trained" : "Untrain", () => LowerSkill(id)));
+                row.AddChild(StepButton("+", _draft.CanRaiseSkill(id), group.Key == SkillAdvancement.Untrained ? "Train" : "Specialize", () => RaiseSkill(id)));
+                _pageBox.AddChild(row);
             }
         }
     }
 
-    private void CycleSkill(uint id)
+    private static Button StepButton(string text, bool enabled, string tooltip, Action pressed)
     {
-        var now = _draft.Skill(id);
-        var next = now switch
-        {
-            SkillAdvancement.Untrained => SkillAdvancement.Trained,
-            SkillAdvancement.Trained when _draft.CanSpecialize(id) => SkillAdvancement.Specialized,
-            _ => SkillAdvancement.Untrained,
-        };
-        if (!_draft.SetSkill(id, next))
-        {
-            // Can't afford the next step (or it's free and can't go lower): step back down instead.
-            if (next == SkillAdvancement.Specialized && _draft.SetSkill(id, SkillAdvancement.Untrained)) return;
-            if (now == SkillAdvancement.Specialized && _draft.IsFree(id)) { _draft.SetSkill(id, SkillAdvancement.Trained); return; }
-            _status.Text = next == SkillAdvancement.Untrained ? $"{SkillName(id)} is free and stays trained." : $"Not enough skill credits for {SkillName(id)}.";
-            _status.Modulate = Palette.TextDim;
-        }
+        var button = new Button { Text = text, Disabled = !enabled, TooltipText = enabled ? tooltip : "", FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(32, 28) };
+        StyleRow(button, 18);
+        button.AddThemeColorOverride("font_color", Palette.TitleGold);
+        button.AddThemeStyleboxOverride("disabled", AcuiArt.Row("ready", 8, 4));
+        button.AddThemeColorOverride("font_disabled_color", Palette.TextDim with { A = 0.35f });
+        button.Pressed += pressed;
+        return button;
+    }
+
+    private void RaiseSkill(uint id)
+    {
+        if (_draft.RaiseSkill(id)) return;
+        Say(_draft.Skill(id) == SkillAdvancement.Specialized ? $"{SkillName(id)} is already specialized."
+            : _draft.Skill(id) == SkillAdvancement.Trained && !_draft.CanSpecialize(id) ? $"{SkillName(id)} can't be specialized here."
+            : $"Not enough skill credits for {SkillName(id)}.");
+    }
+
+    private void LowerSkill(uint id)
+    {
+        if (_draft.LowerSkill(id)) return;
+        Say(_draft.Skill(id) == SkillAdvancement.Trained ? $"{SkillName(id)} is free and stays trained." : $"{SkillName(id)} isn't trained.");
+    }
+
+    private void Say(string text)
+    {
+        _status.Text = text;
+        _status.Modulate = Palette.TextDim;
     }
 
     // ------------------------------------------------------------------ create

@@ -73,6 +73,34 @@ public class CharGenTests(CharacterDatFixture dats) : IClassFixture<CharacterDat
     }
 
     [Fact]
+    public void Lowering_a_skill_goes_back_a_step_and_returns_the_credits()
+    {
+        if (dats.Portal is null) return;
+        var draft = new CharGenDraft(CharGenData.Load(dats.Portal)!, SkillTable.Load(dats.Portal)!, seed: 7);
+        draft.ApplyTemplate(draft.Heritage.Templates.ToList().FindIndex(t => t.Name == "Bow Hunter"));
+        int before = draft.SkillCreditsLeft;
+        const uint bow = 47, magicDefense = 15;
+
+        Assert.False(draft.CanRaiseSkill(bow)); // already specialized
+        Assert.True(draft.LowerSkill(bow));
+        Assert.Equal(SkillAdvancement.Trained, draft.Skill(bow));
+        Assert.Equal(before + draft.SpecializeCost(bow) - draft.TrainCost(bow), draft.SkillCreditsLeft);
+        Assert.True(draft.LowerSkill(bow));
+        Assert.Equal(SkillAdvancement.Untrained, draft.Skill(bow));
+        Assert.Equal(before + draft.SpecializeCost(bow), draft.SkillCreditsLeft);
+        Assert.False(draft.CanLowerSkill(bow));
+        Assert.False(draft.LowerSkill(bow));
+
+        Assert.True(draft.RaiseSkill(bow));
+        Assert.True(draft.CanRaiseSkill(bow));
+        Assert.True(draft.RaiseSkill(bow));
+        Assert.Equal(before, draft.SkillCreditsLeft);
+
+        Assert.False(draft.CanLowerSkill(magicDefense)); // free: stays trained
+        Assert.False(draft.LowerSkill(magicDefense));
+    }
+
+    [Fact]
     public void Draft_sends_what_ace_checks()
     {
         if (dats.Portal is null) return;

@@ -57,6 +57,7 @@ Status: **Done** · **Partial** (works, but something retail has is missing) · 
 | Character options kept on the server: requests, sharing, repeat attacks, auto-target, what others see | Not yet |
 | Always daylight, weather and distance fog off, locked windows, chat text size | Not yet |
 | First-person view | Not yet |
+| Camera keys on the numpad: swing, raise, lower, zoom | Not yet |
 | Examine key; select last attacker, previous selection and yourself | Not yet |
 | Sitting, crouching and lying down | Not yet |
 | Deleting a spell from the spellbook | Not yet |
