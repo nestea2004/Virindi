@@ -341,6 +341,10 @@ public unsafe class RynthPluginsTests
     public void Chat_is_worded_as_the_original_client_does(ChatMessageType type, string sender, string? channel, string expected) =>
         Assert.Equal(expected, RynthPlugins.Wording(new ChatLine(type, sender, "hi", channel)));
 
+    [Fact]
+    public void A_tell_to_yourself_is_a_thought() =>
+        Assert.Equal("You think, \"hi\"", RynthPlugins.Wording(new ChatLine(ChatMessageType.Tell, "Me", "hi", "Tell") { ToSelf = true }));
+
     /// <summary>The real RynthChat, when RYNTH_PLUGINS names a folder of 64-bit builds: it checks the table against RynthCore's own.</summary>
     [Fact]
     public void RynthChat_runs()

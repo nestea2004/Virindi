@@ -6,7 +6,7 @@ namespace Virindi.Ui.Social;
 
 /// <summary>
 /// How chat lines look: a colour per category, built from <see cref="Palette"/>'s chat colours,
-/// and the retail wording ("Bob says, ...", "Bob tells you, ...").
+/// and the retail wording ("Bob says, ...", "Bob tells you, ...", "You think, ..." for a tell to yourself).
 /// </summary>
 public static class ChatStyle
 {
@@ -71,6 +71,7 @@ public static class ChatStyle
     /// </summary>
     public static (string Before, string Name, string After) Parts(ChatLine line)
     {
+        if (line.ToSelf) return ("", "", $"You think, \"{line.Text}\"");
         string sender = line.Sender;
         string channel = line.Channel is null or "Tell" ? "" : $"[{line.Channel}] ";
         bool you = sender is "You" or "";

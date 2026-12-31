@@ -404,6 +404,7 @@ public sealed unsafe class RynthPlugins : IDisposable
     /// <summary>A chat line as the original client writes it in its window.</summary>
     public static string Wording(ChatLine line)
     {
+        if (line.ToSelf) return $"You think, \"{line.Text}\"";
         bool you = line.Sender is "" or "You";
         if (line.Channel == "Tell" || line.Type is ChatMessageType.Tell or ChatMessageType.AdminTell)
             return line.Sender == "" ? line.Text : $"{line.Sender} tells you, \"{line.Text}\"";

@@ -8,6 +8,7 @@ using AcClient.Core.Session;
 namespace AcClient.Core.Tests.Session;
 
 /// <summary>Deleting and restoring from character select, against a stand-in that answers as ACE's CharacterHandler does.</summary>
+[Collection("Stand-in server")] // in turn: side by side they can land on each other's ports
 public class CharacterDeletionTests
 {
     private const uint First = 0x50000001, Second = 0x50000002, Third = 0x50000003;
@@ -106,7 +107,7 @@ public class CharacterDeletionTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await client.DeleteCharacterAsync(0x50000099));
     }
 
-    private sealed class FakeServer : IDisposable
+    internal sealed class FakeServer : IDisposable
     {
         private readonly Isaac _keys = new(0x11223344);
         private readonly UdpClient _login, _connect;

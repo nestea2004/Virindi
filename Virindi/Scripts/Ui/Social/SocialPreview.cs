@@ -84,6 +84,7 @@ public partial class SocialPreview : Control
         new(ChatMessageType.Speech, "Bob", "Anyone heading to the Mana Barrier?"),
         new(ChatMessageType.Emote, "Sue", "waves to everyone."),
         new(ChatMessageType.Tell, "Ann", "Got your package, thanks!", "Tell"),
+        new(ChatMessageType.Tell, "Me", "Buy more tapers.", "Tell") { ToSelf = true },
         new(ChatMessageType.OutgoingTell, "", "You tell Ann, \"Anytime.\""),
         new(ChatMessageType.Channel, "Bob", "Pulling the next room.", "Fellowship"),
         new(ChatMessageType.Channel, "You", "Ready.", "Fellowship"),

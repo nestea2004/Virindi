@@ -87,7 +87,7 @@ public sealed partial class BugReport
     /// </summary>
     public static bool QuotesChat(string line) => ChatInLog().IsMatch(line);
 
-    [GeneratedRegex(@"\[BuffChat\].*\btext='|\b(says?|tells?|shouts?|whispers?|yells?)\b[^""]{0,60}, ?""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\[BuffChat\].*\btext='|\b(says?|think|tells?|shouts?|whispers?|yells?)\b[^""]{0,60}, ?""", RegexOptions.IgnoreCase)]
     private static partial Regex ChatInLog();
 
     /// <summary>The game's own messages may go in a report; what people say (speech, tells, channels) may not.</summary>

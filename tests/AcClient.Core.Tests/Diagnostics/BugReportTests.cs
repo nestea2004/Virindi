@@ -65,6 +65,7 @@ public class BugReportTests
     [InlineData("[Plugins] [BuffChat] pending=1161 type=12 text='Joe waves to you.'", true)]
     [InlineData("chat: You tell Joe, \"my secret\"", true)]
     [InlineData("chat: Joe tells you, \"hello\"", true)]
+    [InlineData("chat: You think, \"my secret\"", true)]
     [InlineData("[Plugins] [BuffChat] CLEARED pending=1161", false)]
     [InlineData("[Plugins] [Pace] Buff waits: the movement", false)]
     public void Log_lines_that_repeat_chat_are_known(string line, bool chat) => Assert.Equal(chat, BugReport.QuotesChat(line));

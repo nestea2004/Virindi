@@ -20,6 +20,9 @@ public sealed record ServerName(string Name, int Online, int Max);
 /// <param name="SenderGuid">Who said it, when the message names them (speech and tells).</param>
 public sealed record ChatLine(ChatMessageType Type, string Sender, string Text, string? Channel = null, uint? Item = null, string? ItemName = null, uint? SenderGuid = null)
 {
+    /// <summary>A tell you sent to yourself, which the original client words as a thought: You think, "...".</summary>
+    public bool ToSelf { get; init; }
+
     public override string ToString() => Channel is not null
         ? $"[{Channel}] {Sender}: {Text}"
         : string.IsNullOrEmpty(Sender) ? Text : $"{Sender}: {Text}";

@@ -1154,7 +1154,7 @@ public sealed class GameClient : IAsyncDisposable
                 string text = r.ReadString16L();
                 string sender = r.ReadString16L();
                 uint? from = r.Remaining >= 4 ? r.ReadUInt32() : null; // then the target and chat type
-                Chat?.Invoke(new ChatLine(ChatMessageType.Tell, sender, text, "Tell", SenderGuid: from));
+                Chat?.Invoke(new ChatLine(ChatMessageType.Tell, sender, text, "Tell", SenderGuid: from) { ToSelf = from is { } g && g != 0 && g == PlayerGuid });
                 break;
             }
             case GameEventType.HouseUpdateRestrictions:
