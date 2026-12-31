@@ -2,9 +2,13 @@ using AcClient.Core.Net;
 
 namespace AcClient.Core.Messages;
 
-public sealed record CharacterEntry(uint Id, string Name, uint SecondsUntilDeleted)
+/// <param name="DeletionSeconds">
+/// 0 for a character that can be played; anything else marks it for deletion. It isn't a countdown:
+/// ACE sends 1 for as long as the character can be restored, then the seconds since that ran out.
+/// </param>
+public sealed record CharacterEntry(uint Id, string Name, uint DeletionSeconds)
 {
-    public bool PendingDeletion => SecondsUntilDeleted != 0;
+    public bool PendingDeletion => DeletionSeconds != 0;
 }
 
 public sealed record CharacterList(IReadOnlyList<CharacterEntry> Characters, uint SlotCount, string Account, bool UseTurbineChat);

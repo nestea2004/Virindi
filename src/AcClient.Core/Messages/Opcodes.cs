@@ -8,6 +8,8 @@ public enum Opcode : uint
     HearSpeech                      = 0x02BB,
     HearRangedSpeech                = 0x02BC,
     CharacterLogOff                 = 0xF653,
+    /// <summary>To the server: delete a character. Back from it: the request was accepted, and a new CharacterList follows.</summary>
+    CharacterDelete                 = 0xF655,
     CharacterEnterWorld             = 0xF657,
     CharacterList                   = 0xF658,
     CharacterError                  = 0xF659,
@@ -21,6 +23,7 @@ public enum Opcode : uint
     GameAction                      = 0xF7B1,
     AccountBanned                   = 0xF7C1,
     CharacterEnterWorldRequest      = 0xF7C8,
+    CharacterRestore                = 0xF7D9,
     AccountBoot                     = 0xF7DC,
     TurbineChat                     = 0xF7DE,
     CharacterEnterWorldServerReady  = 0xF7DF,

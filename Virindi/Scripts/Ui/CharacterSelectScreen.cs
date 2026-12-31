@@ -12,19 +12,23 @@ namespace Virindi.Ui;
 /// where and when the character was last played), the selected character on a pedestal in their
 /// home town with their name and turn arrows beneath, and a large Enter World at the bottom. The
 /// edges of the scene are shaded so the frames read over it. Double-click a card, or press
-/// Enter, to play; Up and Down pick a card.
+/// Enter, to play; Up and Down pick a card. The button at the foot of the roster deletes the
+/// selected character, or restores one that is still waiting to be deleted.
 /// </summary>
 public partial class CharacterSelectScreen : Node
 {
     private static readonly Color Deleting = new(1f, 0.45f, 0.40f);
 
     private readonly Main _main;
-    private readonly CharacterList? _previewList;
+    private CharacterList? _previewList;
     private readonly ServerName? _previewServer;
     private readonly List<Button> _cards = new();
     private readonly Dictionary<uint, (string Name, Texture2D? Icon)> _heritages = new();
     private int _selected = -1;
-    private Button _enter = null!;
+    private Button _enter = null!, _delete = null!;
+    private CanvasLayer _layer = null!;
+    private DeleteCharacterWindow? _asking;
+    private bool _busy;
     private Label _status = null!, _name = null!, _subtitle = null!, _whereabouts = null!;
     private TownBackdrop _backdrop = null!;
     private readonly List<Label> _cardNames = new();
@@ -69,7 +73,7 @@ public partial class CharacterSelectScreen : Node
     public override void _UnhandledInput(InputEvent e)
     {
         // (Dragging on the scene turns the character: see TownBackdrop.)
-        if (e is InputEventKey { Pressed: true, Echo: false } k)
+        if (_asking is null && !_busy && e is InputEventKey { Pressed: true, Echo: false } k)
         {
             if (k.Keycode is Key.Enter or Key.KpEnter) EnterWorld();
             else if (k.Keycode == Key.Up && _selected > 0) Select(_selected - 1);
@@ -102,12 +106,7 @@ public partial class CharacterSelectScreen : Node
 
     private void BuildUi()
     {
-        var layer = new CanvasLayer();
-        AddChild(layer);
-        var root = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
-        root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        layer.AddChild(root);
-        _root = root;
+        BuildFrames();
 
         // A black veil over everything, for fading in on open and out on Enter World.
         var veilLayer = new CanvasLayer { Layer = 10 };
@@ -115,6 +114,17 @@ public partial class CharacterSelectScreen : Node
         _veil = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
         _veil.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         veilLayer.AddChild(_veil);
+    }
+
+    /// <summary>Everything but the veil; built again when the roster changes.</summary>
+    private void BuildFrames()
+    {
+        var layer = _layer = new CanvasLayer();
+        AddChild(layer);
+        var root = new Control { Theme = Palette.CreateTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(root);
+        _root = root;
 
         // Shade the top and bottom of the scene, cinema-style, so the frames stand out.
         root.AddChild(Shade(top: true, 170));
@@ -251,6 +261,9 @@ public partial class CharacterSelectScreen : Node
         create.TooltipText = full ? "Every character slot is in use." : "Make a new character.";
         create.Pressed += () => { if (_previewList is null) _main.ShowCharGen(); };
         stack.AddChild(create);
+        _delete = AcuiArt.LowButton(new Button { Text = "Delete Character", CustomMinimumSize = new Vector2(0, 34), Disabled = Characters.Count == 0, FocusMode = Control.FocusModeEnum.None }, 15);
+        _delete.Pressed += DeleteOrRestore;
+        stack.AddChild(_delete);
         return roster;
     }
 
@@ -394,7 +407,7 @@ public partial class CharacterSelectScreen : Node
         _cardNames.Add(name);
         text.AddChild(CardLine(Describe(look, details) is { Length: > 0 } d ? d : "Details available after login", Palette.Text));
         if (character.PendingDeletion)
-            text.AddChild(CardLine($"Deleting in {Span(TimeSpan.FromSeconds(character.SecondsUntilDeleted))}", Deleting));
+            text.AddChild(CardLine("Waiting to be deleted", Deleting)); // (servers don't say for how long)
         else if (Whereabouts(details) is { Length: > 0 } w)
             text.AddChild(CardLine(w, Palette.TextDim));
         return card;
@@ -489,8 +502,6 @@ public partial class CharacterSelectScreen : Node
         : t.TotalDays < 1 ? ((int)t.TotalHours == 1 ? "an hour ago" : $"{(int)t.TotalHours} hours ago")
         : (int)t.TotalDays == 1 ? "yesterday" : $"{(int)t.TotalDays} days ago";
 
-    private static string Span(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" : $"{t.Minutes}m";
-
     private static Label OutlinedCaption(int size, Color colour)
     {
         var label = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -527,6 +538,97 @@ public partial class CharacterSelectScreen : Node
         _whereabouts.Text = details?.Place is { } place ? $"Last seen in {place}" : "";
         _whereabouts.Visible = _whereabouts.Text != "";
         _backdrop.ShowCharacter(look);
+
+        bool waiting = character.PendingDeletion;
+        _delete.Text = waiting ? "Restore Character" : "Delete Character";
+        _delete.TooltipText = waiting ? $"Keep {_name.Text} after all." : $"Delete {_name.Text}. You are asked first.";
+        _enter.Disabled = waiting;
+        Say(waiting ? $"{_name.Text} is waiting to be deleted. Restore it to play." : "");
+    }
+
+    private void Say(string status)
+    {
+        _status.Text = status;
+        _status.Visible = status != "";
+    }
+
+    // ------------------------------------------------------------------ deleting and restoring
+
+    private void DeleteOrRestore()
+    {
+        if (_selected < 0 || _busy || _asking is not null) return;
+        var character = Characters[_selected];
+        if (character.PendingDeletion) { Change(character, restore: true); return; }
+        string about = Describe(_main.Looks.Get(Account, character.Name), _main.Looks.Details(Account, character.Name));
+        _asking = new DeleteCharacterWindow(character.Name.TrimStart('+'), about);
+        _asking.Answered += yes =>
+        {
+            _asking?.QueueFree();
+            _asking = null;
+            if (yes) Change(character, restore: false);
+        };
+        _root.AddChild(_asking);
+    }
+
+    /// <summary>Asks the server to delete or restore a character, then shows the roster as it now is.</summary>
+    private async void Change(CharacterEntry character, bool restore)
+    {
+        string name = character.Name.TrimStart('+');
+        _busy = true;
+        foreach (var button in _root.FindChildren("*", nameof(Button), true, false).Cast<Button>()) button.Disabled = true;
+        Say(restore ? $"Restoring {name}..." : $"Deleting {name}...");
+        CharacterChange answer;
+        try
+        {
+            answer = _previewList is not null ? Pretend(character, restore)
+                : restore ? await _main.Client!.RestoreCharacterAsync(character.Id)
+                : await _main.Client!.DeleteCharacterAsync(character.Id);
+        }
+        catch (Exception ex) { answer = new($"That didn't work: {ex.Message}"); }
+        // The connection may have dropped meanwhile, and the login screen taken over.
+        if (!IsInstanceValid(this) || !IsInsideTree() || IsQueuedForDeletion()) return;
+        _busy = false;
+        Rebuild(character.Id);
+        if (!answer.Ok) Say(answer.Problem);
+        else if (restore) Say($"{name} is restored.");
+    }
+
+    /// <summary>The frames again for a changed roster, over the same scene, with a character selected.</summary>
+    private void Rebuild(uint select)
+    {
+        _opening?.Kill();
+        _veil.Color = Colors.Black with { A = 0 };
+        double scrolled = _scroll.ScrollVertical;
+        _layer.QueueFree();
+        _cards.Clear();
+        _cardNames.Clear();
+        _cardAccents.Clear();
+        _selected = -1;
+        BuildFrames();
+        if (Characters.Count == 0) { _backdrop.ShowCharacter(null); return; }
+        int index = Characters.ToList().FindIndex(c => c.Id == select);
+        Select(Math.Max(0, index));
+        // The new cards have no size until they are laid out.
+        Callable.From(() => { _scroll.ScrollVertical = (int)scrolled; if (_selected >= 0) _scroll.EnsureControlVisible(_cards[_selected]); }).CallDeferred();
+    }
+
+    /// <summary>What a server would answer, for the offline preview.</summary>
+    private CharacterChange Pretend(CharacterEntry character, bool restore)
+    {
+        _previewList = _previewList! with
+        {
+            Characters = Characters.Select(c => c.Id == character.Id ? c with { DeletionSeconds = restore ? 0u : 1u } : c).ToArray()
+        };
+        return CharacterChange.Done;
+    }
+
+    /// <summary>For the preview's pictures: "ask" opens the question, "delete" also answers it, "restore" then takes it back.</summary>
+    public void Demonstrate(string step)
+    {
+        DeleteOrRestore();
+        if (step == "ask") return;
+        _asking!.Confirm();
+        if (step == "restore") DeleteOrRestore();
     }
 
     private async void EnterWorld()

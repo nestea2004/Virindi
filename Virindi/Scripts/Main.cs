@@ -178,8 +178,12 @@ public partial class Main : Node
             string account = rest.Length > 0 ? rest[0] : "preview";
             var names = rest.Length > 1 ? rest[1..] : ["Ardent Shield", "Mira of Yaraq"];
             var entries = names.Select((n, i) => new AcClient.Core.Messages.CharacterEntry(0x50000001u + (uint)i, n, 0)).ToList();
-            entries.Add(new(0x50000100, "Oldmule", 5400)); // one pending deletion
-            Swap(new CharacterSelectScreen(this, new AcClient.Core.Messages.CharacterList(entries, 11, account, true), new AcClient.Core.Messages.ServerName("My Server", 14, 500)));
+            entries.Add(new(0x50000100, "Oldmule", 1)); // one pending deletion
+            var select = new CharacterSelectScreen(this, new AcClient.Core.Messages.CharacterList(entries, 11, account, true), new AcClient.Core.Messages.ServerName("My Server", 14, 500));
+            Swap(select);
+            // "--deleting ask", "delete" or "restore": that far through deleting the first character.
+            if (Array.IndexOf(args, "--deleting") is >= 0 and var deleting && deleting + 1 < args.Length)
+                GetTree().CreateTimer(4).Timeout += () => select.Demonstrate(args[deleting + 1]);
             // "--shot file.png": save a frame once the town stands, and quit.
             if (Array.IndexOf(args, "--shot") is >= 0 and var selectShot && selectShot + 1 < args.Length)
                 GetTree().CreateTimer(8).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(args[selectShot + 1]); GetTree().Quit(); };

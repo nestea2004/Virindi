@@ -233,6 +233,50 @@ public sealed class GameClient : IAsyncDisposable
         return await _creating.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
     }
 
+    private sealed record PendingChange(uint Id, TaskCompletionSource<CharacterChange> Done);
+    private PendingChange? _deleting, _restoring;
+
+    /// <summary>
+    /// Asks the server to delete a character, from character select. The server marks it for deletion
+    /// and sends a new list; it can be restored until the server's waiting period is over (an hour
+    /// unless the server changed it).
+    /// </summary>
+    public Task<CharacterChange> DeleteCharacterAsync(uint characterId, CancellationToken ct = default)
+    {
+        CheckCanChange("delete");
+        // The server goes by the position in the list it sent, so find it by id at the last moment.
+        var list = Characters!;
+        int slot = list.Characters.ToList().FindIndex(c => c.Id == characterId);
+        if (slot < 0) throw new InvalidOperationException("That character is not on this account.");
+        var done = new TaskCompletionSource<CharacterChange>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _deleting = new(characterId, done);
+        Net.Send(CharacterDeletion.Delete(list.Account, slot));
+        return AnswerAsync(done, () => _deleting = null, ct);
+    }
+
+    /// <summary>Takes back a deletion while the server still allows it.</summary>
+    public Task<CharacterChange> RestoreCharacterAsync(uint characterId, CancellationToken ct = default)
+    {
+        CheckCanChange("restore");
+        var done = new TaskCompletionSource<CharacterChange>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _restoring = new(characterId, done);
+        Net.Send(CharacterDeletion.Restore(characterId));
+        return AnswerAsync(done, () => _restoring = null, ct);
+    }
+
+    private void CheckCanChange(string what)
+    {
+        if (Stage != ClientStage.CharacterSelect || Characters is null) throw new InvalidOperationException($"Cannot {what} a character from {Stage}.");
+        if (_deleting is not null || _restoring is not null) throw new InvalidOperationException("The server is still busy with the last change.");
+    }
+
+    private static async Task<CharacterChange> AnswerAsync(TaskCompletionSource<CharacterChange> done, Action finished, CancellationToken ct)
+    {
+        try { return await done.Task.WaitAsync(TimeSpan.FromSeconds(30), ct); }
+        catch (TimeoutException) { return CharacterChange.NoAnswer; }
+        finally { finished(); }
+    }
+
     private TaskCompletionSource<bool>? _loggingOff;
 
     /// <summary>
@@ -741,6 +785,8 @@ public sealed class GameClient : IAsyncDisposable
 
             case Opcode.CharacterList:
                 Characters = ServerMessages.ReadCharacterList(m);
+                if (_deleting is { } deleted)
+                    deleted.Done.TrySetResult(CharacterDeletion.AfterDelete(Characters, deleted.Id));
                 TryShowCharacterSelect();
                 break;
 
@@ -954,6 +1000,19 @@ public sealed class GameClient : IAsyncDisposable
                 break;
             }
 
+            case Opcode.CharacterDelete:
+                break; // accepted; the new character list says it is done
+
+            // Restoring is answered with the same message as creating.
+            case CharacterCreation.ResponseOpcode when _restoring is { } restored:
+            {
+                var response = CharacterCreation.ReadResponse(m);
+                if (response.Ok && Characters is { } list)
+                    Characters = CharacterDeletion.AfterRestore(list, response);
+                restored.Done.TrySetResult(CharacterDeletion.RestoreAnswer(response));
+                break;
+            }
+
             case CharacterCreation.ResponseOpcode:
             {
                 var response = CharacterCreation.ReadResponse(m);
@@ -963,6 +1022,10 @@ public sealed class GameClient : IAsyncDisposable
                 _creating?.TrySetResult(response);
                 break;
             }
+
+            case Opcode.CharacterError when (_deleting ?? _restoring) is { } change:
+                change.Done.TrySetResult(CharacterDeletion.Refused(ServerMessages.ReadCharacterError(m), restoring: _restoring is not null));
+                break;
 
             case Opcode.CharacterError when _creating is { Task.IsCompleted: false } creating:
                 creating.TrySetResult(new CharacterCreateResponse(CharacterCreateResult.Undefined, 0, "") { Error = ServerMessages.ReadCharacterError(m) });
@@ -1361,6 +1424,8 @@ public sealed class GameClient : IAsyncDisposable
         var error = new IOException(reason);
         _characterListReady?.TrySetException(error);
         _inWorld?.TrySetException(error);
+        _deleting?.Done.TrySetException(error);
+        _restoring?.Done.TrySetException(error);
         Disconnected?.Invoke(reason);
     }
 
