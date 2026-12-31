@@ -58,6 +58,12 @@ public static class Keybinds
         Add(GameAction.Sit, "Sit down (or stand up)", Movement, ActionKind.Pressed, Key.Comma);
         Add(GameAction.Crouch, "Crouch (or stand up)", Movement, ActionKind.Pressed, Key.N);
         Add(GameAction.LieDown, "Lie down (or stand up)", Movement, ActionKind.Pressed, Key.Period);
+        Add(GameAction.CameraLeft, "Swing camera left (hold)", "Camera", ActionKind.Held, Key.Kp4);
+        Add(GameAction.CameraRight, "Swing camera right (hold)", "Camera", ActionKind.Held, Key.Kp6);
+        Add(GameAction.CameraUp, "Raise camera (hold)", "Camera", ActionKind.Held, Key.Kp8);
+        Add(GameAction.CameraDown, "Lower camera (hold)", "Camera", ActionKind.Held, Key.Kp2);
+        Add(GameAction.ZoomIn, "Zoom in (hold)", "Camera", ActionKind.Held, Key.KpAdd);
+        Add(GameAction.ZoomOut, "Zoom out (hold)", "Camera", ActionKind.Held, Key.KpSubtract);
         Add(GameAction.CameraReset, "Reset camera behind you", "Camera", ActionKind.Pressed, Key.Kp0);
         Add(GameAction.FirstPerson, "First-person view", "Camera", ActionKind.Pressed, Key.KpPeriod);
 

@@ -30,6 +30,29 @@ public partial class CollisionViewer : Node3D
     private Camera3D _camera = null!;
     private Label _label = null!;
     private readonly bool _run = OS.GetCmdlineUserArgs().Contains("--run"); // walk unless "--run"
+    /// <summary>"--orbit --camera-keys": holds each numpad camera key for half a second and prints what the camera did.</summary>
+    private async void CheckCameraKeys(OrbitCamera camera)
+    {
+        async Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+        void Send(Key key, bool down) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down });
+        await Wait(2);
+        foreach (var key in new[] { Key.Kp4, Key.Kp6, Key.Kp8, Key.Kp2, Key.KpAdd, Key.KpSubtract, Key.Kp0, Key.KpPeriod, Key.Kp8, Key.Kp4, Key.KpSubtract })
+        {
+            var a = camera.View;
+            Send(key, true);
+            await Wait(0.1);
+            var early = camera.View;
+            await Wait(0.4);
+            Send(key, false);
+            await Wait(0.8);
+            var b = camera.View;
+            await Wait(0.3);
+            GD.Print($"camera key {key}: yaw {b.Yaw - a.Yaw:+0.00;-0.00;0} pitch {b.Pitch - a.Pitch:+0.00;-0.00;0} distance {a.Distance:0.0} to {b.Distance:0.0}, after 0.1 s yaw {early.Yaw - a.Yaw:+0.00;-0.00;0}, " +
+                     $"first person {camera.FirstPerson}, following {camera.Following}, {(camera.View == b ? "still" : "moving")}");
+        }
+        GetTree().Quit();
+    }
+
     private readonly bool _orbit = OS.GetCmdlineUserArgs().Contains("--orbit");
     private readonly bool _crowdLegacy = OS.GetCmdlineUserArgs().Contains("--crowd-legacy");
     private readonly bool _crowd = OS.GetCmdlineUserArgs().Any(a => a is "--crowd" or "--crowd-legacy");
@@ -112,6 +135,7 @@ public partial class CollisionViewer : Node3D
         _camera = _orbit ? new OrbitCamera() : new Camera3D { Far = 2000, Fov = 70 };
         if (_camera is OrbitCamera eyes && OS.GetCmdlineUserArgs().Contains("--first-person")) { eyes.SetFirstPerson(true); _avatar.Visible = false; } // with --orbit
         AddChild(_camera);
+        if (_camera is OrbitCamera keyed && OS.GetCmdlineUserArgs().Contains("--camera-keys")) CheckCameraKeys(keyed); // with --orbit
         var layer = new CanvasLayer();
         _label = new Label { Position = new Vector2(16, 16), Modulate = Colors.Black };
         _label.AddThemeFontSizeOverride("font_size", 28);

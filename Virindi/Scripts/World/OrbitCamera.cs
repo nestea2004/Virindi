@@ -8,7 +8,8 @@ namespace Virindi.World;
 /// swings round behind the character as it turns, until you set an angle of your own with the
 /// mouse; the camera-reset key (Numpad 0) puts it back behind you and following again.
 /// Scrolling in past the closest zoom, or the first-person key (Numpad .), looks out of the
-/// character's own eyes; scrolling out or either key goes back.
+/// character's own eyes; scrolling out or either key goes back. The numpad's 4, 6, 8 and 2 swing
+/// the camera while held and + and - zoom, easing in and out of the movement.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
@@ -27,6 +28,13 @@ public partial class OrbitCamera : Camera3D
     private const float EyeHeight = 1.6f;
     private Vector3 _lookedFrom;      // first person: where the character stood when the mouse last turned the view
     private float _lookedHeading;     // and which way it faced
+
+    private static readonly string[] CameraKeys =
+        { GameAction.CameraLeft, GameAction.CameraRight, GameAction.CameraUp, GameAction.CameraDown, GameAction.ZoomIn, GameAction.ZoomOut };
+    private readonly HashSet<string> _keys = new(); // camera keys held down, pressed while nothing else had the keyboard
+    private Vector3 _swing;                         // the keys' current speed: yaw, pitch (rad/s) and zoom (1/s)
+    private const float YawSpeed = 1.8f, PitchSpeed = 1.1f, ZoomSpeed = 1.4f;
+    private const float SwingEase = 9f;             // how quickly the keys reach full speed and stop again (1/s)
 
     public Vector3 Target { get; set; }
 
@@ -73,6 +81,7 @@ public partial class OrbitCamera : Camera3D
         SetFirstPerson(false);
         _follow = true;
         _pitch = DefaultPitch;
+        _swing = Vector3.Zero;
     }
 
     public override void _Ready()
@@ -110,6 +119,16 @@ public partial class OrbitCamera : Camera3D
         if (Virindi.Keybinds.Matches(e, Virindi.GameAction.FirstPerson))
         {
             SetFirstPerson(!FirstPerson);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        foreach (string key in CameraKeys)
+        {
+            if (!Virindi.Keybinds.Matches(e, key)) continue;
+            _keys.Add(key);
+            // Zooming in stops at the closest; pressing again there goes on into the character's eyes.
+            if (key == GameAction.ZoomIn && !FirstPerson && _distance <= Closest) SetFirstPerson(true);
+            else if (key == GameAction.ZoomOut && FirstPerson) { SetFirstPerson(false); _distance = Closest; }
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -154,6 +173,31 @@ public partial class OrbitCamera : Camera3D
                 break;
         }
     }
+
+    /// <summary>Swings and zooms by the held camera keys.</summary>
+    private void StepKeys(float dt)
+    {
+        _keys.RemoveWhere(key => !Virindi.Keybinds.IsPressed(key));
+        float Axis(string plus, string minus) => (_keys.Contains(plus) ? 1f : 0f) - (_keys.Contains(minus) ? 1f : 0f);
+        // The camera itself goes the way of the key; in first person your eyes do.
+        float eyes = FirstPerson ? -1f : 1f;
+        var wanted = new Vector3(
+            eyes * YawSpeed * Axis(GameAction.CameraRight, GameAction.CameraLeft),
+            eyes * PitchSpeed * Axis(GameAction.CameraDown, GameAction.CameraUp),
+            ZoomSpeed * Axis(GameAction.ZoomOut, GameAction.ZoomIn));
+        _swing = _swing.Lerp(wanted, 1f - Mathf.Exp(-SwingEase * dt));
+        if (wanted == Vector3.Zero && _swing.LengthSquared() < 1e-5f) { _swing = Vector3.Zero; return; }
+
+        _yaw += _swing.X * dt;
+        _pitch = Mathf.Clamp(_pitch + _swing.Y * dt, -1.4f, FirstPerson ? 1.4f : Mathf.Max(0.3f, _pitch));
+        if (!FirstPerson) _distance = Mathf.Clamp(_distance * Mathf.Exp(_swing.Z * dt), Mathf.Min(Closest, _distance), Farthest);
+        if (wanted.X == 0 && wanted.Y == 0) return;
+        _follow = false; // an angle of the player's own, as with the mouse
+        (_lookedFrom, _lookedHeading) = (Target, TargetHeading);
+    }
+
+    /// <summary>The camera's angles and distance, for checks.</summary>
+    public (float Yaw, float Pitch, float Distance) View => (_yaw, _pitch, _distance);
 
     private float _reach = 1f; // fraction of the wanted distance the camera may use
 
@@ -276,6 +320,7 @@ public partial class OrbitCamera : Camera3D
     public override void _Process(double delta)
     {
         _focus = _focus.Lerp(Target, 1f - Mathf.Exp(-15f * (float)delta));
+        StepKeys((float)delta);
         // In first person you can look about while you stand; moving or turning looks ahead again,
         // or you would walk off somewhere other than where you look.
         if (FirstPerson && !_follow && !_dragging && (Target.DistanceTo(_lookedFrom) > 0.5f || Mathf.Abs(Mathf.AngleDifference(TargetHeading, _lookedHeading)) > 0.05f))
