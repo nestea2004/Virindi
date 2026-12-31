@@ -83,13 +83,13 @@ public static class Tethana
     }
 
     /// <summary>
-    /// The game's words with the number the server uses. The server changes only what is of the FellowEnchantment
-    /// type (Inferno Ward isn't, and still replaces a normal buff), so any other keeps its text.
+    /// The game's words with the number the server uses. As on the server, only for enchantments: Inferno Ward is a
+    /// plain one in the game's files, unlike the others.
     /// </summary>
     private static string Describe(SpellInfo buff, Bonus bonus)
     {
         var number = new Regex(@"\d+(?=%| points)");
-        if (buff.Type != SpellType.FellowEnchantment || number.Count(buff.Description) != 1) return buff.Description;
+        if (buff.Type is not (SpellType.FellowEnchantment or SpellType.Enchantment) || number.Count(buff.Description) != 1) return buff.Description;
         return $"{number.Replace(buff.Description, bonus.Adds).TrimEnd('.')}, on top of normal {bonus.To}.";
     }
 

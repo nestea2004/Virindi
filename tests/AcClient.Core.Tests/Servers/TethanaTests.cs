@@ -100,12 +100,12 @@ public class TethanaTests
         Assert.Equal("Reduces damage all fellowship members take from acid by 15%, on top of normal protection.", Text(4357));
         Assert.EndsWith("receive a 20% increase to their natural health recovery rate, on top of normal buffs.", Text(3476));
         Assert.Equal("Increases the Strength of all fellowship members by 40 points, on top of normal buffs.", Text(9131)); // level IX's comes from the mod
-        // Inferno Ward is of the plain Enchantment type, so the server leaves it as it was.
-        Assert.Equal("Reduces damage all fellowship members take from fire by 50%.", Text(3337));
+        // Inferno Ward is a plain Enchantment in the game's files, but adds like the others.
+        Assert.Equal("Reduces damage all fellowship members take from fire by 7%, on top of normal protection.", Text(3337));
 
         var changed = elsewhere.Spells.Values.Where(s => Text(s.Id) != s.Description).ToList();
-        Assert.Equal(119, changed.Count); // 24 kinds, levels IV to VIII, less Inferno Ward
-        Assert.All(changed, s => Assert.True(s.Type == SpellType.FellowEnchantment && s.IsBeneficial && s.Level is >= 4 and <= 8, s.ToString()));
+        Assert.Equal(120, changed.Count); // 24 kinds, levels IV to VIII
+        Assert.All(changed, s => Assert.True(s.IsFellowship && s.IsBeneficial && s.Level is >= 4 and <= 8, s.ToString()));
         Assert.Equal(file.Get(3175)!.Description, elsewhere.Get(3175)!.Description);
     }
 
