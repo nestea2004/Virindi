@@ -61,6 +61,15 @@ public sealed class SocialState
                 case ChatMessages.SoulEmoteOpcode:
                     line = ChatMessages.ReadEmote(m);
                     return true;
+                case (uint)Opcode.PlayerKilled:
+                {
+                    var r = m.Reader();
+                    string text = r.ReadString16L();
+                    uint victim = r.ReadUInt32(), killer = r.ReadUInt32();
+                    // The player's own death and kills come as notices of their own.
+                    if (text != "" && victim != PlayerGuid && killer != PlayerGuid) line = new ChatLine(ChatMessageType.Combat, "", text);
+                    return true;
+                }
                 case (uint)Opcode.TurbineChat:
                     if (ChatMessages.ReadTurbineChat(m) is { } heard)
                     {

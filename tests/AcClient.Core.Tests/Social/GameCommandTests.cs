@@ -90,6 +90,19 @@ public class GameCommandTests
     }
 
     [Theory]
+    [InlineData(5u, 6u, true)]
+    [InlineData(5u, 0u, true)]  // fell to their death
+    [InlineData(1u, 6u, false)] // the player's own death and kills have lines of their own
+    [InlineData(5u, 1u, false)]
+    public void A_death_nearby_is_told_once(uint victim, uint killer, bool told)
+    {
+        var w = new PacketWriter();
+        w.WriteString16L("Bob was killed by a Drudge!").Write(victim).Write(killer);
+        Assert.True(new SocialState { PlayerGuid = 1 }.TryHandle(new GameMessage(Opcode.PlayerKilled, w.ToArray()), out var line));
+        Assert.Equal(told ? "Bob was killed by a Drudge!" : null, line?.Text);
+    }
+
+    [Theory]
     [InlineData("@consent remove Bob", 0x0218u)]
     [InlineData("@permit add Bob", 0x0219u)]
     [InlineData("@permit remove Bob", 0x021Au)]
