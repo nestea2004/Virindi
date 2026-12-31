@@ -585,6 +585,17 @@ public sealed class GameClient : IAsyncDisposable
         SpellbookChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Deletes a learned spell from the spellbook for good, and takes it off the spell bars (the
+    /// server would leave it on them). It leaves the book when the server answers. Any thread.
+    /// </summary>
+    public void DeleteSpell(uint spellId)
+    {
+        if (!Spellbook.Knows(spellId)) return;
+        for (int bar = 0; bar < World.Combat.Spellbook.BarCount; bar++) RemoveSpellFavorite(spellId, bar);
+        Net.Send(World.Combat.CombatMessages.RemoveSpell(NextAction(), spellId));
+    }
+
     /// <summary>Makes several spell bar changes (a <see cref="World.Combat.SpellBarPlan"/>'s steps), reported as one. Any thread.</summary>
     public void ChangeSpellBars(IEnumerable<World.Combat.SpellBarStep> steps)
     {

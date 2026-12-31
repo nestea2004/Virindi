@@ -32,6 +32,7 @@ public partial class SpellbookWindow : Control
     private readonly Dictionary<int, CheckBox> _levelChecks = new();
     private CheckBox _self = null!, _other = null!, _harmful = null!, _beneficial = null!, _recalls = null!, _fellowship = null!, _byName = null!;
     private readonly Details _details;
+    private readonly BaseButton _delete;
     private IReadOnlyList<uint> _known = Array.Empty<uint>();
     private bool _embedded, _dragging, _quiet;
     private string _count = "";
@@ -63,10 +64,15 @@ public partial class SpellbookWindow : Control
         _list.Card = e => e.Key is SpellInfo s ? SpellTooltip.Build(s, e.Icon, footer: "Double-click to cast · drag to the action bar") : null;
         _list.DragData = e => e.Key is SpellInfo s ? (new Godot.Collections.Dictionary { [DragKey] = s.Id }, e.Icon) : null;
 
-        var saved = Acpp.RedButton("Save or Load Spell Bars").At(20, 648, 408, 32);
+        var saved = Acpp.RedButton("Save or Load Spell Bars").At(20, 648, 262, 32);
         saved.TooltipText = "Save your spell bars under a name, or load a saved set: they work on every character and realm";
         saved.Pressed += () => SavedBarsRequested?.Invoke();
         AddChild(saved);
+
+        _delete = Acpp.RedButton("Delete Spell").At(290, 648, 138, 32);
+        _delete.TooltipText = "Delete the selected spell from your spellbook for good (asks first)";
+        _delete.Pressed += AskDelete;
+        AddChild(_delete);
 
         // Schools: three rows 29 apart, in four columns (ColumnX).
         (string Name, int Col, int Row)[] schoolPlaces = { ("Creature", 0, 0), ("Item", 1, 0), ("Life", 0, 1), ("War", 1, 1), ("Void", 0, 2) };
@@ -110,6 +116,14 @@ public partial class SpellbookWindow : Control
 
     /// <summary>The saved spell bars button was pressed.</summary>
     public event Action? SavedBarsRequested;
+
+    /// <summary>Delete Spell was pressed for the selected spell; nothing is asked or sent yet.</summary>
+    public event Action<SpellInfo>? DeleteRequested;
+
+    internal void AskDelete()
+    {
+        if (_list.SelectedEntry?.Key is SpellInfo s) DeleteRequested?.Invoke(s);
+    }
 
     /// <summary>A spell row was double-clicked.</summary>
     public event Action<uint>? CastRequested;
@@ -188,7 +202,11 @@ public partial class SpellbookWindow : Control
         QueueRedraw();
     }
 
-    private void ShowDetails(SpellInfo? spell) => _details.Show(spell, spell is null ? null : _data?.IconTexture(spell.IconId));
+    private void ShowDetails(SpellInfo? spell)
+    {
+        _details.Show(spell, spell is null ? null : _data?.IconTexture(spell.IconId));
+        _delete.Disabled = spell is null;
+    }
 
     public override void _Draw()
     {

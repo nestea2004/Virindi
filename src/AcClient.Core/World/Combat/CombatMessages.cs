@@ -200,6 +200,10 @@ public static class CombatMessages
         }
     }
 
+    /// <summary>RemoveSpell (0x01A8): spell id.</summary>
+    public static GameMessage RemoveSpell(uint sequence, uint spellId) =>
+        ClientMessages.GameAction(sequence, GameActionType.RemoveSpell, w => w.Write(spellId));
+
     /// <summary>MagicUpdateSpell / MagicRemoveSpell: ushort spell id, ushort layer.</summary>
     public static uint ReadSpellId(ref PacketReader r)
     {

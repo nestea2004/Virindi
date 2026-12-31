@@ -412,6 +412,7 @@ public partial class Main : Node
         var client = Client;
         Client = null;
         client?.Disconnect();
+        Virindi.Ui.Map.WorldMapService.Close();
         Dats?.Dispose();
     }
 

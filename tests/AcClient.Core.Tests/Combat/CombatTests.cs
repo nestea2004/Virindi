@@ -88,6 +88,15 @@ public class CombatActionTests
     }
 
     [Fact]
+    public void DeletingASpellIsSpellOnly()
+    {
+        var r = Body(CombatMessages.RemoveSpell(7, 1234), GameActionType.RemoveSpell, out _);
+        Assert.Equal(0x01A8u, (uint)GameActionType.RemoveSpell);
+        Assert.Equal(1234u, r.ReadUInt32());
+        Assert.Equal(0, r.Remaining);
+    }
+
+    [Fact]
     public void StanceFollowsWieldedWeapon()
     {
         const uint me = 0x50000001;

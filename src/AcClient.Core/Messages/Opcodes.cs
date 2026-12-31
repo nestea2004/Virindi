@@ -138,6 +138,8 @@ public enum GameActionType : uint
     CastTargetedSpell         = 0x004A,
     AddSpellFavorite          = 0x01E3,
     RemoveSpellFavorite       = 0x01E4,
+    /// <summary>Deletes a spell from the spellbook for good: spell id. Answered with MagicRemoveSpell.</summary>
+    RemoveSpell               = 0x01A8,
 }
 
 /// <summary>Combat stances, as the server stores them (CombatMode).</summary>

@@ -99,6 +99,8 @@ public partial class CombatPreview : Node
             GetTree().CreateTimer(3.0).Timeout += () => { GetViewport().GetTexture().GetImage().SavePng(file); GetTree().Quit(); };
         }
         else if (!casting) combat.ToggleSpellbook();
+        if (args.Contains("--delete-spell")) // dev: the question Delete Spell asks (nothing is connected)
+            GetTree().CreateTimer(1).Timeout += () => { if (!combat.SpellbookVisible) combat.ToggleSpellbook(); combat.Spellbook.AskDelete(); };
         var power = combat.PowerBar;
         power.Height = AttackHeight.Medium;
         power.Power = 0.65f;

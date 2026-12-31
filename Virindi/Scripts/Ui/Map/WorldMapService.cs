@@ -94,15 +94,29 @@ public static class WorldMapService
             var clock = Stopwatch.StartNew();
             var map = MapRenderer.RenderWorld(dats, WorldPixelsPerCell);
             long made = clock.ElapsedMilliseconds;
-            try
+            lock (Saving)
             {
-                var image = Image.CreateFromData(map.Image.Width, map.Image.Height, false, Image.Format.Rgba8, map.Image.Pixels);
-                image.SavePng(cacheFile);
+                if (_closing) return map; // the engine is going away: its images and files with it
+                try
+                {
+                    var image = Image.CreateFromData(map.Image.Width, map.Image.Height, false, Image.Format.Rgba8, map.Image.Pixels);
+                    image.SavePng(cacheFile);
+                }
+                catch (Exception e) { GD.PushWarning($"Could not cache the world map: {e.Message}"); }
+                GD.Print($"World map generated from the dats in {made} ms ({map.Image.Width}x{map.Image.Height}), cached in {clock.ElapsedMilliseconds - made} ms.");
             }
-            catch (Exception e) { GD.PushWarning($"Could not cache the world map: {e.Message}"); }
-            GD.Print($"World map generated from the dats in {made} ms ({map.Image.Width}x{map.Image.Height}), cached in {clock.ElapsedMilliseconds - made} ms.");
             return map;
         });
+    }
+
+    private static readonly object Saving = new();
+    private static volatile bool _closing;
+
+    /// <summary>The game is quitting: a map still being drawn is no longer saved, and one being saved is waited for.</summary>
+    public static void Close()
+    {
+        _closing = true;
+        lock (Saving) { }
     }
 
     /// <summary>Makes sure the detailed patch is centred on landblock (x, y), starting a new one if not. Main thread.</summary>

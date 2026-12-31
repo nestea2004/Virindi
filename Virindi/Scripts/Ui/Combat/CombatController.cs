@@ -130,6 +130,9 @@ public partial class CombatController : Node
         savedLayer.AddChild(savedRoot);
         _savedBars = new SpellBarsWindow(() => _client.Spellbook, LoadBars) { Visible = false, Position = new Vector2(580, 220) };
         savedRoot.AddChild(_savedBars);
+        _spellbook.DeleteRequested += spell => Options.QuestionWindow.Ask(savedRoot, "Delete Spell",
+            $"Delete {spell.Name} from your spellbook? To cast it again you would have to learn it again.",
+            ("Delete", () => Send(() => _client.DeleteSpell(spell.Id))), ("Cancel", null));
 
         var bar = _hud.ActionBar;
         bar.AcceptsDrop = data => SpellFromDrag(data) is not null;
