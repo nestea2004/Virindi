@@ -75,6 +75,10 @@ public static class Keybinds
             Add(GameAction.TargetNext(group), $"Target next {one}", Combat, ActionKind.Pressed, being ? Key.Equal : Key.None);
             Add(GameAction.TargetPrevious(group), $"Target previous {one}", Combat, ActionKind.Pressed, being ? Key.Minus : Key.None);
         }
+        Add(GameAction.SelectLastAttacker, "Target last attacker", Combat, ActionKind.Pressed, Key.Home);
+        Add(GameAction.SelectPrevious, "Select previous selection", Combat, ActionKind.Pressed, Key.Y);
+        Add(GameAction.SelectSelf, "Select yourself", Combat, ActionKind.Pressed, Key.U);
+        Add(GameAction.Examine, "Examine selected", Combat, ActionKind.Pressed, Key.T);
         Add(GameAction.AttackHigh, "Attack high", Combat, ActionKind.Held, Key.Z);
         Add(GameAction.AttackMedium, "Attack medium", Combat, ActionKind.Held, Key.X);
         Add(GameAction.AttackLow, "Attack low", Combat, ActionKind.Held, Key.V);

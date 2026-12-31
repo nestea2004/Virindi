@@ -487,6 +487,7 @@ public partial class WorldScreen : Node3D
             return;
         }
         _bugs.Note(line);
+        _selections.Note(line);
         _hud.OnChat(line);
     });
     private void OnSheetChanged(CharacterSheet sheet) => _main.Post(this, () => _hud.OnSheetChanged(sheet));
@@ -499,7 +500,11 @@ public partial class WorldScreen : Node3D
             GetChildren().OfType<Virindi.Ui.Character.CharacterWindowLayer>().FirstOrDefault()?.Window.SpellsChanged();
         });
     }
-    private void OnCombatNotice(AcClient.Core.World.Combat.CombatNotice notice) => _main.Post(this, () => _hud.OnCombatNotice(notice));
+    private void OnCombatNotice(AcClient.Core.World.Combat.CombatNotice notice) => _main.Post(this, () =>
+    {
+        _selections.Note(notice);
+        _hud.OnCombatNotice(notice);
+    });
 
     /// <summary>An assess of the current target reveals its level for the target frame.</summary>
     private void OnAppraisedForTarget(AcClient.Core.World.Appraisal.ItemAppraisal a) => _main.Post(this, () =>
@@ -1022,6 +1027,7 @@ public partial class WorldScreen : Node3D
             interaction.UseTarget();
             GetViewport().SetInputAsHandled();
         }
+        else if (SelectionKeys(e)) GetViewport().SetInputAsHandled();
         else if (Keybinds.Matches(e, GameAction.PickUp))
         {
             interaction.PickUpSelected(_inventory.Context.Picked);
@@ -1057,12 +1063,49 @@ public partial class WorldScreen : Node3D
     private Virindi.Ui.Emotes.GestureWheelUi _gestures = null!;
 
     private readonly AcClient.Core.World.Combat.TabTargeting _tabTargeting = new();
+    private readonly AcClient.Core.World.Combat.SelectionMemory _selections = new();
+
+    /// <summary>Where your character is, as predicted (or as the server last said).</summary>
+    private AcClient.Core.World.Position? Here() => _player.PredictedPosition
+        ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
+
+    /// <summary>The original client's examine and selection keys. True if <paramref name="e"/> was one.</summary>
+    private bool SelectionKeys(InputEvent e)
+    {
+        if (Keybinds.Matches(e, GameAction.Examine))
+        {
+            // The last thing picked, in the packs or in the world.
+            if (_inventory.Context.Picked is var item and not 0 && _client.Objects.ContainsKey(item)) InspectRequested?.Invoke(item);
+            else if (_targetGuid is { } target) InspectRequested?.Invoke(target);
+            else _hud.Alert("Select something to examine first.", AcClient.Core.World.Combat.AlertSeverity.Notice);
+            return true;
+        }
+        if (Keybinds.Matches(e, GameAction.SelectSelf))
+        {
+            if (_client.PlayerGuid is { } me && _client.Objects.TryGetValue(me, out var self)) SetTarget(self);
+            return true;
+        }
+        if (Keybinds.Matches(e, GameAction.SelectPrevious))
+        {
+            if (_selections.Previous is { } before && _client.Objects.TryGetValue(before, out var previous)) SetTarget(previous);
+            else _hud.Alert(_selections.Previous is null ? "Nothing was selected before." : "What you had selected before is gone.", AcClient.Core.World.Combat.AlertSeverity.Notice);
+            return true;
+        }
+        if (Keybinds.Matches(e, GameAction.SelectLastAttacker))
+        {
+            if (Here() is { } p && _selections.FindLastAttacker(_client.Objects.Values, _client.PlayerGuid, p.Global) is { } guid && _client.Objects.TryGetValue(guid, out var attacker)) SetTarget(attacker);
+            else _hud.Alert(_selections.LastAttacker is { } name ? $"{name} is gone." : "Nothing has attacked you yet.", AcClient.Core.World.Combat.AlertSeverity.Notice);
+            return true;
+        }
+        return false;
+    }
 
     /// <summary>Makes <paramref name="target"/> the target (null clears it): ring, HUD frame, health.</summary>
     private void SetTarget(WorldObject? target)
     {
         if (_targetGuid is { } was && _markers.TryGetValue(was, out var before)) before.Targeted = false;
         _targetGuid = target?.Guid;
+        _selections.Selected(_targetGuid);
         _inventory?.Context.Pick(0); // the last thing selected is the one that counts
         if (target is not null && _markers.TryGetValue(target.Guid, out var now)) now.Targeted = true;
         _targetRing.SetTarget(target is not null && _markers.TryGetValue(target.Guid, out var picked) ? picked : null);
@@ -1090,9 +1133,7 @@ public partial class WorldScreen : Node3D
             if (!previous && !next && !nearest) continue;
             GetViewport().SetInputAsHandled();
 
-            var here = _player.PredictedPosition
-                ?? (_client.PlayerGuid is { } self && _client.Objects.TryGetValue(self, out var me) ? me.Position : null);
-            if (here is not { } p) return;
+            if (Here() is not { } p) return;
             var objects = _client.Objects.Values;
             uint? pick = nearest ? cycler.Nearest(objects, _client.PlayerGuid, p.Global, p.Heading)
                 : previous ? cycler.Previous(objects, _client.PlayerGuid, p.Global, p.Heading, _targetGuid)

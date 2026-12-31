@@ -30,6 +30,11 @@ public static class GameAction
     public static string TargetPrevious(string group) => $"target_previous_{group}";
     public static readonly (string Id, string Plural)[] TargetGroups =
         { ("being", "NPCs or enemies"), ("player", "players"), ("npc", "NPCs"), ("item", "items"), ("corpse", "corpses") };
+    /// <summary>The original client's other selection keys, and its examine key.</summary>
+    public const string SelectLastAttacker = "select_last_attacker";
+    public const string SelectPrevious = "select_previous";
+    public const string SelectSelf = "select_self";
+    public const string Examine = "examine_selected";
     /// <summary>Melee and missile attacks by height (hold to charge the power bar, tap for its setting).</summary>
     public const string AttackHigh = "attack_high";
     public const string AttackMedium = "attack_medium";
