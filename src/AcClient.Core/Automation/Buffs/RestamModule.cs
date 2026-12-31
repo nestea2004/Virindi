@@ -143,7 +143,7 @@ public sealed class RestamModule : BotModule<RestamSettings>
             return result;
         }
         var queue = SpellQueue.For(ctx);
-        if (queue.Awaiting || ctx.Busy || ctx.Now < _settleUntil)
+        if (queue.Awaiting || queue.Settling || ctx.Busy || ctx.Now < _settleUntil)
         {
             _lastProgress = ctx.Now;
             return BotStatus.Running;
@@ -210,10 +210,11 @@ public sealed class RestamModule : BotModule<RestamSettings>
         var stam = VitalsInfo.Stamina(host);
         bool lowStam = NeedStamina(host);
 
-        SpellRequest? Self(string family, int lvl) => catalog.Best(family, book, lvl, self: true) is { } s ? new SpellRequest(s, me, Name) : null;
+        var limits = SpellLimits.For(host);
+        SpellRequest? Self(string family, int lvl) => catalog.Best(family, book, lvl, self: true, limits) is { } s ? new SpellRequest(s, me, Name) : null;
         SpellRequest? Drain(string family, int lvl)
         {
-            if (catalog.Best(family, book, lvl, self: false) is not { } s || FindDrainTarget(ctx) is not { } target) return null;
+            if (catalog.Best(family, book, lvl, self: false, limits) is not { } s || FindDrainTarget(ctx) is not { } target) return null;
             return new SpellRequest(s, target.Guid, Name, target.Name);
         }
 

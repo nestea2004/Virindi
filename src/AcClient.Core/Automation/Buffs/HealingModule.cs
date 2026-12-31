@@ -96,7 +96,8 @@ public sealed class HealingModule : BotModule<HealingSettings>
         queue.CastFinished += (req, result) =>
         {
             if (req.Source != Name || AdvancedRecharge.Active(ctx)) return;
-            _spellFailures = result.Success ? 0 : _spellFailures + 1;
+            // Too busy: an earlier cast was still going. The heal goes out again after it; it hasn't failed.
+            if (result.Failure != World.Combat.CastFailure.Busy) _spellFailures = result.Success ? 0 : _spellFailures + 1;
             OnHealingReady(ctx, result.Success);
         };
         queue.UseFinished += (_, result) => { if (_healing) OnHealingReady(ctx, result.Success); };
@@ -154,7 +155,8 @@ public sealed class HealingModule : BotModule<HealingSettings>
         var host = ctx.Host;
         if (AdvancedRecharge.Active(ctx)) return _recharge.Tick(ctx, this, NeedHealing(host));
         var queue = SpellQueue.For(ctx);
-        if (queue.Awaiting || ctx.Busy)
+        // Settling: the attack or buff this heal broke in on is still being cast. Keep the turn until it is over.
+        if (queue.Awaiting || queue.Settling || ctx.Busy)
         {
             _lastProgress = ctx.Now;
             return BotStatus.Running;
@@ -279,7 +281,7 @@ public sealed class HealingModule : BotModule<HealingSettings>
     /// <summary>Casts the best known spell of a family; true when it was sent or the stance is changing for it.</summary>
     private bool Cast(BotContext ctx, SpellQueue queue, SpellCatalog catalog, string family, int level)
     {
-        var spell = catalog.Best(family, ctx.Host.Spellbook, level, self: true);
+        var spell = catalog.Best(family, ctx.Host.Spellbook, level, self: true, SpellLimits.For(ctx.Host));
         if (spell is null) return false;
         if (queue.TryCast(new SpellRequest(spell, ctx.Host.PlayerGuid, Name)))
         {
@@ -287,7 +289,8 @@ public sealed class HealingModule : BotModule<HealingSettings>
             ctx.Log(this, "Casting " + spell.Name, BotLogLevel.Action);
             return true;
         }
-        return ctx.Busy; // waiting for magic stance
+        // Waiting for magic stance, an earlier cast, or the wand to be in hand.
+        return ctx.Busy || queue.Settling || ctx.TryModule<Combat.CombatModule>()?.Equipping is not null;
     }
 
     /// <summary>OnHealingReady: after each heal, choose again if more is needed.</summary>

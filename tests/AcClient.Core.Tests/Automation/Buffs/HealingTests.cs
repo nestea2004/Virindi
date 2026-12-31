@@ -137,7 +137,7 @@ public class HealingTests
     }
 
     [Fact]
-    public void A_heal_interrupting_a_rebuff_releases_the_lock_and_heals_at_once()
+    public void A_heal_interrupting_a_rebuff_takes_the_turn_and_heals_as_soon_as_the_buff_ends()
     {
         var heal = new HealingModule();
         var rebuff = new RebuffModule();
@@ -151,6 +151,8 @@ public class HealingTests
         kit.Tick();
         Assert.Equal(MacroState.Healing, kit.Engine.State);
         Assert.False(kit.Engine.Context.Busy && !SpellQueue.For(kit.Engine.Context).Awaiting);
+        kit.Host.RaiseUseDone(0); // until then the server would refuse the heal as busy
+        kit.Tick();
         Assert.Equal(new[] { Str8, HealSelf7 }, kit.Casts());
     }
 }

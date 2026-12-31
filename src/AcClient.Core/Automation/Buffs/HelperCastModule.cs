@@ -93,7 +93,7 @@ public sealed class RandomHelperModule : HelperCastModule<RandomHelperSettings>
         var families = RebuffModule.OtherBuffFamilies(h)
             .Where(f => config is not { BuddyBuffs.Count: > 0 } ||
                 config.BuddyBuffs.Contains(f.Name, StringComparer.OrdinalIgnoreCase));
-        var available = families.Select(f => f.Best(h.Spellbook, config?.BuddySpellsLevel ?? 8))
+        var available = families.Select(f => f.Best(h.Spellbook, config?.BuddySpellsLevel ?? 8, SpellLimits.For(h)))
             .OfType<SpellInfo>().Where(s => s.IsBeneficial && s.Type == SpellType.Enchantment &&
                 (s.TargetMask & SpellInfo.CreatureTarget) != 0 && s.BaseMana <= VitalsInfo.Mana(h).Current).ToArray();
         if (available.Length == 0) return null;
@@ -128,7 +128,7 @@ public sealed class SelfDispelModule : HelperCastModule<SelfDispelSettings>
         var spell = h.BuffsSpellTable.Values.Where(s => s.Type == SpellType.Dispel && (s.IsSelf || s.IsUntargeted) &&
             s.Name.Contains("Life Magic Self", StringComparison.OrdinalIgnoreCase) &&
             h.Spellbook.Knows(s.Id) && s.BaseMana <= VitalsInfo.Mana(h).Current)
-            .OrderByDescending(s => s.Power).ThenByDescending(s => s.Level).FirstOrDefault();
+            .OrderByDescending(s => s.Power).ThenByDescending(s => s.Level).FirstOrDefault(SpellLimits.For(h).Allows);
         return spell == null ? null : new(spell, h.PlayerGuid, Name);
     }
 }

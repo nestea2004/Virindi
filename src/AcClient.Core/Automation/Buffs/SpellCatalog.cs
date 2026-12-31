@@ -47,12 +47,13 @@ public sealed class SpellFamily
     /// <summary>
     /// The best spell of the family the character can cast (LifeTank's FindSpellInFamily): the
     /// highest level at or under <paramref name="maxLevel"/> (8: no limit) that the spellbook holds; the
-    /// stronger one if two share a level. Null when none is known.
+    /// stronger one if two share a level. With <paramref name="limits"/>, only one the character has
+    /// the skill and components for. Null when there is none.
     /// </summary>
-    public SpellInfo? Best(Spellbook book, int maxLevel = 8) =>
+    public SpellInfo? Best(Spellbook book, int maxLevel = 8, SpellLimits? limits = null) =>
         Members.Where(m => m.IsWithin(Math.Max(1, maxLevel)) && book.Knows(m.Id))
             .OrderByDescending(m => m.Level).ThenByDescending(m => m.Power).ThenByDescending(m => m.Id)
-            .FirstOrDefault();
+            .FirstOrDefault(m => limits?.Allows(m) ?? true);
 
     public bool Knows(Spellbook book) => Members.Any(m => book.Knows(m.Id));
 
@@ -105,8 +106,8 @@ public sealed class SpellCatalog
     }
 
     /// <summary>The best known spell of the named family, at or under <paramref name="maxLevel"/>.</summary>
-    public SpellInfo? Best(string familyName, Spellbook book, int maxLevel = 8, bool? self = null) =>
-        Family(familyName, book, self)?.Best(book, maxLevel);
+    public SpellInfo? Best(string familyName, Spellbook book, int maxLevel = 8, bool? self = null, SpellLimits? limits = null) =>
+        Family(familyName, book, self)?.Best(book, maxLevel, limits);
 
     /// <summary>"Strength Self VI" → "Strength Self"; "Incantation of Strength Self" → "Strength Self"; lore names stay.</summary>
     public static string BaseName(string spellName, out bool numbered)

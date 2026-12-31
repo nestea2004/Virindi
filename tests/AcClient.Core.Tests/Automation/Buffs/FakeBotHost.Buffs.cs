@@ -12,6 +12,9 @@ public sealed partial class FakeBotHost
     public Dictionary<uint, SpellInfo> SpellTable { get; set; } = new();
     public IReadOnlyDictionary<uint, SpellInfo> BuffsSpellTable => SpellTable;
 
+    /// <summary>The spell components by number, as the dats have them; null as before they are read.</summary>
+    public IReadOnlyDictionary<uint, SpellComponentInfo>? ExprComponents { get; set; }
+
     /// <summary>The stance the server shows; a SetCombatMode request is only recorded, so tests set this.</summary>
     public CombatMode Stance { get; set; } = CombatMode.Magic;
     public CombatMode BuffsCombatMode => Stance;

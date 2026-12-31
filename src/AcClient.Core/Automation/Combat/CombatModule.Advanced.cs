@@ -15,7 +15,9 @@ public sealed partial class CombatModule
     private bool CanCast(BotContext ctx, SpellCatalog catalog, uint id)
     {
         if (!ctx.Host.Spellbook.Knows(id)) return false;
-        if (Settings.HuntDifficultyMargin is not int margin || catalog.Get(id) is not { } spell) return true;
+        if (catalog.Get(id) is not { } spell) return true;
+        if (!Buffs.SpellLimits.For(ctx.Host).Allows(spell)) return false;
+        if (Settings.HuntDifficultyMargin is not int margin) return true;
         int skillId = spell.School switch
         {
             MagicSchool.Life => 33, MagicSchool.Creature => 31, MagicSchool.War => 34,

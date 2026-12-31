@@ -101,7 +101,7 @@ public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>, IFellowR
                 var key = (Key(buddy.Name), Key(family));
                 if (_skipUntil.TryGetValue(key, out var skip) && ctx.Now < skip) continue;
                 if (_lastCast.TryGetValue(key, out var last) && ctx.Now - last < interval) continue;
-                if (catalog.Best(family, host.Spellbook, Settings.BuddySpellsLevel, self: false) is not { } spell) continue;
+                if (catalog.Best(family, host.Spellbook, Settings.BuddySpellsLevel, self: false, SpellLimits.For(host)) is not { } spell) continue;
                 yield return new SpellRequest(spell, buddy.Guid, Name, buddy.Name) { Tag = family };
             }
     }
@@ -160,7 +160,9 @@ public sealed class BuddyRebuffModule : BotModule<BuddyRebuffSettings>, IFellowR
                 ctx.Log(this, $"{buddy} is out of reach", BotLogLevel.Warning);
                 break;
             case CastFailure.MissingComponents:
-                _skipUntil[key] = ctx.Now + TimeSpan.FromMinutes(5);
+                // Now that the server is known to want them, a lower level may do.
+                if (SpellCatalog.For(ctx.Host).Best(req.Tag as string ?? "", ctx.Host.Spellbook, Settings.BuddySpellsLevel, self: false,
+                    SpellLimits.For(ctx.Host)) is not { } lower || lower.Id == req.Spell.Id) _skipUntil[key] = ctx.Now + TimeSpan.FromMinutes(5);
                 ctx.Log(this, $"{req.Spell.Name}: missing components", BotLogLevel.Warning);
                 break;
         }

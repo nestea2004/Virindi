@@ -103,7 +103,8 @@ internal sealed class RechargeSequence
         {
             if (request.Source != owner.Name || _cast != request.Spell.Id) return;
             _cast = null;
-            if (!result.Success) _failedSpells.Add(request.Spell.Id);
+            // Refused because an earlier cast was still going: nothing wrong with the spell.
+            if (!result.Success) { if (result.Failure != World.Combat.CastFailure.Busy) _failedSpells.Add(request.Spell.Id); }
             else _settleUntil = ctx.Now + RestamModule.SettleTime;
             _lastProgress = ctx.Now;
         };
@@ -212,7 +213,7 @@ internal sealed class RechargeSequence
             int level = vital == RechargeVital.Health ? heal.HealSpellsLevel : restam?.MacroSpellsLevel ?? 8;
             SpellInfo? Best(string family) => SpellCatalog.For(host).Family(family, host.Spellbook, self: true)?.Members
                 .Where(s => s.IsWithin(level) && host.Spellbook.Knows(s.Id) && s.BaseMana <= mana && !_failedSpells.Contains(s.Id))
-                .OrderByDescending(s => s.Level).ThenByDescending(s => s.Power).FirstOrDefault();
+                .OrderByDescending(s => s.Level).ThenByDescending(s => s.Power).FirstOrDefault(SpellLimits.For(host).Allows);
             var spell = rule.Method switch
             {
                 RechargeMethod.StaminaToHealth when stam > VitalSpells.LowStaminaPoints => Best(VitalSpells.StaminaToHealth),

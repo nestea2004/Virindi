@@ -50,7 +50,7 @@ public sealed partial class FellowHealModule : BotModule<FellowHealSettings>, IF
         if (request.Kind is not (FellowRequestKind.Heal or FellowRequestKind.Stamina)) return false;
         bool stamina = request.Kind == FellowRequestKind.Stamina;
         string family = stamina ? VitalSpells.RevitalizeOther : VitalSpells.HealOther;
-        if (SpellCatalog.For(ctx.Host).Best(family, ctx.Host.Spellbook, Settings.SpellsLevel, self: false) is null) return false;
+        if (SpellCatalog.For(ctx.Host).Best(family, ctx.Host.Spellbook, Settings.SpellsLevel, self: false, SpellLimits.For(ctx.Host)) is null) return false;
         _requests.RemoveAll(r => r.Guid == request.Guid && r.Stamina == stamina);
         _requests.Add((request.Guid, stamina, ctx.Now + RequestLifetime));
         return true;
@@ -105,7 +105,7 @@ public sealed partial class FellowHealModule : BotModule<FellowHealSettings>, IF
     private SpellRequest? RequestFor(BotContext ctx, Fellow fellow, bool stamina)
     {
         string family = stamina ? VitalSpells.RevitalizeOther : VitalSpells.HealOther;
-        var spell = SpellCatalog.For(ctx.Host).Best(family, ctx.Host.Spellbook, Settings.SpellsLevel, self: false);
+        var spell = SpellCatalog.For(ctx.Host).Best(family, ctx.Host.Spellbook, Settings.SpellsLevel, self: false, SpellLimits.For(ctx.Host));
         return spell is null ? null : new SpellRequest(spell, fellow.Guid, Name, fellow.Name) { Tag = stamina };
     }
 
@@ -116,7 +116,7 @@ public sealed partial class FellowHealModule : BotModule<FellowHealSettings>, IF
         if (!Settings.ManaFellow || Settings.FellowManaThreshold <= 0 ||
             host.BuffsFellowship is not { } group || host.PlayerGuid is not { } me ||
             VitalsInfo.ManaPercent(host) <= 50 || ctx.TryModule<RestamModule>()?.NeedMana(host) == true) return null;
-        var spell = SpellCatalog.For(host).Best("Infuse Mana Other", host.Spellbook, Settings.SpellsLevel, self: false);
+        var spell = SpellCatalog.For(host).Best("Infuse Mana Other", host.Spellbook, Settings.SpellsLevel, self: false, SpellLimits.For(host));
         if (spell is null || spell.BaseMana >= VitalsInfo.Mana(host).Current) return null;
         foreach (var fellow in group.Members)
         {

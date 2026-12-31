@@ -589,10 +589,21 @@ public sealed class GameClient : IAsyncDisposable
     /// Casts a spell: at <paramref name="target"/>, or untargeted (self buffs, rings) when null.
     /// The server ends the cast with <see cref="UseDone"/>. Any thread.
     /// </summary>
-    public void Cast(uint spellId, uint? target = null) =>
+    public void Cast(uint spellId, uint? target = null)
+    {
+        _lastCast = spellId;
         Net.Send(target is { } t
             ? World.Combat.CombatMessages.CastTargeted(NextAction(), t, spellId)
             : World.Combat.CombatMessages.CastUntargeted(NextAction(), spellId));
+    }
+
+    private volatile uint _lastCast;
+
+    /// <summary>
+    /// Words a refusal for missing components with the spell's name and what it lacks, from its id; null
+    /// for the server's own words. Set by whoever has the spell table. Called on the network thread.
+    /// </summary>
+    public Func<uint, string?>? ComponentRefusal { get; set; }
 
     /// <summary>Puts a spell on spell bar <paramref name="bar"/> at a 0-based position (moving it if it is already there). Any thread.</summary>
     public void AddSpellFavorite(uint spellId, int position, int bar = 0)
@@ -1184,7 +1195,10 @@ public sealed class GameClient : IAsyncDisposable
                 // already visible") needs no general "you do not pass the requirements" after it.
                 bool explained = error is >= 0x0435 and <= 0x0439 && Environment.TickCount64 - _serverLineAt < 1500;
                 if (!explained && !World.Interaction.WeenieErrors.IsSilent(error) && World.Interaction.WeenieErrors.Describe(error) is { } message)
+                {
+                    if (error == 0x0400 && _lastCast is var refused and not 0) message = ComponentRefusal?.Invoke(refused) ?? message;
                     Chat?.Invoke(new ChatLine(ChatMessageType.System, "", message));
+                }
                 UseDone?.Invoke(error);
                 break;
             }

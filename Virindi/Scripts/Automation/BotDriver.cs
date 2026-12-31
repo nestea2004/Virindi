@@ -51,6 +51,11 @@ public partial class BotDriver : Node
             Host.CombatSpellTable = table?.Spells;
             Host.BuffsSpells = table;
         }
+        // A cast refused for components says which spell it was, and what it lacks.
+        client.ComponentRefusal = id => Host.BuffsSpellTable.GetValueOrDefault(id) is { } spell
+            ? AcClient.Core.World.Combat.SpellNeeds.Refusal(spell.Name, AcClient.Core.World.Combat.SpellNeeds.Missing(spell, Host.ExprComponents,
+                client.Inventory.AllCarried(), client.Character.Int(AcClient.Core.World.Combat.SpellNeeds.InfusionOf(spell.School)) is > 0))
+            : null;
         Engine = new BotEngine(Host);
         // Travel, then hunt: RynthNav's Go takes the character there; saved routes come from the route files.
         Host.Travel = new RynthNavTravel();

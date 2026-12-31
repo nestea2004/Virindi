@@ -196,7 +196,13 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
         if (interrupted && _attackPushed && Targets.IsMelee) ctx.Host.CancelAttack();
         _attackPushed = false;
         _phase = Phase.NextThink;
-        if (_cast is not null) { _cast = null; ctx.Release(); }
+        if (_cast is { } going)
+        {
+            // The server goes on casting it: a heal that breaks in has to wait for that, or it is refused.
+            Buffs.SpellQueue.For(ctx).WaitForCast(going.SentAt + CastTimeout);
+            _cast = null;
+            ctx.Release();
+        }
         Equipping = null;
         _modeWanted = null;
     }
@@ -657,8 +663,10 @@ public sealed partial class CombatModule : BotModule<CombatSettings>, Options.IM
                 StopCombat(ctx, "cast failed");
                 break;
             case ErrNoComponents:
-                ctx.Log(this, $"Missing components for {cast.Spell.Name}", BotLogLevel.Warning);
-                ctx.Wait(TimeSpan.FromSeconds(5));
+                var lacking = Buffs.SpellLimits.For(ctx.Host).Missing(cast.Spell);
+                ctx.Log(this, $"Missing components for {cast.Spell.Name}" + (lacking.Count > 0 ? ": " + string.Join(", ", lacking) : ""), BotLogLevel.Warning);
+                // When what is missing is known, the next choice is a spell that can be cast: no need to wait.
+                ctx.Wait(TimeSpan.FromSeconds(lacking.Count > 0 ? 0.5 : 5));
                 break;
             case ErrNoMana:
                 ctx.Wait(TimeSpan.FromSeconds(2));

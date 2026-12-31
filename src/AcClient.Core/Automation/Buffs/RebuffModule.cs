@@ -397,14 +397,17 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
         if (!family.IsEnchantment) return new BuffStatus(familyName, null, null, false, "instant spell, not a buff");
         if (TooHighForUntrained(host, family.School) is { } above)
             return new BuffStatus(familyName, null, null, false, $"{family.School} magic untrained, not used above level {above}");
-        var spell = family.Best(host.Spellbook, Settings.BuffsSpellsLevel);
+        var limits = SpellLimits.For(host);
+        var spell = family.Best(host.Spellbook, Settings.BuffsSpellsLevel, limits);
         if (spell != null && Settings.SpellDifficultyMargin is int margin &&
             host.VTankLootCharacter?.Skill(family.School switch
             {
                 MagicSchool.Item => 32, MagicSchool.Life => 33, MagicSchool.Creature => 31, _ => 0
             }, true) is int skill)
             spell = family.Members.Where(m => m.IsWithin(Settings.BuffsSpellsLevel) && host.Spellbook.Knows(m.Id)
-                && m.Power + (long)margin <= skill).OrderByDescending(m => m.Level).ThenByDescending(m => m.Power).FirstOrDefault();
+                && m.Power + (long)margin <= skill && limits.Allows(m)).OrderByDescending(m => m.Level).ThenByDescending(m => m.Power).FirstOrDefault();
+        if (spell is null && family.Best(host.Spellbook, Settings.BuffsSpellsLevel) is { } known && limits.Missing(known) is { Count: > 0 } lacking)
+            return new BuffStatus(familyName, null, null, false, "no " + string.Join(", ", lacking));
         if (spell is null) return new BuffStatus(familyName, null, null, false, $"no level {Settings.BuffsSpellsLevel} or lower known");
 
         double? remaining = Remaining(ctx, spell);
@@ -544,6 +547,16 @@ public sealed class RebuffModule : BotModule<RebuffSettings>, IRebuffTimer, IMac
             Progress++;
             _castThisTurn++;
             return;
+        }
+        if (result.Failure == CastFailure.MissingComponents)
+        {
+            // Now that the server is known to want them, a lower level may do.
+            string lacking = string.Join(", ", SpellLimits.For(ctx.Host).Missing(req.Spell));
+            if (lacking.Length > 0 && StatusOf(ctx, family).Spell is { } lower && lower.Id != req.Spell.Id)
+            {
+                ctx.Log(this, $"{req.Spell.Name}: missing {lacking}; casting {lower.Name} instead", BotLogLevel.Warning);
+                return;
+            }
         }
         int failures = _failures[family] = _failures.GetValueOrDefault(family) + 1;
         TimeSpan? skip = result.Failure switch

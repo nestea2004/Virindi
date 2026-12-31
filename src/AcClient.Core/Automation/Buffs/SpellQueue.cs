@@ -46,7 +46,7 @@ public sealed class SpellQueue
     private bool _noticeSuccess;
     private DateTime _lastStanceRequest = DateTime.MinValue;
     private string _itemSource = "";
-    private DateTime _settleUntil;
+    private DateTime _settleUntil, _otherCastUntil;
 
     /// <summary>
     /// After "You're too busy" the server is still doing something (and answers each refusal twice:
@@ -57,12 +57,23 @@ public sealed class SpellQueue
     /// <summary>After a cast that got no answer at all, the server may still be casting it.</summary>
     public static readonly TimeSpan NoAnswerSettle = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// A cast that nobody waits for any more (its module was interrupted) is still going on the server,
+    /// which refuses everything else until it ends. Hold the next action until its answer, or
+    /// <paramref name="until"/> at the latest.
+    /// </summary>
+    public void WaitForCast(DateTime until)
+    {
+        if (until > _otherCastUntil) _otherCastUntil = until;
+    }
+
     /// <summary>True while waiting for the server to settle after a refusal or an unanswered cast.</summary>
-    public bool Settling => _ctx.Now < _settleUntil;
+    public bool Settling => _ctx.Now < _settleUntil || _ctx.Now < _otherCastUntil;
 
     private SpellQueue(BotContext ctx)
     {
         _ctx = ctx;
+        SpellLimits.For(ctx.Host); // hears refusals from the first cast on
         ctx.Host.UseDone += OnUseDone;
         ctx.Host.Chat += OnChat;
     }
@@ -188,6 +199,7 @@ public sealed class SpellQueue
         _pending.RemoveAll(r => r.Source == source);
         bool mine = (Current is { } c && c.Source == source) || (CurrentItem is not null && _itemSource == source);
         if (!mine) return;
+        WaitForCast(_deadline);
         Current = null;
         CurrentItem = null;
         _ctx.Release();
@@ -198,11 +210,13 @@ public sealed class SpellQueue
     {
         Current = null;
         CurrentItem = null;
+        _otherCastUntil = default;
         _pending.Clear();
     }
 
     private void OnUseDone(uint error)
     {
+        _otherCastUntil = default;
         if (Current is not null)
         {
             var codeFailure = CastTracker.FailureOf(error);
@@ -244,6 +258,7 @@ public sealed class SpellQueue
         _pending.Remove(cast);
         _ctx.Release();
         if (failure is CastFailure.Busy) _settleUntil = _ctx.Now + BusySettle;
+        if (failure is CastFailure.MissingComponents) SpellLimits.For(_ctx.Host).ServerRefused();
         var result = new ActionResult(success, success ? CastFailure.None : failure == CastFailure.None ? CastFailure.Failed : failure, text);
         Last = result;
         CastFinished?.Invoke(cast, result);
