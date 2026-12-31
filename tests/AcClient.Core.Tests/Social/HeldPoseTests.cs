@@ -71,6 +71,43 @@ public class HeldPoseTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void Every_emote_visibly_moves_your_own_character()
+    {
+        string path = TestDats.File("client_portal.dat");
+        if (!File.Exists(path)) return;
+        using var portal = new DatDatabase(path);
+        var anims = new AnimationLibrary(portal);
+        var table = anims.GetMotionTable(0x09000001)!;
+        var rest = AcClient.Core.Dat.Models.Setup.Parse(portal.Read(0x02000001)!).DefaultFrames;
+        var still = new List<string>();
+        foreach (var emote in GameCommands.Gestures.GroupBy(g => g.Value))
+        {
+            AnimationSequencer Standing()
+            {
+                var s = new AnimationSequencer(table, anims.GetAnimation, rest);
+                s.SetMotion(MotionState.Idle, immediate: true);
+                return s;
+            }
+            var (standing, acting) = (Standing(), Standing());
+            // The way the game shows it: a pose through the player's own state, the rest as the server sends them back.
+            if (GameCommands.HeldPoses.TryGetValue(emote.Key, out uint pose))
+                acting.SetMotion(MotionSpeeds.AnimationState(new RawMotionState { Stance = MotionCommands.NonCombat, ForwardCommand = pose, CurrentHoldKey = HoldKey.Run }, 1));
+            else Assert.True(acting.PlayOnce(MotionCommands.NonCombat, emote.Key), emote.First().Key);
+            float most = 0;
+            for (int i = 0; i < 90; i++)
+            {
+                standing.Advance(1 / 30.0);
+                acting.Advance(1 / 30.0);
+                for (int p = 0; p < acting.Pose.Count; p++) most = MathF.Max(most, (acting.Pose[p].Origin - standing.Pose[p].Origin).Length()
+                    + 2 * MathF.Acos(MathF.Min(1, MathF.Abs(System.Numerics.Quaternion.Dot(acting.Pose[p].Orientation, standing.Pose[p].Orientation))))); // a shaken head only turns
+            }
+            output.WriteLine($"{emote.First().Key}: {most:0.00}");
+            if (most < 0.1f) still.Add(emote.First().Key);
+        }
+        Assert.Empty(still);
+    }
+
     [Theory]
     [InlineData(GameCommands.Crouch)]
     [InlineData(GameCommands.Sit)]

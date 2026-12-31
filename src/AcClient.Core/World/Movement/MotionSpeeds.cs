@@ -47,8 +47,8 @@ public static class MotionSpeeds
                 ? state with { ForwardCommand = Messages.MotionCommands.RunForward, ForwardSpeed = v / RunCycleSpeed }
                 : state with { ForwardCommand = Messages.MotionCommands.WalkForward, ForwardSpeed = v / WalkCycleSpeed };
         }
-        // A held emote (kneeling, saluting), or resting (sitting, lying down).
-        if (forward == 0 && (raw.ForwardCommand >> 24 == 0x43 || Social.GameCommands.IsResting(raw.ForwardCommand))) state = state with { ForwardCommand = raw.ForwardCommand };
+        // A held emote (kneeling, saluting; ATOYOT alone is of class 0x42), or resting (sitting, lying down).
+        if (forward == 0 && (raw.ForwardCommand >> 24 is 0x42 or 0x43 || Social.GameCommands.IsResting(raw.ForwardCommand))) state = state with { ForwardCommand = raw.ForwardCommand };
         if (side != 0) state = state with { SideStepCommand = Messages.MotionCommands.SideStepRight, SideStepSpeed = Sidestep(side, running, runRate) / SidestepCycleSpeed };
         if (turn != 0) state = state with { TurnCommand = Messages.MotionCommands.TurnRight, TurnSpeed = Turn(turn, running) / TurnCycleRate };
         return state;
